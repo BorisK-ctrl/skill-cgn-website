@@ -191,3 +191,22 @@ export interface AnfrageRecord { kind?: string; start: string; at: string; fp?: 
 const anfrageKey = (kind: string | undefined, email: string) => (kind === "probetraining" ? "ap/" : "a/") + hashKey(personKey(email));
 export async function getAnfrage(email: string, kind = "onboarding") { return getJSON<AnfrageRecord>("onboarding", anfrageKey(kind, email)); }
 export async function saveAnfrage(email: string, r: AnfrageRecord) { await setJSON("onboarding", anfrageKey(r.kind, email), r); }
+
+/* ---------- Personal Training (Boris 29.11.2026): ein Datensatz je bezahlter Stripe-Sitzung. Hält die geprüfte Zahlung (Name, E-Mail, Produkt aus
+   Stripe) und die eine Erstbuchung. Schlüssel gehasht, die Sitzungs-ID steht nur im Datensatz. ---------- */
+export interface PtSessionRecord { sessionId: string; productId: string; productName: string; amount: number; name: string; email: string; phone?: string; verifiedAt: string;
+  /** Erstbuchung (genau eine je Sitzung). Termin wird mit dem Kalender abgeglichen (verschoben = neue Zeit). */
+  booking?: { start: string; end: string; staff: string; eventId: string; calendarId: string; bookedAt: string; uncertain?: string[]; mails: { customer: boolean; staff: boolean }; deletedAt?: string };
+  /** Info-Mail aus dem Webhook ("Neuer PT-Kauf") ist raus */
+  purchaseMailAt?: string }
+export const ptKey = (sessionId: string) => "pt/" + hashKey("stripe-session:" + sessionId);
+export async function getPtSession(sessionId: string) { return getJSON<PtSessionRecord>("onboarding", ptKey(sessionId)); }
+export async function savePtSession(r: PtSessionRecord) { await setJSON("onboarding", ptKey(r.sessionId), r); }
+/** Nur anlegen, wenn es noch keinen Datensatz gibt (onlyIfNew). Gibt den gültigen Datensatz zurück, auch wenn ein anderer Aufruf schneller war. */
+export async function createPtSessionIfNew(r: PtSessionRecord): Promise<PtSessionRecord> {
+  const key = safeKey(ptKey(r.sessionId)); const s = store("onboarding");
+  if (!s) { const m = (mem["onboarding"] ||= new Map()); if (!m.has(key)) m.set(key, r); return m.get(key) as PtSessionRecord; }
+  const w = await s.setJSON(key, r, { onlyIfNew: true });
+  if (w.modified) return r;
+  return (await getPtSession(r.sessionId)) || r;
+}

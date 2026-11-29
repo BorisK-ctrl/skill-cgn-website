@@ -1,5 +1,8 @@
 /* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.
    1. Shop (metadata.purchase_type = shop): Ticket-Guthaben je E-Mail anlegen oder aufstocken.
+      Personal Training (pt-single, pt-5er, pt-10er, Boris 29.11.2026): KEIN Ticket-Guthaben, keine Shop-Mail an den Kunden, nur Info an info@
+      ("Neuer PT-Kauf"). Den ersten Termin wählt der Kunde auf /shop/danke (pt-book.mts), Folgetermine und Guthaben führt das Team von Hand.
+      Lastschrift: Sitzung kommt erst unbezahlt, die Info folgt mit checkout.session.async_payment_succeeded (Ereignis in Stripe abonnieren).
    2. Membership per Karte (mode = subscription, client_reference_id = Checkout-Token): Magicline-Vertrag für den Interessenten
       anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein), Purchase serverseitig an Meta.
    3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, Meta CAPI.
@@ -17,6 +20,10 @@ import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { SITE } from "./lib/util";
 import { completeMembership } from "./lib/membership";
 import { stripe, stripeConfigured } from "./lib/stripe";
+import { PT_PRODUCTS, ptProductFor, withPtLock, firstName as ptFirst } from "./lib/pt";
+import { createPtSessionIfNew, getPtSession, savePtSession } from "./lib/store";
+import { sendPtPurchaseMail } from "./lib/notify";
+import { STAFF } from "./lib/onboarding";
 
 /* Kartenweg über Payment Link: Vertrag nach bezahlter Checkout-Sitzung anlegen. */
 async function handleMembership(s: any) {
@@ -72,7 +79,7 @@ const PRODUCTS: Record<string, { name: string; credits: number; pt: number; vali
   "drop-in": { name: "Drop In", credits: 1, pt: 0, validDays: 30, link: "plink_8x27sLdIv0g7cU86Hd5EY04", amount: 2000 },
   "5-pass": { name: "5 Pass", credits: 5, pt: 0, validDays: 42, link: "plink_4gM14ncEr4wn2fuc1x5EY01", amount: 9000 },
   "10-pass": { name: "10 Pass", credits: 10, pt: 0, validDays: 84, link: "plink_8x28wP0VJ9QH7zO9Tp5EY05", amount: 17000 },
-  "pt-single": { name: "Personal Training Einzelstunde", credits: 0, pt: 1, validDays: 60, link: "plink_3cIcN50VJd2TcU8d5B5EY06", amount: 12000 },
+  "pt-single": { name: "Personal Training Einzeltermin", credits: 0, pt: 1, validDays: 60, link: "", amount: 11000 },
   "pt-5er": { name: "Personal Training 5er-Karte", credits: 0, pt: 5, validDays: 120, link: "plink_bJe8wPdIvgf51bq3v15EY02", amount: 50000 },
   "pt-10er": { name: "Personal Training 10er-Karte", credits: 0, pt: 10, validDays: 240, link: "plink_4gM9AT9sffb107m9Tp5EY03", amount: 90000 },
   "black-month": { name: "Black Month: 6 Monate Gym", credits: 0, pt: 0, validDays: 182, link: "", amount: 14900 },
@@ -109,6 +116,29 @@ async function handleBlackMonth(s: any, eventId: string) {
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
 }
+/* Personal Training: Datensatz je Sitzung anlegen (falls die Dankeseite schneller war, gibt es ihn schon) und einmal die Info an info@. */
+async function handlePtPurchase(s: any, productId: string, eventId: string) {
+  const p = PT_PRODUCTS[productId];
+  const email = normEmail(s.customer_details?.email || s.customer_email || "");
+  const name = String(s.customer_details?.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const phone = String(s.customer_details?.phone || "").slice(0, 40);
+  if (!email) { await markEvent(eventId); await sendStaffAlert(`PT-Kauf ohne E-Mail: ${p.name}`, [`Stripe-Sitzung ${s.id}, Betrag ${(s.amount_total || 0) / 100} €`, `Bitte in Stripe nachsehen, wer gezahlt hat.`]).catch(() => false); return json({ received: true, pt: true, ignored: "no email" }); }
+  const result = await withPtLock(s.id, async () => {
+    const rec = await createPtSessionIfNew({ sessionId: s.id, productId, productName: p.name, amount: (Number(s.amount_total) || p.amounts[0]) / 100, name, email, phone: phone || undefined, verifiedAt: new Date().toISOString() });
+    if (rec.purchaseMailAt) return { mailed: false, already: true };
+    const b = rec.booking && !rec.booking.deletedAt ? rec.booking : null;
+    const bookingLink = `${SITE}/shop/danke?p=${encodeURIComponent(productId)}&session_id=${encodeURIComponent(s.id)}`;
+    const mailed = await sendPtPurchaseMail({ productShort: p.short, productName: p.name, amount: rec.amount, name: rec.name, email: rec.email, phone: rec.phone || "", sessionId: s.id, bookingLink,
+      booked: b ? { start: b.start, coach: STAFF.find(x => x.key === b.staff)?.name } : null }).catch(e => { console.log("pt purchase mail", String(e)); return false; });
+    if (mailed) { const cur = (await getPtSession(s.id)) || rec; cur.purchaseMailAt = new Date().toISOString(); await savePtSession(cur); }
+    return { mailed, already: false };
+  });
+  /* Sperre belegt (Buchung läuft gerade): Ereignis nicht als erledigt markieren, Stripe stellt es erneut zu */
+  if (!result) return json({ error: "busy" }, 503);
+  await markEvent(eventId);
+  console.log(`stripe-webhook pt ${productId} ${s.id.slice(-8)} mail=${result.mailed}${result.already ? " (schon gemeldet)" : ""} ${ptFirst(name) ? "" : "ohne Namen"}`.trim());
+  return json({ received: true, pt: true, product: productId, mailed: result.mailed });
+}
 /* Produkt zur Checkout-Sitzung: Metadaten des Payment Links, sonst Betrag (die Beträge sind eindeutig). */
 function productFor(s: any): string {
   const md = s.metadata || {}; if (md.product_id && PRODUCTS[md.product_id]) return md.product_id;
@@ -130,7 +160,7 @@ export default async (req: Request) => {
   const payload = await req.text();
   if (!verify(payload, req.headers.get("stripe-signature") || "", secret)) return json({ error: "Signatur ungültig" }, 400);
   const event = JSON.parse(payload);
-  const HANDLED = ["checkout.session.completed", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
+  const HANDLED = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
   if (!HANDLED.includes(event.type)) return json({ received: true, ignored: event.type });
   if (await seenEvent(event.id)) return json({ received: true, duplicate: true });
   if (event.type === "invoice.payment_failed") { const m = await handlePaymentFailed(event.data.object); await markEvent(event.id); return json({ received: true, paymentFailed: m }); }
@@ -142,6 +172,8 @@ export default async (req: Request) => {
     return json({ received: true, membership: m });
   }
   const s = event.data.object; const md = s.metadata || {};
+  /* Lastschrift nachträglich bezahlt: bisher nur für Personal Training ausgewertet (Shop und Abos unverändert) */
+  if (event.type === "checkout.session.async_payment_succeeded" && !ptProductFor(s)) { await markEvent(event.id); return json({ received: true, ignored: "async payment, kein PT" }); }
   /* Membership per Karte: Abo-Sitzung mit unserem Checkout-Token */
   if (s.mode === "subscription" && s.client_reference_id && s.payment_status === "paid") {
     const m = await handleMembership(s); await markEvent(event.id);
@@ -151,6 +183,12 @@ export default async (req: Request) => {
   if (isBlackMonth(s)) {
     if (s.payment_status !== "paid") { await markEvent(event.id); console.log(`stripe-webhook black-month unbezahlt ${s.id}: ${s.payment_status}`); return json({ received: true, ignored: "black month not paid" }); }
     return handleBlackMonth(s, event.id);
+  }
+  /* Personal Training: nur bezahlte Einmalzahlungen, kein Ticket-Guthaben */
+  const ptId = ptProductFor(s);
+  if (ptId) {
+    if (s.payment_status !== "paid") { await markEvent(event.id); console.log(`stripe-webhook pt unbezahlt ${s.id.slice(-8)}: ${s.payment_status}`); return json({ received: true, ignored: "pt not paid yet" }); }
+    return handlePtPurchase(s, ptId, event.id);
   }
   const productId = productFor(s); const product = PRODUCTS[productId];
   if (s.mode === "subscription" || !product || s.payment_status !== "paid") { await markEvent(event.id); console.log(`stripe-webhook ignoriert ${s.id}: mode=${s.mode} product=${productId || "-"} status=${s.payment_status}`); return json({ received: true, ignored: "not a paid shop purchase" }); }

@@ -1,4 +1,4 @@
-/* Gemeinsamer Buchungskern für Onboarding (90 Min) und Probetraining (30 Min): freie Zeiten je Tag (immer live aus Google), Termin eintragen,
+/* Gemeinsamer Buchungskern für Onboarding (90 Min), Probetraining (30 Min) und Personal Training (45 Min, nur Nic, Peter, Boris): freie Zeiten je Tag (immer live aus Google), Termin eintragen,
    Kalenderlinks für den Kunden. Verfügbarkeit in ./onboarding.ts (computeSlots), Kalenderzugriff in ./gcal.ts.
 
    Schutz gegen Doppelbuchungen: Jede Buchung sperrt kurz alle 30-Minuten-Zellen, die ihr Termin berührt (Netlify Blobs, starke Konsistenz).
@@ -10,18 +10,21 @@ import { computeSlots, pickStaff, signData, unclearAt, KINDS, HORIZON_DAYS, STEP
 import { loadCalData } from "./onboarding-live";
 import { acquireLock, releaseLock, getOnboarding, saveOnboarding, type OnboardingRecord } from "./store";
 
-export interface Person { name: string; email: string; phone?: string; offer?: string; ref?: string; notes?: string[] }
+/** tags: zusätzliche private Markierungen am Kalendereintrag (z. B. gehashte Stripe-Sitzung beim Personal Training, für die Wiederfindung). */
+export interface Person { name: string; email: string; phone?: string; offer?: string; ref?: string; notes?: string[]; tags?: Record<string, string> }
 export type BookResult = { ok: true; start: string; end: string; staff: Staff; eventId: string; calendarId: string; uncertain: string[] } | { ok: false; status: number; error: string };
 
 const STEP = STEP_MIN * 60000;
-const durationMs = (kind: Kind) => Math.ceil(KINDS[kind].durationMin / STEP_MIN) * STEP;
+/** Dauer genau wie angegeben (PT 45 Minuten). Starts liegen im 30-Minuten-Raster, gesperrt werden alle Zellen, die der Termin berührt. */
+const durationMs = (kind: Kind) => KINDS[kind].durationMin * 60000;
+const slotOpts = (kind: Kind) => ({ durationMin: KINDS[kind].durationMin, leadHours: KINDS[kind].leadHours, staff: KINDS[kind].staff, lastResort: KINDS[kind].lastResort });
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 export const GONE = "Diese Zeit ist gerade weggegangen. Bitte wähle eine andere.";
 
 /** Freie Starts der nächsten drei Wochen, je Berliner Tag. Mitarbeiter werden nicht herausgegeben. */
 export async function freeByDay(kind: Kind, now = new Date()) {
-  const k = KINDS[kind]; const to = new Date(now.getTime() + HORIZON_DAYS * 86400000);
-  const slots = computeSlots(await loadCalData(now, to), { from: now, to, now, durationMin: k.durationMin, leadHours: k.leadHours });
+  const to = new Date(now.getTime() + HORIZON_DAYS * 86400000);
+  const slots = computeSlots(await loadCalData(now, to), { from: now, to, now, ...slotOpts(kind) });
   const byDay: Record<string, { start: string; end: string }[]> = {};
   for (const s of slots) (byDay[berlinDate(new Date(s.start))] ||= []).push({ start: s.start, end: s.end });
   return byDay;
@@ -69,7 +72,7 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
     const day = berlinDate(new Date(startMs)); const from = berlinToDate(day, "00:00"), to = berlinToDate(addDays(day, 1), "00:00");
     let data;
     try { data = await loadCalData(from, to); } catch (e) { console.log(`${kind}-book load`, String(e)); return { ok: false, status: 502, error: "Kalender gerade nicht erreichbar. Bitte gleich noch einmal versuchen." }; }
-    const slot = computeSlots(data, { from, to, durationMin: k.durationMin, leadHours: k.leadHours }).find(s => s.start === start);
+    const slot = computeSlots(data, { from, to, ...slotOpts(kind) }).find(s => s.start === start);
     const staff = slot && pickStaff(slot);
     if (!slot || !staff) return { ok: false, status: 409, error: GONE };
     const uncertain = slot.uncertain ? unclearAt(data, start, end) : [];
@@ -78,9 +81,11 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
       uncertain.length ? `Bitte prüfen: gleichzeitig ohne sicheren Coach im Kalender: ${uncertain.join(", ")}` : "", ...(p.notes || [])].filter(Boolean);
     let ev: any;
     try {
-      ev = await insertEvent(k.calendar, { summary: `${p.name} - ${k.label} (${staff.name})`, description: lines.join("\n"), location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
+      /* Personal Training (Boris 29.11.2026): "Personal Training Vorname Nachname (Coach, Produkt)" */
+      const summary = kind === "personal-training" ? `${k.label} ${p.name} (${staff.name}${p.offer ? ", " + p.offer : ""})` : `${p.name} - ${k.label} (${staff.name})`;
+      ev = await insertEvent(k.calendar, { summary, description: lines.join("\n"), location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
         start: { dateTime: start, timeZone: "Europe/Berlin" }, end: { dateTime: end, timeZone: "Europe/Berlin" },
-        extendedProperties: { private: { source: k.source, staff: staff.key, email: p.email.trim().toLowerCase(), kind } } });
+        extendedProperties: { private: { ...(p.tags || {}), source: k.source, staff: staff.key, email: p.email.trim().toLowerCase(), kind } } });
     } catch (e) { console.log(`${kind}-book insert`, String(e)); return { ok: false, status: 502, error: "Termin konnte nicht eingetragen werden. Bitte gleich noch einmal versuchen." }; }
     return { ok: true, start, end, staff, eventId: ev.id, calendarId: k.calendar, uncertain };
   } finally { await release().catch(() => {}); }
@@ -88,8 +93,12 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
 
 /** Website-Termin dieses Kunden in der Zukunft (z. B. nach abgebrochener Antwort schon eingetragen). */
 export async function findWebsiteBooking(kind: Kind, email: string): Promise<{ id: string; start: string; end: string; staff?: string } | null> {
+  return findWebsiteBookingBy(kind, `email=${email.trim().toLowerCase()}`);
+}
+/** Wie findWebsiteBooking, aber über eine beliebige private Markierung ("schluessel=wert"), z. B. die gehashte Stripe-Sitzung. */
+export async function findWebsiteBookingBy(kind: Kind, property: string): Promise<{ id: string; start: string; end: string; staff?: string } | null> {
   const k = KINDS[kind], now = new Date();
-  const items = await listEvents(k.calendar, now, new Date(now.getTime() + (HORIZON_DAYS + 2) * 86400000), { privateExtendedProperty: `email=${email.trim().toLowerCase()}` });
+  const items = await listEvents(k.calendar, now, new Date(now.getTime() + (HORIZON_DAYS + 2) * 86400000), { privateExtendedProperty: property });
   const ev = items.filter(e => e.extendedProperties?.private?.source === k.source && e.start?.dateTime).sort((a, b) => Date.parse(a.start.dateTime) - Date.parse(b.start.dateTime))[0];
   return ev ? { id: ev.id, start: new Date(ev.start.dateTime).toISOString(), end: new Date(ev.end.dateTime).toISOString(), staff: ev.extendedProperties?.private?.staff } : null;
 }
@@ -110,23 +119,25 @@ export async function currentBooking(email: string, kind: Kind = "onboarding"): 
 }
 /** Antwort für die Seite: gebuchter Termin mit Coach-Vorname und Kalenderlinks. */
 export const bookedView = (rec: { start: string; end: string; staff?: string; kind?: string }) => {
-  const kind: Kind = rec.kind === "probetraining" ? "probetraining" : "onboarding";
+  const kind: Kind = rec.kind === "probetraining" || rec.kind === "personal-training" ? rec.kind : "onboarding";
   return { start: rec.start, end: rec.end, coach: STAFF.find(s => s.key === rec.staff)?.name, google: googleCalLink(kind, rec.start, rec.end), ics: icsLink(kind, rec.start, rec.end) };
 };
 
 /* ---------- Kalender des Kunden: Google-Vorlage und .ics (Apple, Outlook) ---------- */
-const TITLES: Record<Kind, string> = { onboarding: "Onboarding bei SKILL CGN", probetraining: "Probetraining bei SKILL CGN" };
-const DETAILS = "Mitbringen: Sportklamotten und saubere Sportschuhe. Handtuch, Getränke und Dusche haben wir. Fragen: WhatsApp 0176 10877603.";
+const TITLES: Record<Kind, string> = { onboarding: "Onboarding bei SKILL CGN", probetraining: "Probetraining bei SKILL CGN", "personal-training": "Personal Training bei SKILL CGN" };
+const DETAILS_DEFAULT = "Mitbringen: Sportklamotten und saubere Sportschuhe. Handtuch, Getränke und Dusche haben wir. Fragen: WhatsApp 0176 10877603.";
+const DETAILS_PT = "45 Minuten 1:1 mit deinem Coach. Mitbringen: Sportklamotten und saubere Trainingsschuhe. Handtuch, Getränke und Dusche haben wir. Folgetermine stimmst du mit deinem Coach ab. Fragen: WhatsApp 0176 10877603.";
+const details = (kind: Kind) => (kind === "personal-training" ? DETAILS_PT : DETAILS_DEFAULT);
 const ADDRESS = "SKILL CGN, Herzogstraße 16-20, 50667 Köln";
 const stamp = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 export function googleCalLink(kind: Kind, start: string, end: string) {
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(TITLES[kind])}&dates=${stamp(start)}/${stamp(end)}&location=${encodeURIComponent(ADDRESS)}&details=${encodeURIComponent(DETAILS + " skill-studios.com")}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(TITLES[kind])}&dates=${stamp(start)}/${stamp(end)}&location=${encodeURIComponent(ADDRESS)}&details=${encodeURIComponent(details(kind) + " skill-studios.com")}`;
 }
 export function icsLink(kind: Kind, start: string, end: string) { return `${SITE}/api/termin.ics?d=${signData({ k: kind, s: start, e: end })}`; }
 export function icsFile(kind: Kind, start: string, end: string) {
   const esc = (t: string) => t.replace(/[,;\\]/g, m => "\\" + m);
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SKILL CGN//Termine//DE", "METHOD:PUBLISH", "BEGIN:VEVENT",
     `UID:${stamp(start)}-${kind}@skill-studios.com`, `DTSTAMP:${stamp(new Date().toISOString())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
-    `SUMMARY:${esc(TITLES[kind])}`, `LOCATION:${esc(ADDRESS)}`, `DESCRIPTION:${esc(DETAILS)}`,
+    `SUMMARY:${esc(TITLES[kind])}`, `LOCATION:${esc(ADDRESS)}`, `DESCRIPTION:${esc(details(kind))}`,
     "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", `DESCRIPTION:${esc(TITLES[kind])}`, "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
 }

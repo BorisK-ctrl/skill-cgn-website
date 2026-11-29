@@ -1,5 +1,6 @@
 /*
  * Termine mit Coach (Boris, 14.11. und 18.11.2026): Onboarding 90 Minuten nach dem Abschluss, Probetraining 30 Minuten.
+ * Personal Training (Boris, 29.11.2026): erster Termin 45 Minuten direkt nach dem Kauf im Shop, nur Nic, Peter und Boris (Boris nur, wenn sonst keiner frei ist).
  * Reine Logik ohne Netzwerk, damit sie gegen echte Kalenderdaten testbar ist (scripts/test-onboarding-slots.mjs). Google-Zugriff in ./gcal.ts,
  * Laden der Kalender in ./onboarding-live.ts. Freie Zeiten werden bei jedem Aufruf frisch berechnet: gelöschte Kurse geben die Zeit sofort frei.
  *
@@ -32,29 +33,36 @@ export const STAFF: Staff[] = [
  *  Ein Kurs mit einem Namen, der hier fehlt, belegt vorsichtshalber einen freien Coach. Neue Kolleginnen und Kollegen hier ergänzen. */
 export const OTHERS = ["Antonia", "Toni", "Mario", "Saidu", "Fabian", "Catharina", "Paul", "Silvana", "Tommy", "Leon", "Sina", "Nathalie", "Sanja", "Denise"];
 
+/** Kalender "Personal Training": Ziel der Erstbuchung nach dem PT-Kauf und (über appointments) Blocker für die Coaches. */
+const PT_CALENDAR = (process.env.BOOKING_CAL_PT || "").trim() || "c_f9556f6198dac5de06bc51d128a672ee696e468524829e67f2838f4f0b3bcb4a@group.calendar.google.com";
 export const CALENDARS = {
   service: "c_03da334cdae727c1bbc66f80fdf15ba4b89ff4373699a4a49604d654a7fb5b53@group.calendar.google.com",
   /* "SKILL Classes" (aus Magicline, Zeile "Coach:") und "Classes " (Kursplan von Hand, Titel "HYROX Noah"). Beide, weil sie voneinander abweichen. */
   classes: ["c_7cc0ae41a2adbe7729eb7e814141aa9506940dea0351dae300a6caa33cb1a916@group.calendar.google.com", "c_a1bb5580b8a05bf5ce6c96d5177ff0ab586604d45063e344a96a731c500a44e7@group.calendar.google.com"],
   onboarding: "c_9251c5d9f2fdb7bf2dd82c0e8614a83f5271de3f3df7ce73417c8c572892e9bd@group.calendar.google.com",
   probetraining: "c_e279c7fea8188faef6b25641272f630312cde07f505ffcabfb4f1bc3117a4d15@group.calendar.google.com",
+  pt: PT_CALENDAR,
   /* Urlaub, Urlaub Coaches */
   absences: ["c_5ebef3d12c85fb6383f61f5b1da9f4ff17ced0381db9a6884aca28d8aa237329@group.calendar.google.com", "c_7f486f3269c0fafd67cb6ba6f016b105dbbefbf914005dcc33db5f3820c83540@group.calendar.google.com"],
   /* Onboarding, Probetraining, Personal Training, Erstgespräch, Six Week onboarding, info@ (dort landen die Buchungen der Google-Terminseite) */
   appointments: ["c_9251c5d9f2fdb7bf2dd82c0e8614a83f5271de3f3df7ce73417c8c572892e9bd@group.calendar.google.com", "c_e279c7fea8188faef6b25641272f630312cde07f505ffcabfb4f1bc3117a4d15@group.calendar.google.com",
-    "c_f9556f6198dac5de06bc51d128a672ee696e468524829e67f2838f4f0b3bcb4a@group.calendar.google.com", "c_a9779d468a029e3f51ee3f46f4d199b4540f92eb4056cdd8cbca56747ae6cb89@group.calendar.google.com",
+    PT_CALENDAR, "c_a9779d468a029e3f51ee3f46f4d199b4540f92eb4056cdd8cbca56747ae6cb89@group.calendar.google.com",
     "c_fdeef1e9e7a842a331724120ca2c94b407e98294f721e42ca127ea6c3be7a152@group.calendar.google.com", "info@skill-studios.com"],
 };
 /** Eigene Kalender der Coaches, nur Frei/Gebucht (Google freeBusy): was dort beschäftigt ist, blockt den Coach. */
 export const PERSONAL: Record<string, string[]> = { boris: ["boris.k@skill-studios.com"] };
 
 export const STEP_MIN = 30, HORIZON_DAYS = 21;
-/** Terminarten: Dauer, Vorlauf, Zielkalender, Markierung der Website-Einträge. */
-export const KINDS = {
+/** Terminart: Dauer, Vorlauf, Zielkalender, Markierung der Website-Einträge. staff = nur diese Coaches (sonst alle aus STAFF),
+ *  lastResort = diese Coaches nur, wenn kein anderer frei ist. */
+export interface KindDef { label: string; calendar: string; durationMin: number; leadHours: number; source: string; staff?: readonly string[]; lastResort?: readonly string[] }
+export type Kind = "onboarding" | "probetraining" | "personal-training";
+export const KINDS: Record<Kind, KindDef> = {
   onboarding: { label: "Onboarding", calendar: CALENDARS.onboarding, durationMin: 90, leadHours: 12, source: "website-onboarding" },
   probetraining: { label: "Probetraining", calendar: CALENDARS.probetraining, durationMin: 30, leadHours: 3, source: "website-probetraining" },
-} as const;
-export type Kind = keyof typeof KINDS;
+  "personal-training": { label: "Personal Training", calendar: CALENDARS.pt, durationMin: 45, leadHours: 12, source: "website-pt", staff: ["nic", "peter", "boris"], lastResort: ["boris"] },
+};
+export const isKind = (k: unknown): k is Kind => typeof k === "string" && Object.prototype.hasOwnProperty.call(KINDS, k);
 export const SOURCES: string[] = Object.values(KINDS).map(k => k.source);
 
 /** Google-Kalender-Termin, so wie events.list ihn liefert (nur die Felder, die hier zählen). calendarId setzt der Lader. */
@@ -162,20 +170,24 @@ export function buildModel(d: CalData): Model {
   return { shifts, busy, blocked, generic, load, notes };
 }
 
-/** Buchbare Starts im Zeitraum. Je Start die freien Coaches, sortiert nach Vorrang (wenigste Termine am Tag, dann Reihenfolge in STAFF). */
-export function computeSlots(d: CalData, o: { from: Date; to: Date; now?: Date; durationMin: number; leadHours: number; stepMin?: number }): OnbSlot[] {
+/** Buchbare Starts im Zeitraum. Je Start die freien Coaches, sortiert nach Vorrang (wenigste Termine am Tag, dann Reihenfolge in STAFF).
+ *  Starts liegen immer im Raster (30 Minuten), die Dauer ist genau durationMin (45 Minuten PT: 10:00 bis 10:45, nächster Start 11:00).
+ *  staff: nur diese Coaches (z. B. Personal Training), lastResort: diese Coaches ans Ende (nur, wenn kein anderer frei ist). */
+export function computeSlots(d: CalData, o: { from: Date; to: Date; now?: Date; durationMin: number; leadHours: number; stepMin?: number; staff?: readonly string[]; lastResort?: readonly string[] }): OnbSlot[] {
   const m = buildModel(d);
   const step = (o.stepMin ?? STEP_MIN) * 60000;
-  const dur = Math.ceil(o.durationMin / (o.stepMin ?? STEP_MIN)) * step; // Dauer immer ein Vielfaches des Rasters
+  const dur = o.durationMin * 60000;
+  const pool = o.staff?.length ? STAFF.filter(s => o.staff!.includes(s.key)) : STAFF;
+  const last = (k: string) => (o.lastResort?.includes(k) ? 1 : 0);
   const now = (o.now ?? new Date()).getTime();
   const earliest = Math.max(o.from.getTime(), now + o.leadHours * 3600000), latest = Math.min(o.to.getTime(), now + (HORIZON_DAYS + 1) * DAY);
   const starts = new Set<number>();
-  for (const k in m.shifts) for (const sh of m.shifts[k]) for (let t = Math.ceil(sh.s / step) * step; t + dur <= sh.e; t += step) if (t >= earliest && t + dur <= latest) starts.add(t);
+  for (const st of pool) for (const sh of m.shifts[st.key]) for (let t = Math.ceil(sh.s / step) * step; t + dur <= sh.e; t += step) if (t >= earliest && t + dur <= latest) starts.add(t);
   const out: OnbSlot[] = [];
   for (const t of [...starts].sort((a, b) => a - b)) {
     const slot = { s: t, e: t + dur }, day = berlinDate(new Date(t));
-    const free = STAFF.filter(st => !m.blocked.has(st.key) && m.shifts[st.key].some(sh => sh.s <= slot.s && sh.e >= slot.e) && !m.busy[st.key].some(b => overlaps(b, slot)))
-      .sort((a, b) => (m.load[a.key][day] || 0) - (m.load[b.key][day] || 0)).map(st => st.key);
+    const free = pool.filter(st => !m.blocked.has(st.key) && m.shifts[st.key].some(sh => sh.s <= slot.s && sh.e >= slot.e) && !m.busy[st.key].some(b => overlaps(b, slot)))
+      .sort((a, b) => last(a.key) - last(b.key) || (m.load[a.key][day] || 0) - (m.load[b.key][day] || 0)).map(st => st.key);
     const unknown = m.generic.filter(g => overlaps(g, slot)).length;
     if (free.length > unknown) out.push({ start: new Date(slot.s).toISOString(), end: new Date(slot.e).toISOString(), staff: free, uncertain: unknown > 0 });
   }
@@ -191,7 +203,7 @@ export function unclearAt(d: CalData, start: string, end: string): string[] {
 
 /* ---------- Link-Token: verschlüsselt (AES-256-GCM, Schlüssel aus ONBOARDING_SECRET). In der URL stehen keine Kundendaten. ---------- */
 /** s=1: selbst ausgestellt auf einer offenen Seite (/probetraining, /onboarding ohne Link), E-Mail nicht bestätigt: keine Auskunft über Termine */
-export interface OnbToken { n: string; e: string; p?: string; o?: string; r?: string; k?: Kind; s?: 1; x: number }
+export interface OnbToken { n: string; e: string; p?: string; o?: string; r?: string; k?: Exclude<Kind, "personal-training">; s?: 1; x: number }
 const SECRET = () => (process.env.ONBOARDING_SECRET || "").trim();
 const key = () => createHash("sha256").update("skill-onboarding-token:" + SECRET()).digest();
 export function signToken(t: Omit<OnbToken, "x">, days = 60): string {
