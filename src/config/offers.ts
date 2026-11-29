@@ -20,15 +20,15 @@ export const TARIF_OFFERS: readonly TarifOffer[] = [
   { key: "gym", name: "GYM", claim: "Du trainierst allein.", bundleEnv: "VITE_BUNDLE_GYM", highlight: false, kurse: false,
     items: ["Gym, Dusche, Getränke, Handtuch.", "Körperscan zum Start."],
     compare: { scan: "Zum Start", kurse: "Keine", parken: "Nein" },
-    memberPrices: { extraKurs: "15 €", personalTraining: "100 €", freund: "10 €" } },
+    memberPrices: { extraKurs: "15 €", personalTraining: "normal", freund: "10 €" } },
   { key: "skill", name: "SKILL", claim: "Wir messen deinen Fortschritt.", bundleEnv: "VITE_BUNDLE_SKILL", highlight: true, kurse: true,
     items: ["Alles aus GYM.", "4 Kurse im Monat.", "Alle 2 Monate Körperscan und Gespräch mit dem Coach."],
     compare: { scan: "Alle 2 Monate", kurse: "4", parken: "Nein" },
-    memberPrices: { extraKurs: "12 €", personalTraining: "90 €", freund: "10 €" } },
+    memberPrices: { extraKurs: "12 €", personalTraining: "normal", freund: "10 €" } },
   { key: "performance", name: "PERFORMANCE", claim: "Dein Coach begleitet dich.", bundleEnv: "VITE_BUNDLE_PERFORMANCE", highlight: false, kurse: true,
     items: ["Alles aus SKILL.", "8 Kurse im Monat.", "Jeden Monat Körperscan und Gespräch mit dem Coach.", "2 Stunden Parken bei jedem Besuch."],
     compare: { scan: "Jeden Monat", kurse: "8", parken: "2 Stunden je Besuch" },
-    memberPrices: { extraKurs: "11 €", personalTraining: "80 €", freund: "gratis" } },
+    memberPrices: { extraKurs: "11 €", personalTraining: "10 % Rabatt", freund: "gratis" } },
 ] as const;
 
 /** Reihenfolge mobil: SKILL zuerst, dann PERFORMANCE, dann GYM. Desktop: Reihenfolge von TARIF_OFFERS. */
@@ -45,7 +45,7 @@ export const FIRST_MONTH_FREE = "Erster Monat 0 €";
 /** Zeilen der Mitgliederpreise, Normalpreis steht in der Bezeichnung. */
 export const MEMBER_PRICE_ROWS: readonly { label: string; key: keyof MemberPrices }[] = [
   { label: "Extra-Kurs, normal 20 €", key: "extraKurs" },
-  { label: "Personal Training, normal 100 €", key: "personalTraining" },
+  { label: "Personal Training, 45 Minuten, normal 110 €", key: "personalTraining" },
   { label: "Freund mitbringen, 1 Mal im Monat", key: "freund" },
 ];
 

@@ -21,14 +21,14 @@ export const SHOP_PRODUCTS: ShopProduct[] = [
     features: ["5 Kurse deiner Wahl", "Gültig für 6 Wochen", "Alle Formate verfügbar", "Trainingshandtuch inklusive", "18 € pro Kurs statt 20 €"], paymentLink: "https://buy.stripe.com/4gM14ncEr4wn2fuc1x5EY01" },
   { id: "10-pass", name: "10 Pass", description: "10 Kurse. Maximale Flexibilität zum besten Preis pro Einheit.", price: 17000, category: "pass",
     features: ["10 Kurse deiner Wahl", "Gültig für 12 Wochen", "Alle Formate verfügbar", "Trainingshandtuch inklusive", "17 € pro Kurs statt 20 €"], paymentLink: "https://buy.stripe.com/8x28wP0VJ9QH7zO9Tp5EY05" },
-  /* Personal Training (Stand 2026-10-08, Boris): Einzelstunde 60 Min 120 €, 5er- und 10er-Karte je 45 Min, 10er 900 €.
-     Immer inklusive: Kennenlernen mit komplettem Assessment, Anamnese, Trainingsprogramm, Erfolgsversprechen mit Geld-zurück-Garantie. */
-  { id: "pt-single", name: "Einzelstunde", description: "1 × 60 Minuten 1:1", price: 12000, category: "pt", perUnit: "60 Minuten, einmalig",
-    features: ["60 Minuten 1:1 mit Boris", "Assessment und Anamnese inklusive", "Dein Trainingsprogramm", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/3cIcN50VJd2TcU8d5B5EY06" },
+  /* Personal Training (Stand 2026-11-29, Boris): immer 45 Min, inklusive 3D Scan und Trainingsplanung für 6 Wochen. Einzeln 110 €, 5er 500 €, 10er 900 €.
+     Coaches Nic, Peter, Boris. Geld-zurück-Garantie: Entscheidung Boris offen. Einzelstunde: Stripe-Link steht noch auf 120 €, neuer Link mit 110 € fehlt. */
+  { id: "pt-single", name: "Einzelstunde", description: "1 × 45 Minuten 1:1", price: 12000, category: "pt", perUnit: "45 Minuten, einmalig",
+    features: ["45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/3cIcN50VJd2TcU8d5B5EY06" },
   { id: "pt-5er", name: "5er-Karte", description: "5 × 45 Minuten 1:1", price: 50000, category: "pt", perUnit: "100 € je Einheit à 45 Minuten",
-    features: ["5 × 45 Minuten 1:1 mit Boris", "Assessment und Anamnese inklusive", "Dein Trainingsprogramm", "Check-ins zwischen den Einheiten", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/bJe8wPdIvgf51bq3v15EY02" },
+    features: ["5 × 45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/bJe8wPdIvgf51bq3v15EY02" },
   { id: "pt-10er", name: "10er-Karte", description: "10 × 45 Minuten 1:1", price: 90000, category: "pt", popular: true, perUnit: "90 € je Einheit à 45 Minuten",
-    features: ["10 × 45 Minuten 1:1 mit Boris", "Assessment und Anamnese inklusive", "Dein Trainingsprogramm", "Check-ins und Scan zur Kontrolle", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/4gM9AT9sffb107m9Tp5EY03" },
+    features: ["10 × 45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/4gM9AT9sffb107m9Tp5EY03" },
 ];
 export const shopPrice = (cents: number) => `${(cents / 100).toLocaleString("de-DE", { minimumFractionDigits: cents % 100 ? 2 : 0 })} €`;
 export const findProduct = (id: string | null) => SHOP_PRODUCTS.find(p => p.id === id) || null;
