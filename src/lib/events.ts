@@ -1,6 +1,7 @@
 /* Klick-Ereignisse für Meta und Google, benannt nach Ziel (cta_probetraining_hero …).
    Nur nach Cookie-Zustimmung: fbq und gtag existieren erst dann. Einmal je Sitzung, mit UTM-Parametern der Sitzung. */
 import { trackCustomOnce } from "./pixel";
+import { testModeSilent } from "./testmode";
 
 /** UTM-Parameter beim ersten Aufruf merken (Sitzung), damit spätere Klicks die Quelle behalten. */
 export function utmParams(): Record<string, string> {
@@ -90,7 +91,8 @@ function onceKey(name: string) { try { const k = "skill-ev-" + name; if (session
 
 /** Ereignis an Meta (benutzerdefiniert) und Google (gtag event). */
 export function trackEvent(name: string, params: Record<string, unknown> = {}) {
-  if (typeof window === "undefined") return;
+  /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): weder Meta noch Google */
+  if (typeof window === "undefined" || testModeSilent()) return;
   const data = { ...utmParams(), ...params };
   trackCustomOnce(name, name, data);
   if (window.gtag && onceKey("g-" + name)) window.gtag("event", name, data);

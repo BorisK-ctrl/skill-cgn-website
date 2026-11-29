@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { WHATSAPP } from "@/lib/magicline";
 import { useBlackMonthActive } from "@/lib/blackmonth";
 import { usePromo } from "@/lib/blackweek";
+import { useStart39Active, useTarifeActive } from "@/lib/useCampaigns";
 
 const baseLinks = [
   { href: "/classes", label: "Classes" },
@@ -14,17 +15,33 @@ const baseLinks = [
   { href: "/shop", label: "Shop" },
   { href: "/start39", label: "START 39" },
 ];
+/* Ab 1.12.2026 (Tarifleiter, src/config/offers.ts): "Mitgliedschaft" auf /mitgliedschaft statt "Memberships", START 39 nur solange es läuft
+   (src/lib/campaigns.ts). Der gelbe Knopf wirbt dann für SKILL (usePromo). */
+const tarifeLinks = [
+  { href: "/classes", label: "Classes" },
+  { href: "/mitgliedschaft", label: "Mitgliedschaft" },
+  { href: "/probetraining", label: "Probetraining" },
+  { href: "/personal-training", label: "Personal Training" },
+  { href: "/shop", label: "Shop" },
+];
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
   const promo = usePromo();
-  /* START 39 nur im Menü, solange es das beworbene Angebot ist: nicht während Black Week (nur ein Angebot), nicht mehr ab 1.12.2026 (src/lib/campaigns.ts) */
-  const links = promo.key === "start39" ? baseLinks : baseLinks.filter(l => l.href !== "/start39");
+  const tarife = useTarifeActive(), start39 = useStart39Active();
+  /* START 39 nur im Menü, solange es das beworbene Angebot ist: nicht während Black Week (nur ein Angebot). Ab 1.12.2026 neue Leiste,
+     START 39 darin, solange es läuft. */
+  const links = tarife ? [...tarifeLinks, ...(start39 ? [{ href: "/start39", label: "START 39" }] : [])]
+    : promo.key === "start39" ? baseLinks : baseLinks.filter(l => l.href !== "/start39");
   const navLinks = useBlackMonthActive() ? [{ href: "/blackmonth", label: "Black Month" }, ...links] : links;
-  /* Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
+  /* Ab 1.12.2026 steht START 39, solange es läuft, auch am Rechner im Menü (Auftrag Abschnitt 3: erst ab dem Ende weg aus Menü, Footer und
+     Startseite). START 39, "Mitgliedschaft" und "Probetraining" zusammen passten bei 1440 px nicht in die Leiste, der gelbe Knopf SKILL fiel
+     hinaus (Prüfung 29.11.2026). Deshalb weicht am Rechner in dieser Zeit das Probetraining. Es bleibt im Menü am Handy, im Footer, im Hero
+     der Startseite und auf /mitgliedschaft, und kommt in die Leiste zurück, sobald START 39 endet.
+     Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
-  const desktopLinks = navLinks.filter(l => l.href !== promo.path);
+  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
 
   return (

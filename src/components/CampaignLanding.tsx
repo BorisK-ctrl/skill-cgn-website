@@ -73,6 +73,7 @@ export interface LandingProps {
   image?: { src: string; alt: string };
   video?: { src: string; poster: string; label: string };
   compactIncluded?: boolean;  // Handy: Leistungen als kurze Häkchen-Liste, Preisbalken nur am Rechner
+  topBar?: ReactNode;          // Balken ganz oben über dem Logo, z. B. "START 39 endet am …" mit Countdown (src/components/Start39Notice.tsx)
   ctaEarly?: boolean;          // Knopf schon direkt unter Preis/Timer (Handy: im ersten Bildschirm)   // eigenes Hochkant-Video statt Bild/Kampagnenvideo, auch mobil   // Bild statt Kampagnenvideo (das Video zeigt "START FOR 39€", passt nicht zu anderen Angeboten)
 }
 
@@ -119,6 +120,7 @@ export default function CampaignLanding(p: LandingProps) {
 
   return (
     <main className="campaign-page bg-black text-white">
+      {p.topBar}
       <header className="border-b border-white/10 bg-black">
         <div className="mx-auto flex max-w-[1480px] flex-col gap-2 px-5 py-4 md:flex-row md:items-center md:justify-between md:px-10">
           <div className="flex items-center justify-between gap-4">

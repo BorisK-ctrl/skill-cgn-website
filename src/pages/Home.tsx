@@ -7,6 +7,10 @@
  * Black Month (bis 30.11.2026): Banner kommt global aus dem Layout und ersetzt so lange den START-39-Banner; dazu Hero-Knopf und Karte vor den Preisen.
  * Ab 1.12.2026 gibt es START 39 nicht mehr (src/lib/campaigns.ts): keine START-39-Karte, keine START-39-Sätze in der FAQ, Banner, Hero-Knopf
  * und feste Leiste werben für das Probetraining (usePromo).
+ * Ab 1.12.2026 gilt außerdem die Tarifleiter GYM, SKILL, PERFORMANCE (src/config/offers.ts, Auftrag Tarife 2027): Preise sind die Karten
+ * von /mitgliedschaft (src/components/TariffCards.tsx, SKILL hervorgehoben), Banner, Hero-Knopf und feste Leiste werben für SKILL (usePromo),
+ * der Parkblock fällt weg (Parken gibt es nur in PERFORMANCE), die FAQ nennt die neuen Tarife. Läuft START 39 noch, steht der Hinweis unter
+ * den Karten. Vorher bleibt alles wie bisher.
  */
 import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, MapPin, Clock, Phone, Star, Check, CalendarDays, ScanLine, Users, GlassWater, ShowerHead, Dumbbell, Bike, Zap } from "lucide-react";
@@ -25,8 +29,12 @@ import PromoVideo from "@/components/PromoVideo";
 import { trackCta } from "@/lib/events";
 import { useBlackMonthActive } from "@/lib/blackmonth";
 import { useBlackWeekActive, usePromo, blackWeekPrices, useDaysLeft } from "@/lib/blackweek";
-import { useStart39Active } from "@/lib/useCampaigns";
+import { useStart39Active, useTarifeActive } from "@/lib/useCampaigns";
 import { GYM_ONLY_FEATURES } from "@/components/BlackWeekCard";
+import { useTariffs } from "@/lib/useTariffs";
+import TariffCards, { TariffNotes, tariffHeadline } from "@/components/TariffCards";
+import { Start39Hint } from "@/components/Start39Notice";
+import { PARKING_FAQ } from "@/config/offers";
 
 // ─── Daten ────────────────────────────────────────────────────────────────────
 
@@ -74,8 +82,18 @@ const included = [
 
 const formatsLine = [["SKILL I", "format-skill-i"], ["SKILL II", "format-skill-ii"], ["HYROX", "hyrox"], ["RAW", "format-raw"], ["ATHX", "format-athx"]] as const;
 
-/* FAQ, auch als FAQPage-JSON-LD. Ab 1.12.2026 ohne START 39 (src/lib/campaigns.ts), bis dahin unverändert. */
-const faqFor = (start39: boolean) => [
+/* FAQ, auch als FAQPage-JSON-LD. Ab 1.12.2026 ohne START 39 (src/lib/campaigns.ts), bis dahin unverändert.
+   Ab 1.12.2026 (neue Tarifleiter) Tarif, Kündigung und Parken für GYM, SKILL, PERFORMANCE, ohne Aussage zu Aufnahmegebühr und geschenktem Monat
+   (die hängen an den Magicline-Daten und stehen bei den Karten). */
+/* Schlüssel = bisherige Frage, Wert = Frage und Antwort ab 1.12.2026. Parken: Frage und Antwort aus src/config/offers.ts (PARKING_FAQ), die
+   Antwort wörtlich aus dem Auftrag, dass Parken nur in PERFORMANCE gilt, steht in der Frage. */
+const FAQ_TARIFE: Record<string, { q: string; a: string }> = {
+  "Welcher Tarif passt zu mir?": { q: "Welcher Tarif passt zu mir?", a: "GYM, wenn du allein trainierst. SKILL, wenn wir deinen Fortschritt messen sollen, mit 4 Kursen im Monat. PERFORMANCE, wenn dein Coach dich begleiten soll, mit 8 Kursen im Monat." },
+  "Kann ich monatlich kündigen?": { q: "Kann ich monatlich kündigen?", a: "Ja. Jeder Tarif ist monatlich kündbar. Preise und Laufzeiten siehst du bei den Tarifen." },
+  [PARKING.faqQ]: { q: PARKING_FAQ.q, a: PARKING_FAQ.a },
+};
+const faqFor = (start39: boolean, neu = false) => neu ? faqBase(false).map(f => FAQ_TARIFE[f.q] ?? f) : faqBase(start39);
+const faqBase = (start39: boolean) => [
   { q: "Was passiert beim Probetraining?", a: "Du wählst online einen Termin, kommst ins Gym und trainierst 30 Minuten mit einem Coach. Der 3D Körperscan ist inklusive, du siehst deinen Startpunkt in Zahlen. Kostenlos und unverbindlich." },
   { q: "Ist SKILL CGN für Anfänger geeignet?", a: "Ja. Du musst nicht fit sein, um anzufangen. Der Coach passt jede Class an dein Level an. Wichtig ist nur, dass du anfängst." },
   { q: "Welcher Tarif passt zu mir?", a: start39
@@ -119,8 +137,14 @@ const ORDER: Section[] = ["hero", "gym", "coaches", "warum", "reviews", "blackmo
 const BW_HERO_TEXT = "Trainier, wann es dir passt: morgens ab 7, unter der Woche bis 22 Uhr. Hanteln, Geräte, Sprintbahn, alles da. Dusche, Getränke und Handtuch inklusive. Zum Start zeigt dir der 3D Scan, wo du stehst. Passt es nicht, kündigst du zum nächsten Monat.";
 
 export default function Home() {
-  usePageMeta("SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt", "Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt, Parken inklusive. Probetraining kostenlos.");
+  const neu = useTarifeActive(); // Tarifleiter GYM, SKILL, PERFORMANCE ab 1.12.2026
+  /* Description wie in src/routes.ts: ab 1.12.2026 ohne "Parken inklusive" (Parken nur in PERFORMANCE) */
+  usePageMeta("SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt", neu
+    ? "Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt. Probetraining kostenlos."
+    : "Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt, Parken inklusive. Probetraining kostenlos.");
   const { bundles } = useRateBundles();
+  const tariffs = useTariffs();
+  const head = tariffHeadline(tariffs);
   const blackMonth = useBlackMonthActive();
   const blackWeek = useBlackWeekActive();
   const start39 = useStart39Active();
@@ -129,9 +153,9 @@ export default function Home() {
   const bwHero = promo.key === "blackweek";
   /* Ab 1.12.2026: Probetraining ist das beworbene Angebot, START 39 gibt es nicht mehr */
   const probe = promo.key === "probetraining";
-  const faqItems = faqFor(start39);
-  /* HTML aus einem Build vor dem 1.12.2026: FAQ-JSON-LD im Kopf nennt noch START 39, im Browser durch die aktuelle FAQ ersetzen */
-  useStaleJsonLd(!start39, t => t.includes('"FAQPage"') && t.includes("START 39"), faqLd(faqItems));
+  const faqItems = faqFor(start39, neu);
+  /* HTML aus einem Build vor dem 1.12.2026: FAQ-JSON-LD im Kopf nennt noch START 39 oder die alten Tarife, im Browser durch die aktuelle FAQ ersetzen */
+  useStaleJsonLd(!start39 || neu, t => t.includes('"FAQPage"') && (t.includes("START 39") || (neu && t.includes("SKILL Mitgliedschaft"))), faqLd(faqItems));
   /* Platz von START 39 in den Preisen: bis 30.11. Black Week, solange START 39 läuft START 39, danach fällt er weg */
   const tarife = blackWeek || start39 ? TARIFE : TARIFE.filter(t => t.key !== "start39");
   /* Banner zählt wie der Timer bis zum Angebotsende 30.11. (Boris 26.11.2026) */
@@ -212,7 +236,18 @@ export default function Home() {
       )}
   
     </>,
-    prices: <>
+    prices: neu ? <>
+      {/* ── 3. TARIFE ab 1.12.2026: dieselben Karten wie /mitgliedschaft, SKILL hervorgehoben ── */}
+      <section className="py-20 bg-background border-b border-foreground/10" id="memberships">
+        <div className="container">
+          <div className="mb-10"><div className={badge}>Mitgliedschaft</div><h2 className="text-4xl md:text-6xl font-black uppercase tracking-tight leading-none">{head[0]}<br /><span className="text-primary">{head[1]}</span></h2></div>
+          <TariffCards state={tariffs} place="home" promoCta={promo.key === "skill"} />
+          <TariffNotes state={tariffs} />
+          <Start39Hint />
+          <div className="mt-8 text-center"><Link to="/mitgliedschaft" onClick={() => trackCta("cta_mitgliedschaft_startseite")} className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-primary hover:underline">Alle Tarife vergleichen <ArrowRight className="w-3.5 h-3.5" /></Link></div>
+        </div>
+      </section>
+    </> : <>
       {/* ── 3. PREISE ── */}
       <section className="py-20 bg-background border-b border-foreground/10" id="memberships">
         <div className="container">
@@ -260,8 +295,9 @@ export default function Home() {
   
     </>,
     parking: <>
-      {/* ── 3a. PARKEN INKLUSIVE ── (nicht während Black Week: Gym Only 29 hat kein Parken, der Block würde irritieren) */}
-      {!bwHero && <ParkingSection />}
+      {/* ── 3a. PARKEN INKLUSIVE ── (nicht während Black Week: Gym Only 29 hat kein Parken, der Block würde irritieren;
+          nicht ab 1.12.2026: Parken gibt es dann nur in PERFORMANCE, der Block nennt die alten Tarife) */}
+      {!bwHero && !neu && <ParkingSection />}
   
     </>,
     inklusive: <>

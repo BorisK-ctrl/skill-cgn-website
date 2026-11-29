@@ -68,6 +68,9 @@ export async function markEvent(id: string) { await setJSON("stripe-events", id,
 /* Willkommensmail (Issue #2): pendingSince = Abschluss, input = Daten für die Mail, sentAt sobald raus */
 export interface WelcomeState { pendingSince: string; customerId?: number; sentAt?: string; skipped?: string; docs?: number; tries?: number; note?: string; input?: { offerName: string; price: number; startDate?: string } }
 export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign: string; path: string; firstName: string; lastName: string; email: string; phone: string; months?: number; createdAt: string; done?: boolean; doneAt?: string; mailedAt?: string; page?: string; offer?: string; maxStep?: number; leadUuid?: string; customerNumber?: string; utm?: string; abandonedStep?: number; contractId?: string; capi?: { at: string; sent: boolean; status?: number; note?: string };
+  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM, SKILL, PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
+     und Mails, nie ein Ersatzpreis (lib/tarife.ts cleanPrice). */
+  price?: number;
   /* Kartenweg: Vertragsdaten bis zur Stripe-Bestätigung (Unterschrift wird nach der Vertragsanlage gelöscht) */
   card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string };
   stripe?: { sessionId?: string; subscriptionId?: string; customerId?: string; paidAt?: string; amount?: number };
@@ -82,6 +85,15 @@ export async function listCheckoutLeadTokens(): Promise<string[]> { return listK
 export async function deleteCheckoutLead(token: string) { safeKey(token); const s = store("checkout-leads"); if (!s) { mem["checkout-leads"]?.delete(token); return; } await s.delete(token); }
 /* Tagesbericht (sales-report.mts): Zahlen je Tag ohne Personendaten. Bleibt, wenn checkout-leads nach 30 Tagen gelöscht werden. */
 export async function saveDailyReport(day: string, summary: unknown) { await setJSON("reports", "tag/" + day, summary); }
+/* Zählung seit Start (lib/sales-report.ts ReportLedger): je Checkout ein Eintrag ohne Personendaten, Schlüssel gehasht. Bleibt, wenn checkout-leads
+   nach 30 Tagen gelöscht werden, damit die Summe seit Start nicht schrumpft. null = noch keine Zählung. Ein Lesefehler wirft (dann nicht speichern). */
+export async function getReportLedger<T>(): Promise<T | null> { return getJSON<T>("reports", "gesamt"); }
+export async function saveReportLedger(ledger: unknown) { await setJSON("reports", "gesamt", ledger); }
+/* Neubau an Umschalttagen (datum-neubau.mts): je Tag ein Eintrag nach dem erfolgreichen Auslösen, damit der zweite Lauf der Nacht nicht
+   noch einmal baut. Ohne Personendaten. */
+export interface RebuildMark { at: string; status: number }
+export async function getRebuildMark(day: string): Promise<RebuildMark | null> { return getJSON<RebuildMark>("neubau", "tag/" + day); }
+export async function saveRebuildMark(day: string, mark: RebuildMark) { await setJSON("neubau", "tag/" + day, mark); }
 
 /* Vertragsanlage-Protokoll, Schlüssel = Zeitstempel + Token */
 export async function saveCheckoutLog(entry: { at: string; token: string; stage: string }) { await setJSON("checkout-log", `${entry.at}_${entry.token || "anon"}_${entry.stage}`, entry); }

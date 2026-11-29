@@ -6,6 +6,7 @@ import { Routes, Route, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import PreviewDate from "@/components/PreviewDate";
+import DateRedirect from "@/components/DateRedirect";
 
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
 function ScrollManager() {
@@ -27,7 +28,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), Onboarding = page("Onboarding");
+  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), Onboarding = page("Onboarding"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke");
   return (
     <>
       <ScrollManager />
@@ -36,26 +37,30 @@ export default function App() {
       <ErrorBoundary>
       <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <Routes>
+        {/* Ab 1.12.2026 leiten alte Angebotsseiten auf /mitgliedschaft (DateRedirect, gleiche Regeln wie die Edge Function, src/lib/redirects.ts) */}
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/start39" element={<Start39 />} />
-          <Route path="/back39" element={<Back39 />} />
+          <Route path="/start39" element={<DateRedirect><Start39 /></DateRedirect>} />
+          <Route path="/back39" element={<DateRedirect><Back39 /></DateRedirect>} />
           <Route path="/vor-ort" element={<VorOrt />} />
           <Route path="/scan" element={<Scan />} />
           <Route path="/scan/danke" element={<ScanDanke />} />
-          <Route path="/memberships" element={<Memberships />} />
+          <Route path="/memberships" element={<DateRedirect><Memberships /></DateRedirect>} />
+          <Route path="/mitgliedschaft" element={<Mitgliedschaft />} />
+          <Route path="/mitgliedschaft/danke" element={<MitgliedschaftDanke />} />
+          <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/personal-training" element={<PersonalTraining />} />
-          <Route path="/blackmonth" element={<BlackMonth />} />
+          <Route path="/blackmonth" element={<DateRedirect><BlackMonth /></DateRedirect>} />
           <Route path="/blackmonth/danke" element={<BlackMonthDanke />} />
-          <Route path="/blackweek" element={<BlackWeek />} />
+          <Route path="/blackweek" element={<DateRedirect><BlackWeek /></DateRedirect>} />
           <Route path="/blackweek/danke" element={<BlackWeekDanke />} />
           <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/kursplan" element={<Kursplan />} />
           <Route path="/shop/danke" element={<ShopDanke />} />
-          <Route path="/checkout" element={<Checkout />} />
+          <Route path="/checkout" element={<DateRedirect><Checkout /></DateRedirect>} />
           <Route path="/danke" element={<Danke />} />
           <Route path="/kuendigung" element={<Kuendigung />} />
           <Route path="/kuendigung-bestaetigt" element={<KuendigungBestaetigt />} />

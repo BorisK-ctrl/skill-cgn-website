@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { campaignToday } from "./datum";
 import { start39Active, back39Active } from "./campaigns";
+import { tarifeActive } from "@/config/offers";
 
 /* Ein Zeitgeber für alle Komponenten, die einen Datumsschalter nutzen */
 const listeners = new Set<() => void>();
@@ -33,3 +34,5 @@ export function useCampaignToday(): string {
 export const useStart39Active = () => start39Active(useCampaignToday());
 /** true bis einschließlich 30.11.2026 */
 export const useBack39Active = () => back39Active(useCampaignToday());
+/** true ab 1.12.2026 (TARIFE_START in src/config/offers.ts): neue Tarifleiter GYM, SKILL, PERFORMANCE, Menü, Startseite und Werbung neu */
+export const useTarifeActive = () => tarifeActive(useCampaignToday());

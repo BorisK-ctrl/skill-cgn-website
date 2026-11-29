@@ -9,6 +9,8 @@ const loaders = {
   Kuendigung: () => import("@/pages/Kuendigung"), KuendigungBestaetigt: () => import("@/pages/KuendigungBestaetigt"), Impressum: () => import("@/pages/Impressum"),
   Datenschutz: () => import("@/pages/Datenschutz"), Agb: () => import("@/pages/Agb"), Brand: () => import("@/pages/Brand"), NotFound: () => import("@/pages/NotFound"),
   Scan: () => import("@/pages/Scan"), ScanDanke: () => import("@/pages/ScanDanke"), PersonalTraining: () => import("@/pages/PersonalTraining"), BlackMonth: () => import("@/pages/BlackMonth"), BlackMonthDanke: () => import("@/pages/BlackMonthDanke"), BlackWeek: () => import("@/pages/BlackWeek"), BlackWeekDanke: () => import("@/pages/BlackWeekDanke"), Onboarding: () => import("@/pages/Onboarding"),
+  /* Tarifleiter ab 1.12.2026 (src/config/offers.ts): Übersicht, Formular je Tarif, Dankeseite */
+  Mitgliedschaft: () => import("@/pages/Mitgliedschaft"), MitgliedschaftTarif: () => import("@/pages/MitgliedschaftTarif"), MitgliedschaftDanke: () => import("@/pages/MitgliedschaftDanke"),
 };
 export type PageName = keyof typeof loaders;
 const loaded: Partial<Record<PageName, ComponentType>> = {};

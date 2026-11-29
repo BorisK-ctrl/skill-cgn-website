@@ -7,7 +7,7 @@
  * Probetraining (usePromo in src/lib/blackweek.ts). Neue Tarife folgen in einem eigenen Schritt.
  * Ohne React und ohne Vite-Variablen, damit die Functions die Datei bündeln können. Die Hooks stehen in src/lib/useCampaigns.ts.
  */
-import { campaignToday, fmtDatum } from "./datum";
+import { campaignToday, fmtDatum } from "./datum.ts"; // mit Endung: die Edge Function (Deno) und Node-Tests laden die Datei direkt
 
 /** Magicline: START 39 = Vertragsangebot 1214568070 (Laufzeit-Term START39_TERM_ID in src/lib/magicline.ts), BACK 39 = 1214725300. */
 export const START39 = { name: "START 39", rateBundleId: 1214568070, end: "2026-11-30" } as const;

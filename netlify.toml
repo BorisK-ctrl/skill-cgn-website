@@ -13,6 +13,11 @@
   status = 302
   force = true
 
+# ── Weiterleitungen nach Datum (Tarife 2027): die Edge Function netlify/edge-functions/datum-weiterleitungen.ts läuft vor diesen Regeln.
+#    Ab 1.12.2026 00:00 Berliner Zeit schickt sie /blackweek, /onlygym29, /blackmonth, /memberships, /pricing und /checkout per 302 auf
+#    /mitgliedschaft, /start39 und /back39 nach dem Ende von START 39 bzw. BACK 39 (src/lib/campaigns.ts). Davor reicht sie alles weiter,
+#    dann gelten die Regeln hier unverändert. Entscheidung in src/lib/redirects.ts, Test: npm run test:redirects.
+
 # ── Black Month vorzeitig beendet (18.11.2026): Seite auf die aktuelle Aktion Black Week. Die Dankeseite /blackmonth/danke bleibt für Nachzügler-Zahlungen. ──
 [[redirects]]
   from = "/blackmonth"
@@ -162,6 +167,38 @@
   to = "/brand"
   status = 301
   force = true
+[[redirects]]
+  from = "/mitgliedschaft.html"
+  to = "/mitgliedschaft"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft/gym.html"
+  to = "/mitgliedschaft/gym"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft/skill.html"
+  to = "/mitgliedschaft/skill"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft/performance.html"
+  to = "/mitgliedschaft/performance"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft/danke.html"
+  to = "/mitgliedschaft/danke"
+  status = 301
+  force = true
+
+# Tarifleiter ab 1.12.2026: unbekannter Tarif unter /mitgliedschaft/ auf die Übersicht. Ohne force, die vorgerenderten Seiten
+# /mitgliedschaft/gym, /skill, /performance und /danke gibt es als Datei, für sie greift die Regel nicht.
+[[redirects]]
+  from = "/mitgliedschaft/*"
+  to = "/mitgliedschaft"
+  status = 302
 
 # Team-Tool: läuft bis zum Umzug weiter bei Manus. Die Railway-Instanz tool-production-4250 antwortet nicht mehr ("Not Found", geprüft 20.11.2026).
 # Nach dem Umzug (privates Repo BorisK-ctrl/skill-team-tool) hier die neue Adresse eintragen.

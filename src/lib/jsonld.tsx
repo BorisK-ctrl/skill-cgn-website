@@ -51,18 +51,16 @@ export function useStaleJsonLd(on: boolean, stale: (json: string) => boolean, da
 
 /* billingIncrement = ISO-Dauer je Abrechnung (z. B. "P4W"); im Schema landet sie als billingDuration, billingIncrement ist dort eine Zahl (4 Wochen). */
 export interface OfferSpec { name: string; price: number; description: string; path: string; billingIncrement?: string; category?: string; image?: string }
+/** Product-Daten eines Angebots, so wie OffersJsonLd sie in den Kopf schreibt. Auch für useStaleJsonLd (Ersatz eines veralteten Blocks). */
+export function offerLd(o: OfferSpec): Record<string, unknown> {
+  return {
+    "@type": "Product", name: o.name, description: o.description, url: SITE_URL + o.path, image: SITE_URL + (o.image || "/img/og.jpg"), brand: { "@type": "Brand", name: "SKILL CGN" }, category: o.category || "Fitnessstudio",
+    offers: { "@type": "Offer", url: SITE_URL + o.path, price: o.price, priceCurrency: "EUR", availability: "https://schema.org/InStock", seller: { "@id": SITE_URL + "/#org" },
+      ...(o.billingIncrement ? { priceSpecification: { "@type": "UnitPriceSpecification", price: o.price, priceCurrency: "EUR", billingDuration: o.billingIncrement, billingIncrement: 4, unitCode: "WEE" } } : {}),
+      description: o.description },
+  };
+}
 /** Angebote mit Preis, z. B. START 39 (Abo alle 4 Wochen) oder Tickets (Einmalkauf). */
 export function OffersJsonLd({ offers }: { offers: readonly OfferSpec[] }) {
-  return (
-    <>
-      {offers.map(o => (
-        <JsonLd key={o.name} data={{
-          "@type": "Product", name: o.name, description: o.description, url: SITE_URL + o.path, image: SITE_URL + (o.image || "/img/og.jpg"), brand: { "@type": "Brand", name: "SKILL CGN" }, category: o.category || "Fitnessstudio",
-          offers: { "@type": "Offer", url: SITE_URL + o.path, price: o.price, priceCurrency: "EUR", availability: "https://schema.org/InStock", seller: { "@id": SITE_URL + "/#org" },
-            ...(o.billingIncrement ? { priceSpecification: { "@type": "UnitPriceSpecification", price: o.price, priceCurrency: "EUR", billingDuration: o.billingIncrement, billingIncrement: 4, unitCode: "WEE" } } : {}),
-            description: o.description },
-        }} />
-      ))}
-    </>
-  );
+  return <>{offers.map(o => <JsonLd key={o.name} data={offerLd(o)} />)}</>;
 }

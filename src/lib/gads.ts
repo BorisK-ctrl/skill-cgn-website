@@ -3,6 +3,7 @@
    aktualisiert. Ohne Zustimmung schickt Google nur cookielose Pings (keine Cookies, keine Personalisierung), die Conversion wird modelliert.
    IDs aus .env: VITE_GADS_ID (AW-XXXXXXXXX) und VITE_GADS_LABEL. Solange Platzhalter oder leer, passiert nichts. */
 import { consent, CONSENT_EVENT } from "./pixel";
+import { testModeSilent } from "./testmode";
 
 declare global { interface Window { dataLayer?: any[]; gtag?: (...args: any[]) => void } }
 
@@ -27,7 +28,8 @@ export function loadGads() {
   window.gtag("set", "ads_data_redaction", true);
   window.gtag("set", "url_passthrough", true);
   window.gtag("js", new Date());
-  window.gtag("config", GADS_ID, { allow_enhanced_conversions: true });
+  /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): ohne den automatischen Seitenaufruf, in Produktion wie bisher */
+  window.gtag("config", GADS_ID, { allow_enhanced_conversions: true, ...(testModeSilent() ? { send_page_view: false } : {}) });
   const s = document.createElement("script");
   s.async = true; s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GADS_ID)}`;
   document.head.appendChild(s);
@@ -36,7 +38,7 @@ function updateConsent(v: "accepted" | "denied") { if (window.gtag) window.gtag(
 
 /** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung). transaction_id sperrt Doppelzählung bei Reload. */
 export function gadsConversion(p: { value?: number; currency?: string; transactionId?: string } = {}) {
-  if (!loaded || !window.gtag || !labelConfigured()) return false;
+  if (!loaded || !window.gtag || !labelConfigured() || testModeSilent()) return false;
   const key = "skill-gads-conv-" + (p.transactionId || "last");
   try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {}
   window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });

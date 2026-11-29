@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { campaignToday, previewShiftMs } from "./datum";
 import { start39Active } from "./campaigns";
+import { tarifeActive, tariffByKey, tariffPath } from "@/config/offers";
 import { useCampaignToday } from "./useCampaigns";
 
 export const BLACK_WEEK = { offer: "BLACK WEEK 29", pixelName: "ONLY GYM 29", rateBundleId: 1215762330, termId: 1215762340, price: 29, end: "2026-11-30", afterPrice: 34 } as const;
@@ -23,8 +24,11 @@ export function useBlackWeekActive(): boolean {
 /* Die Website wirbt immer nur für ein Angebot (Boris, 18.11.2026): bis 30.11. Black Week, danach START 39, solange es läuft (src/lib/campaigns.ts).
    START 39 endet ebenfalls am 30.11.2026 (Boris, 28.11.2026), ab 1.12. ist das Probetraining das einzige beworbene Angebot, bis die neuen Tarife kommen.
    Genutzt von Startseiten-Banner, Hero-Knopf, fester Leiste mobil, dem gelben Knopf in der Navigation, Shop und 404-Seite.
-   line ist die Preiszeile unter dem Hero-Knopf, leer = keine Zeile (Probetraining). */
-export interface Promo { key: "blackweek" | "start39" | "probetraining"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
+   line ist die Preiszeile unter dem Hero-Knopf, leer = keine Zeile (Probetraining).
+   Ab 1.12.2026 (Tarifleiter, src/config/offers.ts) wird nur SKILL beworben, mit Name und Satz, ohne Preis im Text, Ziel ist das
+   SKILL-Formular. Das ersetzt den Rückfall auf das Probetraining. START 39 steht dann, solange es läuft, nur noch als Hinweis unter den
+   Karten, im Menü und auf /start39 selbst. */
+export interface Promo { key: "blackweek" | "start39" | "probetraining" | "skill"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
 const START39_PROMO: Promo = { key: "start39", path: "/start39", formPath: "/start39#formular", label: "START 39:", banner: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr", cta: "START 39 sichern",
   line: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr · nur Neukunden", sticky: "START 39 sichern · 39 € alle vier Wochen", nav: "START 39" };
 const BLACKWEEK_PROMO: Promo = { key: "blackweek", path: "/blackweek", formPath: "/blackweek#formular", label: "Black Week:", banner: "Gym Only 29\u00a0€ alle 4 Wochen", cta: "Gym Only 29\u00a0€ sichern",
@@ -32,9 +36,14 @@ const BLACKWEEK_PROMO: Promo = { key: "blackweek", path: "/blackweek", formPath:
 /* Texte wie auf /probetraining (src/pages/Probetraining.tsx: "Kostenlos und unverbindlich", "30 Minuten mit Coach, 3D Körperscan inklusive"), ohne Preiszeile */
 const PROBETRAINING_PROMO: Promo = { key: "probetraining", path: "/probetraining", formPath: "/probetraining#buchen", label: "Kostenloses Probetraining.", banner: "30 Minuten mit Coach, 3D Körperscan inklusive.",
   cta: "Kostenloses Probetraining", line: "", sticky: "Kostenloses Probetraining", nav: "Probetraining buchen" };
+/* SKILL ab 1.12.2026: Name und Satz aus src/config/offers.ts, Link auf das SKILL-Formular. Gibt es SKILL in Magicline (noch) nicht,
+   zeigt das Formular den Hinweis mit dem Weg zum Probetraining (src/components/TariffCards.tsx TariffFallback). */
+const SKILL = tariffByKey("skill");
+const SKILL_PROMO: Promo = { key: "skill", path: tariffPath("skill"), formPath: tariffPath("skill"), label: `${SKILL.name}.`, banner: SKILL.claim,
+  cta: `Mit ${SKILL.name} starten`, line: `${SKILL.name}. ${SKILL.claim}`, sticky: `Mit ${SKILL.name} starten`, nav: SKILL.name };
 export function usePromo(): Promo {
   const today = useCampaignToday();
-  return blackWeekActive(today) ? BLACKWEEK_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
+  return blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
 }
 
 /** Reguläres Gym Only (Magicline 1215471120, Term 1215471130): 34 € alle 4 Wochen, 3 Monate Mindestlaufzeit, keine Aufnahmegebühr.
