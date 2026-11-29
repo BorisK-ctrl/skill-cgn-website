@@ -8,14 +8,17 @@ import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
-import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
+import { SHOP_PRODUCTS, shopPrice, isBuyable, type ShopProduct } from "@/lib/shop";
 import { OffersJsonLd } from "@/lib/jsonld";
 import { usePromo } from "@/lib/blackweek";
 
 function ProductCard({ product, onSelect, selected }: { product: ShopProduct; onSelect: (id: string) => void; selected: boolean }) {
+  /* Nicht kaufbar (Einzeltermin ohne neuen 110-€-Link): sichtbar, aber nicht wählbar */
+  const off = !isBuyable(product);
   return (
-    <div onClick={() => onSelect(product.id)} role="radio" aria-checked={selected} tabIndex={0} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(product.id); } }}
-      className={`relative cursor-pointer border-2 transition-all duration-200 p-6 md:p-8 group ${selected ? "border-primary bg-primary/5" : "border-foreground/10 hover:border-primary/50 bg-card"}`}>
+    <div onClick={() => { if (!off) onSelect(product.id); }} role="radio" aria-checked={selected} aria-disabled={off || undefined} tabIndex={off ? -1 : 0} onKeyDown={e => { if (!off && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(product.id); } }}
+      className={`relative border-2 transition-all duration-200 p-6 md:p-8 group ${off ? "cursor-not-allowed border-foreground/10 bg-card opacity-60" : selected ? "cursor-pointer border-primary bg-primary/5" : "cursor-pointer border-foreground/10 hover:border-primary/50 bg-card"}`}>
+      {off && <div className="absolute -top-3 left-6 bg-foreground/20 text-foreground text-[10px] font-black uppercase tracking-widest px-3 py-1">Bald online buchbar</div>}
       {product.popular && <div className="absolute -top-3 left-6 bg-primary text-primary-foreground text-[10px] font-black uppercase tracking-widest px-3 py-1">Beliebt</div>}
       {product.oneTimeOnly && <div className="absolute -top-3 left-6 bg-primary text-primary-foreground text-[10px] font-black uppercase tracking-widest px-3 py-1">Einmalig, 52 % Ersparnis</div>}
       <div className="flex items-start justify-between mb-4">
@@ -23,7 +26,7 @@ function ProductCard({ product, onSelect, selected }: { product: ShopProduct; on
           <h3 className="text-2xl md:text-3xl font-black uppercase tracking-tight">{product.name}</h3>
           <p className="text-foreground/50 text-sm mt-1">{product.description}</p>
         </div>
-        <div className={`w-6 h-6 border-2 flex items-center justify-center flex-shrink-0 mt-1 ${selected ? "border-primary bg-primary" : "border-foreground/30"}`}>{selected && <Check className="w-4 h-4 text-primary-foreground" />}</div>
+        {!off && <div className={`w-6 h-6 border-2 flex items-center justify-center flex-shrink-0 mt-1 ${selected ? "border-primary bg-primary" : "border-foreground/30"}`}>{selected && <Check className="w-4 h-4 text-primary-foreground" />}</div>}
       </div>
       <div className="flex items-baseline gap-3 mb-4">
         <span className="text-3xl md:text-4xl font-black text-primary font-mono">{shopPrice(product.price)}</span>
@@ -32,6 +35,7 @@ function ProductCard({ product, onSelect, selected }: { product: ShopProduct; on
       <ul className="space-y-2">
         {product.features.map(f => <li key={f} className="flex items-center gap-2 text-sm text-foreground/70"><Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />{f}</li>)}
       </ul>
+      {off && <p className="mt-4 text-xs font-bold text-foreground/60">Gerade nur per <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo, ich möchte einen Personal Training ${product.name} (${shopPrice(product.price)}) buchen.`)}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-primary underline underline-offset-2">WhatsApp</a>.</p>}
     </div>
   );
 }
@@ -44,11 +48,11 @@ export default function Shop() {
 
   const tickets = SHOP_PRODUCTS.filter(p => p.category !== "pt" && p.category !== "aktion");
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
-  const product = SHOP_PRODUCTS.find(p => p.id === selected) || null;
+  const product = SHOP_PRODUCTS.find(p => p.id === selected && isBuyable(p)) || null;
   const waText = product ? `Hallo, ich möchte ${product.name} (${shopPrice(product.price)}) kaufen.` : "";
 
   const buy = () => {
-    if (!product) return;
+    if (!product || !isBuyable(product)) return;
     track("InitiateCheckout", { content_name: product.name, value: product.price / 100, currency: "EUR" });
     window.location.href = product.paymentLink || `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   };
@@ -93,7 +97,7 @@ export default function Shop() {
           <h2 className="text-xs font-black uppercase tracking-widest text-primary mb-6">Kurse</h2>
           {grid(tickets)}
           <div className="mt-14 mb-6 flex flex-wrap items-end justify-between gap-3"><h2 className="text-xs font-black uppercase tracking-widest text-primary">Personal Training</h2><Link to="/personal-training" className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-widest text-foreground/70 hover:text-primary">Alles zum Personal Training <ArrowRight className="h-3.5 w-3.5" /></Link></div>
-          <p className="mb-6 text-sm text-foreground/55">Einzelstunde 60 Minuten, 5er- und 10er-Karte je 45 Minuten. Assessment, Anamnese, Programm und Geld-zurück-Garantie immer inklusive. Termin auf Anfrage per WhatsApp.</p>
+          <p className="mb-6 text-sm text-foreground/55">Jede Einheit 45 Minuten 1:1 mit deinem Coach. 3D Scan, Trainingsplanung für 6 Wochen und Geld-zurück-Garantie immer inklusive. Ersten Termin direkt nach dem Kauf online wählen.</p>
           {grid(pt)}
 
           <div className="sticky bottom-4 z-20 mt-12">

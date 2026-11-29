@@ -7,7 +7,7 @@
  * Was passiert:
  *  1. Produkte "SKILL Mitgliedschaft" und "SKILL Unlimited" (Metadaten skill_offer), je zwei Abo-Preise alle vier Wochen:
  *     12 Monate 89 € / 129 €, monatlich 109 € / 149 €. Abrechnungsrhythmus wird vom bestehenden START-39-Preis übernommen.
- *  2. Personal-Training-Produkte: Name und Beschreibung auf 45 bzw. 60 Minuten (Preise bleiben, Payment Links bleiben gültig).
+ *  2. Personal-Training-Produkte: Name und Beschreibung auf 45 Minuten mit deinem Coach (Preise bleiben, Payment Links bleiben gültig).
  *  3. Ausgabe der vier Preis-IDs und der netlify-Befehle für STRIPE_PRICE_* und VITE_EXPRESS_OFFERS.
  * Der Schlüssel wird nie ausgegeben.
  */
@@ -22,9 +22,10 @@ const OFFERS = [
 ];
 /* Personal Training: Produkt wird über den Namen gefunden (enthält "Personal Training" oder den Kartennamen) und über den Preis in Cent abgesichert. */
 const PT = [
-  { match: /einzelstunde/i, amount: 12000, name: "Personal Training Einzelstunde", desc: "1 × 60 Minuten 1:1 mit Boris. Assessment, Anamnese und Trainingsprogramm inklusive. Erfolgsversprechen, sonst Geld zurück." },
-  { match: /5er/i, amount: 50000, name: "Personal Training 5er-Karte", desc: "5 × 45 Minuten 1:1 mit Boris. Assessment, Anamnese, Trainingsprogramm und Check-ins inklusive. Erfolgsversprechen, sonst Geld zurück." },
-  { match: /10er/i, amount: 90000, name: "Personal Training 10er-Karte", desc: "10 × 45 Minuten 1:1 mit Boris. Assessment, Anamnese, Trainingsprogramm, Check-ins und Scan inklusive. Erfolgsversprechen, sonst Geld zurück." },
+  /* Boris 29.11.2026: alles 45 Minuten mit deinem Coach (Nic, Peter, Boris), 3D Scan und Trainingsplanung für 6 Wochen. Einzeltermin neu 110 € (neuer Link, findet den neuen Preis). */
+  { match: /einzel/i, amount: 11000, name: "Personal Training Einzeltermin", desc: "1 × 45 Minuten 1:1 mit deinem Coach. 3D Scan und Trainingsplanung für 6 Wochen inklusive. Erfolgsversprechen, sonst Geld zurück." },
+  { match: /5er/i, amount: 50000, name: "Personal Training 5er-Karte", desc: "5 × 45 Minuten 1:1 mit deinem Coach. 3D Scan und Trainingsplanung für 6 Wochen inklusive. Erfolgsversprechen, sonst Geld zurück." },
+  { match: /10er/i, amount: 90000, name: "Personal Training 10er-Karte", desc: "10 × 45 Minuten 1:1 mit deinem Coach. 3D Scan und Trainingsplanung für 6 Wochen inklusive. Erfolgsversprechen, sonst Geld zurück." },
 ];
 
 function encode(v, prefix = "", out = []) {
