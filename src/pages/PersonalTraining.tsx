@@ -1,8 +1,9 @@
 /*
- * /personal-training: Verkaufsseite für 1:1 Training mit Boris.
+ * /personal-training: Verkaufsseite für 1:1 Training mit deinem Coach (Nic, Peter, Boris).
  * Aufbau nach den Mustern gut positionierter PT-Anbieter (Ultimate Performance, Boutique-PT-Studios):
  * ein Versprechen im Hero, Assessment als Einstieg, Pakete statt Einzelstunden im Fokus, Leistungen klar aufgelistet, Garantie, Coach sichtbar.
- * Preise und Stripe-Links aus src/lib/shop.ts (Kategorie pt). Termin immer auf Anfrage per WhatsApp.
+ * Preise und Stripe-Links aus src/lib/shop.ts (Kategorie pt). Ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke (Boris 29.11.2026).
+ * Ohne Stripe-Link (Einzeltermin, bis der neue 110-€-Link da ist) führt der Knopf zu WhatsApp statt zur Zahlung.
  * Tracking nur nach Zustimmung: ViewContent (Personal Training) beim Laden, Contact beim WhatsApp-Klick, InitiateCheckout beim Kauf.
  */
 import { useEffect } from "react";
@@ -12,18 +13,17 @@ import { usePageMeta } from "@/lib/meta";
 import { track, trackOnce } from "@/lib/pixel";
 import { trackCta, utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
-import { SHOP_PRODUCTS, shopPrice } from "@/lib/shop";
-import { useTarifeActive } from "@/lib/useCampaigns";
+import { SHOP_PRODUCTS, shopPrice, isBuyable } from "@/lib/shop";
 
-const WA_TEXT = "Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?";
+const WA_TEXT = "Hallo, ich interessiere mich für Personal Training bei SKILL CGN.";
 const WA = `${WHATSAPP}?text=${encodeURIComponent(WA_TEXT)}`;
 const kicker = "inline-block bg-primary px-2 py-1 font-mono text-[10px] uppercase tracking-[0.22em] text-primary-foreground";
 const h2 = "font-display text-5xl md:text-7xl uppercase leading-[0.85] tracking-tight";
 
 const INCLUDED = [
-  { Icon: ClipboardCheck, title: "Komplettes Assessment", text: "Kennenlernen, 3D Körperscan, Beweglichkeit, Kraft. Wir messen, wo du stehst, bevor wir trainieren." },
-  { Icon: FileText, title: "Anamnese", text: "Vorgeschichte, Alltag, Ziel. Ohne Anamnese kein Programm, das zu dir passt." },
-  { Icon: ListChecks, title: "Dein Trainingsprogramm", text: "Geschrieben für dich, mit deinem Namen. Für die Einheiten mit mir und die Tage dazwischen." },
+  { Icon: ClipboardCheck, title: "3D Scan", text: "Körperfett, Muskelmasse, Haltung. Wir messen, wo du stehst, bevor wir trainieren." },
+  { Icon: FileText, title: "Anamnese", text: "Vorgeschichte, Alltag, Ziel. Ohne Anamnese kein Plan, der zu dir passt." },
+  { Icon: ListChecks, title: "Trainingsplanung für 6 Wochen", text: "Geschrieben für dich, mit deinem Namen. Für die Einheiten mit deinem Coach und die Tage dazwischen." },
   { Icon: Target, title: "Erfolgsversprechen", text: "Wir legen dein Ziel im Assessment fest, messbar und mit Datum. Dafür arbeiten wir." },
   { Icon: ShieldCheck, title: "Geld-zurück-Garantie", text: "Ziel nicht erreicht, obwohl du deine Einheiten gemacht hast? Dann bekommst du dein Geld zurück." },
 ] as const;
@@ -34,26 +34,26 @@ const FOR = [
   ["Körper verändern", "Weniger Fett, mehr Muskel. Mit Scan alle paar Wochen, damit du es schwarz auf weiß siehst."],
 ] as const;
 const STEPS = [
-  ["Schreib mir", "Eine Nachricht per WhatsApp. Ich antworte persönlich, du bekommst einen Termin für das Assessment."],
-  ["Assessment und Anamnese", "60 Minuten im Gym. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
-  ["Dein Programm", "Ich schreibe dein Programm. Du siehst vor der ersten Einheit, was in den nächsten Wochen passiert."],
-  ["Training und Kontrolle", "Deine Einheiten mit mir, Check-ins dazwischen, Scan zur Kontrolle. Bis das Ziel steht."],
+  ["Karte kaufen", "Einzeltermin, 5er- oder 10er-Karte online kaufen. Ersten Termin direkt nach dem Kauf online wählen."],
+  ["Erster Termin", "45 Minuten im Gym mit deinem Coach. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
+  ["Dein Plan", "Dein Coach plant deine nächsten 6 Wochen. Du siehst vorher, was in den nächsten Wochen passiert."],
+  ["Training und Kontrolle", "Folgetermine stimmst du mit deinem Coach ab. Check-ins dazwischen, Scan zur Kontrolle. Bis das Ziel steht."],
 ] as const;
 const FAQ = [
-  ["Wie buche ich einen Termin?", "Per WhatsApp, Termin auf Anfrage. Du schreibst, ich antworte persönlich mit freien Zeiten. Die Karten kannst du direkt online kaufen oder nach dem Assessment."],
-  ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60 Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45 Minuten, fokussiert und ohne Leerlauf."],
-  ["Was ist im Preis enthalten?", "Immer: Kennenlernen mit komplettem Assessment, Anamnese, dein Trainingsprogramm und das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
+  ["Wie buche ich einen Termin?", "Du kaufst deine Karte online und wählst direkt danach deinen ersten Termin aus den freien Zeiten. Folgetermine stimmst du mit deinem Coach ab."],
+  ["Wie lange dauert eine Einheit?", "Jede Einheit dauert 45 Minuten, 1:1 mit deinem Coach, fokussiert und ohne Leerlauf."],
+  ["Wer ist mein Coach?", "Nic, Peter oder Boris. Beim ersten Termin wählst du die Zeit, wir planen den Coach dazu."],
+  ["Was ist im Preis enthalten?", "Immer: 3D Scan, Anamnese, Trainingsplanung für 6 Wochen und das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
   ["Wie funktioniert die Geld-zurück-Garantie?", "Im Assessment legen wir dein Ziel messbar fest. Hast du alle Einheiten deiner Karte absolviert und das Ziel ist nicht erreicht, bekommst du den Kartenpreis zurück."],
-  ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
+  ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu."],
 ] as const;
 
-/* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE, src/config/offers.ts) ohne den alten Tarifnamen */
-const FAQ_TARIFE: Record<string, string> = { "Brauche ich eine Mitgliedschaft?": "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu." };
+/* Gleich wie in src/routes.ts (Prerendering) */
+const PT_TITLE = "Personal Training in Köln mit deinem Coach, SKILL CGN";
+const PT_DESCRIPTION = "1:1 Training in der Kölner Innenstadt, 45 Minuten mit deinem Coach. 3D Scan und Trainingsplanung für 6 Wochen immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Ersten Termin direkt nach dem Kauf online wählen.";
 
 export default function PersonalTraining() {
-  const neu = useTarifeActive();
-  const faq = neu ? FAQ.map(([q, a]) => [q, FAQ_TARIFE[q] ?? a] as const) : FAQ;
-  usePageMeta("Personal Training in Köln mit Boris — SKILL CGN", "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.");
+  usePageMeta(PT_TITLE, PT_DESCRIPTION);
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
   useEffect(() => { setTimeout(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() }), 300); }, []);
   const contact = (where: string) => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta(`cta_pt_whatsapp_${where}`); };
@@ -65,14 +65,14 @@ export default function PersonalTraining() {
       <section className="relative overflow-hidden border-b-4 border-primary campaign-grid">
         <div className="container grid gap-10 py-14 md:grid-cols-12 md:items-center md:py-24">
           <div className="md:col-span-7">
-            <p className={kicker}>Personal Training · 1:1 mit Boris</p>
-            <h1 className="mt-5 font-display text-6xl uppercase leading-[0.85] tracking-tight sm:text-7xl md:text-8xl lg:text-9xl">Dein Ziel.<br /><span className="text-primary">Mein Plan.</span><br />Garantiert.<span className="mt-4 block font-mono text-xs font-bold tracking-[0.22em] text-foreground/50 md:text-sm">Personal Training in Köln</span></h1>
-            <p className="mt-6 max-w-xl text-lg font-bold leading-snug md:text-2xl">Assessment, Anamnese und dein Programm sind immer drin. Du erreichst dein Ziel, oder du bekommst dein Geld zurück.</p>
+            <p className={kicker}>Personal Training, 1:1 mit deinem Coach</p>
+            <h1 className="mt-5 font-display text-6xl uppercase leading-[0.85] tracking-tight sm:text-7xl md:text-8xl lg:text-9xl">Dein Ziel.<br /><span className="text-primary">Dein Plan.</span><br />Garantiert.<span className="mt-4 block font-mono text-xs font-bold tracking-[0.22em] text-foreground/50 md:text-sm">Personal Training in Köln</span></h1>
+            <p className="mt-6 max-w-xl text-lg font-bold leading-snug md:text-2xl">3D Scan und Trainingsplanung für 6 Wochen sind immer drin. Du erreichst dein Ziel, oder du bekommst dein Geld zurück.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
-              <a href="#preise" className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Preise <ArrowRight className="h-4 w-4" /></a>
+              <a href="#preise" className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white">Karte wählen <ArrowRight className="h-4 w-4" /></a>
+              <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground"><MessageCircle className="h-4 w-4" /> Fragen per WhatsApp</a>
             </div>
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten · Herzogstraße 16–20, Köln</p>
+            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Ersten Termin direkt nach dem Kauf online wählen, 45 Minuten, Herzogstraße 16-20, Köln</p>
           </div>
           <div className="md:col-span-5">
             <div className="campaign-hero-creative relative">
@@ -127,10 +127,10 @@ export default function PersonalTraining() {
         <div className="container">
           <p className={kicker}>Preise</p>
           <h2 className={`mt-4 ${h2}`}>Drei Karten.<br /><span className="text-primary">Ein Versprechen.</span></h2>
-          <p className="mt-4 max-w-xl text-sm text-foreground/60">Assessment, Anamnese, Programm und Garantie sind in jeder Karte drin. Online kaufen oder erst reden, beides geht.</p>
+          <p className="mt-4 max-w-xl text-sm text-foreground/60">3D Scan, Trainingsplanung für 6 Wochen und Garantie sind in jeder Karte drin. Ersten Termin direkt nach dem Kauf online wählen.</p>
           <div className="mt-10 grid gap-px bg-foreground/10 md:grid-cols-3">
             {pt.map(p => {
-              const hi = !!p.popular;
+              const hi = !!p.popular, buyable = isBuyable(p);
               return (
                 <div key={p.id} className={`relative flex flex-col p-7 md:p-8 ${hi ? "border-t-4 border-primary bg-primary/10" : "bg-background"}`}>
                   {hi && <span className="absolute right-4 top-4 bg-primary px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-primary-foreground">Empfohlen</span>}
@@ -138,13 +138,15 @@ export default function PersonalTraining() {
                   <p className="mt-1 text-xs font-black uppercase tracking-widest text-primary">{p.description}</p>
                   <div className="mt-5"><span className="font-mono text-5xl font-black">{shopPrice(p.price)}</span>{p.perUnit && <p className="mt-1 text-xs text-foreground/50">{p.perUnit}</p>}</div>
                   <ul className="mt-5 flex-1 space-y-2">{p.features.map(f => <li key={f} className="flex items-start gap-2 text-sm text-foreground/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{f}</li>)}</ul>
-                  <a href={p.paymentLink || WA} target={p.paymentLink ? undefined : "_blank"} rel={p.paymentLink ? undefined : "noopener noreferrer"} onClick={() => buy(p.name, p.price)} className={`campaign-button mt-6 inline-flex items-center justify-center gap-2 px-5 py-4 text-xs font-black uppercase tracking-widest ${hi ? "bg-primary text-primary-foreground hover:bg-white" : "border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground"}`}>Jetzt kaufen <ArrowRight className="h-3.5 w-3.5" /></a>
+                  {buyable
+                    ? <a href={p.paymentLink} onClick={() => buy(p.name, p.price)} className={`campaign-button mt-6 inline-flex items-center justify-center gap-2 px-5 py-4 text-xs font-black uppercase tracking-widest ${hi ? "bg-primary text-primary-foreground hover:bg-white" : "border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground"}`}>Jetzt kaufen <ArrowRight className="h-3.5 w-3.5" /></a>
+                    : <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact(`preis_${p.id}`)} className="campaign-button mt-6 inline-flex items-center justify-center gap-2 border-2 border-foreground/30 px-5 py-4 text-xs font-black uppercase tracking-widest text-foreground/80 hover:border-primary hover:text-primary"><MessageCircle className="h-3.5 w-3.5" /> Bald online, jetzt per WhatsApp</a>}
                 </div>
               );
             })}
           </div>
           <div className="mt-6 flex flex-col items-start gap-3 border border-foreground/15 bg-background p-6 md:flex-row md:items-center md:justify-between">
-            <p className="text-sm font-bold">Lieber erst reden? Termin auf Anfrage, ich melde mich persönlich.</p>
+            <p className="text-sm font-bold">Lieber erst reden? Schreib uns, wir melden uns persönlich.</p>
             <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("preise")} className="campaign-button inline-flex items-center gap-2 bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
           </div>
           <p className="mt-4 text-xs text-foreground/45">Alle Preise inklusive Mehrwertsteuer. Bezahlung sicher über Stripe mit Apple Pay, Karte, SEPA oder Klarna.</p>
@@ -156,11 +158,11 @@ export default function PersonalTraining() {
         <div className="container grid gap-10 md:grid-cols-12 md:items-center">
           <div className="md:col-span-4"><img src="/img/manus/boris-portrait.jpg" alt="Boris, Gründer und Coach bei SKILL CGN" width={1024} height={1536} loading="lazy" className="block w-full border border-primary/40 object-cover" /></div>
           <div className="md:col-span-8">
-            <p className={kicker}>Dein Coach</p>
-            <h2 className={`mt-4 ${h2}`}>Ich trainiere<br /><span className="text-primary">dich selbst.</span></h2>
-            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-foreground/80">Ich bin Boris, Gründer von SKILL CGN. Personal Training bei uns heißt: Ich stehe neben dir, nicht ein Trainer aus dem Dienstplan. Ich sehe deine Technik, ich kenne deine Zahlen aus dem Scan, und ich schreibe dein Programm selbst. Das Versprechen gebe ich, weil ich die Ergebnisse jeden Tag im Gym sehe.</p>
-            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-foreground/80">Wenn du es ernst meinst, meine ich es auch ernst. Schreib mir.</p>
-            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("coach")} className="campaign-button mt-8 inline-flex items-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
+            <p className={kicker}>Deine Coaches</p>
+            <h2 className={`mt-4 ${h2}`}>Nic, Peter<br /><span className="text-primary">und Boris.</span></h2>
+            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-foreground/80">Personal Training bei uns heißt: Dein Coach steht neben dir. Er sieht deine Technik, kennt deine Zahlen aus dem Scan und plant deine nächsten 6 Wochen. Das Versprechen geben wir, weil wir die Ergebnisse jeden Tag im Gym sehen.</p>
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-foreground/80">Wenn du es ernst meinst, meinen wir es auch ernst. Ersten Termin direkt nach dem Kauf online wählen.</p>
+            <a href="#preise" className="campaign-button mt-8 inline-flex items-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white">Karte wählen <ArrowRight className="h-4 w-4" /></a>
           </div>
         </div>
       </section>
@@ -172,7 +174,7 @@ export default function PersonalTraining() {
           <div>
             <p className="inline-block bg-black px-2 py-1 font-mono text-[10px] uppercase tracking-[0.22em] text-primary">Erfolgsversprechen</p>
             <h2 className={`mt-4 ${h2}`}>Ziel erreicht.<br />Oder Geld zurück.</h2>
-            <p className="mt-6 max-w-2xl text-lg font-bold leading-snug md:text-2xl">Im Assessment legen wir dein Ziel fest, messbar und mit Datum. Du machst deine Einheiten, ich mache den Rest. Steht das Ziel am Ende der Karte nicht, bekommst du den Kartenpreis zurück.</p>
+            <p className="mt-6 max-w-2xl text-lg font-bold leading-snug md:text-2xl">Im Assessment legen wir dein Ziel fest, messbar und mit Datum. Du machst deine Einheiten, dein Coach macht den Rest. Steht das Ziel am Ende der Karte nicht, bekommst du den Kartenpreis zurück.</p>
             <p className="mt-5 max-w-2xl text-xs font-bold leading-relaxed text-black/70">Gilt für 5er- und 10er-Karte, wenn alle Einheiten innerhalb des vereinbarten Zeitraums absolviert wurden. Ziel und Zeitraum halten wir nach dem Assessment schriftlich fest.</p>
           </div>
         </div>
@@ -184,7 +186,7 @@ export default function PersonalTraining() {
           <p className={kicker}>Fragen</p>
           <h2 className={`mt-4 ${h2}`}>Kurz<br /><span className="text-primary">beantwortet.</span></h2>
           <dl className="mt-10 divide-y divide-foreground/10 border-y border-foreground/10">
-            {faq.map(([q, a]) => <div key={q} className="py-5"><dt className="text-lg font-black uppercase tracking-tight">{q}</dt><dd className="mt-2 text-foreground/70">{a}</dd></div>)}
+            {FAQ.map(([q, a]) => <div key={q} className="py-5"><dt className="text-lg font-black uppercase tracking-tight">{q}</dt><dd className="mt-2 text-foreground/70">{a}</dd></div>)}
           </dl>
         </div>
       </section>
@@ -192,9 +194,10 @@ export default function PersonalTraining() {
       {/* Abschluss */}
       <section className="py-16 md:py-24">
         <div className="container text-center">
-          <h2 className={h2}>Schreib mir.<br /><span className="text-primary">Der Rest ist mein Job.</span></h2>
+          <h2 className={h2}>Karte wählen.<br /><span className="text-primary">Der Rest ist unser Job.</span></h2>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("ende")} className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
+            <a href="#preise" className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white">Karte wählen <ArrowRight className="h-4 w-4" /></a>
+            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("ende")} className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground"><MessageCircle className="h-4 w-4" /> Fragen per WhatsApp</a>
             <Link to="/shop" className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Alle Tickets im Shop <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </div>

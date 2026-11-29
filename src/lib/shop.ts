@@ -2,13 +2,20 @@
  * Shop-Produkte (aus manus-src/server/stripe.ts, Preise in Cent).
  * Zahlung über Stripe Payment Links: pro Produkt einen Link im Stripe-Dashboard anlegen und hier eintragen.
  * Weiterleitung nach Zahlung: https://skill-studios.com/shop/danke?p=<id>&session_id={CHECKOUT_SESSION_ID}
- * Solange paymentLink leer ist, führt der Kaufknopf zu WhatsApp.
+ * Solange paymentLink leer ist, führt der Kaufknopf zu WhatsApp. Ausnahme Personal Training: ohne Link nicht kaufbar (isBuyable).
  */
 export interface ShopProduct {
   id: string; name: string; description: string; price: number; originalPrice?: number;
   category: "trial" | "ticket" | "pass" | "pt" | "aktion"; features: string[]; popular?: boolean; oneTimeOnly?: boolean; perUnit?: string;
   paymentLink: string;
 }
+/*
+ * PLATZHALTER Einzeltermin 110 €: Hier den NEUEN Stripe Payment Link (110 €) eintragen, entweder als Netlify/.env-Variable
+ * VITE_STRIPE_LINK_PT_SINGLE=https://buy.stripe.com/... oder direkt in PT_SINGLE_LINK_MANUAL. Weiterleitung im Link wie oben (?p=pt-single&session_id=...).
+ * Solange beides leer ist, ist der Einzeltermin im Shop und auf /personal-training NICHT kaufbar (der alte Link über 120 € wird bewusst nicht mehr benutzt).
+ */
+const PT_SINGLE_LINK_MANUAL = ""; // TODO Boris: neuer 110-€-Link
+const PT_SINGLE_LINK = (import.meta.env.VITE_STRIPE_LINK_PT_SINGLE || PT_SINGLE_LINK_MANUAL).trim();
 export const SHOP_PRODUCTS: ShopProduct[] = [
   /* Aktion Black Month (2.11. bis 30.11.2026): Einmalzahlung, eigene Seite /blackmonth, nicht im Shop-Raster. Link aus .env VITE_STRIPE_LINK_BLACKMONTH (scripts/stripe-blackmonth.mjs legt ihn an). */
   { id: "black-month", name: "Black Month: 6 Monate Gym", description: "ONLY GYM. 6 Monate Gym für 149 € Einmalzahlung, buchbar 2.11. bis 30.11.2026.", price: 14900, category: "aktion",
@@ -21,14 +28,17 @@ export const SHOP_PRODUCTS: ShopProduct[] = [
     features: ["5 Kurse deiner Wahl", "Gültig für 6 Wochen", "Alle Formate verfügbar", "Trainingshandtuch inklusive", "18 € pro Kurs statt 20 €"], paymentLink: "https://buy.stripe.com/4gM14ncEr4wn2fuc1x5EY01" },
   { id: "10-pass", name: "10 Pass", description: "10 Kurse. Maximale Flexibilität zum besten Preis pro Einheit.", price: 17000, category: "pass",
     features: ["10 Kurse deiner Wahl", "Gültig für 12 Wochen", "Alle Formate verfügbar", "Trainingshandtuch inklusive", "17 € pro Kurs statt 20 €"], paymentLink: "https://buy.stripe.com/8x28wP0VJ9QH7zO9Tp5EY05" },
-  /* Personal Training (Stand 2026-10-08, Boris): Einzelstunde 60 Min 120 €, 5er- und 10er-Karte je 45 Min, 10er 900 €.
-     Immer inklusive: Kennenlernen mit komplettem Assessment, Anamnese, Trainingsprogramm, Erfolgsversprechen mit Geld-zurück-Garantie. */
-  { id: "pt-single", name: "Einzelstunde", description: "1 × 60 Minuten 1:1", price: 12000, category: "pt", perUnit: "60 Minuten, einmalig",
-    features: ["60 Minuten 1:1 mit Boris", "Assessment und Anamnese inklusive", "Dein Trainingsprogramm", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/3cIcN50VJd2TcU8d5B5EY06" },
+  /* Personal Training (Stand 2026-11-29, Boris): immer 45 Min 1:1, inklusive 3D Scan und Trainingsplanung für 6 Wochen. Einzeln 110 €, 5er 500 €, 10er 900 €.
+     Coaches Nic, Peter, Boris. Den ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke (Buchung live aus Google, netlify/functions/pt-book.mts).
+     Geld-zurück-Garantie nur für 5er- und 10er-Karte (wie im Kleingedruckten auf /personal-training), beim Einzeltermin nicht. Entscheidung Boris offen. */
+  { id: "pt-single", name: "Einzeltermin", description: "1 × 45 Minuten 1:1", price: 11000, category: "pt", perUnit: "45 Minuten, einmalig",
+    features: ["45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen"], paymentLink: PT_SINGLE_LINK },
   { id: "pt-5er", name: "5er-Karte", description: "5 × 45 Minuten 1:1", price: 50000, category: "pt", perUnit: "100 € je Einheit à 45 Minuten",
-    features: ["5 × 45 Minuten 1:1 mit Boris", "Assessment und Anamnese inklusive", "Dein Trainingsprogramm", "Check-ins zwischen den Einheiten", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/bJe8wPdIvgf51bq3v15EY02" },
+    features: ["5 × 45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/bJe8wPdIvgf51bq3v15EY02" },
   { id: "pt-10er", name: "10er-Karte", description: "10 × 45 Minuten 1:1", price: 90000, category: "pt", popular: true, perUnit: "90 € je Einheit à 45 Minuten",
-    features: ["10 × 45 Minuten 1:1 mit Boris", "Assessment und Anamnese inklusive", "Dein Trainingsprogramm", "Check-ins und Scan zur Kontrolle", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/4gM9AT9sffb107m9Tp5EY03" },
+    features: ["10 × 45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/4gM9AT9sffb107m9Tp5EY03" },
 ];
 export const shopPrice = (cents: number) => `${(cents / 100).toLocaleString("de-DE", { minimumFractionDigits: cents % 100 ? 2 : 0 })} €`;
 export const findProduct = (id: string | null) => SHOP_PRODUCTS.find(p => p.id === id) || null;
+/** Online kaufbar? Personal Training nur mit Stripe-Link (Einzeltermin: erst, wenn der neue 110-€-Link eingetragen ist). */
+export const isBuyable = (p: ShopProduct) => p.category !== "pt" || !!p.paymentLink;
