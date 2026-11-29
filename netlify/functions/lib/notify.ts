@@ -275,3 +275,19 @@ export async function sendBlackMonthStaff(o: BlackMonthBuyer & { duplicate?: boo
   const to = [...new Set([...BM_NOTIFY, STAFF_EMAIL])];
   return sendFrom(BM_FROM, to, `Black Month gekauft: ${o.name || o.email}, ${eur(o.amount)}`, html, { text });
 }
+
+/* ---------- Personal Training gekauft (Stripe-Webhook, Boris 29.11.2026): Info an info@. Kein Ticket-Guthaben, keine Shop-Mail an den Kunden
+   (Rechnung kommt von Stripe, die Terminwahl läuft auf der Dankeseite). Der Link zur Terminwahl steht in der Mail, falls der Kunde ihn verloren hat. ---------- */
+export interface PtPurchase { productShort: string; productName: string; amount: number; name: string; email: string; phone: string; sessionId: string; bookingLink: string; booked?: { start: string; coach?: string } | null }
+export async function sendPtPurchaseMail(o: PtPurchase) {
+  const when = o.booked ? `${fmtDate(new Date(o.booked.start))}, ${berlinTime(new Date(o.booked.start))} Uhr${o.booked.coach ? ` mit ${o.booked.coach}` : ""}` : "";
+  const subject = `Neuer PT-Kauf: ${o.productShort}, ${o.name || "ohne Namen"}, ${o.email}, ${when ? `erster Termin ${when}` : "noch kein Termin"}`;
+  const rows: [string, string][] = [["Produkt", `${o.productName} (${eur(o.amount)})`], ["Name", o.name || "keine Angabe"], ["E-Mail", o.email], ["Telefon", o.phone || "keine Angabe"],
+    ["Erster Termin", when || "noch kein Termin"], ["Stripe-Sitzung", o.sessionId]];
+  const hint = when ? "Der Kunde hat seinen ersten Termin schon online gewählt, die Buchungsmail kommt separat." : `Der Kunde wählt seinen ersten Termin auf der Dankeseite. Steht in ein paar Stunden noch kein Termin, schick ihm diesen Link: ${o.bookingLink}`;
+  const html = wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer PT-Kauf</h1><table style="border-collapse:collapse;color:#fff;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#888">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>
+<p style="margin-top:16px;font-size:14px;color:#d4d8d9">${esc(hint).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" style="color:#FBFF00">Terminwahl öffnen</a>')}</p>
+<p style="margin-top:8px;font-size:14px;color:#d4d8d9">Folgetermine, MyWellness und Guthaben der Karte bitte von Hand führen.</p>`);
+  const text = ["Neuer PT-Kauf", "", ...rows.map(([k, v]) => `${k}: ${v}`), "", hint, "Folgetermine, MyWellness und Guthaben der Karte bitte von Hand führen."].join("\n");
+  return sendFrom(CHECKOUT_FROM, STAFF_EMAIL, subject, html, { text });
+}

@@ -88,3 +88,17 @@ Kalender-Export als JSON `{service, classes, absences, appointments, personal}` 
     node scripts/test-onboarding-slots.mjs export.json --now 2026-11-18T23:00:00+01:00
 
 Zeigt alle buchbaren Starts je Tag für Onboarding (90 Min) und Probetraining (30 Min) und prüft sie mit eigener, einfacher Logik gegen alle Termine (Schicht, Kurs, Abwesenheit, Termine, eigener Kalender). Exit-Code 1 bei einer Kollision. Stand 18.11.2026 mit echten Daten (19.11. bis 10.12.): Onboarding 57 Starts, Probetraining 155 Starts, 0 Kollisionen.
+
+## Personal Training nach dem Kauf (Boris, 29.11.2026, Schritt 1)
+
+Kunde kauft im Shop (Stripe Payment Link), Stripe leitet auf `/shop/danke?p=pt-…&session_id={CHECKOUT_SESSION_ID}`. Dort wählt er seinen **ersten** Termin: 45 Minuten, Kalender "Personal Training", Nic, Peter oder Boris (Boris nur, wenn sonst keiner frei ist). Gleiche Verfügbarkeitsregeln wie oben, Einträge im Kalender "Personal Training" blocken den Coach weiter. Folgetermine, MyWellness und Guthaben macht das Team von Hand. Kein Login.
+
+- `GET /api/pt/slots?session_id=…` und `POST /api/pt/book {session_id, start}` prüfen die Sitzung serverseitig bei Stripe (bezahlt, Einmalzahlung, PT-Produkt). Name und E-Mail kommen aus Stripe. Je Sitzung genau eine Erstbuchung (Netlify Blobs, Store "onboarding", Schlüssel `pt/<hash>`), ein zweiter Versuch zeigt den gebuchten Termin.
+- Stripe-Webhook: PT-Käufe legen kein Ticket-Guthaben an, es geht nur "Neuer PT-Kauf" an info@ (mit Link zur Terminwahl). Für Lastschrift im Webhook zusätzlich `checkout.session.async_payment_succeeded` abonnieren.
+- Nach der Buchung: Mail an den Kunden (Termin, Coach, Adresse, .ics als Anhang und Link, "Folgetermine stimmst du mit deinem Coach ab") und an info@ ("Bitte in MyWellness anlegen").
+
+| Variable | Inhalt |
+|---|---|
+| `STRIPE_SECRET_KEY` | schon gesetzt (Shop, Abos). Ohne ihn zeigt die Dankeseite WhatsApp statt Terminwahl. |
+| `BOOKING_CAL_PT` | optional. Kalender-ID "Personal Training", Standard `c_f9556f6198dac5de06bc51d128a672ee696e468524829e67f2838f4f0b3bcb4a@group.calendar.google.com`. Ohne Delegation braucht das Dienstkonto dort "Änderungen an Terminen vornehmen". |
+| `VITE_STRIPE_LINK_PT_SINGLE` | neuer Payment Link Einzeltermin 110 € (Build-Variable, danach neu bauen). Leer = Einzeltermin nicht kaufbar. Weiterleitung im Link: `https://skill-studios.com/shop/danke?p=pt-single&session_id={CHECKOUT_SESSION_ID}`, Metadaten `product_id=pt-single` empfohlen. |
