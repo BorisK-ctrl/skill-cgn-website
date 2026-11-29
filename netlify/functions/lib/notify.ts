@@ -67,6 +67,8 @@ import type { CheckoutLead } from "./store";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
 const isGymOnly = (offer: string) => /BLACK WEEK|GYM ONLY/i.test(offer);
+/** Erinnerung mit Black-Week-Inhalt? Alles andere bekommt den Inhalt von START 39 bzw. BACK 39 (checkout-reminder.mts prüft deren Ende). */
+export const reminderIsBlackWeek = (campaign: string) => isGymOnly(campaign);
 interface ReminderContent { subject: string; preheader: string; kicker: string; product: string; price: string; per: string; points: string[]; deadline?: string }
 export function reminderContent(campaign: string, firstName: string): ReminderContent {
   if (isGymOnly(campaign)) return {

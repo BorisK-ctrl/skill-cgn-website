@@ -3,6 +3,8 @@
  * Laufzeit 12 Monate oder monatlich als Umschalter, Preis wechselt live (rate-bundle, Fallback OFFERS). Express-Weg (Wallet) und SEPA-Weg wie bei START 39.
  * Zusammenfassung vor der Unterschrift: Tarif, Laufzeit, Preis, Classes, Parken (StartCheckout summary).
  * Alte Angebote (classic, performance, elite) und start39 leiten um. Noindex.
+ * Ab 1.12.2026 gibt es START 39 und BACK 39 nicht mehr (src/lib/campaigns.ts): ?offer=start39 führt auf /start39 mit dem Hinweis "beendet",
+ * ohne ViewContent für START 39, ?offer=back39 landet wie jeder unbekannte Wert bei der SKILL Mitgliedschaft.
  */
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -14,6 +16,7 @@ import { consent, track, CONSENT_EVENT, openCookieSettings } from "@/lib/pixel";
 import { OFFERS, WHATSAPP, type OfferKey } from "@/lib/magicline";
 import { useRateBundles, offerBundle, offerTerm, offerPrice, fmtPrice } from "@/lib/useRateBundles";
 import { tarif, parkingLabel } from "@/lib/tarife";
+import { start39Active } from "@/lib/campaigns";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
 type Months = 1 | 12;
@@ -32,6 +35,7 @@ export default function Checkout() {
   const price = offerPrice(bundles, key, months) ?? (months === 12 ? offer.prices.year ?? offer.prices.monthly : offer.prices.monthly);
 
   useEffect(() => {
+    if (key === "start39" && !start39Active()) return; // beendet: kein ViewContent, die Seite leitet gleich auf den Hinweis
     let fired = false;
     const fire = () => { if (fired) return; fired = true; track("ViewContent", { content_name: offer.title, content_category: "Membership", value: price, currency: "EUR" }); };
     if (consent() === "accepted") fire();

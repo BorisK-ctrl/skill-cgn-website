@@ -19,9 +19,12 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
   const promo = usePromo();
-  /* Während Black Week wirbt die Seite nur für ein Angebot: START 39 nicht im Menü */
-  const links = promo.key === "blackweek" ? baseLinks.filter(l => l.href !== "/start39") : baseLinks;
+  /* START 39 nur im Menü, solange es das beworbene Angebot ist: nicht während Black Week (nur ein Angebot), nicht mehr ab 1.12.2026 (src/lib/campaigns.ts) */
+  const links = promo.key === "start39" ? baseLinks : baseLinks.filter(l => l.href !== "/start39");
   const navLinks = useBlackMonthActive() ? [{ href: "/blackmonth", label: "Black Month" }, ...links] : links;
+  /* Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
+     und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
+  const desktopLinks = navLinks.filter(l => l.href !== promo.path);
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
 
   return (
@@ -32,7 +35,7 @@ export default function Navbar() {
         </Link>
 
         <div className="hidden md:flex items-center gap-10 ml-12">
-          {navLinks.map(item => (
+          {desktopLinks.map(item => (
             <Link key={item.href} to={item.href} className="text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase whitespace-nowrap">{item.label}</Link>
           ))}
           <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">

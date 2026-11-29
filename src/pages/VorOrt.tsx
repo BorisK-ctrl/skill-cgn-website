@@ -8,6 +8,8 @@
  * 0 € Aufnahmegebühr aus dem rate-bundle). Ab 1.12. verschwindet er von selbst.
  * Start (Boris 27.11.2026): für jeden Tarif, auch die Black Week, heute vorbelegt und bis höchstens 8 Wochen später wählbar. Abschluss der
  * Black Week nur bis 30.11., der Start darf danach liegen (Magicline-Vorschau nimmt ihn an, Preis bleibt).
+ * START 39 (1214568070) und BACK 39 (1214725300) enden ebenfalls am 30.11.2026 (src/lib/campaigns.ts): ab 1.12. stehen sie nicht mehr in der
+ * Liste, auch wenn Magicline sie noch führt (Prüfung per ID und Name). Vorausgewählt ist dann das erste verbleibende Angebot.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Lock, RotateCcw, ShieldCheck, Tablet } from "lucide-react";
@@ -19,6 +21,7 @@ import { START39_TERM_ID } from "@/lib/magicline";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { TARIFE } from "@/lib/tarife";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
+import { isStart39Offer, isBack39Offer, start39Active, back39Active } from "@/lib/campaigns";
 import { berlinToday } from "@/lib/blackmonth";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
@@ -27,6 +30,8 @@ const HIDDEN = /starter|kraftwerk/i;
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const isBW = (b: { id: number } | null | undefined) => b?.id === BLACK_WEEK.rateBundleId;
+/** Befristete Aktion vorbei? Black Week nach dem 30.11., START 39 und BACK 39 ab 1.12.2026 (Berliner Datum, zum Zeitpunkt des Aufrufs) */
+const campaignEnded = (b: RateBundle | null | undefined) => !!b && ((isBW(b) && !blackWeekActive()) || (isStart39Offer(b) && !start39Active()) || (isBack39Offer(b) && !back39Active()));
 const GYM_ONLY = /only gym|gym only/i;
 /* StartCheckout merkt sich Formular, Schritt und Interessent im sessionStorage (Schlüssel je Seite). Am Tresen vor und nach jedem Kunden leeren,
    sonst sieht der nächste Kunde die Daten des vorigen und sein Vertrag hängt am falschen Interessenten (Prüfung 19.11.2026). */
@@ -49,8 +54,8 @@ export default function VorOrt() {
   const { bundles, error } = useRateBundles();
   const list = useMemo(() => {
     if (!bundles) return [] as RateBundle[];
-    /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt */
-    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && (!isBW(b) || blackWeekActive()));
+    /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt. START 39 und BACK 39 ebenfalls nur bis 30.11.2026. */
+    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && !campaignEnded(b));
     const known = ORDER.map(n => visible.find(b => b.name.toLowerCase() === n.toLowerCase())).filter(Boolean) as RateBundle[];
     const rest = visible.filter(b => !known.includes(b) && !isBW(b));
     return [...visible.filter(isBW), ...known, ...rest];
@@ -68,9 +73,11 @@ export default function VorOrt() {
   const [count, setCount] = useState(0);
   const backTimer = useRef<number>(0);
   useEffect(() => { try { localStorage.setItem("skill-pos-staff", staff); } catch {} }, [staff]);
-  useEffect(() => { if (list.length && bundleId == null) setBundleId(list[0].id); }, [list, bundleId]);
+  /* Vorauswahl: erstes Angebot der Liste, auch wenn das gewählte nicht mehr angeboten wird */
+  useEffect(() => { if (list.length && !list.some(b => b.id === bundleId)) setBundleId(list[0].id); }, [list, bundleId]);
   const bundle = list.find(b => b.id === bundleId) || null;
   const terms = useMemo(() => (bundle ? [...bundle.terms].sort((a, b) => a.termValue - b.termValue) : []), [bundle]);
+  /* Laufzeit: bei START 39 der START-39-Term, sonst (auch ab 1.12.2026, wenn START 39 nicht mehr in der Liste steht) die kürzeste */
   useEffect(() => { if (terms.length && !terms.some(t => t.id === termId)) setTermId(terms.find(t => t.id === START39_TERM_ID)?.id ?? terms[0].id); }, [terms, termId]);
   const term: RateBundleTerm | null = terms.find(t => t.id === termId) || null;
   const bw = isBW(bundle);
@@ -87,18 +94,18 @@ export default function VorOrt() {
   const lastInput = useRef(Date.now());
   const onSuccess = (r: ContractResult, info: { firstName: string }) => { setDone({ r, firstName: info.firstName }); setCount(c => c + 1); setMode("fertig"); window.scrollTo({ top: 0 }); };
   const backToTeam = () => { window.clearTimeout(backTimer.current); clearPosSession(); setPrefill(null); setCustStart(null); if (newDay()) { window.location.reload(); return; } setDone(null); setStartDate(today()); setMode("team"); window.scrollTo({ top: 0 }); };
-  /* Übergabe: neuer Tag oder Black Week vorbei → erst neu laden; jeder Kunde beginnt leer */
-  const handover = () => { if (newDay() || (bw && !blackWeekActive())) { window.location.reload(); return; } clearPosSession(); lastInput.current = Date.now(); setMode("kunde"); window.scrollTo({ top: 0 }); };
-  const live = useRef({ mode, bw, backToTeam }); live.current = { mode, bw, backToTeam };
+  /* Übergabe: neuer Tag oder Aktion des gewählten Angebots vorbei → erst neu laden; jeder Kunde beginnt leer */
+  const handover = () => { if (newDay() || campaignEnded(bundle)) { window.location.reload(); return; } clearPosSession(); lastInput.current = Date.now(); setMode("kunde"); window.scrollTo({ top: 0 }); };
+  const live = useRef({ mode, bundle, backToTeam }); live.current = { mode, bundle, backToTeam };
   useEffect(() => {
     clearPosSession(); // Reste eines abgebrochenen Kunden, etwa vor einem Neuladen
     const mark = () => { lastInput.current = Date.now(); };
     const inputs = ["pointerdown", "keydown", "input"] as const;
     inputs.forEach(e => document.addEventListener(e, mark, true));
     const check = () => {
-      const { mode: m, bw: isDeal, backToTeam: back } = live.current, idle = Date.now() - lastInput.current;
+      const { mode: m, bundle: chosen, backToTeam: back } = live.current, idle = Date.now() - lastInput.current;
       if (m === "team") { if (newDay()) window.location.reload(); return; }
-      if (m === "kunde" && (idle >= 10 * 60000 || ((newDay() || (isDeal && !blackWeekActive())) && idle >= 60000))) back();
+      if (m === "kunde" && (idle >= 10 * 60000 || ((newDay() || campaignEnded(chosen)) && idle >= 60000))) back();
     };
     const t = window.setInterval(check, 60000);
     document.addEventListener("visibilitychange", check);

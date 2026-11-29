@@ -2,6 +2,8 @@
  * SKILL CGN — Memberships: drei Tarife (START 39, SKILL Mitgliedschaft, SKILL Unlimited), Laufzeit 12 Monate oder monatlich.
  * Preise live aus dem Magicline rate-bundle (src/lib/useRateBundles offerPrice), Fallback aus OFFERS. Leistungen aus src/lib/tarife.ts.
  * Parken: Zeile in jeder Karte, Block "So funktioniert Parken" (src/components/Parking.tsx).
+ * Ab 1.12.2026 gibt es START 39 nicht mehr (src/lib/campaigns.ts): keine Karte, keine Spalte im Vergleich, keine START-39-Fragen.
+ * SKILL Mitgliedschaft und SKILL Unlimited bleiben unverändert.
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ArrowRight, ArrowLeft, Check, Minus, Zap, Star, Crown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -11,6 +13,7 @@ import { useRateBundles, offerPrice, fmtPrice } from "@/lib/useRateBundles";
 import { TARIFE, PARKING, START39_OFFER, START39_RULE, parkingLabel, type Tarif } from "@/lib/tarife";
 import BlackWeekCard from "@/components/BlackWeekCard";
 import { useBlackWeekActive, blackWeekPrices } from "@/lib/blackweek";
+import { useStart39Active } from "@/lib/useCampaigns";
 import { ParkingLine, ParkingSteps } from "@/components/Parking";
 
 type Tier = "12months" | "monthly";
@@ -33,6 +36,12 @@ const faqItems = [
   { q: "Kann ich zwischen Tarifen wechseln?", a: "Ja. Ein Upgrade ist jederzeit möglich und wird sofort wirksam. Ein Downgrade gilt ab dem nächsten Abrechnungszyklus." },
   { q: "Was ist ein 3D-Körperscan?", a: "Unser Scaneca 3D-Scanner misst Körperzusammensetzung, Muskelmasse und Körperfettanteil präzise. Du siehst deinen Fortschritt in Zahlen." },
 ];
+/* Ab 1.12.2026 (START 39 beendet): dieselben Fragen ohne START 39 */
+const FAQ_OHNE_START39: Record<string, string> = {
+  "Welcher Tarif passt zu mir?": "Die SKILL Mitgliedschaft ist unser Standard mit Gym ohne Limit, 6 Classes je vier Wochen, Scan alle 12 Wochen und Parken. SKILL Unlimited für alle Classes, Scan alle 8 Wochen und ein Coach Gespräch im Monat.",
+  "Kann ich mein Membership jederzeit kündigen?": "Monatlich kündbare Tarife jederzeit mit einer Frist von einem Monat. Bei 12 Monaten gilt die Laufzeit, danach monatlich kündbar.",
+};
+const faqOhneStart39 = faqItems.filter(f => f.q !== "Wie lange läuft START 39?").map(f => (FAQ_OHNE_START39[f.q] ? { q: f.q, a: FAQ_OHNE_START39[f.q] } : f));
 
 function AccordionItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
@@ -58,7 +67,8 @@ function PriceBlock({ t, tier, price, big }: { t: Tarif; tier: Tier; price: numb
 }
 
 function Card({ t, tier, price, idx, big }: { t: Tarif; tier: Tier; price: number | null; idx: number; big: boolean }) {
-  const Icon = icons[idx]; const hi = !!t.recommended;
+  /* Symbol je Tarif, nicht je Platz: ab 1.12.2026 fehlt START 39 vorne, die anderen behalten ihr Symbol */
+  const Icon = icons[Math.max(0, TARIFE.findIndex(x => x.key === t.key))] ?? icons[idx]; const hi = !!t.recommended;
   return (
     <div className={`relative flex flex-col h-full ${big ? "p-8" : "p-6"} border-2 ${hi ? "border-primary bg-card" : "border-foreground/15 bg-card"}`}>
       {hi && <div className="absolute -top-px left-0 right-0 h-1 bg-primary" />}
@@ -80,43 +90,50 @@ function PlanCard(props: { t: Tarif; tier: Tier; price: number | null; idx: numb
   return <Card {...props} />;
 }
 
-function Carousel({ tier, priceOf }: { tier: Tier; priceOf: (t: Tarif) => number | null }) {
-  const [activeIdx, setActiveIdx] = useState(1);
+function Carousel({ tarife, tier, priceOf }: { tarife: Tarif[]; tier: Tier; priceOf: (t: Tarif) => number | null }) {
+  /* Start auf der empfohlenen Karte (mit START 39 die mittlere, ab 1.12.2026 die erste) */
+  const first = Math.max(0, tarife.findIndex(t => t.recommended));
+  const [activeIdx, setActiveIdx] = useState(first);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isScrolling = useRef(false);
-  useEffect(() => { const el = scrollRef.current; if (!el) return; const w = el.scrollWidth / TARIFE.length; el.scrollLeft = w - (el.clientWidth - w) / 2; }, []);
+  useEffect(() => { const el = scrollRef.current; if (!el) return; const w = el.scrollWidth / tarife.length; el.scrollLeft = w * first - (el.clientWidth - w) / 2; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const handleScroll = useCallback(() => {
     const el = scrollRef.current; if (!el || isScrolling.current) return;
-    const w = el.scrollWidth / TARIFE.length; const c = el.scrollLeft + el.clientWidth / 2;
-    const idx = Math.max(0, Math.min(TARIFE.length - 1, Math.round((c - w / 2) / w)));
+    const w = el.scrollWidth / tarife.length; const c = el.scrollLeft + el.clientWidth / 2;
+    const idx = Math.max(0, Math.min(tarife.length - 1, Math.round((c - w / 2) / w)));
     if (idx !== activeIdx) setActiveIdx(idx);
-  }, [activeIdx]);
-  const scrollTo = (idx: number) => { const el = scrollRef.current; if (!el) return; isScrolling.current = true; const w = el.scrollWidth / TARIFE.length; el.scrollTo({ left: w * idx - (el.clientWidth - w) / 2, behavior: "smooth" }); setActiveIdx(idx); setTimeout(() => { isScrolling.current = false; }, 400); };
+  }, [activeIdx, tarife.length]);
+  const scrollTo = (idx: number) => { const el = scrollRef.current; if (!el) return; isScrolling.current = true; const w = el.scrollWidth / tarife.length; el.scrollTo({ left: w * idx - (el.clientWidth - w) / 2, behavior: "smooth" }); setActiveIdx(idx); setTimeout(() => { isScrolling.current = false; }, 400); };
   const arrow = "absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 bg-background/80 border border-foreground/20 flex items-center justify-center text-foreground/70 hover:text-primary hover:border-primary transition-all";
   return (
     <div className="md:hidden">
       <div className="relative">
         {activeIdx > 0 && <button onClick={() => scrollTo(activeIdx - 1)} className={`${arrow} left-1`} aria-label="Vorheriger Tarif"><ChevronLeft className="w-4 h-4" /></button>}
-        {activeIdx < TARIFE.length - 1 && <button onClick={() => scrollTo(activeIdx + 1)} className={`${arrow} right-1`} aria-label="Nächster Tarif"><ChevronRight className="w-4 h-4" /></button>}
+        {activeIdx < tarife.length - 1 && <button onClick={() => scrollTo(activeIdx + 1)} className={`${arrow} right-1`} aria-label="Nächster Tarif"><ChevronRight className="w-4 h-4" /></button>}
         <div ref={scrollRef} onScroll={handleScroll} className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide gap-3 px-4 py-5">
-          {TARIFE.map((t, idx) => <div key={t.key} className={`snap-center flex-shrink-0 w-[84vw] max-w-[360px] transition-all duration-300 ${idx === activeIdx ? "opacity-100" : "opacity-60"}`}><PlanCard t={t} tier={tier} price={priceOf(t)} idx={idx} big={false} /></div>)}
+          {tarife.map((t, idx) => <div key={t.key} className={`snap-center flex-shrink-0 w-[84vw] max-w-[360px] transition-all duration-300 ${idx === activeIdx ? "opacity-100" : "opacity-60"}`}><PlanCard t={t} tier={tier} price={priceOf(t)} idx={idx} big={false} /></div>)}
         </div>
       </div>
-      <div className="flex justify-center gap-2 mt-2">{TARIFE.map((_, idx) => <button key={idx} onClick={() => scrollTo(idx)} className={`h-2 transition-all duration-300 ${idx === activeIdx ? "bg-primary w-6" : "bg-foreground/20 w-2"}`} aria-label={`Tarif ${idx + 1}`} />)}</div>
+      <div className="flex justify-center gap-2 mt-2">{tarife.map((_, idx) => <button key={idx} onClick={() => scrollTo(idx)} className={`h-2 transition-all duration-300 ${idx === activeIdx ? "bg-primary w-6" : "bg-foreground/20 w-2"}`} aria-label={`Tarif ${idx + 1}`} />)}</div>
     </div>
   );
 }
 
 export default function Memberships() {
-  usePageMeta("Fitnessstudio Mitgliedschaft in Köln — SKILL CGN", "Mitgliedschaft im Fitnessstudio Köln Neumarkt: START 39, SKILL Mitgliedschaft, SKILL Unlimited. 12 Monate oder monatlich kündbar, keine Gebühr, Parken inklusive. Online abschließen.");
+  const bw = useBlackWeekActive(); const start39 = useStart39Active();
+  usePageMeta("Fitnessstudio Mitgliedschaft in Köln — SKILL CGN", bw || start39
+    ? "Mitgliedschaft im Fitnessstudio Köln Neumarkt: START 39, SKILL Mitgliedschaft, SKILL Unlimited. 12 Monate oder monatlich kündbar, keine Gebühr, Parken inklusive. Online abschließen."
+    : "Mitgliedschaft im Fitnessstudio Köln Neumarkt. SKILL Mitgliedschaft und SKILL Unlimited, 12 Monate oder monatlich kündbar, keine Gebühr, Parken inklusive. Online abschließen.");
   const [tier, setTier] = useState<Tier>("12months");
   const { bundles, error } = useRateBundles();
+  /* Platz von START 39: bis 30.11. die Black-Week-Karte, solange START 39 läuft START 39, ab 1.12.2026 fällt er weg */
+  const tarife = bw || start39 ? TARIFE : TARIFE.filter(t => t.key !== "start39");
   const priceOf = (t: Tarif) => t.key === "start39" ? offerPrice(bundles, "start39", 1) : offerPrice(bundles, t.key, tier === "12months" ? 12 : 1);
   const yearSaving = (t: Tarif) => { if (t.key === "start39") return null; const m = offerPrice(bundles, t.key, 1), y = offerPrice(bundles, t.key, 12); return m != null && y != null && y < m ? (m - y) * 13 : null; };
-  const maxSaving = Math.max(0, ...TARIFE.map(t => yearSaving(t) ?? 0));
-  const bw = useBlackWeekActive(); const bwPrices = blackWeekPrices(bundles);
-  const cmp = bw ? [GYM_ONLY_TARIF, ...TARIFE.slice(1)] : TARIFE;
-  const faqs = bw ? [...FAQ_BLACKWEEK, ...faqItems.filter(f => !/START 39/.test(f.q + f.a) && f.q !== "Welcher Tarif passt zu mir?")] : faqItems;
+  const maxSaving = Math.max(0, ...tarife.map(t => yearSaving(t) ?? 0));
+  const bwPrices = blackWeekPrices(bundles);
+  const cmp = bw ? [GYM_ONLY_TARIF, ...TARIFE.slice(1)] : tarife;
+  const faqs = bw ? [...FAQ_BLACKWEEK, ...faqItems.filter(f => !/START 39/.test(f.q + f.a) && f.q !== "Welcher Tarif passt zu mir?")] : start39 ? faqItems : faqOhneStart39;
 
   const rows: [string, (t: Tarif) => string | boolean][] = [
     ["Gym", t => t.gym], ["Classes", t => t.classes], ["3D Körperscan", t => t.scan], ["Trainingsplan", t => t.plan],
@@ -133,7 +150,7 @@ export default function Memberships() {
           <Link to="/" className="inline-flex items-center gap-2 text-primary hover:text-primary/80 transition-colors mb-10 font-black uppercase text-xs tracking-widest"><ArrowLeft className="w-4 h-4" /> Zurück</Link>
           <div className="max-w-3xl">
             <p className="block font-mono text-[10px] uppercase tracking-[0.22em] text-primary mb-4">Mitgliedschaften</p>
-            <h1 className="text-5xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight leading-none mb-6">Drei Tarife.<br /><span className="text-primary">{bw ? <>Ab {fmtPrice(bwPrices.now)}&nbsp;€.</> : "Ein Coach."}</span><span className="mt-4 block font-mono text-xs font-bold tracking-[0.22em] text-foreground/50 md:text-sm">Mitgliedschaft im Fitnessstudio Köln</span></h1>
+            <h1 className="text-5xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight leading-none mb-6">{`${tarife.length === 2 ? "Zwei" : "Drei"} Tarife.`}<br /><span className="text-primary">{bw ? <>Ab {fmtPrice(bwPrices.now)}&nbsp;€.</> : "Ein Coach."}</span><span className="mt-4 block font-mono text-xs font-bold tracking-[0.22em] text-foreground/50 md:text-sm">Mitgliedschaft im Fitnessstudio Köln</span></h1>
             <p className="text-lg md:text-xl text-foreground/60 max-w-xl leading-relaxed">Keine Gebühr, in keinem Tarif. Parken inklusive ab der SKILL Mitgliedschaft. Abschluss online, der Vertrag entsteht direkt in unserem Mitgliedersystem.</p>
           </div>
         </div>
@@ -161,9 +178,9 @@ export default function Memberships() {
       <section id="plans" className="py-16 md:py-20 bg-background scroll-mt-24">
         <div className="container">
           {error && <p className="text-center text-sm text-primary font-bold mb-8">Die Live-Preise konnten nicht geladen werden, angezeigt werden die Listenpreise.</p>}
-          <Carousel tier={tier} priceOf={priceOf} />
-          <div className="hidden md:grid md:grid-cols-3 gap-6 items-stretch pt-4">
-            {TARIFE.map((t, idx) => <div key={t.key} id={`plan-${t.key}`} className={`relative scroll-mt-24 ${t.recommended ? "md:-translate-y-3" : ""}`}><PlanCard t={t} tier={tier} price={priceOf(t)} idx={idx} big /></div>)}
+          <Carousel key={tarife.length} tarife={tarife} tier={tier} priceOf={priceOf} />
+          <div className={`hidden md:grid ${tarife.length === 2 ? "md:grid-cols-2 mx-auto max-w-4xl" : "md:grid-cols-3"} gap-6 items-stretch pt-4`}>
+            {tarife.map((t, idx) => <div key={t.key} id={`plan-${t.key}`} className={`relative scroll-mt-24 ${t.recommended ? "md:-translate-y-3" : ""}`}><PlanCard t={t} tier={tier} price={priceOf(t)} idx={idx} big /></div>)}
           </div>
           <p className="text-center text-xs text-foreground/40 mt-8">Alle Preise inkl. MwSt. · Keine Gebühr · Abrechnung alle vier Wochen · 14 Tage Widerruf beim Onlineabschluss</p>
         </div>
@@ -180,14 +197,14 @@ export default function Memberships() {
                 {cmp.map(t => <th key={t.key} className={`text-center py-4 px-4 font-black uppercase text-sm tracking-wide border-b-2 ${t.recommended ? "text-primary border-primary" : "text-foreground/60 border-foreground/10"}`}>{t.name}</th>)}
               </tr></thead>
               <tbody>
-                <tr className="bg-foreground/[0.02]"><td className="py-3 pr-6 font-bold text-foreground/50 text-xs uppercase tracking-widest" colSpan={4}>Preise alle vier Wochen</td></tr>
+                <tr className="bg-foreground/[0.02]"><td className="py-3 pr-6 font-bold text-foreground/50 text-xs uppercase tracking-widest" colSpan={cmp.length + 1}>Preise alle vier Wochen</td></tr>
                 {([["12 Monate", 12], ["Monatlich kündbar", 1]] as [string, 1 | 12][]).map(([label, m], ridx) => (
                   <tr key={label} className={`border-b border-foreground/[0.06] ${ridx % 2 ? "bg-foreground/[0.02]" : ""}`}>
                     <td className="py-3.5 pr-6 text-foreground/70 font-medium">{label}</td>
                     {cmp.map(t => { const p = t.key === "start39" ? (m === 1 ? (bw ? bwPrices.now : offerPrice(bundles, "start39", 1)) : null) : offerPrice(bundles, t.key, m); return <td key={t.key} className={`text-center py-3.5 px-4 font-black font-mono ${t.recommended ? "text-primary" : "text-foreground"}`}>{p == null ? (t.key === "start39" ? "Nur monatlich" : "–") : `${fmtPrice(p)} €`}</td>; })}
                   </tr>
                 ))}
-                <tr className="bg-foreground/[0.02]"><td className="py-3 pr-6 font-bold text-foreground/50 text-xs uppercase tracking-widest pt-6" colSpan={4}>Leistungen</td></tr>
+                <tr className="bg-foreground/[0.02]"><td className="py-3 pr-6 font-bold text-foreground/50 text-xs uppercase tracking-widest pt-6" colSpan={cmp.length + 1}>Leistungen</td></tr>
                 {rows.map(([label, fn], ridx) => (
                   <tr key={label} className={`border-b border-foreground/[0.06] ${ridx % 2 ? "bg-foreground/[0.02]" : ""}`}>
                     <td className="py-3.5 pr-6 text-foreground/70 font-medium">{label}</td>

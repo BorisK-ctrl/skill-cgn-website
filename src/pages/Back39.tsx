@@ -2,6 +2,8 @@
  * BACK 39: gleiche Abschlussstruktur wie /start39 (src/components/CampaignLanding.tsx), für ehemalige Mitglieder.
  * 39 € alle vier Wochen, dauerhaft, 0 € Aktivierungsgebühr. Laufzeitwahl monatlich oder zwölf Monate (Reboots Bonus) über dem Formular.
  * Preise aus dem rate-bundle "BACK 39". Fehlt es in Magicline: WhatsApp-Platzhalter statt Formular. Noindex, nur per Link.
+ * BACK 39 endet am 30.11.2026 (src/lib/campaigns.ts). Ab 1.12.2026 zeigt die Seite nur den Hinweis "BACK 39 ist beendet" mit dem Weg zum
+ * Probetraining (src/components/CampaignEnded.tsx): kein Angebot, kein Formular, kein ViewContent, Lead oder InitiateCheckout. Die Route bleibt.
  */
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, ShieldCheck } from "lucide-react";
@@ -12,6 +14,9 @@ import { usePageMeta } from "@/lib/meta";
 import { consent, track, CONSENT_EVENT } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
 import { useRateBundles, findBundle, termForMonths, fmtPrice } from "@/lib/useRateBundles";
+import CampaignEnded from "@/components/CampaignEnded";
+import { BACK39, back39Active } from "@/lib/campaigns";
+import { useBack39Active } from "@/lib/useCampaigns";
 
 const BUNDLE_NAMES = ["BACK TO SKILL", "BACK 39"];
 const WHATSAPP_BACK = `${WHATSAPP}?text=${encodeURIComponent("Hallo, ich war SKILL Mitglied und möchte BACK 39 buchen.")}`;
@@ -31,6 +36,11 @@ const faqs = [
 ] as const;
 
 export default function Back39() {
+  /* Startwert aus dem Datum: nach dem 30.11.2026 wird das Angebot gar nicht erst gerendert, also auch nicht gemessen */
+  return useBack39Active() ? <Back39Offer /> : <CampaignEnded name={BACK39.name} end={BACK39.end} />;
+}
+
+function Back39Offer() {
   usePageMeta("BACK 39 — SKILL CGN", "Willkommen zurück. 39 € alle vier Wochen, monatlich kündbar, keine Gebühr. Nur für ehemalige Mitglieder, kostenloser 3D Scan.", "noindex,nofollow");
   const { bundles, error } = useRateBundles();
   const bundle = BUNDLE_NAMES.map(n => findBundle(bundles, n)).find(Boolean) ?? null;
@@ -45,7 +55,8 @@ export default function Back39() {
 
   useEffect(() => {
     let fired = false;
-    const fire = () => { if (fired) return; fired = true; track("ViewContent", { content_name: "BACK 39", content_category: "Membership", value: 39, currency: "EUR" }); };
+    /* Datum beim Senden prüfen: Seite vor Mitternacht geöffnet, Zustimmung erst ab 1.12.2026, dann kein ViewContent mehr (src/lib/campaigns.ts) */
+    const fire = () => { if (fired || !back39Active()) return; fired = true; track("ViewContent", { content_name: "BACK 39", content_category: "Membership", value: 39, currency: "EUR" }); };
     if (consent() === "accepted") fire();
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 300); };
     window.addEventListener(CONSENT_EVENT, onConsent);

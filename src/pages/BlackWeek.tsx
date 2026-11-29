@@ -1,11 +1,12 @@
 /*
  * /blackweek: Black Week, Gym Only für 29 € alle 4 Wochen (18. bis 30.11.2026). Aufbau wie /start39 (CampaignLanding + StartCheckout), nur SEPA.
  * Angebot 1215762330, Term 1215762340, Preis live aus dem rate-bundle (src/lib/blackweek.ts). Start sofort oder bis 8 Wochen später (StartCheckout), Dankeseite /blackweek/danke.
- * Fehlt das Angebot im rate-bundle (nach dem 30.11.), zeigt die Seite "beendet" statt des Formulars.
+ * Fehlt das Angebot im rate-bundle (nach dem 30.11.), zeigt die Seite "beendet" statt des Formulars, mit dem Weg zum Probetraining
+ * (START 39 gibt es ab 1.12.2026 ebenfalls nicht mehr, src/lib/campaigns.ts).
  */
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import CampaignLanding from "@/components/CampaignLanding";
 import PriceStamp from "@/components/PriceStamp";
 import Countdown from "@/components/Countdown";
@@ -13,11 +14,12 @@ import StartCheckout from "@/components/StartCheckout";
 import { usePageMeta } from "@/lib/meta";
 import { consent, track, CONSENT_EVENT } from "@/lib/pixel";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
-import { BLACK_WEEK, useBlackWeekCountdown } from "@/lib/blackweek";
+import { BLACK_WEEK, blackWeekActive, useBlackWeekCountdown } from "@/lib/blackweek";
 import { PARKING } from "@/lib/tarife";
 import { WHATSAPP } from "@/lib/magicline";
 import { FaqJsonLd, OffersJsonLd } from "@/lib/jsonld";
 import { useResume } from "@/pages/Start39";
+import { endedTitle, endedText } from "@/lib/campaigns";
 
 const forYou = [
   "Du trainierst lieber allein und brauchst keine Classes.",
@@ -38,9 +40,11 @@ export default function BlackWeek() {
 
   /* PageView kommt vom Pixel selbst. ViewContent nur mit Consent, sofort oder beim Erteilen auf dieser Seite. */
   useEffect(() => {
+    if (!blackWeekActive()) return; // ab 1.12.2026 kein ViewContent mehr für das beendete Angebot
     let fired = false;
-    /* Der Pixel lädt erst im Cookie-Banner (nach dieser Seite), daher kurz warten, bis fbq da ist */
-    const fire = () => { if (fired) return; fired = true; let tries = 0; const send = () => { if (window.fbq) track("ViewContent", { content_name: BLACK_WEEK.pixelName, content_category: "Membership", value: BLACK_WEEK.price, currency: "EUR" }); else if (++tries < 20) setTimeout(send, 300); }; send(); };
+    /* Der Pixel lädt erst im Cookie-Banner (nach dieser Seite), daher kurz warten, bis fbq da ist.
+       Datum auch beim Senden prüfen: Seite vor Mitternacht geöffnet, Zustimmung erst danach, dann kein ViewContent mehr. */
+    const fire = () => { if (fired) return; fired = true; let tries = 0; const send = () => { if (!blackWeekActive()) return; if (window.fbq) track("ViewContent", { content_name: BLACK_WEEK.pixelName, content_category: "Membership", value: BLACK_WEEK.price, currency: "EUR" }); else if (++tries < 20) setTimeout(send, 300); }; send(); };
     if (consent() === "accepted") fire();
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 300); };
     window.addEventListener(CONSENT_EVENT, onConsent);
@@ -60,9 +64,9 @@ export default function BlackWeek() {
     ["Wann habt ihr geöffnet?", "Montag bis Donnerstag 7 bis 22 Uhr, Freitag 7 bis 20 Uhr, Samstag und Sonntag 9 bis 20 Uhr. Herzogstraße 16 bis 20, zwei Minuten vom Neumarkt."],
   ] as const;
 
-  const placeholder = (title: string, text: ReactNode) => (
+  const placeholder = (title: string, text: ReactNode, action?: ReactNode) => (
     <div className="border-2 border-[#FBFF00] bg-[#2A3133] p-6">
-      <div className="flex items-start gap-4"><ShieldCheck className="h-7 w-7 shrink-0 text-[#FBFF00]" /><div><p className="font-bold uppercase tracking-[0.12em]">{title}</p><p className="mt-3 text-sm leading-relaxed text-white/60">{text}</p></div></div>
+      <div className="flex items-start gap-4"><ShieldCheck className="h-7 w-7 shrink-0 text-[#FBFF00]" /><div><p className="font-bold uppercase tracking-[0.12em]">{title}</p><p className="mt-3 text-sm leading-relaxed text-white/60">{text}</p>{action}</div></div>
     </div>
   );
 
@@ -112,7 +116,8 @@ export default function BlackWeek() {
       coachQuote="Progression vor Perfektion. Mit effektivem und effizientem Programming bringe ich jeden Kunden zum Ziel."
       faqs={faqs}
       form={error ? placeholder("Angebot gerade nicht erreichbar", <>Das Mitgliedersystem antwortet nicht. Lade die Seite neu oder schreib uns per <a href={WHATSAPP} className="underline">WhatsApp</a>.</>)
-        : ended ? placeholder("Black Week ist beendet", <>Das Angebot war bis 30.11.2026 buchbar. Mit Classes und Coach startest du mit <Link to="/start39" className="underline">START 39</Link>.</>)
+        : ended ? placeholder(endedTitle("Black Week"), endedText(BLACK_WEEK.end),
+            <Link to="/probetraining" className="campaign-button mt-5 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>)
         : (
           <>
             <StartCheckout term={term} offerName={BLACK_WEEK.offer} path="/blackweek" priceLine={`${p} € alle 4 Wochen, monatlich kündbar, keine Aufnahmegebühr`} resume={resume}

@@ -5,6 +5,7 @@ import { utmParams, captureLandingSource } from "@/lib/events";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import PreviewDate from "@/components/PreviewDate";
 
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
 function ScrollManager() {
@@ -30,6 +31,8 @@ export default function App() {
   return (
     <>
       <ScrollManager />
+      {/* Hinweis "Vorschau mit Datum …" nur mit ?datum= in Vorschauen (src/lib/datum.ts) */}
+      <PreviewDate />
       <ErrorBoundary>
       <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <Routes>

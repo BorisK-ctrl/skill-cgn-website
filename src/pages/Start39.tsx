@@ -3,6 +3,8 @@
  * Struktur in src/components/CampaignLanding.tsx, Formular in src/components/StartCheckout.tsx. Preise live aus dem rate-bundle.
  * ?resume=TOKEN aus der Erinnerungsmail stellt Schritt 1 wieder her und startet in Schritt 2.
  * Über dem Formular der Express-Abschluss (Apple Pay, Google Pay, Link) aus src/components/ExpressCheckout.tsx, nur sichtbar mit Wallet auf dem Gerät.
+ * START 39 endet am 30.11.2026 (src/lib/campaigns.ts). Ab 1.12.2026 zeigt die Seite nur den Hinweis "START 39 ist beendet" mit dem Weg zum
+ * Probetraining (src/components/CampaignEnded.tsx): kein Angebot, kein Formular, kein ViewContent, Lead oder InitiateCheckout. Die Route bleibt.
  */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -16,6 +18,9 @@ import { START39_TERM_ID } from "@/lib/magicline";
 import { START39_OFFER, START39_RULE, PARKING } from "@/lib/tarife";
 import { FaqJsonLd, OffersJsonLd } from "@/lib/jsonld";
 import { Link } from "react-router-dom";
+import CampaignEnded from "@/components/CampaignEnded";
+import { START39, start39Active } from "@/lib/campaigns";
+import { useStart39Active } from "@/lib/useCampaigns";
 
 const forYou = [
   "Du trainierst seit Monaten und siehst nichts.",
@@ -45,6 +50,11 @@ export function useResume(): ResumeData | null {
 }
 
 export default function Start39() {
+  /* Startwert aus dem Datum: nach dem 30.11.2026 wird das Angebot gar nicht erst gerendert, also auch nicht gemessen */
+  return useStart39Active() ? <Start39Offer /> : <CampaignEnded name={START39.name} end={START39.end} />;
+}
+
+function Start39Offer() {
   usePageMeta("START 39: Fitnessstudio in Köln für 39 € je 4 Wochen — SKILL CGN", "Fitnessstudio Köln, Neumarkt: 39 € je 4 Wochen, 4 Classes im Monat, monatlich kündbar, keine Aufnahmegebühr statt 89 €, 3D Scan inklusive. Nur online, nur Neukunden.");
   const { bundles, error } = useRateBundles();
   const bundle = findBundle(bundles, "START 39");
@@ -54,8 +64,9 @@ export default function Start39() {
   /* ViewContent nur mit Consent: sofort, wenn schon erteilt, sonst beim Erteilen auf dieser Seite */
   useEffect(() => {
     let fired = false;
-    /* Der Pixel lädt erst im Cookie-Banner (nach dieser Seite), daher kurz warten, bis fbq da ist (vorher verpuffte ViewContent) */
-    const fire = () => { if (fired) return; fired = true; let tries = 0; const send = () => { if (window.fbq) track("ViewContent", { content_name: "START 39", content_category: "Membership", value: 39, currency: "EUR" }); else if (++tries < 20) setTimeout(send, 300); }; send(); };
+    /* Der Pixel lädt erst im Cookie-Banner (nach dieser Seite), daher kurz warten, bis fbq da ist (vorher verpuffte ViewContent).
+       Datum beim Senden prüfen: Seite vor Mitternacht geöffnet, Zustimmung erst ab 1.12.2026, dann kein ViewContent mehr (src/lib/campaigns.ts). */
+    const fire = () => { if (fired) return; fired = true; let tries = 0; const send = () => { if (!start39Active()) return; if (window.fbq) track("ViewContent", { content_name: "START 39", content_category: "Membership", value: 39, currency: "EUR" }); else if (++tries < 20) setTimeout(send, 300); }; send(); };
     if (consent() === "accepted") fire();
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 300); };
     window.addEventListener(CONSENT_EVENT, onConsent);

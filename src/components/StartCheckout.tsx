@@ -3,11 +3,15 @@
  * Schritt 1 Kontakt → Lead in Magicline + Abbrecher-Token (Netlify Function). Schritt 2 Adresse, Geburtsdatum, Start.
  * Schritt 3 IBAN mit Live-Prüfung, Zustimmungssatz, Unterschrift (Magicline verlangt sie: contractSignaturesRequired=true im rate-bundle).
  * Eingaben liegen in sessionStorage (ohne IBAN und Unterschrift), Reload macht an derselben Stelle weiter.
+ * Befristete Angebote (Black Week, START 39, BACK 39, alle bis 30.11.2026): jedes Absenden prüft das Datum neu. Ist das Angebot inzwischen
+ * beendet (Tab über Mitternacht offen), geht es nicht weiter, kein Interessent, kein Vertrag, kein Tracking, nur der Hinweis mit dem Probetraining.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
-import { createContract, createLead, ibanValid, WHATSAPP, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
+import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
+import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
+import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams, landingSource, setSessionSource } from "@/lib/events";
 import { membershipPaymentLink } from "@/lib/stripe";
@@ -149,6 +153,25 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const stepRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const price = term?.price ?? 39;
+  /* Befristetes Angebot schon beendet? Geprüft beim Absenden, mit dem Datum von jetzt (src/lib/campaigns.ts, src/lib/blackweek.ts) */
+  const [ended, setEnded] = useState<{ name: string; end: string } | null>(null);
+  const endedOffer = (): { name: string; end: string } | null => {
+    if ((path === "/blackweek" || term?.id === BLACK_WEEK.termId || /black\s*week/i.test(offerName)) && !blackWeekActive()) return { name: "Black Week", end: BLACK_WEEK.end };
+    if ((path === "/start39" || term?.id === START39_TERM_ID || isStart39Offer({ name: offerName })) && !start39Active()) return { name: START39.name, end: START39.end };
+    if ((path === "/back39" || isBack39Offer({ name: offerName })) && !back39Active()) return { name: BACK39.name, end: BACK39.end };
+    return null;
+  };
+  const blockIfEnded = () => { const e = endedOffer(); if (!e) return false; setEnded(e); setPending(false); log("offer-ended", { request: { ended: e.name, step } }); return true; };
+  /* Hinweis ins Bild holen: aus dem langen Formular wird eine kurze Karte, ohne Scrollen läge sie weit über dem sichtbaren Bereich und man
+     sähe weiter das Angebot (Prüfung 28.11.2026, Oberkante bis -832 px). Ist er schon ganz zu sehen (iPad), bleibt die Seite stehen.
+     Danach Fokus auf den Hinweis, der Knopf zum Absenden ist weg. */
+  const endedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = endedRef.current; if (!ended || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }, [ended]);
 
   /* Sitzung wiederherstellen: erst sessionStorage, dann Token aus der Erinnerungsmail (startet in Schritt 2). */
   useEffect(() => {
@@ -289,6 +312,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const saveLead = (tok: string, extra: Record<string, unknown> = {}) => fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, utm: utmSource(true), offer: offerName, ...extra }) }).catch(() => {});
 
   const submitStep1 = () => {
+    if (blockIfEnded()) return;
     const e = validate(1); setErrors(e); if (Object.keys(e).length) return;
     const tok = token || newToken(); setToken(tok);
     /* Am Tresen ebenfalls als Interessent anlegen: so taucht jeder Abschluss in Magicline unter Interessenten → Eingang auf und wird mit dem Vertrag "Gewonnen". */
@@ -319,6 +343,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     setStep(2);
   };
   const submitStep2 = () => {
+    if (blockIfEnded()) return;
     const e = validate(2); setErrors(e); if (Object.keys(e).length) return;
     /* Zahlungsschritt erreicht: InitiateCheckout, einmal je Sitzung */
     if (!isPos) { trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
@@ -345,6 +370,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const sigSvg = () => { const c = canvasRef.current!; const w = c.offsetWidth, h = c.offsetHeight; const paths = strokes.current.map(s => `<path d="M${s.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L")}" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/>`).join(""); return btoa(unescape(encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${paths}</svg>`))); };
 
   const submit = async () => {
+    /* Angebot beendet (Tab über Mitternacht offen): kein Vertrag, createContract wird nicht aufgerufen */
+    if (blockIfEnded()) return;
     /* Start noch einmal prüfen: blieb die Seite über Nacht offen, kann ein gewähltes späteres Datum inzwischen vorbei sein (Prüfung 27.11.2026) */
     if (later && (form.startDate <= today() || form.startDate > maxStart())) { setStep(2); setErrors({ startDate: form.startDate <= today() ? "Dein Startdatum ist inzwischen vorbei. Bitte neu wählen oder sofort starten." : "Start höchstens 8 Wochen im Voraus" }); return; }
     const e = validate(3); setErrors(e); setSigError(strokes.current.length ? "" : "Bitte unterschreibe im Feld");
@@ -409,6 +436,17 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const trust = <p className="campaign-mono mt-3 text-center text-[10px] uppercase tracking-[0.16em] text-white/45">{cardAvailable ? "Sicher bezahlen per Karte, Apple Pay, Google Pay oder SEPA · keine Gebühr" : "Sicher bezahlen per SEPA-Lastschrift · keine Gebühr"}</p>;
   const contactNote = <p className="mt-2 text-center text-[11px] text-white/45">Wir melden uns bei Fragen per WhatsApp oder E-Mail. <Link to="/datenschutz" target="_blank" className="underline hover:text-white">Datenschutz</Link></p>;
   const ibanOk = ibanValid(form.iban);
+
+  /* Angebot beim Absenden schon beendet: statt der Schritte nur der Hinweis. Am iPad ohne Link nach außen, dort übernimmt das Team. */
+  if (ended) return (
+    <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
+      <div ref={endedRef} role="alert" tabIndex={-1} className="border-2 border-[#FBFF00] bg-[#2A3133] p-5 focus:outline-none">
+        <p className="font-bold uppercase tracking-[0.12em] text-white">{endedTitle(ended.name)}</p>
+        <p className="mt-3 text-sm leading-relaxed text-white/70">{isPos ? `${endedSince(ended.end)} Bitte gib das iPad an das Team zurück.` : endedText(ended.end)} Es wurde kein Vertrag angelegt und nichts abgebucht.</p>
+        {!isPos && <Link to="/probetraining" className="campaign-button mt-5 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">Probetraining buchen</Link>}
+      </div>
+    </div>
+  );
 
   return (
     <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
