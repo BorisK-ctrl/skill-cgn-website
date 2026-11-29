@@ -14,7 +14,7 @@ export interface ShopProduct {
  * VITE_STRIPE_LINK_PT_SINGLE=https://buy.stripe.com/... oder direkt in PT_SINGLE_LINK_MANUAL. Weiterleitung im Link wie oben (?p=pt-single&session_id=...).
  * Solange beides leer ist, ist der Einzeltermin im Shop und auf /personal-training NICHT kaufbar (der alte Link über 120 € wird bewusst nicht mehr benutzt).
  */
-const PT_SINGLE_LINK_MANUAL = ""; // TODO Boris: neuer 110-€-Link
+const PT_SINGLE_LINK_MANUAL = "https://buy.stripe.com/7sY14n5bZ1kb9HW1mT5EY09"; // plink_1UhCfGHMQZbugHGZ51ysgiCu, 110 €, angelegt 29.11.2026
 const PT_SINGLE_LINK = (import.meta.env.VITE_STRIPE_LINK_PT_SINGLE || PT_SINGLE_LINK_MANUAL).trim();
 export const SHOP_PRODUCTS: ShopProduct[] = [
   /* Aktion Black Month (2.11. bis 30.11.2026): Einmalzahlung, eigene Seite /blackmonth, nicht im Shop-Raster. Link aus .env VITE_STRIPE_LINK_BLACKMONTH (scripts/stripe-blackmonth.mjs legt ihn an). */
