@@ -16,6 +16,22 @@ import { START39_TERM_ID } from "@/lib/magicline";
 import { START39_OFFER, START39_RULE, PARKING } from "@/lib/tarife";
 import { FaqJsonLd, OffersJsonLd } from "@/lib/jsonld";
 import { Link } from "react-router-dom";
+import { useStart39MsLeft } from "@/lib/zeitplan";
+
+/** Balken oben bis 31.12.2026 23:59 (Berlin): Ende von START 39 mit Countdown. Countdown erst nach dem Mount (Prerender ohne Zeit). */
+function EndBar({ price }: { price: string }) {
+  const left = useStart39MsLeft();
+  const s = left == null ? null : Math.max(0, Math.floor(left / 1000));
+  const parts = s == null ? null : [[Math.floor(s / 86400), "Tage"], [Math.floor(s / 3600) % 24, "Std"], [Math.floor(s / 60) % 60, "Min"], [s % 60, "Sek"]] as const;
+  return (
+    <div className="sticky top-0 z-40 border-b-2 border-black bg-[#FBFF00] px-4 py-2.5 text-black" role="region" aria-label="START 39 endet am 31.12.">
+      <div className="mx-auto flex max-w-[1480px] flex-col items-center justify-center gap-1 text-center sm:flex-row sm:gap-4">
+        <p className="text-xs font-bold sm:text-sm">START 39 endet am 31.12. Wer bis dahin abschließt, behält {price} € dauerhaft.</p>
+        {parts && <p className="campaign-mono text-[11px] font-bold uppercase tracking-[0.12em] tabular-nums" role="timer">{parts.map(([n, u]) => `${String(n).padStart(2, "0")} ${u}`).join(" ")}</p>}
+      </div>
+    </div>
+  );
+}
 
 const forYou = [
   "Du trainierst seit Monaten und siehst nichts.",
@@ -26,7 +42,7 @@ const faqs = [
   ["Was kostet die Mitgliedschaft?", `${START39_OFFER} Keine Aufnahmegebühr statt 89 €. ${START39_RULE}`],
   ["Wie lange läuft der Vertrag?", "1 Monat Mindestlaufzeit, verlängert sich automatisch um jeweils 1 Monat zu 39 €, kündbar mit 1 Monat Frist zum Laufzeitende. Abgerechnet wird alle vier Wochen. 14 Tage Widerruf beim Onlineabschluss."],
   ["Gibt es eine Aufnahmegebühr?", "Nein. Regulär 89 €, bei START 39 entfällt sie."],
-  ["Was ist drin?", "Volles Gym, vier gecoachte Classes im Monat, Getränke an der Wasserbar, Duschen, Trainingshandtuch, der Scaneca 3D Scan zum Start mit Auswertung und ein Plan mit deinem Namen. Keine Aufnahmegebühr statt 89 €. Parken ist in START 39 nicht enthalten, ab der SKILL Mitgliedschaft ist es inklusive."],
+  ["Was ist drin?", "Volles Gym, vier gecoachte Classes im Monat, Getränke an der Wasserbar, Duschen, Trainingshandtuch, der Scaneca 3D Scan zum Start mit Auswertung und ein Plan mit deinem Namen. Keine Aufnahmegebühr statt 89 €. Parken ist in START 39 nicht enthalten, in PERFORMANCE ist es inklusive."],
   ["Wer kann START 39 buchen?", "Volljährige Neukunden ohne aktive oder zukünftige SKILL-Mitgliedschaft, nur online. Das prüfen wir vor der Vertragsanlage."],
   [PARKING.faqQ, `In START 39 nicht. ${PARKING.faqA}`],
   ["Hat SKILL Cologne geschlossen?", "Nein. Wir sind im Mai in die Herzogstraße 16 bis 20 umgezogen, zwei Minuten vom Neumarkt, und haben täglich geöffnet."],
@@ -65,6 +81,7 @@ export default function Start39() {
   const price = fmtPrice(term?.price ?? 39);
   return (
     <>
+    <EndBar price={price} />
     <FaqJsonLd items={faqs} />
     <OffersJsonLd offers={[{ name: "START 39", price: 39, path: "/start39", billingIncrement: "P4W", description: "4 Classes im Monat, monatlich kündbar, keine Aufnahmegebühr statt 89 €" }]} />
     <CampaignLanding
@@ -73,7 +90,7 @@ export default function Start39() {
       headline="START FOR 39€."
       subline="Dein Coach. Dein Plan."
       priceLine={`${price} € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr statt 89 € · nur online, nur Neukunden`}
-      priceNote={<><span className="font-bold text-white">{START39_OFFER}</span> {START39_RULE} Kein Parken in START 39, <Link to="/memberships#parken" className="underline hover:text-[#FBFF00]">Parken ist ab der SKILL Mitgliedschaft inklusive</Link>.</>}
+      priceNote={<><span className="font-bold text-white">{START39_OFFER}</span> {START39_RULE} Kein Parken in START 39, <Link to="/mitgliedschaft" className="underline hover:text-[#FBFF00]">Parken ist in PERFORMANCE inklusive</Link>.</>}
       bullets={["Gym.", "4 Classes im Monat, Coach in jeder Class.", "3D Scan zum Start.", "Plan mit deinem Namen.", "Getränke, Dusche und Handtuch inklusive."]}
       included={[
         { label: "Volles Gym", sub: "Freibereich und Kraftgeräte von Technogym" },

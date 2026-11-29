@@ -4,8 +4,7 @@ import { Mail, MapPin, Instagram, Facebook, Phone, MessageCircle } from "lucide-
 import { WHATSAPP, PHONE_HREF } from "@/lib/magicline";
 import { trackCta } from "@/lib/events";
 import { openCookieSettings } from "@/lib/pixel";
-import { useBlackMonthActive } from "@/lib/blackmonth";
-import { useBlackWeekActive } from "@/lib/blackweek";
+import { useStart39Active } from "@/lib/zeitplan";
 
 export const OPENING_HOURS = [
   { days: "Montag – Donnerstag", hours: "07:00 – 22:00" },
@@ -18,8 +17,7 @@ const linkCls = "text-sm font-bold text-foreground/70 hover:text-primary transit
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
-  const blackMonth = useBlackMonthActive();
-  const blackWeek = useBlackWeekActive();
+  const start39 = useStart39Active();
   return (
     <footer className="bg-card border-t-4 border-primary text-foreground pb-14 lg:pb-0">
       <div className="container py-16">
@@ -36,7 +34,7 @@ export default function Footer() {
           <div>
             <h3 className="text-xs font-black uppercase tracking-widest text-foreground/40 mb-5 font-sans">Navigation</h3>
             <ul className="space-y-3">
-              {[...(blackMonth ? [["Black Month", "/blackmonth"]] : []), ["Classes", "/classes"], ["Memberships", "/memberships#plans"], ...(blackWeek ? [] : [["START 39", "/start39"]]), ["Probetraining", "/probetraining"], ["Shop", "/shop"], ["Kündigung", "/kuendigung"]].map(([label, href]) => (
+              {[["Classes", "/classes"], ["Mitgliedschaft", "/mitgliedschaft"], ...(start39 ? [["START 39", "/start39"]] : []), ["Probetraining", "/probetraining"], ["Shop", "/shop"], ["Kündigung", "/kuendigung"]].map(([label, href]) => (
                 <li key={href}><Link to={href} className={linkCls}>{label}</Link></li>
               ))}
             </ul>

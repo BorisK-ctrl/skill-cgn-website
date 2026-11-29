@@ -2,7 +2,8 @@
  * Black Week 2026: Gym Only für 29 € alle 4 Wochen, Abschluss 18. bis 30.11.2026, nur SEPA, Vertragsstart am Abschlusstag.
  * Magicline (gelesen am 18.11.2026 aus GET rate-bundle): Vertragsangebot 1215762330 "BLACK WEEK ONLY GYM 29", Laufzeit-Term 1215762340
  * (1 Monat, 29,00 € alle 4 Wochen, Verlängerung je 1 Monat, Kündigungsfrist 1 Monat), allowedPaymentChoices DIRECT_DEBIT, keine flatFees.
- * Ab 1.12. verschwinden Startseiten-Balken und Preishinweis von allein; taucht das Angebot im rate-bundle nicht mehr auf, zeigt /blackweek "beendet".
+ * Ab 1.12.2026 00:00 leiten /blackweek, /onlygym29 und /blackmonth auf /mitgliedschaft (src/lib/zeitplan.ts, netlify/edge-functions/zeitweiche.ts).
+ * Diese Datei bleibt nur für die Seite selbst bis 30.11. und für /blackweek/danke (laufende Bestellungen).
  */
 import { useEffect, useState } from "react";
 import { berlinToday } from "./blackmonth";
@@ -18,14 +19,12 @@ export function useBlackWeekActive(): boolean {
   return active;
 }
 
-/* Die Website wirbt immer nur für ein Angebot (Boris, 18.11.2026): bis 30.11. Black Week, danach wieder START 39 mit den bisherigen Texten.
-   Genutzt von Startseiten-Banner, Hero-Knopf, fester Leiste mobil und dem gelben Knopf in der Navigation. */
-export interface Promo { key: "blackweek" | "start39"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
-const START39_PROMO: Promo = { key: "start39", path: "/start39", formPath: "/start39#formular", label: "START 39:", banner: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr", cta: "START 39 sichern",
-  line: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr · nur Neukunden", sticky: "START 39 sichern · 39 € alle vier Wochen", nav: "START 39" };
-const BLACKWEEK_PROMO: Promo = { key: "blackweek", path: "/blackweek", formPath: "/blackweek#formular", label: "Black Week:", banner: "Gym Only 29\u00a0€ alle 4 Wochen", cta: "Gym Only 29\u00a0€ sichern",
-  line: "29\u00a0€ alle 4 Wochen · monatlich kündbar", sticky: "Black Week · Gym Only 29\u00a0€ sichern", nav: "Black Week", ends: BLACK_WEEK.end };
-export function usePromo(): Promo { return useBlackWeekActive() ? BLACKWEEK_PROMO : START39_PROMO; }
+/* Die Website wirbt immer nur für ein Angebot. Ab 1.12.2026 (Tarife 2027): SKILL. Black Week und START 39 laufen nicht mehr über Banner, Menüknopf und feste Leiste.
+   Genutzt von Startseite, Navigation, fester Leiste mobil und Shop. Preise stehen hier nicht, die Startseite zeigt sie live aus dem rate-bundle. */
+export interface Promo { key: "skill"; path: string; formPath: string; label: string; banner: string; cta: string; sticky: string; nav: string }
+const SKILL_PROMO: Promo = { key: "skill", path: "/mitgliedschaft", formPath: "/mitgliedschaft/skill", label: "SKILL.", banner: "Wir messen deinen Fortschritt. Monatlich kündbar, keine Aufnahmegebühr", cta: "SKILL starten",
+  sticky: "SKILL starten", nav: "SKILL starten" };
+export function usePromo(): Promo { return SKILL_PROMO; }
 
 /** Reguläres Gym Only (Magicline 1215471120, Term 1215471130): 34 € alle 4 Wochen, 3 Monate Mindestlaufzeit, keine Aufnahmegebühr.
  *  Kein Streichpreis (Review Issue #1): Gym Only 34 € wurde nie öffentlich angeboten, ein Vergleich wäre nach § 5 UWG angreifbar.

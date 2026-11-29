@@ -6,14 +6,21 @@
   command = "npm run build"
   publish = "dist"
 
-# ── angebot.skill-studios.com (früher Manus-Seite mit Sommerpreisen): alles auf die aktuelle Aktion ─────────
+# ── Zeitgesteuerte Weiterleitungen (Tarife 2027): netlify/edge-functions/zeitweiche.ts ─────────────
+# Ab 1.12.2026 00:00: /blackweek, /onlygym29, /blackmonth -> /mitgliedschaft. Ab 1.1.2027 00:00: /start39 -> /mitgliedschaft, START 39 raus aus sitemap.xml.
+# Die Edge Function läuft vor den Redirects unten. Vor dem Stichtag reicht sie die Anfrage unverändert weiter.
+# Pfade stehen in der Function selbst (export const config), Verzeichnis ist der Netlify-Standard netlify/edge-functions.
+
+# ── angebot.skill-studios.com (früher Manus-Seite mit Sommerpreisen): auf /blackweek, ab 1.12.2026 leitet die Edge Function von dort
+#    weiter auf /mitgliedschaft. Nach dem 1.12. kann das Ziel direkt https://skill-studios.com/mitgliedschaft werden. ─────────
 [[redirects]]
   from = "https://angebot.skill-studios.com/*"
   to = "https://skill-studios.com/blackweek"
   status = 302
   force = true
 
-# ── Black Month vorzeitig beendet (18.11.2026): Seite auf die aktuelle Aktion Black Week. Die Dankeseite /blackmonth/danke bleibt für Nachzügler-Zahlungen. ──
+# ── Black Month vorzeitig beendet (18.11.2026): Seite auf Black Week, ab 1.12.2026 fängt die Edge Function /blackmonth vorher ab und
+#    leitet auf /mitgliedschaft. Die Dankeseite /blackmonth/danke bleibt für Nachzügler-Zahlungen. ──
 [[redirects]]
   from = "/blackmonth"
   to = "/blackweek"
@@ -40,8 +47,19 @@
   status = 301
 [[redirects]]
   from = "/pricing"
-  to = "/memberships"
+  to = "/mitgliedschaft"
   status = 301
+# Alte Tarifseite und alter Checkout (SKILL Mitgliedschaft, SKILL Unlimited bis 30.11.2026) auf die neue Tarifseite
+[[redirects]]
+  from = "/memberships"
+  to = "/mitgliedschaft"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/checkout"
+  to = "/mitgliedschaft"
+  status = 301
+  force = true
 [[redirects]]
   from = "/startangebot"
   to = "/start39"
@@ -52,15 +70,15 @@
   status = 301
 [[redirects]]
   from = "/kraftwerk"
-  to = "/start39"
+  to = "/mitgliedschaft"
   status = 301
 [[redirects]]
   from = "/sommer"
-  to = "/start39"
+  to = "/mitgliedschaft"
   status = 301
 [[redirects]]
   from = "/comeback"
-  to = "/start39"
+  to = "/mitgliedschaft"
   status = 301
 [[redirects]]
   from = "/location"
@@ -114,7 +132,12 @@
   force = true
 [[redirects]]
   from = "/memberships.html"
-  to = "/memberships"
+  to = "/mitgliedschaft"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft.html"
+  to = "/mitgliedschaft"
   status = 301
   force = true
 [[redirects]]
@@ -124,7 +147,7 @@
   force = true
 [[redirects]]
   from = "/checkout.html"
-  to = "/checkout"
+  to = "/mitgliedschaft"
   status = 301
   force = true
 [[redirects]]

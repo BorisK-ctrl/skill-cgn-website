@@ -14,6 +14,7 @@ import { magiclineConfigured, listCustomerDocuments, downloadDocument, findCusto
 import { SITE, STAFF_EMAIL } from "./util";
 import { getOnboarding, type CheckoutLead } from "./store";
 import { onboardingLink } from "./onboarding-live";
+import { tarifByName, TERM_LABEL } from "../../../src/config/offers";
 
 const WA_NUMBER = "4917610877603";
 const WA_DISPLAY = "0176 10877603";
@@ -43,6 +44,20 @@ const vertragZeile = (c: WelcomeInput) => `Vertrag ${c.contractId}${de(c.startDa
 /** Inhalte je Angebot (Magicline-Name wie in CAMPAIGNS bzw. offerName). */
 export function offerCopy(offerName: string, months?: number): OfferCopy {
   const o = offerName.toUpperCase();
+  /* Tarife ab 1.12.2026 (GYM, SKILL, PERFORMANCE): Inhalte aus src/config/offers.ts, Abrechnung monatlich.
+     GYM ohne Kurse: kein Satz über Classes oder Kursbuchung, weder hier noch im WhatsApp-Text. */
+  const tarif = tarifByName(offerName);
+  if (tarif) {
+    const twelve = months === 12;
+    return {
+      product: tarif.name,
+      summary: c => `${tarif.name}, ${eur(c.price)} im Monat, ${twelve ? "12 Monate Laufzeit, der erste Monat ist beitragsfrei" : TERM_LABEL[1].toLowerCase()}, keine Aufnahmegebühr. ${vertragZeile(c)}`,
+      steps: tarif.kurse
+        ? [`${tarif.items.filter(i => /Kurse/.test(i)).join(" ")} ${kursplan}`, ...tarif.items.filter(i => !/Kurse|Alles aus/.test(i)), facilities]
+        : ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", facilities],
+      waText: `Hi, ich habe gerade ${tarif.name} gebucht, wann passt der Scan?`,
+    };
+  }
   if (/BLACK WEEK|GYM ONLY/.test(o)) return {
     product: "ONLY GYM 29",
     summary: c => `ONLY GYM 29, ${eur(c.price)} alle 4 Wochen, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums, danach ${eur(c.price)} alle 4 Wochen.`,

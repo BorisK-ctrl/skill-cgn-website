@@ -2,17 +2,17 @@
 export const API = "https://skillathletic.api.magicline.com/connect/v1";
 export const STUDIO_ID = 1210006110;
 
-/** Tarife. Magicline-IDs für SKILL Mitgliedschaft und SKILL Unlimited liefert Boris (rateBundleId = Vertragsangebot, term12Id/term1Id = Tarif je Laufzeit).
- *  Solange eine ID null ist, warnt der Build (scripts/check-offers.mjs) und die Seite sucht das Angebot über den Namen im rate-bundle. */
+/** START 39 (bis 31.12.2026). Weitere Angebote: Tarifleiter GYM, SKILL, PERFORMANCE in src/config/offers.ts, Bundle-IDs unten in BUNDLE_IDS. */
 export interface OfferIds { rateBundleId: number | null; term12Id: number | null; term1Id: number | null }
 export const OFFERS = {
   start39: { bundle: "START 39", title: "START 39", value: 39, prices: { year: null as number | null, monthly: 39 }, ids: null as OfferIds | null,
     desc: "39 € je 4 Wochen. 4 Classes im Monat. Monatlich kündbar. Getränke, Dusche und Handtuch inklusive. Keine Gebühr. Nur online, nur Neukunden." },
-  mitgliedschaft: { bundle: "SKILL Mitgliedschaft", title: "SKILL Mitgliedschaft", value: 89, prices: { year: 89 as number | null, monthly: 109 }, ids: { rateBundleId: 1215083700, term12Id: 1215083720, term1Id: 1215083710 } as OfferIds | null,
-    desc: "Gym ohne Limit, 6 Classes je vier Wochen, 3D Scan zum Start und alle 12 Wochen, Plan mit deinem Namen, Parken 2 mal pro Woche. 89 € alle vier Wochen bei 12 Monaten, 109 € monatlich kündbar. Keine Gebühr." },
-  unlimited: { bundle: "SKILL Unlimited", title: "SKILL Unlimited", value: 129, prices: { year: 129 as number | null, monthly: 149 }, ids: { rateBundleId: 1215083701, term12Id: 1215083740, term1Id: 1215083711 } as OfferIds | null,
-    desc: "Gym ohne Limit, alle Classes, 3D Scan alle 8 Wochen, Coach Gespräch einmal im Monat, Parken 3 mal pro Woche. 129 € alle vier Wochen bei 12 Monaten, 149 € monatlich kündbar. Keine Gebühr." },
 } as const;
+/** Tarifleiter ab 1.12.2026: Magicline-Vertragsangebote (rate-bundle id), live geprüft am 29.11.2026.
+ *  Netlify-Variablen VITE_BUNDLE_GYM, VITE_BUNDLE_SKILL, VITE_BUNDLE_PERFORMANCE haben Vorrang. Ist eine Variable nicht gesetzt, gilt der Wert hier.
+ *  Ist sie gesetzt, aber leer, 0 oder "aus", wird die Karte nicht gezeigt (Tarif abschalten ohne Code).
+ *  Term-IDs stehen bewusst nirgends: der Term wird im Bundle über termValue und termUnit gewählt (1 MONTH, 12 MONTH). */
+export const BUNDLE_IDS = { gym: 1215946530, skill: 1215946560, performance: 1215946600 } as const;
 export type OfferKey = keyof typeof OFFERS;
 /** START 39: Laufzeit 1 Monat (Stand 2026-10-22). Vertragsangebot 1214568070, Tarif-ID 1214567320, Laufzeit-Term 1214571340. Der 12-Wochen-Term 1215083690 wird nicht mehr verwendet. */
 export const START39_TERM_ID = 1214571340;
@@ -24,6 +24,9 @@ export interface RateBundleTerm {
   paymentFrequencyValue: number; paymentFrequencyUnit: "MONTH" | "WEEK" | "DAY" | "YEAR" | string;
   cancellationPeriod?: number; cancellationPeriodUnit?: string;
   defaultContractStartDate?: string; flatFees?: FlatFee[];
+  termValueWithoutBonusPeriod?: number; extensionType?: string;
+  /** Bonuszeiten, z. B. 1 Monat beitragsfrei zum Vertragsbeginn: { termUnit: "MONTH", termValue: 1, termStrategy: "CONTRACT_START", runtimeExtensionType: "WITHOUT_EXTENSION" } */
+  rateBonusPeriods?: { termUnit: string; termValue: number; termStrategy: string; runtimeExtensionType?: string }[];
 }
 export interface RateBundle { id: number; name: string; terms: RateBundleTerm[] }
 

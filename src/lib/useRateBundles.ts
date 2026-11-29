@@ -25,23 +25,3 @@ export function termForMonths(bundle: RateBundle | null, months: 1 | 6 | 12): Ra
 }
 export const fmtPrice = (n: number) => (Number.isInteger(n) ? String(n) : n.toLocaleString("de-DE", { minimumFractionDigits: 2 }));
 export const feeSum = (t: RateBundleTerm | null) => (t?.flatFees || []).reduce((s, f) => s + f.price, 0);
-
-/** Angebot im rate-bundle finden: erst über die Magicline-ID aus OFFERS, sonst über den Namen. */
-import { OFFERS, type OfferKey } from "./magicline";
-export function offerBundle(bundles: RateBundle[] | null, key: OfferKey): RateBundle | null {
-  const o = OFFERS[key]; if (!bundles) return null;
-  if (o.ids?.rateBundleId) { const byId = bundles.find(b => b.id === o.ids!.rateBundleId); if (byId) return byId; }
-  return findBundle(bundles, o.bundle);
-}
-/** Laufzeit-Tarif des Angebots: erst über die Tarif-ID, sonst über die Laufzeit in Monaten. */
-export function offerTerm(bundles: RateBundle[] | null, key: OfferKey, months: 1 | 12): RateBundleTerm | null {
-  const o = OFFERS[key]; const b = offerBundle(bundles, key); if (!b) return null;
-  const id = months === 12 ? o.ids?.term12Id : o.ids?.term1Id;
-  if (id) { const t = b.terms.find(t => t.id === id); if (t) return t; }
-  return termForMonths(b, months);
-}
-/** Preis fürs Prerendering und bei Ladefehlern: live aus dem rate-bundle, sonst der Listenpreis aus OFFERS. */
-export function offerPrice(bundles: RateBundle[] | null, key: OfferKey, months: 1 | 12): number | null {
-  const t = offerTerm(bundles, key, months); if (t) return t.price;
-  const o = OFFERS[key]; return months === 12 ? o.prices.year : o.prices.monthly;
-}

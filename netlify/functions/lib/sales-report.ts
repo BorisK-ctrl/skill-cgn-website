@@ -66,6 +66,11 @@ export interface SalesReport { day: string; hasData: boolean; subject: string; h
   summary: { day: string; createdAt: string; tests: number; campaigns: CampaignReport[] }; contractsYesterday: { campaign: string; at: string; contractId: string; payment: string; source: string; meta: string }[] }
 
 const zero = (): Counts => ({ starts: 0, payment: 0, contracts: 0, reminders: 0, recovered: 0 });
+/* Tarife ab 1.12.2026: eigene Zeilen für SKILL, PERFORMANCE, GYM (immer, auch mit 0) und START 39 bis einschließlich 31.12.2026.
+   Black Week 29 nur noch als Summe "seit Start". */
+const TARIF_ROWS = ["SKILL", "PERFORMANCE", "GYM"];
+const START39_LAST_DAY = "2026-12-31";
+const isBlackWeek = (c: string) => /BLACK WEEK/i.test(c);
 
 export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: { ignoreEmails?: string[] } = {}): SalesReport {
   const day = dayOf(new Date(now.getTime() - 24 * H).toISOString()); // gestern in Köln
@@ -102,17 +107,24 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
     r.sources = [...src].map(([source, v]) => ({ source, ...v })).sort((a, b) => b.contracts - a.contracts || b.starts - a.starts || a.source.localeCompare(b.source));
     campaigns.push(r);
   }
-  /* Aktive Aktionen zuerst: gestern etwas los, dann nach Verträgen gesamt */
-  campaigns.sort((a, b) => (b.yesterday.starts + b.yesterday.contracts) - (a.yesterday.starts + a.yesterday.contracts) || b.total.contracts - a.total.contracts || b.total.starts - a.total.starts);
+  const fixed = [...TARIF_ROWS, ...(day <= START39_LAST_DAY ? ["START 39"] : [])];
+  for (const name of fixed) if (!campaigns.some(c => c.campaign === name)) campaigns.push({ campaign: name, since: day, yesterday: zero(), total: zero(), sources: [], meta: { sent: 0, consent: 0, token: 0, other: 0, unknown: 0 } });
+  /* Feste Zeilen zuerst (SKILL, PERFORMANCE, GYM, START 39), dann aktive Aktionen (gestern etwas los, dann Verträge gesamt), Black Week zuletzt */
+  const rank = (c: CampaignReport) => (fixed.includes(c.campaign) ? fixed.indexOf(c.campaign) : isBlackWeek(c.campaign) ? 1000 : 100);
+  campaigns.sort((a, b) => rank(a) - rank(b) || (b.yesterday.starts + b.yesterday.contracts) - (a.yesterday.starts + a.yesterday.contracts) || b.total.contracts - a.total.contracts || b.total.starts - a.total.starts);
   contractsYesterday.sort((a, b) => a.at.localeCompare(b.at));
 
-  const y = campaigns.reduce((s, c) => ({ starts: s.starts + c.yesterday.starts, contracts: s.contracts + c.yesterday.contracts }), { starts: 0, contracts: 0 });
+  const y = campaigns.filter(c => !isBlackWeek(c.campaign)).reduce((s, c) => ({ starts: s.starts + c.yesterday.starts, contracts: s.contracts + c.yesterday.contracts }), { starts: 0, contracts: 0 });
   const subject = `Verkauf gestern (${label(day)}): ${y.contracts} ${y.contracts === 1 ? "Vertrag" : "Verträge"}, ${y.starts} ${y.starts === 1 ? "Formular" : "Formulare"} gestartet`;
 
   const td = "padding:6px 10px;border-bottom:1px solid #2A3133";
   const num = `${td};text-align:right;font-family:${F_MONO}`;
   const head = (t: string) => `<p style="margin:26px 0 8px;font-family:${F_MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#FBFF00">${t}</p>`;
+  /* Black Week 29: nur die Summe seit Start */
+  const sumBlock = (c: CampaignReport) => `<h2 style="margin:30px 0 6px;font-family:'Bebas Neue',Impact,sans-serif;font-weight:400;font-size:24px;letter-spacing:0.5px;color:#9aa3a6">${esc(c.campaign)}, Summe seit ${short(c.since)}</h2>
+<p style="margin:0;font-size:14px;color:#d4d8d9">${c.total.starts} Formulare, ${c.total.payment} bis zur Zahlung, <strong style="color:#fff">${c.total.contracts} ${c.total.contracts === 1 ? "Vertrag" : "Verträge"}</strong>.</p>`;
   const block = (c: CampaignReport) => {
+    if (isBlackWeek(c.campaign)) return sumBlock(c);
     /* Drei Spalten, Quote klein unter der Bezeichnung: passt auch auf dem Handy */
     const row = (name: string, a: number, b: number, extra = "") => `<tr><td style="${td}">${name}${extra ? `<br><span style="color:#9aa3a6;font-size:12px">${extra}</span>` : ""}</td><td style="${num}">${a}</td><td style="${num}">${b}</td></tr>`;
     const srcRows = c.sources.slice(0, 8).map(s => `<tr><td style="${td}">${esc(s.source)}</td><td style="${num}">${s.starts}</td><td style="${num}">${s.contracts}</td></tr>`).join("");
@@ -129,11 +141,11 @@ ${row("<strong>Verträge</strong>", c.yesterday.contracts, c.total.contracts, `$
 ${row("Erinnerungsmails", c.yesterday.reminders, c.total.reminders)}
 ${row("Danach abgeschlossen", c.yesterday.recovered, c.total.recovered)}
 </table>
-${head(`Quellen seit ${short(c.since)}`)}
+${c.sources.length ? `${head(`Quellen seit ${short(c.since)}`)}
 <table style="border-collapse:collapse;color:#fff;font-size:13px;width:100%">
 <tr><td style="${td};color:#9aa3a6">Quelle</td><td style="${num};color:#9aa3a6">Formulare</td><td style="${num};color:#9aa3a6">Verträge</td></tr>
 ${srcRows}${c.sources.length > 8 ? `<tr><td style="${td};color:#9aa3a6">${c.sources.length - 8} weitere</td><td style="${num}">${rest.starts}</td><td style="${num}">${rest.contracts}</td></tr>` : ""}
-</table>${metaLine}`;
+</table>` : ""}${metaLine}`;
   };
   const list = contractsYesterday.length ? `${head("Verträge gestern")}<table style="border-collapse:collapse;color:#fff;font-size:13px;width:100%">${contractsYesterday.map(c =>
     `<tr><td style="${td};font-family:${F_MONO};white-space:nowrap">${time(c.at)}</td><td style="${td}">${esc(c.campaign)}, Vertrag ${esc(c.contractId)}, ${c.payment}<br><span style="color:#9aa3a6">${esc(c.source)} · ${esc(c.meta)}</span></td></tr>`).join("")}</table>` : "";
@@ -144,7 +156,7 @@ ${list}
 <p style="margin:28px 0 0;font-size:12px;color:#9aa3a6">Gezählt wird ab dem abgeschickten Schritt 1, unabhängig von Cookies. Besuche ohne Formular zählt dieser Bericht nicht.
 Verträge laut Website, maßgeblich bleibt Magicline. ${tests ? `${tests} ${tests === 1 ? "Testeintrag" : "Testeinträge"} (Name oder E-Mail mit „test“, eigene Domain) nicht mitgezählt.` : ""}
 Daten der letzten 30 Tage.</p>`;
-  const text = [`Verkauf gestern (${label(day)}): ${y.contracts} Verträge, ${y.starts} Formulare`, ...campaigns.map(c =>
+  const text = [`Verkauf gestern (${label(day)}): ${y.contracts} Verträge, ${y.starts} Formulare`, ...campaigns.map(c => isBlackWeek(c.campaign) ? `${c.campaign}, Summe seit ${short(c.since)}: ${c.total.starts} / ${c.total.payment} / ${c.total.contracts}` :
     `${c.campaign}: gestern ${c.yesterday.starts} Formulare, ${c.yesterday.payment} bis Zahlung, ${c.yesterday.contracts} Verträge. Seit ${short(c.since)}: ${c.total.starts} / ${c.total.payment} / ${c.total.contracts}. Quellen: ${c.sources.slice(0, 5).map(s => `${s.source} ${s.starts}/${s.contracts}`).join("; ")}`)].join("\n");
   return { day, hasData: real.length > 0, subject, html, text, tests, contractsYesterday,
     summary: { day, createdAt: now.toISOString(), tests, campaigns } };

@@ -4,8 +4,8 @@ import { lazy, type ComponentType } from "react";
 
 const loaders = {
   Home: () => import("@/pages/Home"), Start39: () => import("@/pages/Start39"), Back39: () => import("@/pages/Back39"), VorOrt: () => import("@/pages/VorOrt"),
-  Shop: () => import("@/pages/Shop"), Kursplan: () => import("@/pages/Kursplan"), ShopDanke: () => import("@/pages/ShopDanke"), Memberships: () => import("@/pages/Memberships"),
-  Classes: () => import("@/pages/Classes"), Probetraining: () => import("@/pages/Probetraining"), Checkout: () => import("@/pages/Checkout"), Danke: () => import("@/pages/Danke"),
+  Shop: () => import("@/pages/Shop"), Kursplan: () => import("@/pages/Kursplan"), ShopDanke: () => import("@/pages/ShopDanke"), Mitgliedschaft: () => import("@/pages/Mitgliedschaft"), MitgliedschaftForm: () => import("@/pages/MitgliedschaftForm"), MitgliedschaftDanke: () => import("@/pages/MitgliedschaftDanke"),
+  Classes: () => import("@/pages/Classes"), Probetraining: () => import("@/pages/Probetraining"), Danke: () => import("@/pages/Danke"),
   Kuendigung: () => import("@/pages/Kuendigung"), KuendigungBestaetigt: () => import("@/pages/KuendigungBestaetigt"), Impressum: () => import("@/pages/Impressum"),
   Datenschutz: () => import("@/pages/Datenschutz"), Agb: () => import("@/pages/Agb"), Brand: () => import("@/pages/Brand"), NotFound: () => import("@/pages/NotFound"),
   Scan: () => import("@/pages/Scan"), ScanDanke: () => import("@/pages/ScanDanke"), PersonalTraining: () => import("@/pages/PersonalTraining"), BlackMonth: () => import("@/pages/BlackMonth"), BlackMonthDanke: () => import("@/pages/BlackMonthDanke"), BlackWeek: () => import("@/pages/BlackWeek"), BlackWeekDanke: () => import("@/pages/BlackWeekDanke"), Onboarding: () => import("@/pages/Onboarding"),

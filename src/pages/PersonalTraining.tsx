@@ -43,7 +43,7 @@ const FAQ = [
   ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60 Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45 Minuten, fokussiert und ohne Leerlauf."],
   ["Was ist im Preis enthalten?", "Immer: Kennenlernen mit komplettem Assessment, Anamnese, dein Trainingsprogramm und das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
   ["Wie funktioniert die Geld-zurück-Garantie?", "Im Assessment legen wir dein Ziel messbar fest. Hast du alle Einheiten deiner Karte absolviert und das Ziel ist nicht erreicht, bekommst du den Kartenpreis zurück."],
-  ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
+  ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu. Als Mitglied zahlst du für Personal Training weniger."],
 ] as const;
 
 export default function PersonalTraining() {

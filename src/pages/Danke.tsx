@@ -76,7 +76,7 @@ export default function Danke() {
         let tries = 0;
         const send = () => {
           /* event_id = Vertragsnummer (Dublettenschutz bei Meta, gleiche ID wie transaction_id bei Google) */
-          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, { eventID: cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "Mitgliedschaft", content_type: "product", ...utmParams() }, { eventID: cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
           else if (++tries < 20) setTimeout(send, 300);
         };
         send();

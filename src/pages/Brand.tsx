@@ -108,10 +108,9 @@ export default function Brand() {
         </ul>
 
         <h2>07 Angebotsarchitektur</h2>
-        <p>Ein Einstieg, drei Tarife, eine Rückholung. Mehr nicht. Jedes weitere Angebot verwässert.</p>
+        <p>Drei Tarife, eine Rückholung. Mehr nicht. Jedes weitere Angebot verwässert.</p>
         <ul>
-          <li><b>START 39.</b> Der einzige Einstieg für Neukunden. 39 € je 4 Wochen, 4 Classes im Monat, monatlich kündbar, keine Gebühr. Nur online, nur Neukunden. Jede Anzeige führt hierhin.</li>
-          <li><b>SKILL Mitgliedschaft, SKILL Unlimited.</b> Zwei Tarife, zwei Laufzeiten (12 Monate oder monatlich). Der Unterschied ist die Anzahl der Classes, Scan-Rhythmus, Coach Gespräch und Parken, nie die Ausstattung.</li>
+          <li><b>GYM, SKILL, PERFORMANCE.</b> Drei Mitgliedschaften ab 1.12.2026, monatlich abgerechnet, monatlich kündbar oder 12 Monate mit 1 Monat geschenkt. SKILL ist der Haupttarif und wird beworben. Der Unterschied ist Kurse, Scan-Rhythmus, Coach-Gespräch und Parken, nie die Ausstattung. Preise nur aus Magicline.</li>
           <li><b>BACK 39.</b> Rückholung ehemaliger Mitglieder. Gleiche Mechanik wie START 39, plus kostenloser Scan.</li>
           <li><b>Urban Sports.</b> Zugang zu den Kursen, nicht zum Gym. Wird nie beworben, nie schlecht gemacht, immer als Weg zur Mitgliedschaft behandelt.</li>
           <li><b>Day Pass.</b> 25 € für Besucher von außerhalb, inklusive Kurs. Nicht für Kölner, die bekommen das Probetraining.</li>

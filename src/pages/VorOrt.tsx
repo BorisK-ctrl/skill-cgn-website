@@ -14,13 +14,14 @@ import { usePageMeta } from "@/lib/meta";
 import { euro, termLabel, termFees, termCancel, type RateBundle, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
 import { START39_TERM_ID } from "@/lib/magicline";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
-import { TARIFE } from "@/lib/tarife";
+import { tarifByName } from "@/config/offers";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { berlinToday } from "@/lib/blackmonth";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
-const ORDER = ["START 39", "BACK 39", "SKILL Mitgliedschaft", "SKILL Unlimited"];
-const HIDDEN = /starter|kraftwerk/i;
+/* Ab 1.12.2026: GYM, SKILL, PERFORMANCE vorn. Alte Tarife (bis 30.11.2026) erscheinen am Tresen nicht mehr. */
+const ORDER = ["SKILL", "PERFORMANCE", "GYM", "START 39", "BACK 39"];
+const HIDDEN = /starter|kraftwerk|classic|elite|skill mitgliedschaft|skill unlimited/i;
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const isBW = (b: { id: number } | null | undefined) => b?.id === BLACK_WEEK.rateBundleId;
@@ -36,8 +37,8 @@ function benefits(b: RateBundle): string[] {
   if (isBW(b)) return ["Gym komplett, alle Geräte", "Dusche, Getränke, Trainingshandtuch", "3D Scan und Assessment zum Start"];
   if (GYM_ONLY.test(b.name)) return ["Gym komplett, alle Geräte"];
   if (/back 39/i.test(b.name)) return ["Volles Gym", "4 Classes im Monat", "Kostenloser 3D Scan zum Start"];
-  const t = TARIFE.find(x => x.name.toLowerCase() === b.name.toLowerCase());
-  return (t?.features || ["Volles Gym"]).slice(0, 4);
+  const t = tarifByName(b.name);
+  return t ? [...t.items] : ["Volles Gym"];
 }
 const fmtDe = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 
@@ -129,7 +130,7 @@ export default function VorOrt() {
             <p className="mt-5 flex items-center gap-2 text-xs text-white/45"><Lock className="h-3.5 w-3.5" /> Deine Daten gehen direkt in unser Mitgliedersystem, nichts wird auf diesem iPad gespeichert.</p>
           </aside>
           <section className="mt-8 lg:mt-0">
-            <StartCheckout term={term} offerName={bundle.name} path="/vor-ort" priceLine={priceLine} pos={{ staff, startDate: start }} startToday={bw} onSuccess={onSuccess} />
+            <StartCheckout term={term} offerName={bundle.name} path="/vor-ort" priceLine={priceLine} billing={term.paymentFrequencyValue === 1 && term.paymentFrequencyUnit === "MONTH" ? "monatlich" : "alle vier Wochen"} pos={{ staff, startDate: start }} startToday={bw} onSuccess={onSuccess} />
           </section>
         </div>
       </main>

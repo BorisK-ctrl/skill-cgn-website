@@ -1,6 +1,7 @@
 /* E-Mail über Resend, falls RESEND_API_KEY gesetzt. Sonst still überspringen (Buchung gilt trotzdem). */
 import { STAFF_EMAIL, SITE, fmtDate, berlinTime } from "./util";
 import type { Booking } from "./types";
+import { tarifByName, TERM_LABEL } from "../../../src/config/offers";
 
 const FROM = process.env.BOOKING_FROM_EMAIL || "SKILL CGN <buchung@skill-studios.com>";
 /* Solange skill-studios.com bei Resend nicht verifiziert ist, lehnt Resend eigene Absender ab (403). Der Testabsender darf nur an die
@@ -67,8 +68,17 @@ import type { CheckoutLead } from "./store";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
 const isGymOnly = (offer: string) => /BLACK WEEK|GYM ONLY/i.test(offer);
+const fmtEur = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace(".", ",")} €`;
 interface ReminderContent { subject: string; preheader: string; kicker: string; product: string; price: string; per: string; points: string[]; deadline?: string }
-export function reminderContent(campaign: string, firstName: string): ReminderContent {
+export function reminderContent(campaign: string, firstName: string, price?: number): ReminderContent {
+  /* Tarife ab 1.12.2026 (GYM, SKILL, PERFORMANCE): Inhalte aus src/config/offers.ts, Preis aus dem rate-bundle (beim Absenden von Schritt 1 gespeichert) */
+  const tarif = tarifByName(campaign);
+  if (tarif) return {
+    subject: `${firstName}, deine Mitgliedschaft ${tarif.name} ist noch offen`,
+    preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
+    kicker: `Mitgliedschaft ${tarif.name}`, product: tarif.name, price: price ? fmtEur(price) : "", per: price ? "im Monat" : "",
+    points: [...tarif.items, "Monatlich kündbar, keine Aufnahmegebühr"],
+  };
   if (isGymOnly(campaign)) return {
     subject: `${firstName}, dein Gym Only für 29 € ist noch offen`,
     preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig, nur bis 30.11.",
@@ -85,8 +95,8 @@ export function reminderContent(campaign: string, firstName: string): ReminderCo
   };
 }
 export const reminderPriceLine = (campaign: string) => { const c = reminderContent(campaign, ""); return `${c.product} für ${c.price} ${c.per}`; };
-export function reminderHtml(l: Pick<CheckoutLead, "campaign" | "firstName" | "path" | "token"> & { abandonedStep?: number }) {
-  const c = reminderContent(l.campaign, l.firstName);
+export function reminderHtml(l: Pick<CheckoutLead, "campaign" | "firstName" | "path" | "token"> & { abandonedStep?: number; price?: number }) {
+  const c = reminderContent(l.campaign, l.firstName, l.price);
   const link = `${SITE}${l.path}?resume=${encodeURIComponent(l.token)}`;
   const check = (t: string) => `<tr><td width="26" valign="top" style="padding:5px 0;font-family:${F_TEXT};font-weight:700;color:#FBFF00">✓</td><td style="padding:5px 0;font-family:${F_TEXT};font-size:15px;color:#fff">${t}</td></tr>`;
   const html = wrap(`<p style="margin:0 0 14px;font-family:${F_MONO};font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#FBFF00">${c.kicker}</p>
@@ -94,7 +104,7 @@ export function reminderHtml(l: Pick<CheckoutLead, "campaign" | "firstName" | "p
 <p style="margin:0 0 24px;color:#d4d8d9">${(l.abandonedStep || 0) >= 3 ? "Du bist kurz vor der Unterschrift stehen geblieben." : "Du hast deinen Abschluss gestartet, aber noch nicht beendet."} Deine Angaben sind gespeichert, du machst genau dort weiter, wo du aufgehört hast.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#2A3133;border-left:6px solid #FBFF00"><tr><td style="padding:20px 22px">
 <p style="margin:0;font-family:${F_MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#9aa3a6">${c.product}</p>
-<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px;line-height:1;color:#FBFF00">${c.price} <span style="font-family:${F_MONO};font-size:13px;letter-spacing:1px;color:#fff">${c.per}</span></p>
+${c.price ? `<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px;line-height:1;color:#FBFF00">${c.price} <span style="font-family:${F_MONO};font-size:13px;letter-spacing:1px;color:#fff">${c.per}</span></p>` : `<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px;line-height:1;color:#FBFF00">${c.product}</p>`}
 <table role="presentation" cellpadding="0" cellspacing="0">${c.points.map(check).join("")}</table>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:26px 0 10px"><tr><td align="center" bgcolor="#FBFF00" style="background:#FBFF00">
@@ -160,7 +170,10 @@ export async function sendContractMails(c: ContractMail) {
   const cookies = c.consent === undefined ? "" : c.consent === "accepted" ? "zugestimmt" : (c.consent === "denied" ? "abgelehnt" : "nicht gewählt") + blind;
   const staff = await send(STAFF_EMAIL, `Neuer Vertrag: ${c.firstName} ${c.lastName} — ${c.offerName}`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer Vertrag</h1>
 <table style="border-collapse:collapse;color:#fff;font-size:14px">
-<tr><td style="padding:4px 12px 4px 0;color:#888">Angebot</td><td><strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}, ${c.price} € alle vier Wochen</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#888">Angebot</td><td>${tarifByName(c.offerName)
+  /* Tarife ab 1.12.2026: Name aus src/config/offers.ts, Abrechnung monatlich */
+  ? `<strong>${tarifByName(c.offerName)!.name}</strong>, ${TERM_LABEL[c.months === 12 ? 12 : 1]}, ${fmtEur(c.price)} im Monat`
+  : `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}, ${c.price} € alle vier Wochen`}</td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">Name</td><td><strong>${c.firstName} ${c.lastName}</strong></td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">E-Mail</td><td>${c.email || "—"}</td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">Telefon</td><td>${c.phone || "—"}</td></tr>
