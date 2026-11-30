@@ -87,7 +87,7 @@ export default function MitgliedschaftDanke() {
   const booking = c === undefined ? () => <Waiting /> : c.test ? () => <TestBooking /> : undefined;
 
   return (
-    <section className="container py-12 md:py-20">
+    <section className="wrap py-12 md:py-20">
       <div className="mx-auto w-full min-w-0 max-w-2xl">
         {c?.test && <p role="status" className="campaign-mono mb-6 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
         <div className="flex items-center gap-3">
