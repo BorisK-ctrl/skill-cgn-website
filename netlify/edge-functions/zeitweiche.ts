@@ -5,13 +5,13 @@
  *
  * Ab 1.12.2026 00:00 Berlin: /blackweek, /onlygym29, /blackmonth -> /mitgliedschaft (302). /blackweek/danke bleibt erreichbar.
  *   angebot.skill-studios.com/* zeigt per netlify.toml auf /blackweek und landet damit ab 1.12. ebenfalls auf /mitgliedschaft.
- * Ab 1.1.2027 00:00 Berlin: /start39 -> /mitgliedschaft (302), /start39 fliegt aus der sitemap.xml.
+ * Ab 1.12.2026 00:00 Berlin (Entscheidung Boris 30.11.): /start39 -> /mitgliedschaft (302), /start39 fliegt aus der sitemap.xml.
  * Gleiche Zeitpunkte im Browser: src/lib/zeitplan.ts.
  *
  * Test in der Deploy Preview (nur *.netlify.app, nie auf skill-studios.com): ?zeitweiche=2027-01-01T00:00:00%2B01:00 simuliert das Datum.
  */
 const BLACK_WEEK_OFF_AT = Date.parse("2026-12-01T00:00:00+01:00");
-const START39_OFF_AT = Date.parse("2027-01-01T00:00:00+01:00");
+const START39_OFF_AT = Date.parse("2026-12-01T00:00:00+01:00");
 const BLACK_WEEK_PATHS = new Set(["/blackweek", "/blackweek.html", "/onlygym29", "/blackmonth", "/blackmonth.html"]);
 const START39_PATHS = new Set(["/start39", "/start39.html"]);
 

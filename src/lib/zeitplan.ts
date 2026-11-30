@@ -1,7 +1,7 @@
 /*
  * Zeitsteuerung der Tarifumstellung (Europe/Berlin, Winterzeit = UTC+1):
  * - ab 1.12.2026 00:00: /blackweek, /onlygym29, /blackmonth leiten auf /mitgliedschaft (Dankeseite /blackweek/danke bleibt).
- * - bis 31.12.2026 23:59: START 39 buchbar, ab 1.1.2027 00:00 leitet /start39 auf /mitgliedschaft und START 39 verschwindet überall.
+ * - bis 30.11.2026 23:59: START 39 buchbar (Entscheidung Boris 30.11.: sofort beenden), ab 1.12.2026 00:00 leitet /start39 auf /mitgliedschaft und START 39 verschwindet überall.
  * Server: netlify/edge-functions/zeitweiche.ts mit denselben Zeitpunkten (wirkt auch bei direktem Aufruf, ohne neuen Deploy).
  * Browser: diese Hooks für Links innerhalb der App (React Router lädt dabei keine Seite vom Server).
  * Erster Render nach Uhrzeit (Prerender: Build-Zeit, Browser: jetzt), dann nach dem Mount erneut, damit nichts Altes stehen bleibt.
@@ -9,8 +9,8 @@
 import { useEffect, useState } from "react";
 
 export const BLACK_WEEK_OFF_AT = Date.parse("2026-12-01T00:00:00+01:00");
-export const START39_OFF_AT = Date.parse("2027-01-01T00:00:00+01:00");
-/** Countdown-Ziel START 39: 31.12.2026 23:59:59 Berliner Zeit */
+export const START39_OFF_AT = Date.parse("2026-12-01T00:00:00+01:00");
+/** Countdown-Ziel START 39: 30.11.2026 23:59:59 Berliner Zeit */
 export const START39_ENDS_AT = START39_OFF_AT - 1000;
 
 export const blackWeekOver = (now = Date.now()) => now >= BLACK_WEEK_OFF_AT;
