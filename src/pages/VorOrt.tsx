@@ -16,6 +16,8 @@ import { START39_TERM_ID } from "@/lib/magicline";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { tarifByName } from "@/config/offers";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
+import { cyberWeekActive } from "@/lib/zeitplan";
+import { CYBER_WEEK } from "@/lib/cyberweek";
 import { berlinToday } from "@/lib/blackmonth";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
@@ -30,7 +32,10 @@ const GYM_ONLY = /only gym|gym only/i;
    sonst sieht der nächste Kunde die Daten des vorigen und sein Vertrag hängt am falschen Interessenten (Prüfung 19.11.2026). */
 const POS_KEY = "skill-checkout-vor-ort";
 const clearPosSession = () => { try { sessionStorage.removeItem(POS_KEY); } catch {} };
-const BW_END = new Date(BLACK_WEEK.end + "T12:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+/* Gleiches Angebot (Bundle 1215762330): Black Week bis 30.11., Cyber Week 1.12. bis 6.12.2026 (Boris 30.11.). Danach weg. */
+const dealActive = () => blackWeekActive() || cyberWeekActive();
+const dealName = () => (cyberWeekActive() ? "Cyber Week" : "Black Week");
+const dealEnd = () => new Date((cyberWeekActive() ? CYBER_WEEK.end : BLACK_WEEK.end) + "T12:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 /** Leistungen je Angebot für die Kundenansicht, aus den Tarifdaten. Gym Only ohne Kurse; Black Week laut Magicline mit Dusche, Getränken, Handtuch.
     Unbekannte Angebote nur mit dem, was sicher drin ist (keine Kurse versprechen). */
 function benefits(b: RateBundle): string[] {
@@ -48,7 +53,7 @@ export default function VorOrt() {
   const list = useMemo(() => {
     if (!bundles) return [] as RateBundle[];
     /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt */
-    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && (!isBW(b) || blackWeekActive()));
+    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && (!isBW(b) || dealActive()));
     const known = ORDER.map(n => visible.find(b => b.name.toLowerCase() === n.toLowerCase())).filter(Boolean) as RateBundle[];
     const rest = visible.filter(b => !known.includes(b) && !isBW(b));
     return [...visible.filter(isBW), ...known, ...rest];
@@ -82,7 +87,7 @@ export default function VorOrt() {
   const onSuccess = (r: ContractResult, info: { firstName: string }) => { setDone({ r, firstName: info.firstName }); setCount(c => c + 1); setMode("fertig"); window.scrollTo({ top: 0 }); };
   const backToTeam = () => { window.clearTimeout(backTimer.current); clearPosSession(); if (newDay()) { window.location.reload(); return; } setDone(null); setStartDate(today()); setMode("team"); window.scrollTo({ top: 0 }); };
   /* Übergabe: neuer Tag oder Black Week vorbei → erst neu laden; jeder Kunde beginnt leer */
-  const handover = () => { if (newDay() || (bw && !blackWeekActive())) { window.location.reload(); return; } clearPosSession(); lastInput.current = Date.now(); setMode("kunde"); window.scrollTo({ top: 0 }); };
+  const handover = () => { if (newDay() || (bw && !dealActive())) { window.location.reload(); return; } clearPosSession(); lastInput.current = Date.now(); setMode("kunde"); window.scrollTo({ top: 0 }); };
   const live = useRef({ mode, bw, backToTeam }); live.current = { mode, bw, backToTeam };
   useEffect(() => {
     clearPosSession(); // Reste eines abgebrochenen Kunden, etwa vor einem Neuladen
@@ -92,7 +97,7 @@ export default function VorOrt() {
     const check = () => {
       const { mode: m, bw: isDeal, backToTeam: back } = live.current, idle = Date.now() - lastInput.current;
       if (m === "team") { if (newDay()) window.location.reload(); return; }
-      if (m === "kunde" && (idle >= 10 * 60000 || ((newDay() || (isDeal && !blackWeekActive())) && idle >= 60000))) back();
+      if (m === "kunde" && (idle >= 10 * 60000 || ((newDay() || (isDeal && !dealActive())) && idle >= 60000))) back();
     };
     const t = window.setInterval(check, 60000);
     document.addEventListener("visibilitychange", check);
@@ -111,7 +116,7 @@ export default function VorOrt() {
         <header className="border-b border-white/10 bg-black"><div className="mx-auto flex max-w-[1180px] items-center justify-between px-6 py-5"><img src={LOGO_WHITE} alt="SKILL CGN" className="h-7 w-auto select-none" width={160} height={28} onClick={logoTap} draggable={false} /><span className={kicker}>Herzogstraße 16–20 · Köln</span></div></header>
         <div className="mx-auto max-w-[1180px] px-6 py-8 lg:grid lg:grid-cols-[0.8fr_1.2fr] lg:gap-10">
           <aside className="lg:sticky lg:top-8 lg:self-start">
-            <p className={kicker}>{bw ? `Black Week Deal · nur bis ${BW_END.slice(0, 6)}` : "Dein Angebot"}</p>
+            <p className={kicker}>{bw ? `${dealName()} Deal · nur bis ${dealEnd().slice(0, 6)}` : "Dein Angebot"}</p>
             <h1 className="campaign-display mt-3 text-6xl uppercase leading-[0.85] md:text-7xl">{bw ? "Gym Only" : bundle.name}</h1>
             <p className="mt-5 flex items-baseline gap-2"><span className="campaign-display text-7xl leading-none text-[#FBFF00] md:text-8xl">{fmtPrice(term.price)} €</span><span className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/60">alle {term.paymentFrequencyValue} {term.paymentFrequencyUnit === "WEEK" ? "Wochen" : "Monate"}</span></p>
             <ul className="mt-6 space-y-3">
@@ -126,7 +131,7 @@ export default function VorOrt() {
                 : <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Gebühr</dt><dd className="font-bold">{fee}</dd></div>}
               <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Start</dt><dd className="font-bold">{bw ? "Heute, " : ""}{fmtDe(start)}</dd></div>
             </dl>
-            {bw && <p className="mt-4 text-xs text-white/55">Nur bis {BW_END}. Nicht für Mitglieder mit laufendem Vertrag. Preis inkl. MwSt.</p>}
+            {bw && <p className="mt-4 text-xs text-white/55">Nur bis {dealEnd()}. Nicht für Mitglieder mit laufendem Vertrag. Preis inkl. MwSt.</p>}
             <p className="mt-5 flex items-center gap-2 text-xs text-white/45"><Lock className="h-3.5 w-3.5" /> Deine Daten gehen direkt in unser Mitgliedersystem, nichts wird auf diesem iPad gespeichert.</p>
           </aside>
           <section className="mt-8 lg:mt-0">
@@ -175,7 +180,7 @@ export default function VorOrt() {
           <div className="mt-3 grid grid-cols-2 gap-px bg-white/15 md:grid-cols-4">
             {list.map(b => { const active = b.id === bundleId; const min = Math.min(...b.terms.map(t => t.price)); return (
               <button key={b.id} type="button" onClick={() => setBundleId(b.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
-                {isBW(b) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>Black Week · bis {BW_END.slice(0, 6)}</span>}
+                {isBW(b) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>{dealName()} · bis {dealEnd().slice(0, 6)}</span>}
                 <span className="campaign-display text-2xl uppercase leading-none">{b.name}</span>
                 <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>ab {fmtPrice(min)} € alle 4 Wochen</span>
               </button>
@@ -200,7 +205,7 @@ export default function VorOrt() {
               <p className={kicker}>3. Start</p>
               {bw ? <>
                 <p className="campaign-field mt-3 flex min-h-[52px] items-center text-base font-bold">Heute, {fmtDe(start)}</p>
-                <p className="mt-2 text-xs text-white/45">Der Black Week Deal startet immer am Tag des Abschlusses.</p>
+                <p className="mt-2 text-xs text-white/45">Der {dealName()} Deal startet immer am Tag des Abschlusses.</p>
               </> : <>
                 <input type="date" value={startDate} min={today()} onChange={e => setStartDate(e.target.value)} className="campaign-field mt-3 min-h-[52px] text-base" aria-label="Startdatum" />
                 <p className="mt-2 text-xs text-white/45">Heute vorbelegt. Erste Abbuchung zum Startdatum.</p>
