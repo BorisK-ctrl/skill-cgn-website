@@ -6,6 +6,8 @@
  * Preise live aus dem Magicline rate-bundle, mit Fallback für das Prerendering und für Ladefehler.
  * Ab 1.12.2026: Preise als die drei Tarifkarten GYM, SKILL, PERFORMANCE (src/components/TarifCards.tsx, gleiche Komponente wie /mitgliedschaft).
  * Banner, Hero-Knopf und feste Leiste werben nur für SKILL (usePromo). Kein Black-Week-Balken, kein Countdown mehr.
+ * Cyber Week 1. bis 6.12.2026 (Boris 30.11.): oben der Cyber-Week-Balken mit Countdown statt des SKILL-Banners, im Hero ein Hinweis auf /cyberweek.
+ * Hero-Knopf bleibt SKILL, die Tarifkarten bleiben darunter. Ab 7.12. 00:00 automatisch wieder ohne (useCyberWeekActive).
  */
 import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, MapPin, Clock, Phone, Star, Check, CalendarDays, ScanLine, Users, GlassWater, ShowerHead, Dumbbell, Bike, Zap } from "lucide-react";
@@ -22,7 +24,9 @@ import { FaqJsonLd } from "@/lib/jsonld";
 import { OPENING_HOURS } from "@/components/Footer";
 import GymGallery from "@/components/GymGallery";
 import { trackCta } from "@/lib/events";
-import { usePromo } from "@/lib/blackweek";
+import { SKILL_PROMO } from "@/lib/blackweek";
+import { useCyberWeekActive } from "@/lib/zeitplan";
+import CyberWeekBar, { CyberWeekHint } from "@/components/CyberWeekBar";
 
 // ─── Daten ────────────────────────────────────────────────────────────────────
 
@@ -109,7 +113,9 @@ const SKILL = tarifOffer("skill")!;
 export default function Home() {
   usePageMeta("SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt", "Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt, Parken inklusive. Probetraining kostenlos.");
   const { bundles } = useRateBundles();
-  const promo = usePromo();
+  /* Hero und Banner werben für SKILL. Menüknopf und feste Leiste (usePromo) zeigen in der Cyber Week auf /cyberweek. */
+  const promo = SKILL_PROMO;
+  const cyber = useCyberWeekActive();
   /* SKILL-Preis live aus dem rate-bundle (monatlich kündbar), ohne Preis keine Preiszeile */
   const skillTerm = resolveKey(bundles, "skill")?.terms[1] ?? null;
   const skillLine = skillTerm ? `${fmtPrice(skillTerm.price)} € im Monat. Monatlich kündbar. Keine Aufnahmegebühr.` : "Monatlich kündbar. Keine Aufnahmegebühr.";
@@ -131,6 +137,7 @@ export default function Home() {
                 <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-primary">{SKILL.name}. {SKILL.claim}</p>
                 <Link data-promo-cta to={promo.formPath} onClick={() => trackCta("cta_skill_hero")} className={`${ctaBtn} w-full`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
                 <p className="mt-2 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{skillLine}</p>
+                {cyber && <CyberWeekHint place="home" className="mt-4" />}
                 <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_hero")} className="campaign-button mt-4 inline-flex w-full items-center justify-center gap-2 border-2 border-foreground/30 px-6 py-4 text-xs font-black uppercase tracking-widest text-foreground/80 hover:border-primary hover:text-primary">Kostenloses Probetraining</Link>
               </div>
             </div>
@@ -313,8 +320,8 @@ export default function Home() {
     <div className="min-h-screen bg-background text-foreground">
       <FaqJsonLd items={faqItems} />
 
-      {/* ── 0. BANNER: nur SKILL (usePromo) ── */}
-      {<Link to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
+      {/* ── 0. BANNER: in der Cyber Week (1. bis 6.12.) der Cyber-Week-Balken mit Countdown, sonst SKILL ── */}
+      {cyber ? <CyberWeekBar className="mt-20" /> : <Link to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
         <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
         <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}</span>
         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />

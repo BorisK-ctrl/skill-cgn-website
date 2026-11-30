@@ -5,10 +5,14 @@ import { utmParams, captureLandingSource } from "@/lib/events";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import { useBlackWeekOver, useStart39Active } from "@/lib/zeitplan";
+import { useBlackWeekOver, useStart39Active, useCyberWeekPhase } from "@/lib/zeitplan";
 
 /* Zeitsteuerung im Browser (Links innerhalb der App). Der Server leitet zusätzlich per Edge Function um (netlify/edge-functions/zeitweiche.ts). */
-function BlackWeekGate({ children }: { children: JSX.Element }) { const loc = useLocation(); return useBlackWeekOver() ? <Navigate to={"/mitgliedschaft" + loc.search} replace /> : children; }
+/* Black Week (bis 30.11.), danach Cyber Week (1. bis 6.12.): /blackweek und /blackmonth leiten in der Cyber Week auf /cyberweek, ab 7.12. auf /mitgliedschaft */
+function BlackWeekGate({ children }: { children: JSX.Element }) { const loc = useLocation(); const cyber = useCyberWeekPhase(); return useBlackWeekOver() ? <Navigate to={(cyber === "active" ? "/cyberweek" : "/mitgliedschaft") + loc.search} replace /> : children; }
+/* /cyberweek vor dem 1.12. auf /blackweek (nichts vorzeitig sichtbar), ab 7.12. auf /mitgliedschaft. Beim Prerendering immer die Seite,
+   damit das vorgerenderte HTML zur Cyber Week passt, egal wann gebaut wird (der Server leitet außerhalb der Zeit vorher per Edge Function um). */
+function CyberWeekGate({ children }: { children: JSX.Element }) { const loc = useLocation(); const phase = useCyberWeekPhase(); return phase === "active" || import.meta.env.SSR ? children : <Navigate to={(phase === "before" ? "/blackweek" : "/mitgliedschaft") + loc.search} replace />; }
 function Start39Gate({ children }: { children: JSX.Element }) { const loc = useLocation(); return useStart39Active() ? children : <Navigate to={"/mitgliedschaft" + loc.search} replace />; }
 
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
@@ -31,7 +35,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftForm = page("MitgliedschaftForm"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Classes = page("Classes"), Probetraining = page("Probetraining"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), Onboarding = page("Onboarding");
+  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftForm = page("MitgliedschaftForm"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Classes = page("Classes"), Probetraining = page("Probetraining"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeek = page("CyberWeek"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding");
   return (
     <>
       <ScrollManager />
@@ -59,6 +63,8 @@ export default function App() {
           <Route path="/blackmonth/danke" element={<BlackMonthDanke />} />
           <Route path="/blackweek" element={<BlackWeekGate><BlackWeek /></BlackWeekGate>} />
           <Route path="/blackweek/danke" element={<BlackWeekDanke />} />
+          <Route path="/cyberweek" element={<CyberWeekGate><CyberWeek /></CyberWeekGate>} />
+          <Route path="/cyberweek/danke" element={<CyberWeekDanke />} />
           <Route path="/onboarding" element={<Onboarding />} />
           <Route path="/kursplan" element={<Kursplan />} />
           <Route path="/shop/danke" element={<ShopDanke />} />

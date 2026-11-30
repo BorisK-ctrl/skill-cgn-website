@@ -1,5 +1,6 @@
 /*
- * Gemeinsame Struktur der Abschlussseiten /start39, /back39 und /blackweek.
+ * Gemeinsame Struktur der Abschlussseiten /start39, /back39, /blackweek und /cyberweek.
+ * theme="cyber" (nur /cyberweek): gleiche Struktur, eigener Look mit Raster, Neon-Kante, Glitch auf dem Preis und Laufband (CSS .cyber-* in src/styles/index.css).
  * Mobil: Logo + Vertrauen, Headline, Preiszeile, drei Punkte, Knopf → Formular direkt darunter → Bewertungen → Video → Rest.
  * Desktop: links Text und Formular, rechts das Video (sticky). Feste Leiste unten, solange das Formular nicht im Bild ist.
  */
@@ -73,6 +74,8 @@ export interface LandingProps {
   image?: { src: string; alt: string };
   video?: { src: string; poster: string; label: string };
   compactIncluded?: boolean;  // Handy: Leistungen als kurze Häkchen-Liste, Preisbalken nur am Rechner
+  theme?: "cyber";             // eigener Look für die Cyber Week, sonst Standard
+  ticker?: readonly string[];  // Laufband unter dem Kopf (nur mit theme "cyber")
   ctaEarly?: boolean;          // Knopf schon direkt unter Preis/Timer (Handy: im ersten Bildschirm)   // eigenes Hochkant-Video statt Bild/Kampagnenvideo, auch mobil   // Bild statt Kampagnenvideo (das Video zeigt "START FOR 39€", passt nicht zu anderen Angeboten)
 }
 
@@ -116,9 +119,11 @@ export default function CampaignLanding(p: LandingProps) {
   ].map((f, i) => (p.frame?.[i] ? { ...f, ...p.frame[i] } : f));
   const accent = p.accent ?? "39€.";
   const hasAccent = p.headline.endsWith(accent);
+  const cyber = p.theme === "cyber";
+  const frame2 = (node: ReactNode) => (cyber ? <div className="cyber-frame">{node}</div> : node);
 
   return (
-    <main className="campaign-page bg-black text-white">
+    <main className={`campaign-page bg-black text-white ${cyber ? "campaign-cyber" : ""}`}>
       <header className="border-b border-white/10 bg-black">
         <div className="mx-auto flex max-w-[1480px] flex-col gap-2 px-5 py-4 md:flex-row md:items-center md:justify-between md:px-10">
           <div className="flex items-center justify-between gap-4">
@@ -129,12 +134,17 @@ export default function CampaignLanding(p: LandingProps) {
           {p.badge && <span className="campaign-mono hidden shrink-0 border border-[#FBFF00] px-3 py-2 text-[9px] uppercase tracking-[0.18em] text-[#FBFF00] md:inline-block">{p.badge}</span>}
         </div>
       </header>
+      {cyber && p.ticker?.length ? (
+        <div className="cyber-ticker" aria-hidden="true">
+          <div className="cyber-ticker-track">{[0, 1].map(k => <span key={k} className="flex">{[...p.ticker!, ...p.ticker!].map((t, i) => <span key={i} className="campaign-mono flex items-center gap-4 px-4 py-2 text-[10px] uppercase tracking-[0.22em] text-[#FBFF00] sm:text-[11px]"><span className="text-white/40">//</span>{t}</span>)}</span>)}</div>
+        </div>
+      ) : null}
 
       <div className="mx-auto max-w-[1480px] px-5 pb-16 pt-8 md:px-10 lg:grid lg:grid-cols-[1.05fr_0.75fr] lg:gap-16 lg:pt-14">
         <div className="min-w-0">
           {/* 1. Erster Bildschirm */}
-          <section className="campaign-grid -mx-5 px-5 md:mx-0 md:px-0">
-            <h1 className={`campaign-display uppercase leading-[0.82] ${p.headline.includes("\n") ? "whitespace-pre-line text-[56px] min-[390px]:text-[64px]" : "text-[68px]"} sm:text-[96px] md:text-[128px] lg:text-[144px]`}>{hasAccent ? p.headline.slice(0, -accent.length) : p.headline}{hasAccent && <span className="text-[#FBFF00]">{accent}</span>}{p.afterAccent}{p.h1Sub && <span className="campaign-mono mt-3 block whitespace-normal text-[11px] leading-relaxed tracking-[0.22em] text-white/60 sm:text-xs">{p.h1Sub}</span>}</h1>
+          <section className={cyber ? "cyber-grid -mx-5 px-5 pb-2 pt-2 md:-mx-4 md:px-4" : "campaign-grid -mx-5 px-5 md:mx-0 md:px-0"}>
+            <h1 className={`campaign-display uppercase leading-[0.82] ${p.headline.includes("\n") ? "whitespace-pre-line text-[56px] min-[390px]:text-[64px]" : "text-[68px]"} sm:text-[96px] md:text-[128px] lg:text-[144px]`}>{hasAccent ? p.headline.slice(0, -accent.length) : p.headline}{hasAccent && <span className={`text-[#FBFF00] ${cyber ? "cyber-glitch" : ""}`} data-text={cyber ? accent : undefined}>{accent}</span>}{p.afterAccent}{p.h1Sub && <span className="campaign-mono mt-3 block whitespace-normal text-[11px] leading-relaxed tracking-[0.22em] text-white/60 sm:text-xs">{p.h1Sub}</span>}</h1>
             <p className={`campaign-display mt-3 uppercase leading-none text-white/85 sm:text-4xl md:text-5xl ${p.ctaEarly ? "text-2xl" : "text-3xl"} ${p.subline.includes("\n") ? "whitespace-pre-line" : ""}`}>{p.sublineAccent && p.subline.includes(p.sublineAccent)
               ? <>{p.subline.slice(0, p.subline.indexOf(p.sublineAccent))}<span className="text-[#FBFF00]">{p.sublineAccent}</span>{p.subline.slice(p.subline.indexOf(p.sublineAccent) + p.sublineAccent.length)}</>
               : p.subline}</p>
@@ -172,7 +182,7 @@ export default function CampaignLanding(p: LandingProps) {
           {/* 2. Formular direkt darunter */}
           <section ref={formRef} id="formular" className="mt-8 scroll-mt-4 lg:max-w-2xl">
             {p.beforeForm}
-            {p.form}
+            {frame2(p.form)}
           </section>
 
           {/* 4. Bewertungen zwischen Formular und Video */}
@@ -182,12 +192,12 @@ export default function CampaignLanding(p: LandingProps) {
         </div>
 
         {/* Desktop: Video rechts */}
-        <aside className="hidden lg:block"><div className="sticky top-8">{p.video ? <PromoVideo {...p.video} className="mx-auto w-full max-w-[380px]" /> : p.image ? <div className="mx-auto w-full max-w-[420px] bg-[#2A3133] p-3"><img src={p.image.src} alt={p.image.alt} className="aspect-[3/4] w-full object-cover" width={1080} height={1440} loading="eager" /></div> : <LazyVideo label={`${p.campaign} Kampagnenvideo mit echten SKILL Models`} />}<p className="campaign-display mt-5 text-5xl uppercase leading-none text-white/85">Show up.<br /><span className="text-[#FBFF00]">Earn it.</span></p></div></aside>
+        <aside className="hidden lg:block"><div className="sticky top-8">{p.video ? (cyber ? <div className="cyber-frame mx-auto w-full max-w-[400px]"><PromoVideo {...p.video} className="cyber-edge w-full" /></div> : <PromoVideo {...p.video} className="mx-auto w-full max-w-[380px]" />) : p.image ? <div className="mx-auto w-full max-w-[420px] bg-[#2A3133] p-3"><img src={p.image.src} alt={p.image.alt} className="aspect-[3/4] w-full object-cover" width={1080} height={1440} loading="eager" /></div> : <LazyVideo label={`${p.campaign} Kampagnenvideo mit echten SKILL Models`} />}<p className="campaign-display mt-5 text-5xl uppercase leading-none text-white/85">Show up.<br /><span className="text-[#FBFF00]">Earn it.</span></p></div></aside>
       </div>
 
       {/* 5. Danach: Video (mobil), Für dich wenn, Ablauf, Coach, Urban Sports, FAQ, Knopf */}
       {p.video && <section className="border-t border-white/10 bg-[#2A3133] py-14 lg:hidden">
-        <div className="mx-auto max-w-[1480px] px-5"><p className={kicker}>20 Sekunden mit Boris</p><h2 className={h2}>DER DEAL<br /><span className="text-[#FBFF00]">IN KURZ.</span></h2><div className="mt-8"><PromoVideo {...p.video} className="mx-auto w-full max-w-[340px]" /></div></div>
+        <div className="mx-auto max-w-[1480px] px-5"><p className={kicker}>20 Sekunden mit Boris</p><h2 className={h2}>DER DEAL<br /><span className="text-[#FBFF00]">IN KURZ.</span></h2><div className="mt-8">{cyber ? <div className="cyber-frame mx-auto w-full max-w-[360px]"><PromoVideo {...p.video} className="cyber-edge w-full" /></div> : <PromoVideo {...p.video} className="mx-auto w-full max-w-[340px]" />}</div></div>
       </section>}
       {!p.image && !p.video &&       <section className="border-t border-white/10 bg-[#2A3133] py-14 lg:hidden">
         <div className="mx-auto max-w-[1480px] px-5"><p className={kicker}>Real people. Real coaching.</p><h2 className={h2}>SHOW UP.<br /><span className="text-[#FBFF00]">EARN IT.</span></h2><div className="mt-8"><LazyVideo label={`${p.campaign} Kampagnenvideo mit echten SKILL Models`} /></div></div>

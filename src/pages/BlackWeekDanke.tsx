@@ -2,6 +2,8 @@
  * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout navigiert mit ?vertrag=<Vertragsnummer>).
  * Kauf-Event genau hier: Google Ads Conversion "Kauf" sofort (Consent Mode v2), Meta Purchase (value 29, EUR, content_name "ONLY GYM 29")
  * nur mit Zustimmung. Beide mit der Vertragsnummer als ID, je Vertrag nur einmal (sessionStorage), Dedup mit der Conversions API aus checkout-lead.
+ * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
+ * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
  */
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -16,15 +18,20 @@ import { BLACK_WEEK } from "@/lib/blackweek";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
+export interface GymOnlyDankeProps { campaign: string; pixelName: string; fallbackPrice: number }
 export default function BlackWeekDanke() {
-  usePageMeta("Du bist drin — Black Week bei SKILL CGN", "Dein Vertrag ist angelegt.", "noindex,nofollow");
+  return <GymOnlyDanke campaign="Black Week" pixelName={BLACK_WEEK.pixelName} fallbackPrice={BLACK_WEEK.price} />;
+}
+
+export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDankeProps) {
+  usePageMeta(`Du bist drin, ${campaign} bei SKILL CGN`, "Dein Vertrag ist angelegt.", "noindex,nofollow");
   const [params] = useSearchParams();
   /* Vertrag aus dem Abschluss (sessionStorage), sonst aus der URL */
   const [c, setC] = useState<{ cid: string; name: string; price: number; t?: string } | null>(null);
   useEffect(() => {
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
     const cid = String(s?.cid || params.get("vertrag") || "").slice(0, 40);
-    if (cid) setC({ cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : BLACK_WEEK.price, t: typeof s?.t === "string" ? s.t : undefined });
+    if (cid) setC({ cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined });
   }, [params]);
 
   useEffect(() => {
@@ -37,7 +44,7 @@ export default function BlackWeekDanke() {
       try { if (sessionStorage.getItem(key)) return; } catch {}
       let tries = 0;
       const send = () => {
-        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: BLACK_WEEK.pixelName, content_type: "product", ...utmParams() }, { eventID: c.cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, { eventID: c.cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
         else if (++tries < 20) setTimeout(send, 300);
       };
       send();
@@ -46,7 +53,7 @@ export default function BlackWeekDanke() {
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
-  }, [c]);
+  }, [c, pixelName]);
 
   return (
     <main className="campaign-page min-h-screen overflow-x-clip bg-black text-white">
@@ -59,7 +66,7 @@ export default function BlackWeekDanke() {
       <div className="mx-auto w-full max-w-2xl min-w-0 px-5 pb-20 pt-10 md:pt-16">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-6 w-6 text-black" strokeWidth={3} /></span>
-          <p className={kicker}>Black Week · Gym Only</p>
+          <p className={kicker}>{campaign} · Gym Only</p>
         </div>
         <h1 className="campaign-display mt-5 text-6xl uppercase leading-[0.85] md:text-8xl">Du bist drin{c?.name ? "," : "."}{c?.name && <><br /><span className="text-[#FBFF00]">{c.name}.</span></>}</h1>
         <p className="mt-5 text-lg leading-relaxed text-white/80">Dein Vertrag ist angelegt. Eine Mail mit Vertrag und SEPA-Mandat ist unterwegs.</p>

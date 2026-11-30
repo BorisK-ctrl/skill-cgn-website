@@ -32,7 +32,7 @@ export function OffersJsonLd({ offers }: { offers: readonly OfferSpec[] }) {
         <JsonLd key={o.name} data={{
           "@type": "Product", name: o.name, description: o.description, url: SITE_URL + o.path, image: SITE_URL + (o.image || "/img/og.jpg"), brand: { "@type": "Brand", name: "SKILL CGN" }, category: o.category || "Fitnessstudio",
           offers: { "@type": "Offer", url: SITE_URL + o.path, price: o.price, priceCurrency: "EUR", availability: "https://schema.org/InStock", seller: { "@id": SITE_URL + "/#org" },
-            ...(o.billingIncrement ? { priceSpecification: { "@type": "UnitPriceSpecification", price: o.price, priceCurrency: "EUR", billingDuration: o.billingIncrement, billingIncrement: 4, unitCode: "WEE" } } : {}),
+            ...(o.billingIncrement ? { priceSpecification: { "@type": "UnitPriceSpecification", price: o.price, priceCurrency: "EUR", billingDuration: o.billingIncrement, billingIncrement: Number(/\d+/.exec(o.billingIncrement)?.[0] || 1), unitCode: /M$/.test(o.billingIncrement) ? "MON" : "WEE" } } : {}),
             description: o.description },
         }} />
       ))}

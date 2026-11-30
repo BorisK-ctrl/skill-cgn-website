@@ -67,7 +67,8 @@ export async function sendCancelMail(b: Booking) {
 import type { CheckoutLead } from "./store";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
-const isGymOnly = (offer: string) => /BLACK WEEK|GYM ONLY/i.test(offer);
+const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offer);
+const isCyberWeek = (offer: string) => /CYBER WEEK/i.test(offer);
 const fmtEur = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace(".", ",")} €`;
 interface ReminderContent { subject: string; preheader: string; kicker: string; product: string; price: string; per: string; points: string[]; deadline?: string }
 export function reminderContent(campaign: string, firstName: string, price?: number): ReminderContent {
@@ -78,6 +79,14 @@ export function reminderContent(campaign: string, firstName: string, price?: num
     preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
     kicker: `Mitgliedschaft ${tarif.name}`, product: tarif.name, price: price ? fmtEur(price) : "", per: price ? "im Monat" : "",
     points: [...tarif.items, "Monatlich kündbar, keine Aufnahmegebühr"],
+  };
+  /* Cyber Week 1. bis 6.12.2026: gleiches Angebot wie die Black Week, Preis aus dem rate-bundle (beim Absenden von Schritt 1 gespeichert) */
+  if (isCyberWeek(campaign)) return {
+    subject: `${firstName}, dein GYM Only für ${fmtEur(price || 29)} ist noch offen`,
+    preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig, nur bis 6.12.",
+    kicker: "Cyber Week · nur bis 6.12.", product: "GYM Only", price: fmtEur(price || 29), per: "alle 4 Wochen",
+    points: ["Gym komplett, alle Geräte", "Dusche, Getränke, Handtuch", "3D Scan und Assessment zum Start", "Monatlich kündbar, keine Aufnahmegebühr"],
+    deadline: "Der Cyber Week Preis gilt nur für Abschlüsse bis 6.12.2026, 23:59 Uhr.",
   };
   if (isGymOnly(campaign)) return {
     subject: `${firstName}, dein Gym Only für 29 € ist noch offen`,

@@ -67,10 +67,12 @@ export interface SalesReport { day: string; hasData: boolean; subject: string; h
 
 const zero = (): Counts => ({ starts: 0, payment: 0, contracts: 0, reminders: 0, recovered: 0 });
 /* Tarife ab 1.12.2026: eigene Zeilen für SKILL, PERFORMANCE, GYM (immer, auch mit 0) und START 39 bis einschließlich 31.12.2026.
-   Black Week 29 nur noch als Summe "seit Start". */
+   Black Week 29 nur noch als Summe "seit Start". Cyber Week 29 (1. bis 6.12.2026) als eigene volle Zeile direkt nach den Tarifen,
+   fest für die Berichte über den 1. bis 6.12. (Mails vom 2. bis 7.12.), auch mit 0. Danach wie jede andere Aktion. */
 const TARIF_ROWS = ["SKILL", "PERFORMANCE", "GYM"];
 const START39_LAST_DAY = "2026-12-31";
 const isBlackWeek = (c: string) => /BLACK WEEK/i.test(c);
+const CYBER_WEEK_ROW = "CYBER WEEK 29", CYBER_FIRST_DAY = "2026-12-01", CYBER_LAST_DAY = "2026-12-06";
 
 export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: { ignoreEmails?: string[] } = {}): SalesReport {
   const day = dayOf(new Date(now.getTime() - 24 * H).toISOString()); // gestern in Köln
@@ -107,9 +109,9 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
     r.sources = [...src].map(([source, v]) => ({ source, ...v })).sort((a, b) => b.contracts - a.contracts || b.starts - a.starts || a.source.localeCompare(b.source));
     campaigns.push(r);
   }
-  const fixed = [...TARIF_ROWS, ...(day <= START39_LAST_DAY ? ["START 39"] : [])];
+  const fixed = [...TARIF_ROWS, ...(day >= CYBER_FIRST_DAY && day <= CYBER_LAST_DAY ? [CYBER_WEEK_ROW] : []), ...(day <= START39_LAST_DAY ? ["START 39"] : [])];
   for (const name of fixed) if (!campaigns.some(c => c.campaign === name)) campaigns.push({ campaign: name, since: day, yesterday: zero(), total: zero(), sources: [], meta: { sent: 0, consent: 0, token: 0, other: 0, unknown: 0 } });
-  /* Feste Zeilen zuerst (SKILL, PERFORMANCE, GYM, START 39), dann aktive Aktionen (gestern etwas los, dann Verträge gesamt), Black Week zuletzt */
+  /* Feste Zeilen zuerst (SKILL, PERFORMANCE, GYM, in der Zeit CYBER WEEK 29, START 39), dann aktive Aktionen (gestern etwas los, dann Verträge gesamt), Black Week zuletzt */
   const rank = (c: CampaignReport) => (fixed.includes(c.campaign) ? fixed.indexOf(c.campaign) : isBlackWeek(c.campaign) ? 1000 : 100);
   campaigns.sort((a, b) => rank(a) - rank(b) || (b.yesterday.starts + b.yesterday.contracts) - (a.yesterday.starts + a.yesterday.contracts) || b.total.contracts - a.total.contracts || b.total.starts - a.total.starts);
   contractsYesterday.sort((a, b) => a.at.localeCompare(b.at));

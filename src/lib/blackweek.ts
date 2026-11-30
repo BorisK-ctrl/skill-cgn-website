@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { berlinToday } from "./blackmonth";
+import { useCyberWeekActive } from "./zeitplan";
 
 export const BLACK_WEEK = { offer: "BLACK WEEK 29", pixelName: "ONLY GYM 29", rateBundleId: 1215762330, termId: 1215762340, price: 29, end: "2026-11-30", afterPrice: 34 } as const;
 export const blackWeekActive = (today = berlinToday()) => today <= BLACK_WEEK.end;
@@ -20,11 +21,15 @@ export function useBlackWeekActive(): boolean {
 }
 
 /* Die Website wirbt immer nur für ein Angebot. Ab 1.12.2026 (Tarife 2027): SKILL. Black Week und START 39 laufen nicht mehr über Banner, Menüknopf und feste Leiste.
-   Genutzt von Startseite, Navigation, fester Leiste mobil und Shop. Preise stehen hier nicht, die Startseite zeigt sie live aus dem rate-bundle. */
-export interface Promo { key: "skill"; path: string; formPath: string; label: string; banner: string; cta: string; sticky: string; nav: string }
-const SKILL_PROMO: Promo = { key: "skill", path: "/mitgliedschaft", formPath: "/mitgliedschaft/skill", label: "SKILL.", banner: "Wir messen deinen Fortschritt. Monatlich kündbar, keine Aufnahmegebühr", cta: "SKILL starten",
+   Genutzt von Startseite, Navigation, fester Leiste mobil und Shop. Preise stehen hier nicht, die Startseite zeigt sie live aus dem rate-bundle.
+   Cyber Week 1. bis 6.12.2026 (Boris 30.11.): Menüknopf, feste Leiste mobil, Shop und 404 werben für /cyberweek. Ohne Preis im Text, der steht live auf der Seite.
+   Der Hero der Startseite bleibt SKILL (SKILL_PROMO), dort kommt die Cyber Week als Balken und Hinweis dazu. Ab 7.12. automatisch wieder SKILL. */
+export interface Promo { key: "skill" | "cyberweek"; path: string; formPath: string; label: string; banner: string; cta: string; sticky: string; nav: string }
+export const SKILL_PROMO: Promo = { key: "skill", path: "/mitgliedschaft", formPath: "/mitgliedschaft/skill", label: "SKILL.", banner: "Wir messen deinen Fortschritt. Monatlich kündbar, keine Aufnahmegebühr", cta: "SKILL starten",
   sticky: "SKILL starten", nav: "SKILL starten" };
-export function usePromo(): Promo { return SKILL_PROMO; }
+const CYBER_PROMO: Promo = { key: "cyberweek", path: "/cyberweek", formPath: "/cyberweek#formular", label: "Cyber Week:", banner: "GYM Only", cta: "Cyber Week sichern",
+  sticky: "Cyber Week · GYM Only sichern", nav: "Cyber Week" };
+export function usePromo(): Promo { return useCyberWeekActive() ? CYBER_PROMO : SKILL_PROMO; }
 
 /** Reguläres Gym Only (Magicline 1215471120, Term 1215471130): 34 € alle 4 Wochen, 3 Monate Mindestlaufzeit, keine Aufnahmegebühr.
  *  Kein Streichpreis (Review Issue #1): Gym Only 34 € wurde nie öffentlich angeboten, ein Vergleich wäre nach § 5 UWG angreifbar.

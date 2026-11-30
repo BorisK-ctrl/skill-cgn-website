@@ -58,7 +58,8 @@ export function offerCopy(offerName: string, months?: number): OfferCopy {
       waText: `Hi, ich habe gerade ${tarif.name} gebucht, wann passt der Scan?`,
     };
   }
-  if (/BLACK WEEK|GYM ONLY/.test(o)) return {
+  /* Black Week (bis 30.11.) und Cyber Week (1. bis 6.12.2026): dasselbe Magicline-Angebot ONLY GYM 29 */
+  if (/BLACK WEEK|CYBER WEEK|GYM ONLY/.test(o)) return {
     product: "ONLY GYM 29",
     summary: c => `ONLY GYM 29, ${eur(c.price)} alle 4 Wochen, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums, danach ${eur(c.price)} alle 4 Wochen.`,
     steps: ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", `Dusche, Getränke, Handtuch sind drin. Classes nicht, Drop In und Trial Pass gibt es im <a href="${SITE}/shop" style="color:#FBFF00">Shop</a>.`],

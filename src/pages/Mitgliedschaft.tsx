@@ -12,6 +12,8 @@ import { FaqJsonLd } from "@/lib/jsonld";
 import { TARIF_FAQ } from "@/config/offers";
 import { WHATSAPP } from "@/lib/magicline";
 import { trackCta } from "@/lib/events";
+import { useCyberWeekActive } from "@/lib/zeitplan";
+import { CyberWeekHint } from "@/components/CyberWeekBar";
 
 const kicker = "block font-mono text-[10px] uppercase tracking-[0.22em] text-primary mb-4";
 
@@ -31,6 +33,8 @@ function FaqItem({ q, a }: { q: string; a: string }) {
 export default function Mitgliedschaft() {
   usePageMeta("Mitgliedschaft im Fitnessstudio Köln, GYM, SKILL, PERFORMANCE, SKILL CGN", "Drei Mitgliedschaften bei SKILL CGN in Köln. GYM, SKILL und PERFORMANCE. Monatlich kündbar, keine Aufnahmegebühr, wer 12 Monate bleibt, bekommt 1 Monat geschenkt.");
   useViewContent("mitgliedschaft", () => ({ content_name: "Mitgliedschaft", content_category: "Membership" }));
+  /* Cyber Week 1. bis 6.12.2026: Hinweis über den Karten, ab 7.12. automatisch weg */
+  const cyber = useCyberWeekActive();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <FaqJsonLd items={TARIF_FAQ} />
@@ -46,7 +50,7 @@ export default function Mitgliedschaft() {
 
       {/* ── KARTEN ── */}
       <section id="tarife" className="scroll-mt-24 bg-background py-14 md:py-20">
-        <div className="container"><TarifCards place="mitgliedschaft" /></div>
+        <div className="container">{cyber && <CyberWeekHint place="mitgliedschaft" className="mb-8 md:max-w-xl" />}<TarifCards place="mitgliedschaft" /></div>
       </section>
 
       {/* ── VERGLEICH UND MITGLIEDERPREISE ── */}

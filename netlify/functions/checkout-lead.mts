@@ -1,4 +1,4 @@
-/* Checkout-Abbrecher für /start39, /back39, /blackweek und die Tarife /mitgliedschaft/gym, /skill, /performance (ab 1.12.2026).
+/* Checkout-Abbrecher für /start39, /back39, /blackweek, /cyberweek (1. bis 6.12.2026) und die Tarife /mitgliedschaft/gym, /skill, /performance (ab 1.12.2026).
    POST { token, campaign, path, firstName, lastName, email, phone, months? }  → Lead nach Schritt 1 sichern (10-Minuten-Uhr läuft ab hier)
    POST { token, done: true }                                                 → Vertrag ist da, keine Mail
    GET  ?token=…                                                              → Schritt-1-Daten für die Wiederherstellung aus der Mail */
@@ -12,15 +12,15 @@ import { tarifOffer } from "../../src/config/offers";
 
 const TOKEN = /^[a-z0-9]{16,48}$/;
 /* Abschlussseite → Kampagnenname (Lead, Vertragsmail, Meta CAPI) */
-const CAMPAIGNS: Record<string, string> = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29" };
+const CAMPAIGNS: Record<string, string> = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29", "/cyberweek": "CYBER WEEK 29" };
 /* Tarife ab 1.12.2026: Seite /mitgliedschaft/<tarif>, Kampagne = Tarifname aus src/config/offers.ts (GYM, SKILL, PERFORMANCE) */
 const TARIF_PATH = /^\/mitgliedschaft\/(gym|skill|performance)$/;
 const campaignOfPath = (path: string) => CAMPAIGNS[path] || (TARIF_PATH.test(path) ? tarifOffer(TARIF_PATH.exec(path)![1])!.name : undefined);
 /* Ersatzpreis nur für die Altkampagnen. Tarife ab 1.12.2026: Preis aus dem rate-bundle, den der Browser schickt (l.price), nie hart codiert. */
-const fallbackPrice = (path: string, l?: { price?: number }) => (TARIF_PATH.test(path) ? l?.price || 0 : path === "/blackweek" ? 29 : 39);
+const fallbackPrice = (path: string, l?: { price?: number }) => (TARIF_PATH.test(path) ? l?.price || 0 : path === "/blackweek" || path === "/cyberweek" ? 29 : 39);
 /* Echte Seite und echtes Angebot: /checkout läuft im Datensatz unter START 39 (Erinnerungslink, Meta). Für Teammail, Willkommensmail und Tagesbericht.
    Beim Abschluss gilt, was der Browser dann schickt: über die Erinnerung (Link auf /start39) oder nach Angebotswechsel ist es ein anderes als in Schritt 1. */
-const PAGES = ["/start39", "/back39", "/blackweek", "/checkout"];
+const PAGES = ["/start39", "/back39", "/blackweek", "/cyberweek", "/checkout"];
 const pageOf = (p: unknown) => (PAGES.includes(String(p)) || TARIF_PATH.test(String(p)) ? String(p) : undefined);
 const offerOf = (o: unknown) => String(o ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
 

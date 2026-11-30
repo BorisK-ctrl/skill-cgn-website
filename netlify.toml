@@ -7,7 +7,9 @@
   publish = "dist"
 
 # ── Zeitgesteuerte Weiterleitungen (Tarife 2027): netlify/edge-functions/zeitweiche.ts ─────────────
-# Ab 1.12.2026 00:00: /blackweek, /onlygym29, /blackmonth -> /mitgliedschaft. Ab 1.1.2027 00:00: /start39 -> /mitgliedschaft, START 39 raus aus sitemap.xml.
+# Cyber Week (Boris 30.11.2026): 1.12.2026 00:00 bis 6.12.2026 23:59 /blackweek, /onlygym29, /blackmonth -> /cyberweek, vorher /cyberweek -> /blackweek,
+# ab 7.12.2026 00:00 /cyberweek, /blackweek, /onlygym29, /blackmonth -> /mitgliedschaft. /cyberweek steht bewusst nicht in der sitemap.xml.
+# START 39: ab 1.12.2026 00:00 /start39 -> /mitgliedschaft, START 39 raus aus sitemap.xml.
 # Die Edge Function läuft vor den Redirects unten. Vor dem Stichtag reicht sie die Anfrage unverändert weiter.
 # Pfade stehen in der Function selbst (export const config), Verzeichnis ist der Netlify-Standard netlify/edge-functions.
 
@@ -118,6 +120,11 @@
 [[redirects]]
   from = "/blackweek.html"
   to = "/blackweek"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/cyberweek.html"
+  to = "/cyberweek"
   status = 301
   force = true
 [[redirects]]
