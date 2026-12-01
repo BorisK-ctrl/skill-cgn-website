@@ -448,7 +448,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban) };
     try {
       const r: ContractResult = await createContract({
-        rateBundleTermId: term.id, startDate, signatureSvgBase64: sig, identityToken: lead.uuid || undefined, notes: isPos ? `Abschluss vor Ort (iPad)${pos?.staff ? ", Berater:in " + pos.staff : ""}, ${offerName}${prospectNote()}` : `${notes?.contract || `Onlineabschluss ${offerName} Landingpage`}, Quelle: ${utmSource(utmContent)}`,
+        rateBundleTermId: term.id, startDate, signatureSvgBase64: sig,
+        /* identityToken nur am Tresen (Interessent von Hand gewählt). Online nie: am 30.11.2026 hat ein Online-Abschluss über die
+           Erinnerungsmail mit identityToken den Kunden 1-9093 (Theke-Vertrag eines anderen Mitglieds) überschrieben. Ohne Token legt Magicline einen neuen Kunden an. */
+        identityToken: isPos ? lead.uuid || undefined : undefined, notes: isPos ? `Abschluss vor Ort (iPad)${pos?.staff ? ", Berater:in " + pos.staff : ""}, ${offerName}${prospectNote()}` : `${notes?.contract || `Onlineabschluss ${offerName} Landingpage`}, Quelle: ${utmSource(utmContent)}`,
         firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate,
         street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), iban: form.iban,
       });

@@ -15,7 +15,7 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
   const c = l.card; const sub = ref.subscriptionId || l.stripe.subscriptionId || ref.sessionId || "";
   /* Tarife GYM, SKILL, PERFORMANCE: kein Ersatzpreis (lib/tarife.ts), 0 = unbekannt. Alte Aktionen wie bisher mit 39 €. */
   const price = c.price || (knownTariff(c.offerName) ? 0 : 39);
-  const r = await createContractServer({ rateBundleTermId: c.rateBundleTermId, startDate: c.startDate, signatureSvgBase64: c.signatureSvgBase64 || "", identityToken: l.leadUuid || undefined,
+  const r = await createContractServer({ rateBundleTermId: c.rateBundleTermId, startDate: c.startDate, signatureSvgBase64: c.signatureSvgBase64 || "", identityToken: undefined /* nie online, siehe StartCheckout (30.11.2026 fremden Kunden überschrieben) */,
     notes: `Onlineabschluss ${c.offerName} ${l.express ? "Express (Wallet)" : "Landingpage"}, Zahlung per Stripe-Abo ${sub} (Karte/Wallet), Quelle: ${l.utm || "unbekannt"}`,
     firstname: l.firstName, lastname: l.lastName, email: l.email, phone: l.phone, dob: c.dob, street: c.street, houseNumber: c.houseNumber, zip: c.zip, city: c.city, paymentChoice: "BANK_TRANSFER" });
   console.log(`membership ${l.token}: Magicline ${r.status} contract=${r.contractId || "-"} ${r.ok ? "" : r.raw.slice(0, 200)}`);
