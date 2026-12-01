@@ -14,7 +14,7 @@ import StartCheckout from "@/components/StartCheckout";
 import { usePageMeta } from "@/lib/meta";
 import { consent, track, CONSENT_EVENT } from "@/lib/pixel";
 import { useRateBundles } from "@/lib/useRateBundles";
-import { CYBER_WEEK, cyberWeekActive, cyberOffer, cyberWeekVideo, cyberCountdownLabel, useCyberWeekMsLeft } from "@/lib/cyberweek";
+import { CYBER_WEEK, CYBER_WEEK_PHOTO, cyberWeekActive, cyberOffer, cyberWeekVideo, cyberCountdownLabel, useCyberWeekMsLeft } from "@/lib/cyberweek";
 import { PARKING } from "@/lib/tarife";
 import { WHATSAPP } from "@/lib/magicline";
 import { FaqJsonLd, OffersJsonLd } from "@/lib/jsonld";
@@ -92,7 +92,9 @@ export default function CyberWeek() {
       afterAccent={<CyberStamp />}
       subline={`${billing.monthly ? "Im Monat" : billing.per.charAt(0).toUpperCase() + billing.per.slice(1)}. Monatlich kündbar.\n0 € Aufnahmegebühr.`}
       sublineAccent={"0 €"}
-      video={{ ...video, label: `Boris, Founder von SKILL CGN, erklärt den Deal: GYM Only für ${p} € ${billing.per}` }}
+      video={video ? { ...video, label: `Boris, Founder von SKILL CGN, erklärt den Deal: GYM Only für ${p} € ${billing.per}` } : undefined}
+      /* Ohne eigenes Cyber-Week-Video ein Gym-Foto (GYM Only), nicht das Black-Week-Video und nicht das START-39-Kampagnenvideo */
+      image={video ? undefined : CYBER_WEEK_PHOTO}
       /* Konditionszeile (Boris 30.11.2026), Rhythmus wie im rate-bundle */
       priceLine={`${p} € ${billing.per}, monatlich kündbar, 0 € Aufnahmegebühr, nur bis ${CYBER_WEEK.endLabel}.`}
       priceNote={<><span className="block font-bold text-white">{p}&nbsp;€ {billing.per} · dauerhaft</span><span className="block">Monatlich kündbar · 0&nbsp;€ Aufnahmegebühr</span><span className="mt-2 block">Enthalten sind Gym-Zugang und freies Training, Getränke, Duschen, Trainingshandtuch sowie 3D-Körperscan und Assessment zum Start. Kurse und Coaching sind nicht enthalten.</span></>}

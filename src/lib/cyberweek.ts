@@ -18,14 +18,15 @@ export const cyberWeekActive = (now = Date.now()) => now >= CYBER_WEEK_START_AT 
 export const CYBER_WEEK = { offer: "CYBER WEEK 29", pixelName: "Cyber Week", rateBundleId: 1215762330, termId: 1215762340, price: 29, end: "2026-12-06", endLabel: "6.12.2026", endShort: "6.12." } as const;
 
 /*
- * VIDEO: Boris dreht am 1.12.2026 ein eigenes Cyber-Week-Video.
- * Solange src leer ist, zeigt /cyberweek das bisherige Black-Week-Video. Neues Video als MP4 (9:16, 720x1280) nach public/video/ legen,
- * Standbild als WEBP daneben, dann hier beide Pfade eintragen, z. B. { src: "/video/cyberweek-boris.mp4", poster: "/video/cyberweek-boris-poster.webp" }.
+ * VIDEO: Boris 1.12.2026, Feed-Video 4:5 mit eingebrannter Grafik, 720x900 (public/video/cyberweek-boris.mp4, Standbild als WEBP daneben).
+ * Ist src leer, gibt es kein Video: Startseite und /cyberweek zeigen dann CYBER_WEEK_PHOTO (GYM Only, also kein Coaching-Bild). Nie das
+ * Black-Week-Video als Ersatz, es zeigt groß "Black Week Deal" und Boris sagt "Black Week" (Prüfung 1.12.2026).
  */
-/* Boris 1.12.2026: Feed-Video 4:5 mit eingebrannter Grafik, 720x900 */
 export const CYBERWEEK_VIDEO: { src: string; poster: string; aspect?: "4/5" } = { src: "/video/cyberweek-boris.mp4", poster: "/video/cyberweek-boris-poster.webp", aspect: "4/5" };
-const BLACKWEEK_VIDEO = { src: "/video/blackweek-boris.mp4", poster: "/video/blackweek-boris-poster.webp" };
-export const cyberWeekVideo = (): { src: string; poster: string; aspect?: "4/5" } => (CYBERWEEK_VIDEO.src ? { src: CYBERWEEK_VIDEO.src, poster: CYBERWEEK_VIDEO.poster || BLACKWEEK_VIDEO.poster, aspect: CYBERWEEK_VIDEO.aspect } : BLACKWEEK_VIDEO);
+/** Cyber-Week-Video oder null, solange es keins gibt. Kein Black-Week-Video oder -Standbild als Ersatz, das zeigt "Black Week". */
+export const cyberWeekVideo = (): { src: string; poster: string; aspect?: "4/5" } | null => (CYBERWEEK_VIDEO.src ? { src: CYBERWEEK_VIDEO.src, poster: CYBERWEEK_VIDEO.poster, aspect: CYBERWEEK_VIDEO.aspect } : null);
+/** Foto statt Video, solange es kein Cyber-Week-Video gibt (1086x1358) */
+export const CYBER_WEEK_PHOTO = { src: "/img/gym/hero-racks-freihanteln.webp", alt: "Freihantelbereich und Racks im SKILL CGN Fitnessstudio Köln" } as const;
 
 /** Abrechnungsrhythmus so, wie das rate-bundle ihn liefert. Ohne Term (lädt noch): Stand 18.11.2026, 4 WEEK. */
 const FALLBACK_FREQ = { value: 4, unit: "WEEK" };
