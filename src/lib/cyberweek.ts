@@ -22,9 +22,10 @@ export const CYBER_WEEK = { offer: "CYBER WEEK 29", pixelName: "Cyber Week", rat
  * Solange src leer ist, zeigt /cyberweek das bisherige Black-Week-Video. Neues Video als MP4 (9:16, 720x1280) nach public/video/ legen,
  * Standbild als WEBP daneben, dann hier beide Pfade eintragen, z. B. { src: "/video/cyberweek-boris.mp4", poster: "/video/cyberweek-boris-poster.webp" }.
  */
-export const CYBERWEEK_VIDEO: { src: string; poster: string } = { src: "", poster: "" };
+/* Boris 1.12.2026: Feed-Video 4:5 mit eingebrannter Grafik, 720x900 */
+export const CYBERWEEK_VIDEO: { src: string; poster: string; aspect?: "4/5" } = { src: "/video/cyberweek-boris.mp4", poster: "/video/cyberweek-boris-poster.webp", aspect: "4/5" };
 const BLACKWEEK_VIDEO = { src: "/video/blackweek-boris.mp4", poster: "/video/blackweek-boris-poster.webp" };
-export const cyberWeekVideo = () => (CYBERWEEK_VIDEO.src ? { src: CYBERWEEK_VIDEO.src, poster: CYBERWEEK_VIDEO.poster || BLACKWEEK_VIDEO.poster } : BLACKWEEK_VIDEO);
+export const cyberWeekVideo = (): { src: string; poster: string; aspect?: "4/5" } => (CYBERWEEK_VIDEO.src ? { src: CYBERWEEK_VIDEO.src, poster: CYBERWEEK_VIDEO.poster || BLACKWEEK_VIDEO.poster, aspect: CYBERWEEK_VIDEO.aspect } : BLACKWEEK_VIDEO);
 
 /** Abrechnungsrhythmus so, wie das rate-bundle ihn liefert. Ohne Term (lädt noch): Stand 18.11.2026, 4 WEEK. */
 const FALLBACK_FREQ = { value: 4, unit: "WEEK" };

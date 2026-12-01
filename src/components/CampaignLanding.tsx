@@ -71,7 +71,7 @@ export interface LandingProps {
   afterAccent?: ReactNode;     // z. B. Aktionsstempel direkt hinter dem gelben Preis
   timer?: ReactNode;           // großer Countdown unter der Preiszeile (statt der Textzeile countdown)
   image?: { src: string; alt: string };
-  video?: { src: string; poster: string; label: string };
+  video?: { src: string; poster: string; label: string; aspect?: "4/5" };
   compactIncluded?: boolean;  // Handy: Leistungen als kurze Häkchen-Liste, Preisbalken nur am Rechner
   theme?: "cyber";             // eigener Look für die Cyber Week
   ticker?: readonly string[];  // Laufband unter dem Kopf (nur mit theme "cyber")
