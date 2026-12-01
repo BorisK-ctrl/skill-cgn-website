@@ -189,7 +189,7 @@ export default function Home() {
               <div className="mt-8 max-w-md">
                 <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_hero`)} className={`${ctaBtn} w-full`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
                 {promo.line && <p className="mt-2 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{cyberHero ? `${cyber.price}\u00a0€ ${cyber.billing.per}, monatlich kündbar, nur bis ${CYBER_WEEK.endShort}` : promo.line}</p>}
-                {bwHero && (cyberHero ? <p className="mt-5 text-center font-mono text-xs uppercase tracking-[0.16em] text-foreground/70">Cyber Week <CyberCountdown variant="bar" className="font-bold text-primary" idle={`nur bis ${CYBER_WEEK.endShort}`} /></p> : <Countdown variant="home" className="mt-5" />)}
+                {bwHero && (cyberHero ? <p className="mt-5 text-center font-mono text-xs uppercase tracking-[0.16em] text-foreground/70">Cyber Week <CyberCountdown variant="bar" className="font-bold text-primary" idle={`nur bis ${CYBER_WEEK.endShort}`} done="ist beendet" /></p> : <Countdown variant="home" className="mt-5" />)}
                 {blackMonth && <Link to="/blackmonth" onClick={() => trackCta("cta_blackmonth_hero")} className="campaign-button mt-4 inline-flex w-full items-center justify-center gap-2 border-2 border-primary bg-black px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Black Month ansehen <ArrowRight className="w-4 h-4" /></Link>}
                 {bwHero ? <p className="mt-4 text-center text-sm text-foreground/60">Erst ansehen? <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_hero")} className="font-bold text-foreground underline underline-offset-4 hover:text-primary">Kostenloses Probetraining</Link></p>
                   : probe ? null /* der Hauptknopf ist schon das Probetraining */
@@ -390,7 +390,7 @@ export default function Home() {
         <div className="container">
           <div className="mb-8 grid md:grid-cols-[1fr_2fr] gap-6 items-end"><div><div className={badge}>Herzogstraße 16–20</div><h2 className="text-4xl md:text-5xl font-black uppercase tracking-tight leading-none">Ein Blick<br />ins Gym.</h2></div><p className="hidden sm:block text-sm text-foreground/60 leading-relaxed max-w-xl">Technogym, Freihantelbereich, Kunstrasenbahn mit HYROX Schlitten, 3D-Körperscan, Wasserbar und Duschen.</p></div>
           <GymGallery variant="home" limit={6} />
-          {bwHero && <Link data-promo-cta to={promo.formPath} onClick={() => trackCta("cta_blackweek_gym")} className={`${ctaBtn} mt-8 w-full sm:w-auto`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
+          {bwHero && <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_gym`)} className={`${ctaBtn} mt-8 w-full sm:w-auto`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
         </div>
       </section>
   
@@ -443,7 +443,7 @@ export default function Home() {
         <div className="container relative text-center">
           {bwHero ? <>
           <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tight text-primary-foreground leading-none">{cyberHero ? "Cyber Week." : "Black Week."}<br />Gym Only {fmtPrice(bw.now)}&nbsp;€.</h2>
-          <p className="mt-5 text-primary-foreground/70 text-lg max-w-xl mx-auto leading-relaxed">Alle 4 Wochen, dauerhaft. Monatlich kündbar, 3D Scan zum Start. Abschluss bis {cyberHero ? CYBER_WEEK.endShort : "30.11."}</p>
+          <p className="mt-5 text-primary-foreground/70 text-lg max-w-xl mx-auto leading-relaxed">{cyberHero ? `${cyber.billing.per.charAt(0).toUpperCase()}${cyber.billing.per.slice(1)}, dauerhaft.` : "Alle 4 Wochen, dauerhaft."} Monatlich kündbar, 3D Scan zum Start. Abschluss bis {cyberHero ? CYBER_WEEK.endShort : "30.11."}</p>
           <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_footer`)} className="campaign-button mt-8 inline-flex items-center justify-center gap-3 bg-black text-primary font-black uppercase tracking-widest text-sm px-10 py-5 min-h-[60px] hover:bg-white hover:text-black">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
           <p className="mt-5 text-sm text-primary-foreground/70">Lieber erst ansehen? <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className="font-bold text-primary-foreground underline underline-offset-4">Kostenloses Probetraining mit 3D Scan</Link></p>
           </> : <>

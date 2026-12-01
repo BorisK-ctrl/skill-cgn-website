@@ -22,7 +22,7 @@ export default function CyberWeekBar({ className = "" }: { className?: string })
       <span className="font-mono text-[11px] uppercase tracking-[0.08em] sm:text-xs sm:tracking-[0.14em]">
         <span className="font-black text-primary">Cyber Week:</span> {line}<span className="hidden sm:inline">, bis {CYBER_WEEK.endShort}</span>
         {/* Satzanfang "endet in" kommt aus CyberCountdown, nur mit Uhr. Davor am Handy "nur bis 6.12." (dort fehlt das Datum oben), am Rechner nichts */}
-        <span className="block font-bold sm:ml-2 sm:inline"><CyberCountdown variant="bar" prefix={<span className="hidden sm:inline">· </span>} idle={<span className="sm:hidden">nur bis {CYBER_WEEK.endShort}</span>} /></span>
+        <span className="block font-bold sm:ml-2 sm:inline"><CyberCountdown variant="bar" prefix={<span className="hidden sm:inline">· </span>} idle={<span className="sm:hidden">nur bis {CYBER_WEEK.endShort}</span>} done={<><span className="hidden sm:inline">· </span>beendet</>} /></span>
       </span>
       <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
     </Link>
