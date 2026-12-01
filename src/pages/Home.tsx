@@ -25,6 +25,9 @@ import { OPENING_HOURS } from "@/components/Footer";
 import GymGallery from "@/components/GymGallery";
 import PriceStamp from "@/components/PriceStamp";
 import Countdown from "@/components/Countdown";
+import CyberWeekBar from "@/components/CyberWeekBar";
+import CyberCountdown from "@/components/CyberCountdown";
+import { cyberWeekVideo } from "@/lib/cyberweek";
 import PromoVideo from "@/components/PromoVideo";
 import { trackCta } from "@/lib/events";
 import { useBlackMonthActive } from "@/lib/blackmonth";
@@ -150,7 +153,9 @@ export default function Home() {
   const start39 = useStart39Active();
   const promo = usePromo();
   const bw = blackWeekPrices(bundles);
-  const bwHero = promo.key === "blackweek";
+  /* Cyber Week 1. bis 6.12.2026 (Boris 30.11.): gleicher Hero wie die Black Week, mit Cyber-Week-Titel, eigenem Countdown und Balken */
+  const cyberHero = promo.key === "cyberweek";
+  const bwHero = promo.key === "blackweek" || cyberHero;
   /* Ab 1.12.2026: Probetraining ist das beworbene Angebot, START 39 gibt es nicht mehr */
   const probe = promo.key === "probetraining";
   const faqItems = faqFor(start39, neu);
@@ -173,14 +178,14 @@ export default function Home() {
           <div className="mt-8 grid gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
             <div className={`max-w-3xl ${bwHero ? "flex flex-col" : ""}`}>
               {bwHero ? (
-                <h1 className="campaign-display text-[60px] sm:text-7xl md:text-8xl lg:text-[112px] uppercase leading-[0.86]">Black Week.<br /><span className="text-primary">Gym Only.</span><br />{fmtPrice(bw.now)}&nbsp;€.<PriceStamp /><span className="mt-4 block font-mono text-[11px] normal-case leading-relaxed tracking-[0.16em] text-foreground/60 sm:text-xs">Fitnessstudio Köln · Herzogstraße, zwei Minuten vom Neumarkt</span></h1>
+                <h1 className="campaign-display text-[60px] sm:text-7xl md:text-8xl lg:text-[112px] uppercase leading-[0.86]">{cyberHero ? "Cyber Week." : "Black Week."}<br /><span className="text-primary">Gym Only.</span><br />{fmtPrice(bw.now)}&nbsp;€.<PriceStamp /><span className="mt-4 block font-mono text-[11px] normal-case leading-relaxed tracking-[0.16em] text-foreground/60 sm:text-xs">Fitnessstudio Köln · Herzogstraße, zwei Minuten vom Neumarkt</span></h1>
               ) : <h1 className="campaign-display text-[60px] sm:text-7xl md:text-8xl lg:text-[112px] uppercase leading-[0.86]">Dein Coach.<br /><span className="text-primary">Dein Plan.</span><br />Mitten in Köln.</h1>}
               <p className={`campaign-display mt-4 text-3xl md:text-5xl uppercase leading-none text-foreground/80 ${bwHero ? "hidden sm:block" : ""}`}>Show up. Earn it.</p>
               <p className={`mt-5 max-w-xl text-base md:text-lg text-foreground/70 leading-relaxed ${bwHero ? "hidden sm:block" : ""}`}>{bwHero ? BW_HERO_TEXT : "Betreutes Training mit System: Coach in jeder Class, 3D Körperscan und ein Plan mit deinem Namen. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt."}</p>
               <div className="mt-8 max-w-md">
                 <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_hero`)} className={`${ctaBtn} w-full`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
                 {promo.line && <p className="mt-2 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{promo.line}</p>}
-                {bwHero && <Countdown variant="home" className="mt-5" />}
+                {bwHero && (cyberHero ? <p className="mt-5 text-center font-mono text-xs uppercase tracking-[0.16em] text-foreground/70">Cyber Week endet in <CyberCountdown variant="bar" className="font-bold text-primary" /></p> : <Countdown variant="home" className="mt-5" />)}
                 {blackMonth && <Link to="/blackmonth" onClick={() => trackCta("cta_blackmonth_hero")} className="campaign-button mt-4 inline-flex w-full items-center justify-center gap-2 border-2 border-primary bg-black px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Black Month ansehen <ArrowRight className="w-4 h-4" /></Link>}
                 {bwHero ? <p className="mt-4 text-center text-sm text-foreground/60">Erst ansehen? <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_hero")} className="font-bold text-foreground underline underline-offset-4 hover:text-primary">Kostenloses Probetraining</Link></p>
                   : probe ? null /* der Hauptknopf ist schon das Probetraining */
@@ -190,7 +195,7 @@ export default function Home() {
             {/* Gesicht: Boris. Während Black Week das Gym selbst (Gym Only: ohne Coaching, also kein Coaching-Bild) */}
             <div className="flex items-center gap-4 lg:flex-col lg:items-start lg:gap-5">
               {bwHero ? <>
-              <PromoVideo src="/video/blackweek-boris.mp4" poster="/video/blackweek-boris-poster.webp" label="Boris, Founder von SKILL CGN, erklärt den Black Week Deal: Gym Only für 29 € alle 4 Wochen" className="mx-auto w-full max-w-[300px] sm:max-w-[340px] lg:mx-0 lg:max-w-[360px]" />
+              <PromoVideo {...(cyberHero ? cyberWeekVideo() : { src: "/video/blackweek-boris.mp4", poster: "/video/blackweek-boris-poster.webp" })} label={`Boris, Founder von SKILL CGN, erklärt den ${cyberHero ? "Cyber Week" : "Black Week"} Deal: Gym Only für 29 € alle 4 Wochen`} className="mx-auto w-full max-w-[300px] sm:max-w-[340px] lg:mx-0 lg:max-w-[360px]" />
               </> : <>
               <img src={BORIS_PHOTO} alt="Boris, Founder SKILL CGN" width={840} height={1050} className="h-24 w-20 shrink-0 object-cover border-2 border-primary sm:h-32 sm:w-28 lg:h-auto lg:w-full lg:max-w-[360px] lg:aspect-[4/5]" loading="eager" />
               <div><p className="text-sm md:text-base font-bold leading-snug">„Progression vor Perfektion.“</p><p className="mt-1 font-mono text-[11px] uppercase tracking-[0.16em] text-primary">Boris, Founder</p></div>
@@ -450,7 +455,7 @@ export default function Home() {
       <FaqJsonLd items={faqItems} />
 
       {/* ── 0. KAMPAGNEN-BANNER: immer nur ein Angebot (usePromo: bis 30.11. Black Week, solange es läuft START 39, ab 1.12.2026 das Probetraining) ── */}
-      {!blackMonth && <Link to={promo.path} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
+      {cyberHero ? <CyberWeekBar className="mt-20" /> : !blackMonth && <Link to={promo.path} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
         <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
         <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <> · <span className="font-black">{daysLeft}</span></>}</span>
         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />

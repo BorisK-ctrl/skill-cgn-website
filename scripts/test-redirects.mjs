@@ -18,13 +18,20 @@ test("Daten aus der einen Quelle", () => {
   assert.equal(REDIRECT_DATES.back39End, BACK39.end);
 });
 
+test("Cyber Week 1. bis 6.12.2026", () => {
+  assert.equal(redirectTarget("/cyberweek", "2026-12-06", dates), null);
+  assert.equal(redirectTarget("/cyberweek", "2026-12-07", dates), "/mitgliedschaft");
+  assert.equal(redirectTarget("/blackweek", "2026-12-06", dates), "/cyberweek");
+});
+
 test("Bis 30.11.2026 keine Weiterleitung", () => {
   for (const p of [...OLD, "/start39", "/back39"]) assert.equal(redirectTarget(p, "2026-11-30", dates), null, p);
   assert.equal(redirectTarget("/blackweek", "2026-11-18", dates), null);
 });
 
 test("Ab 1.12.2026 alte Adressen auf /mitgliedschaft, Dankeseiten bleiben", () => {
-  for (const p of OLD) assert.equal(redirectTarget(p, "2026-12-01", dates), "/mitgliedschaft", p);
+  for (const p of OLD) assert.equal(redirectTarget(p, "2026-12-01", dates), ["/blackweek", "/onlygym29", "/blackmonth"].includes(normPath(p)) ? "/cyberweek" : "/mitgliedschaft", p);
+  for (const p of OLD) assert.equal(redirectTarget(p, "2026-12-07", dates), "/mitgliedschaft", p);
   for (const p of KEEP) assert.equal(redirectTarget(p, "2026-12-01", dates), null, p);
   for (const p of ["/BlackWeek", "/blackweek/", "/memberships.html", "/checkout/", "/Pricing"]) assert.equal(redirectTarget(p, "2027-03-01", dates), "/mitgliedschaft", p);
 });
@@ -72,7 +79,7 @@ test("Edge Function: in Produktion zählt ?datum= nicht", () => {
   assert.equal(edgeToday(url, now), "2026-11-29");
   assert.equal(locationFor(new Request(url), now), "");
   assert.equal(locationFor(new Request(url), new Date("2026-11-30T23:30:00+01:00")), "", "30.11. 23:30 Berlin");
-  assert.equal(locationFor(new Request(url), new Date("2026-12-01T00:00:00+01:00")), "/mitgliedschaft?datum=2099-01-01", "1.12. 0:00 Berlin");
+  assert.equal(locationFor(new Request(url), new Date("2026-12-01T00:00:00+01:00")), "/cyberweek?datum=2099-01-01", "1.12. 0:00 Berlin, Cyber Week");
   assert.equal(locationFor(new Request("https://skill-studios.com/checkout", { method: "POST" }), new Date("2027-01-01T12:00:00Z")), "");
 });
 

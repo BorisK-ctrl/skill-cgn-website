@@ -52,6 +52,7 @@ export const config = {
     "/checkout", "/checkout/", "/checkout.html",
     "/start39", "/start39/", "/start39.html",
     "/back39", "/back39/", "/back39.html",
+    "/cyberweek", "/cyberweek/", "/cyberweek.html",
   ],
   onError: "bypass",
 };

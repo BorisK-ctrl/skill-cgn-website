@@ -67,7 +67,7 @@ import type { CheckoutLead } from "./store";
 import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, TARIFF_TEXT } from "./tarife";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
-const isGymOnly = (offer: string) => /BLACK WEEK|GYM ONLY/i.test(offer);
+const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offer);
 /** Erinnerung mit Black-Week-Inhalt? Tarife (lib/tarife.ts tariffOfLead) haben eigenen Inhalt, alles andere bekommt den Inhalt von START 39
  *  bzw. BACK 39 (checkout-reminder.mts prüft das Ende der Angebote). */
 export const reminderIsBlackWeek = (campaign: string) => isGymOnly(campaign);
