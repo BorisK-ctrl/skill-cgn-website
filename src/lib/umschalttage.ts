@@ -5,16 +5,19 @@
  * erst die Hydrierung um. Deshalb baut netlify/functions/datum-neubau.mts an jedem Umschalttag kurz nach 00:00 Berliner Zeit neu.
  * Umschalttage (Berliner Datum): TARIFE_START (1.12.2026, Tag nach dem Ende der Black Week, src/config/offers.ts) und der Tag nach dem Ende
  * von START 39 und von BACK 39 (src/lib/campaigns.ts). Wird ein Ende verschoben, etwa START 39 bis 31.12.2026, wandert der Neubau mit.
+ * Dazu der Tag nach dem Ende der Cyber Week (7.12.2026, CYBER_WEEK_DAYS in src/lib/redirects.ts), sonst zeigt das HTML vom 1.12. danach bis zum
+ * Laden von JavaScript noch "Cyber Week" und "GYM Only sichern" (Prüfung 1.12.2026). Ohne BUILD_HOOK_URL baut nichts von selbst, dann von Hand.
  * Rein: keine Deno-, Node- oder Browser-APIs, Imports mit Dateiendung. Test: npm run test:redirects.
  */
 import { START39, BACK39 } from "./campaigns.ts";
 import { TARIFE_START } from "../config/offers.ts";
+import { CYBER_WEEK_DAYS } from "./redirects.ts";
 
 /** Folgetag als JJJJ-MM-TT, etwa 2026-12-01 nach 2026-11-30 */
 export const nextDay = (iso: string) => new Date(Date.parse(iso + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
 
 /** Alle Umschalttage, sortiert und ohne Doppelte */
-export const SWITCH_DAYS: readonly string[] = [...new Set([TARIFE_START, nextDay(START39.end), nextDay(BACK39.end)])].sort();
+export const SWITCH_DAYS: readonly string[] = [...new Set([TARIFE_START, nextDay(START39.end), nextDay(BACK39.end), nextDay(CYBER_WEEK_DAYS.end)])].sort();
 
 /** Heute (Berliner Datum JJJJ-MM-TT) neu bauen? */
 export const rebuildDue = (today: string, days: readonly string[] = SWITCH_DAYS) => days.includes(today);

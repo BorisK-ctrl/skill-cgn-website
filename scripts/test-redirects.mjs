@@ -2,7 +2,7 @@
    Aufruf: npm run test:redirects */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES } from "../src/lib/redirects.ts";
+import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES, CYBER_WEEK_DAYS } from "../src/lib/redirects.ts";
 import { START39, BACK39 } from "../src/lib/campaigns.ts";
 import { TARIFE_START } from "../src/config/offers.ts";
 import handler, { config, edgeToday, locationFor } from "../netlify/edge-functions/datum-weiterleitungen.ts";
@@ -95,6 +95,7 @@ test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 
   assert.equal(nextDay("2026-12-31"), "2027-01-01");
   assert.ok(SWITCH_DAYS.includes(TARIFE_START));
   assert.ok(SWITCH_DAYS.includes(nextDay(START39.end)) && SWITCH_DAYS.includes(nextDay(BACK39.end)));
+  assert.ok(SWITCH_DAYS.includes(nextDay(CYBER_WEEK_DAYS.end)) && rebuildDue("2026-12-07"), "Neubau am Tag nach der Cyber Week");
   assert.deepEqual([...SWITCH_DAYS], [...new Set(SWITCH_DAYS)].sort(), "sortiert, ohne Doppelte");
   assert.equal(rebuildDue("2026-12-01"), true);
   assert.equal(rebuildDue("2026-11-30"), false);

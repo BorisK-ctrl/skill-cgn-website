@@ -45,8 +45,11 @@ const SKILL_PROMO: Promo = { key: "skill", path: tariffPath("skill"), formPath: 
 export const CYBER_DAYS = { start: "2026-12-01", end: "2026-12-06" } as const;
 export const cyberWeekDay = (today = campaignToday()) => today >= CYBER_DAYS.start && today <= CYBER_DAYS.end;
 export const useCyberWeekDay = () => cyberWeekDay(useCampaignToday());
-const CYBERWEEK_PROMO: Promo = { key: "cyberweek", path: "/cyberweek", formPath: "/cyberweek#formular", label: "Cyber Week:", banner: "GYM Only 29\u00a0€ alle 4 Wochen", cta: "GYM Only 29\u00a0€ sichern",
-  line: "29\u00a0€ alle 4 Wochen · monatlich kündbar · nur bis 6.12.", sticky: "Cyber Week · GYM Only 29\u00a0€ sichern", nav: "Cyber Week", ends: CYBER_DAYS.end };
+/* Knopf und feste Leiste ohne Preis (Prüfung 1.12.2026): auf /shop und /404 stand "GYM Only 29 € sichern" ohne "alle 4 Wochen" neben
+   Einmalpreisen, und der Betrag war fest im Code. Preis und Rhythmus zeigt die Startseite live aus dem rate-bundle direkt am Knopf
+   (Home.tsx, cyberOffer), /shop im Satz darüber. line ist hier nur der Ersatz, die Startseite baut die Zeile selbst. */
+const CYBERWEEK_PROMO: Promo = { key: "cyberweek", path: "/cyberweek", formPath: "/cyberweek#formular", label: "Cyber Week:", banner: "GYM Only 29\u00a0€ alle 4 Wochen", cta: "GYM Only sichern",
+  line: "29\u00a0€ alle 4 Wochen, monatlich kündbar, nur bis 6.12.", sticky: "Cyber Week, GYM Only sichern", nav: "Cyber Week", ends: CYBER_DAYS.end };
 export function usePromo(): Promo {
   const today = useCampaignToday();
   return cyberWeekDay(today) ? CYBERWEEK_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;

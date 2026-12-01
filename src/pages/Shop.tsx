@@ -12,6 +12,8 @@ import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
 import { OffersJsonLd } from "@/lib/jsonld";
 import { usePromo } from "@/lib/blackweek";
 import { useTarifeActive } from "@/lib/useCampaigns";
+import { useRateBundles } from "@/lib/useRateBundles";
+import { CYBER_WEEK, cyberOffer } from "@/lib/cyberweek";
 
 function ProductCard({ product, onSelect, selected }: { product: ShopProduct; onSelect: (id: string) => void; selected: boolean }) {
   return (
@@ -41,6 +43,8 @@ export default function Shop() {
   const promo = usePromo();
   /* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE): Hinweis und Knopf auf /mitgliedschaft, Text ohne alte Leistungen */
   const neu = useTarifeActive();
+  /* Cyber Week (1. bis 6.12.2026): Preis und Rhythmus im Satz unten live aus dem rate-bundle */
+  const cyber = cyberOffer(useRateBundles().bundles);
   usePageMeta("Tickets und Pässe fürs Gym in Köln — SKILL CGN", "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.");
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => { track("ViewContent", { content_name: "Shop", content_category: "Tickets" }); }, []);
@@ -113,7 +117,7 @@ export default function Shop() {
       <section className="py-16 bg-card border-t border-foreground/10">
         <div className="container max-w-3xl text-center">
           <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight mb-4">Regelmäßig trainieren?</h2>
-          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" ? "Neu hier? Starte mit SKILL, wir messen deinen Fortschritt." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
+          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "cyberweek" ? `Nur bis ${CYBER_WEEK.endShort} gibt es GYM Only für ${cyber.price}\u00a0€ ${cyber.billing.per}, monatlich kündbar.` : promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" ? "Neu hier? Starte mit SKILL, wir messen deinen Fortschritt." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             <Link to={promo.formPath} className="inline-flex items-center justify-center gap-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary/90 transition-all">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
             <Link to={neu ? "/mitgliedschaft" : "/memberships"} className="inline-flex items-center justify-center gap-3 border-2 border-primary text-primary font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary hover:text-primary-foreground transition-all">{neu ? "Mitgliedschaft ansehen" : "Memberships ansehen"} <ArrowRight className="w-4 h-4" /></Link>

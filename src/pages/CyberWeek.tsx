@@ -74,6 +74,20 @@ export default function CyberWeek() {
     </div>
   );
   const priceLine = `${p} € ${billing.per}, monatlich kündbar, keine Aufnahmegebühr`;
+  /* Formular erst mit Term aus dem rate-bundle, vorher ein Platzhalter (wie /mitgliedschaft/<tarif>). Sonst zeigte StartCheckout nach dem
+     Neuladen in Schritt 3 kurz "Vertrag abschließen für 39 €" (Ersatzpreis), Prüfung 1.12.2026. Die gemerkte Sitzung kommt beim Laden zurück. */
+  const loading = (
+    <div className="border border-white/10 bg-[#1a2224] p-5 md:p-7" aria-busy="true">
+      <span className="sr-only">Formular wird geladen</span>
+      <div className="h-9 w-3/4 bg-white/10" aria-hidden="true" />
+      <div className="mt-3 h-3 w-1/2 bg-white/5" aria-hidden="true" />
+      <div className="mt-6 flex gap-1" aria-hidden="true">{[1, 2, 3].map(i => <div key={i} className="h-1 flex-1 bg-white/10" />)}</div>
+      <div className="mt-6 grid grid-cols-2 gap-3" aria-hidden="true"><div className="h-[52px] bg-white/5" /><div className="h-[52px] bg-white/5" /></div>
+      <div className="mt-4 h-[52px] bg-white/5" aria-hidden="true" />
+      <div className="mt-4 h-[52px] bg-white/5" aria-hidden="true" />
+      <div className="mt-4 h-14 bg-white/10" aria-hidden="true" />
+    </div>
+  );
 
   return (
     <>
@@ -107,7 +121,7 @@ export default function CyberWeek() {
         { label: "3D Scan und Assessment", short: "3D Scan zum Start", sub: "Zum Start", wide: true },
         { label: "Monatlich kündbar", short: "Monatlich kündbar", sub: "Laufzeit 1 Monat", wide: true },
       ]}
-      feeNote={{ label: "Cyber Week Preis", now: `${p} €` }}
+      feeNote={{ label: "Cyber Week Preis", now: `${p} € ${billing.per}` }}
       notIncluded={<><span className="font-bold text-white">Nicht drin: Kurse und Coaching.</span> Dafür gibt es Drop In und Trial Pass im <Link to="/shop" className="underline hover:text-[#FBFF00]">Shop</Link>.</>}
       cta="Jetzt sichern"
       ctaNote={`Nur bis ${CYBER_WEEK.endLabel}. Nicht für Mitglieder mit laufendem Vertrag. Preis inkl. MwSt.`}
@@ -125,14 +139,15 @@ export default function CyberWeek() {
       faqs={faqs}
       form={error ? placeholder("Angebot gerade nicht erreichbar", <>Das Mitgliedersystem antwortet nicht. Lade die Seite neu oder schreib uns per <a href={WHATSAPP} className="underline">WhatsApp</a>.</>)
         : ended ? placeholder("Cyber Week ist beendet", <>Das Angebot war bis {CYBER_WEEK.endLabel} buchbar. Alle Mitgliedschaften findest du unter <Link to="/mitgliedschaft" className="underline">Mitgliedschaft</Link>.</>)
-        : missing ? placeholder("Gerade nicht online buchbar", <>Das Angebot ist im Mitgliedersystem gerade nicht freigeschaltet. Schreib uns per <a href={WHATSAPP} className="underline">WhatsApp</a>, wir legen deinen Vertrag direkt an.</>)
+        : missing || (bundles && !term) ? placeholder("Gerade nicht online buchbar", <>Das Angebot ist im Mitgliedersystem gerade nicht freigeschaltet. Schreib uns per <a href={WHATSAPP} className="underline">WhatsApp</a>, wir legen deinen Vertrag direkt an.</>)
+        : !term ? loading
         : (
           <>
-            <StartCheckout term={term} offerName={CYBER_WEEK.offer} path="/cyberweek" priceLine={priceLine} resume={resume} billing={billing.sepa}
+            <StartCheckout term={term} offerName={CYBER_WEEK.offer} path="/cyberweek" priceLine={priceLine} resume={resume} billing={billing.sepa} priceUnit={billing.per}
               startToday successPath="/cyberweek/danke" utmContent
               notes={{ lead: "CYBER WEEK 29 Website, Schritt 1 abgeschickt", contract: "CYBER WEEK 29 Website, Vertrag abgeschlossen" }}
               summary={[{ label: "Tarif", value: "CYBER WEEK GYM Only" }, { label: "Laufzeit", value: "1 Monat, verlängert sich um je 1 Monat" }, { label: "Preis", value: `${p} € ${billing.per}, dauerhaft` }, { label: "Aufnahmegebühr", value: "Keine" }, { label: "Kündigung", value: "1 Monat Frist zum Laufzeitende" }, { label: "Start", value: "Heute, am Tag des Abschlusses" }, { label: "Classes", value: "Nicht enthalten" }]}
-              cancelNote={`Nur für Neukunden ohne laufenden SKILL Vertrag. Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat zu ${p} €, kündbar mit 1 Monat Frist zum Laufzeitende. Erste Abbuchung zum Vertragsstart.`} />
+              cancelNote={`Nur für Neukunden ohne laufenden SKILL Vertrag. Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat. Beitrag ${p} € ${billing.per}, kündbar mit 1 Monat Frist zum Laufzeitende. Erste Abbuchung zum Vertragsstart.`} />
             <p className="campaign-mono mt-3 text-center text-[10px] uppercase tracking-[0.16em] text-white/45">Fragen? <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline hover:text-[#FBFF00]">WhatsApp</a> · <Link to="/datenschutz" className="underline hover:text-[#FBFF00]">Datenschutz</Link></p>
           </>
         )}
