@@ -30,9 +30,15 @@ export function normPath(pathname: string): string {
 }
 
 /** Ziel der Weiterleitung oder null. today = Berliner Datum JJJJ-MM-TT (Server: berlinToday, Browser: campaignToday mit Vorschau). */
+/* Cyber Week 1. bis 6.12.2026 (Boris 30.11.): alte Deal-Adressen führen auf /cyberweek, /cyberweek nach dem 6.12. auf /mitgliedschaft */
+export const CYBER_WEEK_DAYS = { start: "2026-12-01", end: "2026-12-06" } as const;
+const TO_CYBER = ["/blackweek", "/onlygym29", "/blackmonth"];
 export function redirectTarget(pathname: string, today: string, dates: RedirectDates = REDIRECT_DATES): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || today < dates.tarifeStart) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
   const p = normPath(pathname);
+  if (p === "/cyberweek") return today > CYBER_WEEK_DAYS.end ? TARIFE_TARGET : null;
+  if (today < dates.tarifeStart) return null;
+  if (TO_CYBER.includes(p) && today >= CYBER_WEEK_DAYS.start && today <= CYBER_WEEK_DAYS.end) return "/cyberweek";
   if ((FROM_TARIFE_START as readonly string[]).includes(p)) return TARIFE_TARGET;
   if (p === "/start39" && today > dates.start39End) return TARIFE_TARGET;
   if (p === "/back39" && today > dates.back39End) return TARIFE_TARGET;
@@ -44,4 +50,4 @@ export const withSearch = (target: string, search: string) => target + (search &
 
 /** Alle Pfade, auf denen die Edge Function läuft, je mit Schrägstrich am Ende und als .html. Die Edge Function führt die Liste wörtlich
  *  (Netlify liest ihre Konfiguration beim Build), npm run test:redirects prüft, dass beide gleich sind. */
-export const REDIRECT_PATHS: readonly string[] = [...FROM_TARIFE_START, "/start39", "/back39"].flatMap(p => [p, `${p}/`, `${p}.html`]);
+export const REDIRECT_PATHS: readonly string[] = [...FROM_TARIFE_START, "/start39", "/back39", "/cyberweek"].flatMap(p => [p, `${p}/`, `${p}.html`]);

@@ -27,7 +27,10 @@ import { euro, termLabel, termFees, termCancel, type RateBundle, type RateBundle
 import { START39_TERM_ID } from "@/lib/magicline";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { TARIFE } from "@/lib/tarife";
-import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
+import { BLACK_WEEK, blackWeekActive as bwOnly, cyberWeekDay, CYBER_DAYS } from "@/lib/blackweek";
+/* Gleiches Angebot (1215762330): Black Week bis 30.11., Cyber Week 1. bis 6.12.2026 (Boris 30.11.) */
+const blackWeekActive = () => bwOnly() || cyberWeekDay();
+const dealName = () => (cyberWeekDay() ? "Cyber Week" : "Black Week");
 import { START39, isStart39Offer, isBack39Offer, start39Active, back39Active } from "@/lib/campaigns";
 import { berlinToday } from "@/lib/blackmonth";
 import { campaignToday } from "@/lib/datum";
@@ -49,7 +52,7 @@ const GYM_ONLY = /only gym|gym only/i;
    sonst sieht der nächste Kunde die Daten des vorigen und sein Vertrag hängt am falschen Interessenten (Prüfung 19.11.2026). */
 const POS_KEY = "skill-checkout-vor-ort";
 const clearPosSession = () => { try { sessionStorage.removeItem(POS_KEY); } catch {} };
-const BW_END = new Date(BLACK_WEEK.end + "T12:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+const BW_END = new Date((cyberWeekDay() ? CYBER_DAYS.end : BLACK_WEEK.end) + "T12:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
 /** Leistungen je Angebot für die Kundenansicht, aus den Tarifdaten. Gym Only ohne Kurse; Black Week laut Magicline mit Dusche, Getränken, Handtuch.
     Unbekannte Angebote nur mit dem, was sicher drin ist (keine Kurse versprechen). */
 function benefits(b: RateBundle): string[] {
@@ -174,7 +177,7 @@ export default function VorOrt() {
         <header className="border-b border-white/10 bg-black"><div className="mx-auto flex max-w-[1180px] items-center justify-between px-6 py-5"><img src={LOGO_WHITE} alt="SKILL CGN" className="h-7 w-auto select-none" width={160} height={28} onClick={logoTap} draggable={false} /><span className={kicker}>Herzogstraße 16–20 · Köln</span></div></header>
         <div className="mx-auto max-w-[1180px] px-6 py-8 lg:grid lg:grid-cols-[0.8fr_1.2fr] lg:gap-10">
           <aside className="lg:sticky lg:top-8 lg:self-start">
-            <p className={kicker}>{bw ? `Black Week Deal · nur bis ${BW_END.slice(0, 6)}` : "Dein Angebot"}</p>
+            <p className={kicker}>{bw ? `${dealName()} Deal · nur bis ${BW_END.slice(0, 6)}` : "Dein Angebot"}</p>
             <h1 className="campaign-display mt-3 text-6xl uppercase leading-[0.85] md:text-7xl">{bw ? "Gym Only" : offer.name}</h1>
             {tariff && <p className="mt-3 text-lg font-bold text-white/80">{tariff.claim}</p>}
             <p className="mt-5 flex items-baseline gap-2"><span className="campaign-display text-7xl leading-none text-[#FBFF00] md:text-8xl">{fmtPrice(term.price)} €</span><span className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/60">{rt ? TARIFF_TEXT.perMonth : freqShort(term)}</span></p>
@@ -245,7 +248,7 @@ export default function VorOrt() {
           <div className="mt-3 grid grid-cols-2 gap-px bg-white/15 md:grid-cols-4">
             {list.map(o => { const active = o.id === offerId; const prices = o.terms.map(p => p.term.price), min = Math.min(...prices), max = Math.max(...prices), cheapest = o.terms.find(p => p.term.price === min)?.term; return (
               <button key={o.id} type="button" onClick={() => setOfferId(o.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
-                {isBW(o.bundle) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>Black Week · bis {BW_END.slice(0, 6)}</span>}
+                {isBW(o.bundle) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>{dealName()} · bis {BW_END.slice(0, 6)}</span>}
                 <span className="campaign-display text-2xl uppercase leading-none">{o.name}</span>
                 <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>{o.tariff ? `${min === max ? "" : "ab "}${fmtPrice(min)} € ${TARIFF_TEXT.perMonth}` : cheapest ? withFreq(`ab ${fmtPrice(min)} €`, cheapest) : `ab ${fmtPrice(min)} €`}</span>
               </button>

@@ -118,7 +118,7 @@ export interface SalesReport { day: string; hasData: boolean; subject: string; h
 
 const zero = (): Counts => ({ starts: 0, payment: 0, contracts: 0, reminders: 0, recovered: 0 });
 const TARIFF_NAMES: readonly string[] = TARIFFS.map(t => t.name);
-const isBlackWeek = (c: string) => /BLACK WEEK|GYM ONLY/i.test(c);
+const isBlackWeek = (c: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(c);
 
 /** Zahlen eines Angebots aus seinen Einträgen in der Zählung. day = Berichtstag (gestern). */
 function reportOf(campaign: string, entries: LedgerEntry[], day: string): CampaignReport {
