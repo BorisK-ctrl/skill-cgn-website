@@ -2,7 +2,7 @@
 
 Stand 2026-11-18. Nach jedem Abschluss einer Mitgliedschaft (Black Week, START 39, BACK 39, Mitgliedschaften) bucht der Kunde seinen Onboarding-Termin direkt auf der Dankeseite. Das Onboarding dauert 90 Minuten: 3D-Scan, Bändchen, Trainingsplan, Einweisung. Die freien Zeiten kommen live aus unseren Google-Kalendern. Der Termin landet im Kalender **Onboarding**, Kunde und Team bekommen eine Mail. Wer die Dankeseite verlässt, bucht später über den persönlichen Link in der Willkommensmail (`/onboarding?t=…`).
 
-Probetraining (30 Minuten) nutzt dieselbe Logik und dieselben Kalender (`KINDS` in `netlify/functions/lib/onboarding.ts`). Auf /probetraining stehen die freien Zeiten sofort oben (`/api/probetraining/slots`, öffentlich, höchstens 15 Sekunden alt). Der Kunde tippt eine Uhrzeit an, trägt dann Name, E-Mail, Telefon, PLZ und Urban Sports Club ein und bucht. Der Termin landet im Kalender **Probetraining**, der Lead in Magicline (mit der gebuchten Zeit). Ohne Google-Anbindung leitet die Seite wie bisher zur Google-Terminseite weiter.
+Probetraining (30 Minuten) nutzt dieselbe Logik und dieselben Kalender (`KINDS` in `netlify/functions/lib/onboarding.ts`). Auf /probetraining stehen die freien Zeiten sofort oben (`/api/probetraining/slots`, öffentlich, höchstens 15 Sekunden alt). Der Kunde tippt eine Uhrzeit an, trägt dann Name, E-Mail, Telefon, PLZ und Urban Sports Club ein und bucht. Der Termin landet im Kalender **Probetraining**, der Lead in Magicline (mit der gebuchten Zeit). Ohne Google-Anbindung nimmt die Seite Wunschtermine an (siehe unten).
 
 Schutz beim Probetraining (jeder kann sich selbst einen Buchungszugang ausstellen, die E-Mail ist nicht bestätigt):
 - Ist für eine E-Mail schon ein Probetraining eingetragen, nennt die Seite weder Zeit noch Coach. Die Bestätigung geht stattdessen noch einmal an die hinterlegte Adresse (höchstens einmal am Tag).
@@ -10,7 +10,7 @@ Schutz beim Probetraining (jeder kann sich selbst einen Buchungszugang ausstelle
 - Namen nur mit Buchstaben, Leerzeichen, Bindestrich, Apostroph (keine Links in der Bestätigungsmail).
 - Bremsen je Anschluss (IPv6 je /64): 6 Zugänge pro Stunde, 5 Buchungsversuche pro Tag, 600 Abrufe der freien Zeiten pro Stunde. Zugänge gelten 2 Stunden.
 
-**Wichtig nach dem Einschalten:** Die alte Google-Terminseite für Probetrainings (Terminplan in info@) kennt die Onboardings und Probetrainings der Website nicht. Sie kann einen Coach doppelt belegen. Deshalb nach dem ersten erfolgreichen Test die Terminseite in Google Kalender deaktivieren. Bis dahin liest die Website ihre Buchungen aus info@ mit und plant drumherum.
+**Wichtig nach dem Einschalten:** Die alte Google-Terminseite für Probetrainings (Terminplan in info@) kennt die Onboardings und Probetrainings der Website nicht. Sie kann einen Coach doppelt belegen. Deshalb nach dem ersten erfolgreichen Test die Terminseite in Google Kalender deaktivieren. Bis dahin liest die Website ihre Buchungen aus info@ mit und plant drumherum. Die Website verlinkt die alte Terminseite nur, solange sie Wunschtermine annimmt (wenn nichts frei ist oder der Kalender nicht lädt). Mit Google-Anbindung bietet sie dort WhatsApp an, ein Abschalten hinterlässt also keinen toten Link.
 
 ## Ohne Google-Zugang: Wunschtermin (seit 19.11.2026)
 
@@ -70,16 +70,19 @@ Empfohlen: **Dienstkonto mit domainweiter Delegation**. Dann liest und schreibt 
 
 Danach einmal neu veröffentlichen (Deploys → Trigger deploy).
 
+**Prüfen: https://skill-studios.com/api/kalender-check** (seit 3.12.2026). Die Seite prüft die Variablen, die Anmeldung bei Google, alle 11 Kalender (Leserecht, bei Onboarding und Probetraining Schreibrecht), Boris' Frei/Gebucht und rechnet die freien Zeiten aus wie die Website. Grüne Überschrift „Live“ = die Website bucht direkt in Google. Bei Rot steht in der Zeile, was zu tun ist. Nötig, weil die Website bei jedem Google-Fehler still auf Wunschtermine zurückfällt und von außen gleich aussieht. Die Seite ändert nichts und trägt keine Termine ein (höchstens 60 Abrufe je Stunde und Anschluss).
+
 Ohne Delegation geht es auch: `GOOGLE_SA_SUBJECT` leer lassen und jeden Kalender aus `CALENDARS` in Google Kalender mit der Adresse des Dienstkontos teilen (Onboarding und Probetraining: "Änderungen an Terminen vornehmen", alle anderen: "Alle Termindetails sehen", info@ und boris.k@ ebenso). Achtung: Die Workspace-Einstellung für externe Freigaben kann das Schreiben verbieten. Deshalb ist die Delegation einfacher.
 
-Solange eine Variable fehlt, zeigen Dankeseite und /onboarding den Kalender mit Wunschterminen (siehe oben), die Willkommensmail verlinkt /onboarding und /probetraining leitet zur Google-Terminseite.
+Solange eine Variable fehlt, zeigen Dankeseite, /onboarding und /probetraining den Kalender mit Wunschterminen (siehe oben), die Willkommensmail verlinkt /onboarding.
 
 ## Erster Test nach dem Einrichten
 
-1. /probetraining mit deiner eigenen E-Mail ausfüllen, eine Zeit wählen: Termin im Kalender Probetraining, Mail an dich und an info@.
-2. Den Termin im Kalender löschen, Seite neu laden: Die Zeit ist wieder frei.
-3. Einen Kurs testweise in "Classes" eintragen: Die Zeit verschwindet beim nächsten Laden (spätestens nach einer Minute auf der offenen Seite).
-4. Erst danach die Google-Terminseite für Probetrainings deaktivieren.
+1. https://skill-studios.com/api/kalender-check: Überschrift grün („Live“), alle Zeilen mit Haken.
+2. /probetraining mit deiner eigenen E-Mail ausfüllen, eine Zeit wählen: Termin im Kalender Probetraining, Mail an dich und an info@.
+3. Den Termin im Kalender löschen, Seite neu laden: Die Zeit ist wieder frei.
+4. Einen Kurs testweise in "Classes" eintragen: Die Zeit verschwindet beim nächsten Laden (spätestens nach einer Minute auf der offenen Seite).
+5. Erst danach die Google-Terminseite für Probetrainings deaktivieren.
 
 ## Test
 

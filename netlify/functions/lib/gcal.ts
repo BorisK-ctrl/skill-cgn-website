@@ -4,7 +4,7 @@
    - GOOGLE_SA_SUBJECT (empfohlen, z. B. info@skill-studios.com): Dienstkonto handelt im Namen dieses Workspace-Kontos (domainweite Delegation).
      Dann muss kein Kalender einzeln mit dem Dienstkonto geteilt werden. Ohne SUBJECT: jeden Kalender mit dem Dienstkonto teilen.
    Jede Anfrage hat ein Zeitlimit und wird bei 401 (Token neu), 429, 5xx und Ratenlimit kurz wiederholt. */
-import { createSign, randomBytes } from "node:crypto";
+import { createPrivateKey, createSign, randomBytes } from "node:crypto";
 
 const SA_EMAIL = () => (process.env.GOOGLE_SA_EMAIL || "").trim();
 const SA_KEY = () => (process.env.GOOGLE_SA_KEY || "").replace(/\\n/g, "\n").trim();
@@ -103,4 +103,20 @@ export async function deleteEvent(calendarId: string, eventId: string) {
     try { return await call("DELETE", `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`); }
     catch (e) { if (e instanceof GoogleError && e.status === 404) return {}; if (i >= 2) throw e; await sleep(400 * (i + 1)); }
   }
+}
+
+/* Für die Prüfseite /api/kalender-check: Zustand der Variablen ohne ihre Werte, frische Anmeldung, Zugriffsrecht je Kalender. Ändert nichts. */
+export function gcalSetup(): { email: string; subject: string; key: "fehlt" | "unlesbar" | "ok" } {
+  const key = SA_KEY();
+  let state: "fehlt" | "unlesbar" | "ok" = key ? "unlesbar" : "fehlt";
+  if (key.includes("PRIVATE KEY")) { try { createPrivateKey(key); state = "ok"; } catch { /* unvollständig kopiert */ } }
+  return { email: SA_EMAIL(), subject: SA_SUBJECT(), key: state };
+}
+/** Neu anmelden (ohne zwischengespeichertes Token). Wirft mit Googles Fehlercode (unauthorized_client, invalid_grant …). */
+export async function gcalLogin(): Promise<void> { cached = null; await accessToken(); }
+/** Name des Kalenders und Recht des angemeldeten Kontos darauf (owner, writer, reader, freeBusyReader). events.list liefert beides mit, ohne Termine. */
+export async function calendarAccess(calendarId: string): Promise<{ summary: string; accessRole: string }> {
+  const q = new URLSearchParams({ maxResults: "1", timeMin: new Date().toISOString(), fields: "summary,accessRole" });
+  const j = await call("GET", `/calendars/${encodeURIComponent(calendarId)}/events?${q}`);
+  return { summary: String(j?.summary ?? ""), accessRole: String(j?.accessRole ?? "") };
 }
