@@ -191,3 +191,19 @@ export interface AnfrageRecord { kind?: string; start: string; at: string; fp?: 
 const anfrageKey = (kind: string | undefined, email: string) => (kind === "probetraining" ? "ap/" : "a/") + hashKey(personKey(email));
 export async function getAnfrage(email: string, kind = "onboarding") { return getJSON<AnfrageRecord>("onboarding", anfrageKey(kind, email)); }
 export async function saveAnfrage(email: string, r: AnfrageRecord) { await setJSON("onboarding", anfrageKey(r.kind, email), r); }
+
+/* ---------- Weihnachtsgutschein (src/lib/weihnachten.ts, netlify/functions/gift.mts) ---------- */
+export interface GiftRecord {
+  code: string; tier: "39" | "75"; amount: number; recipientName: string; dedication: string; fromName: string;
+  delivery: "self" | "recipient" | "theke"; recipientEmail?: string; sendDate?: string; // sendDate JJJJ-MM-TT, Versand 8 Uhr Berliner Zeit
+  status: "pending" | "paid" | "redeemed"; createdAt: string; utm?: string;
+  sessionId?: string; paidAt?: string; buyerEmail?: string; buyerName?: string; buyerPhone?: string;
+  mails?: { buyer?: string; recipient?: string; staff?: string; redeemedBuyer?: string; redeemedStaff?: string; redeemedRecipient?: string };
+  redeemedAt?: string; redeemer?: { firstName: string; lastName: string; email: string; phone: string }; magicline?: string | null;
+}
+export async function getGift(code: string) { return getJSON<GiftRecord>("gifts", code); }
+export async function saveGift(g: GiftRecord) { await setJSON("gifts", g.code, g); }
+/* Versand an den Beschenkten zum Wunschtag: Merker "due/<JJJJ-MM-TT>_<Code>", gift-deliver.mts arbeitet sie ab */
+export async function addGiftDue(code: string, date: string) { await setJSON("gifts", `due/${date}_${code}`, { code, date }); }
+export async function listGiftDue(): Promise<string[]> { return listKeys("gifts", "due/"); }
+export async function removeGiftDue(key: string) { safeKey(key); const s = store("gifts"); if (!s) { mem["gifts"]?.delete(key); return; } await s.delete(key); }
