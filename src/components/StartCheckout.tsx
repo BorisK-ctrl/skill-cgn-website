@@ -3,15 +3,25 @@
  * Schritt 1 Kontakt → Lead in Magicline + Abbrecher-Token (Netlify Function). Schritt 2 Adresse, Geburtsdatum, Start.
  * Schritt 3 IBAN mit Live-Prüfung, Zustimmungssatz, Unterschrift (Magicline verlangt sie: contractSignaturesRequired=true im rate-bundle).
  * Eingaben liegen in sessionStorage (ohne IBAN und Unterschrift), Reload macht an derselben Stelle weiter.
+ * Befristete Angebote (Black Week, START 39, BACK 39, alle bis 30.11.2026): jedes Absenden prüft das Datum neu. Ist das Angebot inzwischen
+ * beendet (Tab über Mitternacht offen), geht es nicht weiter, kein Interessent, kein Vertrag, kein Tracking, nur der Hinweis mit dem Probetraining.
+ * Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D6, D7, D16): path /mitgliedschaft/<tarif>, eigener sessionStorage und eigene
+ * Tracking-Sperren je Tarif, InitiateCheckout schon beim Absenden von Schritt 1 (alle anderen Seiten wie bisher in Schritt 2), Abrechnung
+ * jeden Monat im SEPA-Satz (billing). Testmodus (testMode, src/lib/testmode.ts): in Netlify-Vorschauen wird nichts gesendet, weder
+ * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
-import { createContract, createLead, ibanValid, WHATSAPP, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
+import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
+import { BLACK_WEEK, blackWeekActive, cyberWeekDay, CYBER_DAYS } from "@/lib/blackweek";
+import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams, landingSource, setSessionSource } from "@/lib/events";
 import { membershipPaymentLink } from "@/lib/stripe";
 import { consent } from "@/lib/pixel";
+import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
+import type { TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
 
@@ -41,8 +51,21 @@ export function nextMonday(from = new Date()) {
   return d.toISOString().slice(0, 10);
 }
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
+/** Vertragsbeginn wie in Magicline (Boris 27.11.2026): steht das Angebot dort auf CONTRACT_CONCLUSION, beginnt die Mitgliedschaft am Tag des
+ *  Abschlusses, ohne Datumsfeld. Andere Einstellungen: wie bisher frei wählbar, vorbelegt mit dem nächsten Montag. */
+export const startsAtConclusion = (term?: RateBundleTerm | null) => term?.contractStartType === "CONTRACT_CONCLUSION";
+/** Start wählbar, online und am iPad (Boris 27.11.2026): sofort (heute) oder später, höchstens 8 Wochen nach heute ("Deal sichern").
+ *  Magicline steht auf CONTRACT_CONCLUSION, nimmt aber ein späteres Startdatum an (defaultContractStartDate ist nur die Vorgabe). */
+export const START_WINDOW_DAYS = 56;
+export const addDaysIso = (iso: string, days: number) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + days); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
+export const maxStart = () => addDaysIso(today(), START_WINDOW_DAYS);
+/** Startdatum ins Fenster holen: vor heute → heute, nach 8 Wochen → letzter erlaubter Tag. */
+export const clampStart = (iso: string) => (!iso || iso < today() ? today() : iso > maxStart() ? maxStart() : iso);
+const fmtLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+/** Vertragsbeginn für einen Abschluss genau jetzt (für den Express-Abschluss ohne Formular). */
+export const contractStart = (term?: RateBundleTerm | null) => (startsAtConclusion(term) ? today() : nextMonday());
 /* Geburtsdatum mit Startwert 01.01.1990, damit der native Datumswähler auf mobil dort beginnt (Vorgabe Boris 27.09.2026). */
-const emptyForm = (): Form => ({ firstName: "", lastName: "", email: "", phone: "", birthDate: "1990-01-01", street: "", streetNumber: "", zipCode: "", city: "", startDate: nextMonday(), iban: "", accountHolder: "" });
+const emptyForm = (): Form => ({ firstName: "", lastName: "", email: "", phone: "", birthDate: "1990-01-01", street: "", streetNumber: "", zipCode: "", city: "", startDate: today(), iban: "", accountHolder: "" });
 const PERSIST: (keyof Form)[] = ["firstName", "lastName", "email", "phone", "birthDate", "street", "streetNumber", "zipCode", "city", "startDate", "accountHolder"];
 const newToken = () => { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(24))) s += a[x % a.length]; return s; };
 const fmtDe = (iso: string) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("de-DE") : "");
@@ -94,7 +117,19 @@ function otherPerson(p: Prefill, f: { firstName: string; lastName: string; email
 }
 export interface PosOptions { staff: string; startDate: string }
 export interface SummaryRow { label: string; value: string }
-export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek"; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+/** Formular eines Tarifs der Tarifleiter (src/config/offers.ts) */
+export type TariffCheckoutPath = `/mitgliedschaft/${TariffKey}`;
+export const isTariffCheckoutPath = (p: string): p is TariffCheckoutPath => p.startsWith("/mitgliedschaft/");
+export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/cyberweek" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+  /** Testmodus erlaubt (Tarif-Formulare, nicht am iPad): aktiv nur in Netlify-Vorschauen oder lokal mit localStorage skill-testmodus=1
+      (src/lib/testmode.ts), geprüft bei jedem Absenden. Dann wird nichts gesendet. */ testMode?: boolean;
+  /** Abrechnung im Satz zum SEPA-Mandat, Standard "alle vier Wochen", Tarife "jeden Monat". */ billing?: string;
+  /** Text nach dem Preis im Knopf zum Abschließen, etwa "im Monat". */ priceUnit?: string;
+  /** Eigene Zeile zur sicheren Zahlung unter den Knöpfen (Tarife: "keine Aufnahmegebühr" nur bei 0 € laut Magicline). */ trustNote?: string;
+  /** Später starten (Schritt 2): Text der Wahl und Satz unter dem Datum, latest = letzter möglicher Start (etwa 24.1.2027). Standard für die
+      Aktionen "Später starten, Deal sichern" und "Du sicherst dir den Deal heute. Erste Abbuchung zum Startdatum, spätestens …". Tarife
+      (src/lib/tariffText.ts LATER_LABEL, laterHint): ohne "Deal", mit bestätigtem Gratismonat ohne "Erste Abbuchung zum Startdatum". */
+  laterLabel?: string; laterHint?: (latest: string) => string;
   /** Zusammenfassung vor der Unterschrift: Tarif, Laufzeit, Preis, Classes, Parken. */ summary?: SummaryRow[]; cancelNote?: string;
   /** Vor-Ort-Modus (iPad): kein Interessent, kein Tracking, keine Abbrecher-Mail, Startdatum aus der Auswahl, Erfolg inline statt /danke. */
   pos?: PosOptions; onSuccess?: (r: ContractResult, info: { firstName: string; lastName: string; email: string }) => void;
@@ -103,9 +138,22 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /** utm_content zusätzlich in die Magicline-Notizen schreiben. */ utmContent?: boolean;
   /** Eigene Notizen statt "<Angebot> Website, Schritt 1 abgeschickt" und "Onlineabschluss <Angebot> Landingpage". */ notes?: { lead: string; contract: string };
   /** Vor Ort: Interessent aus Magicline (Suche im Team-Modus, components/ProbeSuche.tsx). Füllt das Formular; seine uuid wird identityToken,
-      der Vertrag hängt also am selben Kunden statt an einem zweiten. */ prefill?: Prefill }) {
+      der Vertrag hängt also am selben Kunden statt an einem zweiten. */ prefill?: Prefill;
+  /** Meldet den gewählten Start (YYYY-MM-DD), damit die Seite ihn neben dem Formular zeigen kann (/vor-ort, Angebotsspalte). */ onStartChange?: (iso: string) => void }) {
   const KEY = "skill-checkout-" + path.slice(1);
   const isPos = !!pos;
+  /* Tarif-Formular /mitgliedschaft/<tarif>: InitiateCheckout schon in Schritt 1 (Auftrag Tarife 2027, D7) */
+  const tariffForm = isTariffCheckoutPath(path);
+  /* Testmodus (D16): bei jedem Absenden neu geprüft, nie am iPad. Der Hinweis erscheint erst nach dem Mount (Prerendering ohne window). */
+  const testRef = useRef(!!testMode); testRef.current = !!testMode;
+  const dry = () => !isPos && testRef.current && testModeActive();
+  const [dryLabel, setDryLabel] = useState(false);
+  useEffect(() => { setDryLabel(!isPos && !!testMode && testModeActive()); }, [testMode, isPos]);
+  /* Start: sofort oder später ("Deal sichern"), bis 8 Wochen. Nur mit startToday gibt es keine Wahl (derzeit nutzt das keine Seite). */
+  const onlyNow = !!startToday;
+  const [startLater, setStartLater] = useState(false);
+  /* Zuletzt gewähltes späteres Datum: Sofort → Später holt es zurück, auch nach Neuladen oder Laufzeitwechsel (/checkout baut das Formular neu) */
+  const lastLater = useRef("");
   const navigate = useNavigate();
   const [form, setForm] = useState<Form>(emptyForm);
   const [step, setStepRaw] = useState(1);
@@ -115,8 +163,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const [errors, setErrors] = useState<Errors>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiErrorCustomer, setApiErrorCustomer] = useState("");
-  /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. */
-  const log = (stage: string, data: Record<string, unknown>) => fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, campaign: offerName, stage, ...data }), keepalive: true }).catch(() => {});
+  /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. Im Testmodus nichts. */
+  const log = (stage: string, data: Record<string, unknown>) => { if (dry()) return; fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, campaign: offerName, stage, ...data }), keepalive: true }).catch(() => {}); };
   const [pending, setPending] = useState(false);
   const [sigError, setSigError] = useState("");
   const [submitHint, setSubmitHint] = useState("");
@@ -130,12 +178,35 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const stepRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const price = term?.price ?? 39;
+  /* Betrag im Knopf wie sonst auf der Seite: ganze Euro ohne Komma, sonst mit zwei Nachkommastellen */
+  const priceLabel = Number.isInteger(price) ? String(price) : price.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  /* Befristetes Angebot schon beendet? Geprüft beim Absenden, mit dem Datum von jetzt (src/lib/campaigns.ts, src/lib/blackweek.ts) */
+  const [ended, setEnded] = useState<{ name: string; end: string } | null>(null);
+  const endedOffer = (): { name: string; end: string } | null => {
+    /* Gleiches Angebot 1215762330: Black Week bis 30.11., danach Cyber Week bis 6.12.2026 */
+    if ((path === "/blackweek" || path === "/cyberweek" || term?.id === BLACK_WEEK.termId || /black\s*week|cyber\s*week/i.test(offerName)) && !blackWeekActive() && !cyberWeekDay())
+      return { name: "Cyber Week", end: CYBER_DAYS.end };
+    if ((path === "/start39" || term?.id === START39_TERM_ID || isStart39Offer({ name: offerName })) && !start39Active()) return { name: START39.name, end: START39.end };
+    if ((path === "/back39" || isBack39Offer({ name: offerName })) && !back39Active()) return { name: BACK39.name, end: BACK39.end };
+    return null;
+  };
+  const blockIfEnded = () => { const e = endedOffer(); if (!e) return false; setEnded(e); setPending(false); log("offer-ended", { request: { ended: e.name, step } }); return true; };
+  /* Hinweis ins Bild holen: aus dem langen Formular wird eine kurze Karte, ohne Scrollen läge sie weit über dem sichtbaren Bereich und man
+     sähe weiter das Angebot (Prüfung 28.11.2026, Oberkante bis -832 px). Ist er schon ganz zu sehen (iPad), bleibt die Seite stehen.
+     Danach Fokus auf den Hinweis, der Knopf zum Absenden ist weg. */
+  const endedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = endedRef.current; if (!ended || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }, [ended]);
 
   /* Sitzung wiederherstellen: erst sessionStorage, dann Token aus der Erinnerungsmail (startet in Schritt 2). */
   useEffect(() => {
     try {
       const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
-      if (s?.form) { setForm(f => ({ ...f, ...s.form })); if (s.step > 1) setStepRaw(Math.min(3, s.step)); if (s.token) setToken(s.token); if (s.lead?.uuid) setLead(s.lead); }
+      if (s?.form) { const sd = clampStart(String(s.form.startDate || "")); setForm(f => ({ ...f, ...s.form, startDate: sd })); setStartLater(sd > today()); if (typeof s.lastLater === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.lastLater)) lastLater.current = s.lastLater; if (s.step > 1) setStepRaw(Math.min(3, s.step)); if (s.token) setToken(s.token); if (s.lead?.uuid) setLead(s.lead); }
     } catch {}
     setRestored(true);
   }, [KEY]);
@@ -158,7 +229,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     const contactOk = !!(p.firstName.trim() && p.lastName.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(p.email.trim()) && p.phone.replace(/\D/g, "").length >= 8);
     const adult = /^\d{4}-\d{2}-\d{2}$/.test(p.birthDate) && (Date.now() - new Date(p.birthDate).getTime()) / 31557600000 >= 18;
     const addressOk = !!(p.street.trim() && p.streetNumber.trim() && /^\d{5}$/.test(p.zipCode.trim()) && p.city.trim());
-    const startOk = !!startToday || (!!pos?.startDate && pos.startDate >= today());
+    const startOk = !!startToday || (!!pos?.startDate && pos.startDate >= today() && pos.startDate <= maxStart());
     if (contactOk) { setToken(t => t || newToken()); setStepRaw(adult && addressOk && startOk ? 3 : 2); }
   }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Notiz im Vertrag: nur wenn er wirklich am übernommenen Interessenten hängt; geänderte Kontaktdaten markieren, damit das Team sie prüft */
@@ -187,21 +258,35 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   useEffect(() => {
     if (!restored) return;
     const keep: Partial<Form> = {}; for (const k of PERSIST) (keep as any)[k] = form[k];
-    try { sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead })); } catch {}
+    try { sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })); } catch {}
   }, [form, step, token, lead, restored, KEY]);
   /* Abbruch in Schritt 2 oder 3 merken (Seite verlassen, Tab zu). Der Interessent aus Schritt 1 bleibt bestehen. */
   const stepRef2 = useRef(step); stepRef2.current = step;
   const tokenRef = useRef(token); tokenRef.current = token;
   useEffect(() => {
-    const mark = () => { if (!isPos && stepRef2.current >= 2 && tokenRef.current) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tokenRef.current, abandonedStep: stepRef2.current }), keepalive: true }).catch(() => {}); };
+    const mark = () => { if (!isPos && !dry() && stepRef2.current >= 2 && tokenRef.current) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tokenRef.current, abandonedStep: stepRef2.current }), keepalive: true }).catch(() => {}); };
     const onHide = () => { if (document.visibilityState === "hidden") mark(); };
     window.addEventListener("pagehide", mark); document.addEventListener("visibilitychange", onHide);
     return () => { window.removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", onHide); };
   }, []);
   useEffect(() => { onStepChange?.(step); }, [step, onStepChange]);
-  useEffect(() => { if (pos?.startDate) setForm(f => ({ ...f, startDate: pos.startDate })); }, [pos?.startDate]);
+  useEffect(() => { if (pos?.startDate) { setForm(f => ({ ...f, startDate: pos.startDate })); setStartLater(pos.startDate > today()); if (pos.startDate > today()) lastLater.current = pos.startDate; } }, [pos?.startDate]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Vertragsstart am Abschlusstag: Datum immer auf heute halten, auch nach Wiederherstellung aus sessionStorage */
-  useEffect(() => { if (startToday && form.startDate !== today()) setForm(f => ({ ...f, startDate: today() })); }, [startToday, form.startDate]);
+  useEffect(() => { if (onlyNow && form.startDate !== today()) setForm(f => ({ ...f, startDate: today() })); }, [onlyNow, form.startDate]);
+  /* Sofort: heute. Später: das angezeigte Datum, sonst das zuletzt gewählte spätere, sonst der nächste Montag, immer im Fenster bis 8 Wochen.
+     Tippen auf die schon gewählte Option ändert nichts: sonst sprang ein gerade geändertes Datum auf das gemerkte zurück (Prüfung 27.11.2026) */
+  const later = startLater && !onlyNow;
+  const chooseStart = (wantLater: boolean) => {
+    if (wantLater === later) return;
+    setStartLater(wantLater); setErrors(e => { if (!e.startDate) return e; const n = { ...e }; delete n.startDate; return n; });
+    setForm(f => {
+      if (!wantLater) { if (f.startDate > today()) lastLater.current = f.startDate; return { ...f, startDate: today() }; }
+      const keep = [f.startDate, lastLater.current].find(d => !!d && d > today() && d <= maxStart());
+      return { ...f, startDate: keep || clampStart(nextMonday()) };
+    });
+  };
+  useEffect(() => { onStartChange?.(later ? form.startDate : today()); }, [later, form.startDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startLabel = later ? fmtLong(form.startDate) : `Heute, ${fmtLong(today())}`;
 
   const setStep = (n: number) => { userNav.current = true; setStepRaw(n); setErrors({}); setApiError(null); };
   /* Autofocus auf das erste Feld des Schritts, nur nach einem Klick des Nutzers, nicht beim Laden. */
@@ -239,9 +324,11 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       if (!form.streetNumber.trim()) e.streetNumber = "Nr. fehlt";
       if (!/^\d{5}$/.test(form.zipCode.trim())) e.zipCode = "5-stellige PLZ";
       if (!form.city.trim()) e.city = "Bitte Ort eingeben";
-      /* Start am Abschlusstag: immer heute, auch wenn die Seite über Mitternacht offen war (sonst hängt Schritt 2 ohne sichtbaren Fehler) */
-      const sd = startToday ? today() : form.startDate;
-      if (!sd || sd < today()) e.startDate = "Startdatum ab heute wählen";
+      /* Sofort: immer heute, auch wenn die Seite über Mitternacht offen war. Später: ab morgen bis höchstens 8 Wochen */
+      if (later) {
+        if (!form.startDate || form.startDate <= today()) e.startDate = "Startdatum ab morgen wählen, oder sofort starten";
+        else if (form.startDate > maxStart()) e.startDate = "Start höchstens 8 Wochen im Voraus";
+      }
     }
     if (s === 3 && payMethod === "sepa") {
       if (!ibanValid(form.iban)) e.iban = "Die IBAN ist nicht gültig";
@@ -250,10 +337,12 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     return e;
   };
 
-  /* Abbrecher-Token an die Netlify Function; scheitert still, wenn die Function nicht erreichbar ist (lokaler Dev). */
-  const saveLead = (tok: string, extra: Record<string, unknown> = {}) => fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, utm: utmSource(true), offer: offerName, ...extra }) }).catch(() => {});
+  /* Abbrecher-Token an die Netlify Function; scheitert still, wenn die Function nicht erreichbar ist (lokaler Dev). Im Testmodus nichts.
+     value = Monatsbeitrag des gewählten Terms aus dem rate-bundle: der Datensatz merkt ihn sich für die Erinnerungsmail der Tarife. */
+  const saveLead = (tok: string, extra: Record<string, unknown> = {}) => dry() ? Promise.resolve() : fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, value: term?.price, utm: utmSource(true), offer: offerName, ...extra }) }).catch(() => {});
 
   const submitStep1 = () => {
+    if (blockIfEnded()) return;
     const e = validate(1); setErrors(e); if (Object.keys(e).length) return;
     const tok = token || newToken(); setToken(tok);
     /* Am Tresen ebenfalls als Interessent anlegen: so taucht jeder Abschluss in Magicline unter Interessenten → Eingang auf und wird mit dem Vertrag "Gewonnen". */
@@ -273,6 +362,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         .catch(e => log("lead-error", { error: String(e?.message || e) }));
       setStep(2); return;
     }
+    /* Testmodus: kein Interessent, kein Abbrecher-Token, kein Tracking */
+    if (dry()) { setStep(2); return; }
     /* Interessent in Magicline, einmal je Sitzung. Notiz mit Quelle; die uuid macht ihn in Schritt 3 zum Mitglied. */
     if (!lead.uuid) {
       createLead({ firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), notes: `${notes?.lead || `${offerName} Website, Schritt 1 abgeschickt`}, Quelle: ${utmSource(utmContent)}` })
@@ -280,13 +371,16 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         .catch(e => { saveLead(tok); log("lead-error", { error: String(e?.message || e) }); });
     } else saveLead(tok);
     trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() });
+    /* Tarif-Formular: InitiateCheckout beim Absenden von Schritt 1, einmal je Sitzung und Tarif (D7) */
+    if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() });
     trackCustomOnce("schritt2-" + path, "Schritt2", { content_name: offerName });
     setStep(2);
   };
   const submitStep2 = () => {
+    if (blockIfEnded()) return;
     const e = validate(2); setErrors(e); if (Object.keys(e).length) return;
-    /* Zahlungsschritt erreicht: InitiateCheckout, einmal je Sitzung */
-    if (!isPos) { trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
+    /* Zahlungsschritt erreicht: InitiateCheckout, einmal je Sitzung (Tarif-Formulare schon in Schritt 1) */
+    if (!isPos && !dry()) { if (!tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
     setStep(3);
   };
   const onIban = (v: string) => { const f = formatIban(v); set("iban")(f); setApiError(null); };
@@ -310,6 +404,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const sigSvg = () => { const c = canvasRef.current!; const w = c.offsetWidth, h = c.offsetHeight; const paths = strokes.current.map(s => `<path d="M${s.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L")}" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"/>`).join(""); return btoa(unescape(encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${paths}</svg>`))); };
 
   const submit = async () => {
+    /* Angebot beendet (Tab über Mitternacht offen): kein Vertrag, createContract wird nicht aufgerufen */
+    if (blockIfEnded()) return;
+    /* Start noch einmal prüfen: blieb die Seite über Nacht offen, kann ein gewähltes späteres Datum inzwischen vorbei sein (Prüfung 27.11.2026) */
+    if (later && (form.startDate <= today() || form.startDate > maxStart())) { setStep(2); setErrors({ startDate: form.startDate <= today() ? "Dein Startdatum ist inzwischen vorbei. Bitte neu wählen oder sofort starten." : "Start höchstens 8 Wochen im Voraus" }); return; }
     const e = validate(3); setErrors(e); setSigError(strokes.current.length ? "" : "Bitte unterschreibe im Feld");
     if (Object.keys(e).length || !strokes.current.length) {
       /* Fehler stehen oft weit oberhalb des Knopfs (IBAN, Kontoinhaber): Hinweis direkt am Knopf und zum ersten Fehler springen */
@@ -320,12 +418,19 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     }
     setSubmitHint("");
     if (!term) { setApiError("Das Angebot ist gerade nicht erreichbar. Bitte lade die Seite neu."); return; }
+    /* Testmodus (D16): kein Vertrag, nichts gesendet. Wie nach einem echten Abschluss weiter zur Dankeseite, Vertragsnummer TEST. */
+    if (dry()) {
+      const startTest = later ? form.startDate : today();
+      try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: TEST_CONTRACT, name: form.firstName.trim(), start: startTest, price: term.price, months, path, test: true })); sessionStorage.removeItem(KEY); } catch {}
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${TEST_CONTRACT}`);
+      return;
+    }
     /* Zahlungsdaten abgeschickt: AddPaymentInfo, einmal je Sitzung */
     if (!isPos) trackOnce("payment-" + path, "AddPaymentInfo", { content_name: offerName, value: price, currency: "EUR", payment: payMethod, ...utmParams() });
     setPending(true); setApiError(null); setApiErrorCustomer("");
     const sig = sigSvg();
-    /* Start am Abschlusstag (startToday): heute zum Zeitpunkt des Absendens, nicht der Stand beim Laden der Seite */
-    const startDate = startToday ? today() : form.startDate;
+    /* Start am Abschlusstag: heute zum Zeitpunkt des Absendens, nicht der Stand beim Laden der Seite */
+    const startDate = later ? form.startDate : today();
     if (payMethod === "card") {
       /* Karte, Apple Pay, Google Pay: Vertragsdaten sichern, dann zu Stripe. Der Webhook legt den Magicline-Vertrag nach der Zahlung an, /danke wartet darauf. */
       const tok = token || newToken(); if (!token) setToken(tok);
@@ -343,7 +448,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban) };
     try {
       const r: ContractResult = await createContract({
-        rateBundleTermId: term.id, startDate, signatureSvgBase64: sig, identityToken: lead.uuid || undefined, notes: isPos ? `Abschluss vor Ort (iPad)${pos?.staff ? ", Berater:in " + pos.staff : ""}, ${offerName}${prospectNote()}` : `${notes?.contract || `Onlineabschluss ${offerName} Landingpage`}, Quelle: ${utmSource(utmContent)}`,
+        rateBundleTermId: term.id, startDate, signatureSvgBase64: sig,
+        /* identityToken nur am Tresen (Interessent von Hand gewählt). Online nie: am 30.11.2026 hat ein Online-Abschluss über die
+           Erinnerungsmail mit identityToken den Kunden 1-9093 (Theke-Vertrag eines anderen Mitglieds) überschrieben. Ohne Token legt Magicline einen neuen Kunden an. */
+        identityToken: isPos ? lead.uuid || undefined : undefined, notes: isPos ? `Abschluss vor Ort (iPad)${pos?.staff ? ", Berater:in " + pos.staff : ""}, ${offerName}${prospectNote()}` : `${notes?.contract || `Onlineabschluss ${offerName} Landingpage`}, Quelle: ${utmSource(utmContent)}`,
         firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate,
         street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), iban: form.iban,
       });
@@ -352,7 +460,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       if (isPos) { const info = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }; try { sessionStorage.removeItem(KEY); } catch {} setForm(emptyForm()); setStepRaw(1); setToken(""); clearSig(); onSuccess?.(r, info); return; }
       /* Vertrag bestätigt: Abbrecher-Token schließen und Purchase serverseitig (Conversions API) mit derselben event_id anstoßen */
       if (token) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, done: true, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, startDate, value: term.price, path, offer: offerName, months, consent: consent(), sourceUrl: location.href, zip: form.zipCode.trim(), city: form.city.trim(), fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") }), keepalive: true }).catch(() => {});
-      try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: r.contractId, customer: r.customerNumber, name: form.firstName.trim(), start: startDate, price: term.price, t: token || undefined })); sessionStorage.removeItem(KEY); } catch {}
+      /* months und path für die Dankeseite der Tarife (/mitgliedschaft/danke: Laufzeit, Purchase), die anderen Dankeseiten lesen sie nicht */
+      try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: r.contractId, customer: r.customerNumber, name: form.firstName.trim(), start: startDate, price: term.price, months, path, t: token || undefined })); sessionStorage.removeItem(KEY); } catch {}
       /* Verlangt Magicline noch einen Zahlungsschritt, dorthin statt auf /danke. */
       if (r.paymentUrl) { window.location.href = r.paymentUrl; return; }
       /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. */
@@ -369,12 +478,24 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   };
 
   const btn = "campaign-button flex min-h-14 w-full items-center justify-center gap-2 bg-[#FBFF00] px-4 py-4 text-center text-sm font-bold uppercase leading-snug tracking-[0.1em] text-black sm:px-6 sm:tracking-[0.14em] hover:bg-white disabled:opacity-60";
-  const trust = <p className="campaign-mono mt-3 text-center text-[10px] uppercase tracking-[0.16em] text-white/45">{cardAvailable ? "Sicher bezahlen per Karte, Apple Pay, Google Pay oder SEPA · keine Gebühr" : "Sicher bezahlen per SEPA-Lastschrift · keine Gebühr"}</p>;
+  const trust = <p className="campaign-mono mt-3 text-center text-[10px] uppercase tracking-[0.16em] text-white/45">{trustNote ?? (cardAvailable ? "Sicher bezahlen per Karte, Apple Pay, Google Pay oder SEPA · keine Gebühr" : "Sicher bezahlen per SEPA-Lastschrift · keine Gebühr")}</p>;
   const contactNote = <p className="mt-2 text-center text-[11px] text-white/45">Wir melden uns bei Fragen per WhatsApp oder E-Mail. <Link to="/datenschutz" target="_blank" className="underline hover:text-white">Datenschutz</Link></p>;
   const ibanOk = ibanValid(form.iban);
 
+  /* Angebot beim Absenden schon beendet: statt der Schritte nur der Hinweis. Am iPad ohne Link nach außen, dort übernimmt das Team. */
+  if (ended) return (
+    <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
+      <div ref={endedRef} role="alert" tabIndex={-1} className="border-2 border-[#FBFF00] bg-[#2A3133] p-5 focus:outline-none">
+        <p className="font-bold uppercase tracking-[0.12em] text-white">{endedTitle(ended.name)}</p>
+        <p className="mt-3 text-sm leading-relaxed text-white/70">{isPos ? `${endedSince(ended.end)} Bitte gib das iPad an das Team zurück.` : endedText(ended.end)} Es wurde kein Vertrag angelegt und nichts abgebucht.</p>
+        {!isPos && <Link to="/probetraining" className="campaign-button mt-5 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">Probetraining buchen</Link>}
+      </div>
+    </div>
+  );
+
   return (
     <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
+      {dryLabel && <p role="status" className="campaign-mono mb-4 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
       <div className="mb-5 flex items-end justify-between gap-4">
         <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p></div>
         <p className="campaign-mono shrink-0 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{step} von 3</p>
@@ -384,7 +505,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       <div className="space-y-3">
         {/* Am iPad auch Handy und Geburtsdatum: dort können Schritte aus Magicline übersprungen sein, der Kunde soll alles sehen, was er unterschreibt */}
         {step > 1 && <DoneCard n={1} title="Kontakt" summary={`${form.firstName} ${form.lastName} · ${form.email}${isPos ? ` · ${form.phone}` : ""}`} onEdit={() => setStep(1)} wrap={isPos} />}
-        {step > 2 && <DoneCard n={2} title="Adresse & Start" summary={`${form.street} ${form.streetNumber}, ${form.zipCode} ${form.city} · Start ${fmtDe(startToday ? today() : form.startDate)}${isPos ? ` · Geboren ${fmtDe(form.birthDate)}` : ""}`} onEdit={() => setStep(2)} wrap={isPos} />}
+        {step > 2 && <DoneCard n={2} title="Adresse & Start" summary={`${form.street} ${form.streetNumber}, ${form.zipCode} ${form.city} · Start ${later ? fmtDe(form.startDate) : `heute, ${fmtDe(today())}`}${isPos ? ` · Geboren ${fmtDe(form.birthDate)}` : ""}`} onEdit={() => setStep(2)} wrap={isPos} />}
 
         {step === 1 && (
           <div ref={stepRef} className="scroll-mt-4 space-y-4">
@@ -411,8 +532,19 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
               <Field label="PLZ" error={errors.zipCode}><Input inputMode="numeric" autoComplete="postal-code" value={form.zipCode} onChange={v => set("zipCode")(v.replace(/\D/g, "").slice(0, 5))} placeholder="50667" hasError={!!errors.zipCode} /></Field>
               <Field label="Ort" error={errors.city}><Input value={form.city} onChange={set("city")} autoComplete="address-level2" placeholder="Köln" hasError={!!errors.city} /></Field>
             </div>
-            {startToday ? <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] px-4 py-3 text-xs leading-relaxed text-white/75">Dein Vertrag startet heute, am Tag des Abschlusses.</p> : (
-            <Field label="Startdatum" error={errors.startDate} hint={isPos ? "Heute oder ein Datum deiner Wahl." : "Vorbelegt mit dem nächsten Montag, du kannst es ändern."}><Input type="date" value={form.startDate} onChange={set("startDate")} min={today()} hasError={!!errors.startDate} /></Field>
+            {/* Start: sofort oder später mit Wunschdatum bis 8 Wochen, "Deal sichern" (Boris 27.11.2026). Tarife ohne "Deal" (laterLabel, laterHint) */}
+            {onlyNow ? <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] px-4 py-3 text-xs leading-relaxed text-white/75">Dein Vertrag startet heute, am Tag des Abschlusses.</p> : (
+              <div>
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Start</p>
+                <div className="grid gap-px bg-white/15 sm:grid-cols-2" role="radiogroup" aria-label="Start">
+                  {([[false, "Sofort starten", `Heute, ${fmtLong(today())}`], [true, laterLabel, `Wunschtermin bis ${fmtLong(maxStart())}`]] as const).map(([v, t, sub]) => { const active = later === v; return (
+                    <button key={t} type="button" role="radio" aria-checked={active} onClick={() => chooseStart(v)} className={`campaign-button flex min-h-[64px] flex-col items-start justify-center p-3 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
+                      <span className="text-xs font-bold uppercase tracking-[0.08em]">{t}</span><span className={`mt-1 text-[11px] ${active ? "text-black/70" : "text-white/55"}`}>{sub}</span>
+                    </button>
+                  ); })}
+                </div>
+                {later && <div className="mt-3"><Field label="Startdatum" error={errors.startDate} hint={laterHint ? laterHint(fmtDe(maxStart())) : `Du sicherst dir den Deal heute. Erste Abbuchung zum Startdatum, spätestens ${fmtDe(maxStart())}.`}><Input type="date" value={form.startDate} onChange={set("startDate")} min={addDaysIso(today(), 1)} max={maxStart()} hasError={!!errors.startDate} className="campaign-date" /></Field></div>}
+              </div>
             )}
             <button type="button" onClick={submitStep2} className={btn}>Weiter zur Zahlung</button>
             {trust}
@@ -432,14 +564,15 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
             )}
             {payMethod === "sepa" && <Field label="IBAN" error={errors.iban} hint={ibanOk ? "IBAN geprüft" : "Wird beim Tippen geprüft"}><Input inputMode="text" autoComplete="off" value={form.iban} onChange={onIban} placeholder="DE12 3456 7890 1234 5678 90" hasError={!!errors.iban} ok={ibanOk} /></Field>}
             {payMethod === "sepa" && <Field label="Kontoinhaber" error={errors.accountHolder}><Input value={form.accountHolder} onChange={set("accountHolder")} autoComplete="name" placeholder="Max Muster" hasError={!!errors.accountHolder} /></Field>}
-            {summary && summary.length > 0 && (
+            {/* Zusammenfassung mit dem gewählten Start, auch auf Seiten ohne eigene Zeilen (/back39): der Kunde sieht den Start vor der Unterschrift */}
+            {(
               <div className="border-l-4 border-[#FBFF00] bg-[#2A3133] p-4">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Zusammenfassung</p>
-                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">{summary.map(r => <div key={r.label} className="contents"><dt className="text-white/50">{r.label}</dt><dd className="font-bold text-white">{r.value}</dd></div>)}</dl>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">{[...(summary || []).filter(r => r.label !== "Start"), { label: "Start", value: startLabel }].map(r => <div key={r.label} className="contents"><dt className="text-white/50">{r.label}</dt><dd className="font-bold text-white">{r.value}</dd></div>)}</dl>
               </div>
             )}
             {payMethod === "card" && <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] p-4 text-xs leading-relaxed text-white/70">Nach der Unterschrift geht es zu Stripe. Dort zahlst du das Abo per Karte, Apple Pay oder Google Pay, {priceLine}. Danach kommst du automatisch zurück.</p>}
-            <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? "erteilst du SKILL CGN das SEPA-Lastschriftmandat für den Beitrag alle vier Wochen von diesem Konto, akzeptierst" : "schließt du den Vertrag ab, zahlst den Beitrag alle vier Wochen per Karte über Stripe, akzeptierst"} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
+            <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? `erteilst du SKILL CGN das SEPA-Lastschriftmandat für den Beitrag ${billing} von diesem Konto, akzeptierst` : `schließt du den Vertrag ab, zahlst den Beitrag ${billing} per Karte über Stripe, akzeptierst`} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
             <div>
               <div className="mb-1.5 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Unterschrift</p><button type="button" onClick={clearSig} className="flex items-center gap-1 text-[11px] text-white/45 hover:text-white"><Eraser className="h-3 w-3" /> Löschen</button></div>
               <div className={`relative border bg-black ${sigError ? "border-[#FBFF00]" : "border-white/45"}`}>
@@ -456,8 +589,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
               </div>
             )}
             {submitHint && <p role="alert" className="flex items-start gap-2 border-l-4 border-[#FBFF00] bg-[#FBFF00]/10 px-3 py-2.5 text-sm font-bold text-[#FBFF00]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> Bitte prüfen: {submitHint}</p>}
-            <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? `Weiter zur Kartenzahlung, ${price}\u00a0€` : `Vertrag abschließen für ${price}\u00a0€`}</button>
-            <p className="text-center text-[11px] text-white/45">{isPos ? "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
+            <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? `Weiter zur Kartenzahlung, ${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}` : `Vertrag abschließen für ${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}`}</button>
+            <p className="text-center text-[11px] text-white/45">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
             {trust}
           </div>
         )}
@@ -466,7 +599,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       {idle && step >= 2 && !isPos && (
         <p className="mt-5 border-t border-white/10 pt-4 text-xs text-white/55">Hakt etwas? Schreib Boris kurz per <a href={`${WHATSAPP}?text=${encodeURIComponent("Hi Boris, ich hänge beim Start fest.")}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">WhatsApp</a>.</p>
       )}
-      {/* ViewContent, InitiateCheckout, Lead, AddPaymentInfo, Schritt2, Schritt3 feuern hier je einmal pro Sitzung; Purchase auf /danke. */}
+      {/* InitiateCheckout, Lead, AddPaymentInfo, Schritt2, Schritt3 feuern hier je einmal pro Sitzung (Tarif-Formulare: InitiateCheckout in Schritt 1, im Testmodus nichts); ViewContent auf der Seite, Purchase auf der Dankeseite. */}
     </div>
   );
 }

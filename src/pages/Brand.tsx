@@ -1,9 +1,22 @@
 import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
+import { useStart39Active, useBack39Active, useTarifeActive } from "@/lib/useCampaigns";
 
-/* Brand Book, Text 1:1 aus reference-site/brand.html */
+/* Brand Book, Text 1:1 aus reference-site/brand.html.
+   START 39 und BACK 39 enden am 30.11.2026 (src/lib/campaigns.ts): ab 1.12.2026 nennt das Brand Book beide nicht mehr als Angebot,
+   weder in Angebotsarchitektur, Layout und Anzeigen noch in der Rückholungs-Mail. Bis dahin unverändert.
+   Ab 1.12.2026 gilt die Tarifleiter GYM, SKILL, PERFORMANCE (src/config/offers.ts): Angebotsarchitektur mit den drei Tarifen, START 39 nicht
+   mehr als Einstieg, auch wenn es noch läuft (es wird dann nur noch als letzte Chance unter den Tarifen gezeigt). */
+const BACK39_MAIL = `Für ehemalige Mitglieder gibt es BACK 39. 39 € alle vier Wochen, dauerhaft, monatlich kündbar, keine Gebühr. Und einen kostenlosen 3D Scan, damit du siehst, wo du stehst.
+
+Hier geht es direkt zum Angebot: skill-studios.com/back39
+
+`;
 export default function Brand() {
   usePageMeta("Brand Book — SKILL CGN", "Das Markensystem von SKILL CGN. Farben, Schriften, Logo, Tonalität, Fotografie, Angebote, Anzeigen.", "noindex,nofollow");
+  const neu = useTarifeActive();
+  const start39 = useStart39Active() && !neu, back39 = useBack39Active();
+  const offerIntro = neu ? "Drei Tarife." : start39 ? (back39 ? "Ein Einstieg, drei Tarife, eine Rückholung." : "Ein Einstieg, drei Tarife.") : (back39 ? "Zwei Tarife, eine Rückholung." : "Zwei Tarife.");
   return (
     <>
       <Hero kick="Brand Book · Version 4 · September 2026" title={<>This is<br /><span className="text-yellow">the system.</span></>} className="!pb-12"
@@ -108,11 +121,12 @@ export default function Brand() {
         </ul>
 
         <h2>07 Angebotsarchitektur</h2>
-        <p>Ein Einstieg, drei Tarife, eine Rückholung. Mehr nicht. Jedes weitere Angebot verwässert.</p>
+        <p>{offerIntro} Mehr nicht. Jedes weitere Angebot verwässert.</p>
         <ul>
-          <li><b>START 39.</b> Der einzige Einstieg für Neukunden. 39 € je 4 Wochen, 4 Classes im Monat, monatlich kündbar, keine Gebühr. Nur online, nur Neukunden. Jede Anzeige führt hierhin.</li>
-          <li><b>SKILL Mitgliedschaft, SKILL Unlimited.</b> Zwei Tarife, zwei Laufzeiten (12 Monate oder monatlich). Der Unterschied ist die Anzahl der Classes, Scan-Rhythmus, Coach Gespräch und Parken, nie die Ausstattung.</li>
-          <li><b>BACK 39.</b> Rückholung ehemaliger Mitglieder. Gleiche Mechanik wie START 39, plus kostenloser Scan.</li>
+          {start39 && <li><b>START 39.</b> Der einzige Einstieg für Neukunden. 39 € je 4 Wochen, 4 Classes im Monat, monatlich kündbar, keine Gebühr. Nur online, nur Neukunden. Jede Anzeige führt hierhin.</li>}
+          {neu ? <li><b>GYM, SKILL, PERFORMANCE.</b> Drei Tarife, je monatlich kündbar oder 12 Monate. SKILL ist der Haupttarif. Der Unterschied ist die Zahl der Kurse, wie oft Körperscan und Gespräch mit dem Coach dran sind und Parken, nie die Ausstattung.</li>
+            : <li><b>SKILL Mitgliedschaft, SKILL Unlimited.</b> Zwei Tarife, zwei Laufzeiten (12 Monate oder monatlich). Der Unterschied ist die Anzahl der Classes, Scan-Rhythmus, Coach Gespräch und Parken, nie die Ausstattung.</li>}
+          {back39 && <li><b>BACK 39.</b> Rückholung ehemaliger Mitglieder. Gleiche Mechanik wie START 39, plus kostenloser Scan.</li>}
           <li><b>Urban Sports.</b> Zugang zu den Kursen, nicht zum Gym. Wird nie beworben, nie schlecht gemacht, immer als Weg zur Mitgliedschaft behandelt.</li>
           <li><b>Day Pass.</b> 25 € für Besucher von außerhalb, inklusive Kurs. Nicht für Kölner, die bekommen das Probetraining.</li>
         </ul>
@@ -132,7 +146,7 @@ export default function Brand() {
           <li><b>Buttons.</b> Primär Gelb mit schwarzer Schrift. Sekundär Weiß umrandet. Nie zwei gelbe Buttons nebeneinander.</li>
           <li><b>Bewegung.</b> Keine Einflug Animationen. Bewegung nur als Antwort auf eine Aktion.</li>
           <li><b>Mobil zuerst.</b> Über 80 Prozent der Besucher kommen vom Handy, meist aus Instagram. Jede Seite wird zuerst auf 390 Pixel Breite geprüft.</li>
-          <li><b>Jede Seite hat ein Ziel.</b> Startseite führt zu START 39 oder Probetraining. Nichts anderes bekommt einen gelben Button.</li>
+          <li><b>Jede Seite hat ein Ziel.</b> {start39 ? "Startseite führt zu START 39 oder Probetraining." : neu ? "Startseite führt zu SKILL oder zum Probetraining." : "Startseite führt zum Probetraining."} Nichts anderes bekommt einen gelben Button.</li>
         </ul>
 
         <h2>10 Social Media</h2>
@@ -150,10 +164,10 @@ export default function Brand() {
 
         <h2>11 Anzeigen</h2>
         <ul>
-          <li><b>Ein Angebot pro Kampagne.</b> START 39 für Neukunden. Nichts, was über Urban Sports auch zu haben ist.</li>
+          <li><b>Ein Angebot pro Kampagne.</b> {start39 && "START 39 für Neukunden. "}Nichts, was über Urban Sports auch zu haben ist.</li>
           <li><b>Nie Zugang bewerben.</b> Beworben wird Coaching, Scan, Plan, Programm. Zugang ist durch Urban Sports entwertet.</li>
           <li><b>Bezahlt vor gratis.</b> Kein Gratis Lead Formular. Wer nicht bereit ist, 39 € zu zahlen, ist kein Lead.</li>
-          <li><b>Creative.</b> Echtes Foto oder Video aus dem Studio, ein englischer Claim, Preis in Mono. Landingpage ist immer start39.</li>
+          <li><b>Creative.</b> Echtes Foto oder Video aus dem Studio, ein englischer Claim, Preis in Mono.{start39 && " Landingpage ist immer start39."}</li>
           <li><b>Messung.</b> Pixel mit Einwilligung, Kauf mit Wert. Die Wahrheit steht in Magicline, nicht im Ads Manager.</li>
         </ul>
 
@@ -183,11 +197,7 @@ beim Umzug in die Herzogstraße haben wir den Kontakt zu vielen von euch verlore
 
 Das neue Studio steht. Technogym, vier Ergometer, 3D Scan, dieselben Coaches. Ich würde dich gern wiedersehen.
 
-Für ehemalige Mitglieder gibt es BACK 39. 39 € alle vier Wochen, dauerhaft, monatlich kündbar, keine Gebühr. Und einen kostenlosen 3D Scan, damit du siehst, wo du stehst.
-
-Hier geht es direkt zum Angebot: skill-studios.com/back39
-
-Wenn du Fragen hast, antworte einfach auf diese Mail.
+${back39 ? BACK39_MAIL : ""}Wenn du Fragen hast, antworte einfach auf diese Mail.
 
 Boris
 Founder, SKILL CGN`}</div>

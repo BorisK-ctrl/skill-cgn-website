@@ -1,5 +1,5 @@
-/* Checkout-Abbrecher für /start39, /back39 und /blackweek.
-   POST { token, campaign, path, firstName, lastName, email, phone, months? }  → Lead nach Schritt 1 sichern (10-Minuten-Uhr läuft ab hier)
+/* Checkout-Abbrecher für /start39, /back39, /blackweek und die Tarife /mitgliedschaft/gym, /skill, /performance.
+   POST { token, campaign, path, firstName, lastName, email, phone, months?, value? }  → Lead nach Schritt 1 sichern (10-Minuten-Uhr läuft ab hier)
    POST { token, done: true }                                                 → Vertrag ist da, keine Mail
    GET  ?token=…                                                              → Schritt-1-Daten für die Wiederherstellung aus der Mail */
 import type { Config } from "@netlify/functions";
@@ -8,15 +8,28 @@ import { getCheckoutLead, saveCheckoutLead, type CheckoutLead } from "./lib/stor
 import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { sendContractMails } from "./lib/notify";
 import { deliverWelcome } from "./lib/welcome";
+import { tariffOfPath, tariffOfLead, knownTariff, cleanPrice, cleanMonths } from "./lib/tarife";
 
 const TOKEN = /^[a-z0-9]{16,48}$/;
-/* Abschlussseite → Kampagnenname (Lead, Vertragsmail, Meta CAPI) */
-const CAMPAIGNS = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29" } as const;
-const fallbackPrice = (path: string) => (path === "/blackweek" ? 29 : 39);
+/* Abschlussseite → Kampagnenname (Lead, Vertragsmail, Meta CAPI).
+   Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D15): Seite /mitgliedschaft/<tarif>, Kampagne und Angebot = Tarifname aus
+   src/config/offers.ts (lib/tarife.ts). Den Namen, den der Browser schickt, prüft der Server gegen die bekannten Tarife und speichert nur den
+   aus der Konfiguration. Preis nur aus dem rate-bundle (Feld value), ohne Ersatzpreis. */
+const CAMPAIGNS = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29", "/cyberweek": "CYBER WEEK 29" } as const;
+/* Ersatzpreis nur für die alten Aktionen (Black Week 29 €, START 39 und BACK 39 39 €), nie für die Tarife */
+const fallbackPrice = (path: string) => (path === "/blackweek" || path === "/cyberweek" ? 29 : 39);
+/** Monatsbeitrag für Mails und Meta: Tarife nur aus dem Browser (rate-bundle) oder aus Schritt 1, sonst keiner. Alte Aktionen wie bisher. */
+const priceOf = (l: CheckoutLead, value: unknown): number | undefined =>
+  tariffOfLead(l) ? cleanPrice(value) ?? cleanPrice(l.price) : Number(value) > 0 ? Number(value) : fallbackPrice(l.path);
+/** Hinweis ins Protokoll, wenn der Browser einen anderen Namen schickt als den Tarif der Seite (keine Personendaten) */
+const checkName = (token: string, sent: unknown, tariff: { key: string; name: string }) => {
+  if (sent != null && sent !== "" && knownTariff(sent)?.key !== tariff.key) console.log(`checkout-lead ${token}: Angebot "${offerOf(sent) || "?"}" passt nicht zu ${tariff.name}, gespeichert wird ${tariff.name}`);
+};
 /* Echte Seite und echtes Angebot: /checkout läuft im Datensatz unter START 39 (Erinnerungslink, Meta). Für Teammail, Willkommensmail und Tagesbericht.
    Beim Abschluss gilt, was der Browser dann schickt: über die Erinnerung (Link auf /start39) oder nach Angebotswechsel ist es ein anderes als in Schritt 1. */
-const PAGES = ["/start39", "/back39", "/blackweek", "/checkout"];
-const pageOf = (p: unknown) => (PAGES.includes(String(p)) ? String(p) : undefined);
+const PAGES = ["/start39", "/back39", "/blackweek", "/cyberweek", "/checkout"];
+/* Tarif-Formulare als /mitgliedschaft/<tarif> (klein, ohne Schrägstrich am Ende) */
+const pageOf = (p: unknown) => { const t = tariffOfPath(p); return t ? `/mitgliedschaft/${t.key}` : PAGES.includes(String(p)) ? String(p) : undefined; };
 const offerOf = (o: unknown) => String(o ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
 
 export default async (req: Request) => {
@@ -46,19 +59,31 @@ export default async (req: Request) => {
     l.done = true; if (b.contractId) l.contractId = String(b.contractId).slice(0, 40);
     /* Angebot beim Abschluss (ältere Browser schicken es nicht: dann bleibt der Stand aus Schritt 1) */
     const donePage = pageOf(b.path), doneOffer = offerOf(b.offer);
-    if (donePage) { l.page = donePage; l.months = b.months === 12 ? 12 : b.months === 1 ? 1 : undefined; }
-    if (doneOffer) l.offer = doneOffer;
+    /* Tarif: Seite, Angebot und Kampagne aus der Konfiguration, Laufzeit wie beim Abschluss gewählt (Schalter auf der Seite) */
+    const doneTariff = tariffOfPath(b.path) ?? (donePage ? null : tariffOfLead(l));
+    if (doneTariff) {
+      checkName(l.token, b.offer, doneTariff);
+      l.page = `/mitgliedschaft/${doneTariff.key}`; l.campaign = doneTariff.name; l.offer = doneTariff.name;
+      const m = cleanMonths(b.months); if (m) l.months = m;
+    } else {
+      if (donePage) { l.page = donePage; l.months = b.months === 12 ? 12 : b.months === 1 ? 1 : undefined; }
+      if (doneOffer) l.offer = doneOffer;
+    }
     const offerName = l.offer || l.campaign;
+    /* Monatsbeitrag: Tarife nur aus dem rate-bundle (kein Ersatzpreis, fehlt er, nennen die Mails keinen), alte Aktionen wie bisher */
+    const price = priceOf(l, b.value);
+    if (doneTariff && price) l.price = price;
     /* SEPA-Weg (Vertrag im Browser angelegt): "Neuer Vertrag" ans Team und Willkommensmail, nur beim ersten Abschluss-Aufruf */
     if (firstDone && l.contractId) {
-      const mails = await sendContractMails({ firstName: l.firstName, lastName: l.lastName, email: l.email, phone: l.phone, customerNumber: String(b.customerNumber || l.customerNumber || "").slice(0, 20) || undefined, contractId: l.contractId, offerName, price: Number(b.value) > 0 ? Number(b.value) : fallbackPrice(l.path), startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? String(b.startDate) : undefined, payment: "sepa", months: l.months, token: l.token,
+      const mails = await sendContractMails({ firstName: l.firstName, lastName: l.lastName, email: l.email, phone: l.phone, customerNumber: String(b.customerNumber || l.customerNumber || "").slice(0, 20) || undefined, contractId: l.contractId, offerName, price, startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? String(b.startDate) : undefined, payment: "sepa", months: l.months, token: l.token,
         source: l.utm, consent: typeof b.consent === "string" ? b.consent : "", reminded: !!l.mailedAt }).catch(e => { console.log("contract mail error", String(e)); return { staff: false, customer: false }; });
-      /* Ein Paket (Issue #2): eine Willkommensmail mit Vertrag und SEPA-Mandat als PDF. Kurzes Zeitbudget, sonst übernimmt checkout-reminder. */
-      const price = Number(b.value) > 0 ? Number(b.value) : fallbackPrice(l.path);
+      /* Ein Paket (Issue #2): eine Willkommensmail mit Vertrag und SEPA-Mandat als PDF. Kurzes Zeitbudget, sonst übernimmt checkout-reminder.
+         price 0 = unbekannt (nur Tarife ohne Preis aus dem rate-bundle): dann nennt die Mail keinen Betrag. */
+      const welcomePrice = price ?? 0;
       const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? String(b.startDate) : undefined;
       const cid = Number(b.customerId);
-      l.welcome = { pendingSince: new Date().toISOString(), ...(cid > 0 ? { customerId: cid } : {}), input: { offerName, price, startDate } };
-      const welcome = await deliverWelcome(l, { firstName: l.firstName, email: l.email, contractId: l.contractId, offerName, price, startDate, months: l.months }, { budgetMs: 4000 })
+      l.welcome = { pendingSince: new Date().toISOString(), ...(cid > 0 ? { customerId: cid } : {}), input: { offerName, price: welcomePrice, startDate } };
+      const welcome = await deliverWelcome(l, { firstName: l.firstName, email: l.email, contractId: l.contractId, offerName, price: welcomePrice, startDate, months: l.months }, { budgetMs: 4000 })
         .catch(e => { console.log("welcome error", String(e)); return "pending" as const; });
       (l as any).mails = { at: new Date().toISOString(), ...mails, welcome };
       console.log(`checkout-lead done ${l.token} Vertrag ${l.contractId}: mail staff=${mails.staff} willkommen=${welcome}`);
@@ -66,9 +91,10 @@ export default async (req: Request) => {
     /* Meta Conversions API: nur mit bestätigter Vertragsnummer, nur einmal, nur mit Cookie-Zustimmung
        (META_CAPI_ALWAYS=true sendet auch ohne, nachdem die Datenschutzerklärung den Hinweis enthält). */
     const consentOk = b.consent === "accepted" || process.env.META_CAPI_ALWAYS === "true";
-    if (l.contractId && !already && capiConfigured() && consentOk) {
+    /* Tarife: value = Monatsbeitrag aus dem rate-bundle, content_name = Tarifname (wie der Browser auf /mitgliedschaft/danke). Ohne Preis kein Purchase. */
+    if (l.contractId && !already && capiConfigured() && consentOk && price) {
       try {
-        const res = await sendPurchase({ eventId: l.contractId, value: Number(b.value) > 0 ? Number(b.value) : fallbackPrice(l.path), contentName: l.campaign, sourceUrl: String(b.sourceUrl || "https://skill-studios.com" + l.path).slice(0, 300),
+        const res = await sendPurchase({ eventId: l.contractId, value: price, contentName: l.campaign, sourceUrl: String(b.sourceUrl || "https://skill-studios.com" + l.path).slice(0, 300),
           email: l.email, phone: l.phone, firstName: l.firstName, lastName: l.lastName, zip: b.zip ? String(b.zip) : undefined, city: b.city ? String(b.city) : undefined,
           clientIp: req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: req.headers.get("user-agent") || undefined,
           fbp: b.fbp ? String(b.fbp).slice(0, 100) : undefined, fbc: b.fbc ? String(b.fbc).slice(0, 200) : undefined });
@@ -76,7 +102,7 @@ export default async (req: Request) => {
         console.log(`meta-capi Purchase ${l.contractId}: ${res.sent ? "gesendet" : "nicht gesendet"} ${res.status || ""} ${res.skipped || res.body || ""}`);
       } catch (e) { l.capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; console.log("meta-capi Fehler", String(e)); }
     } else if (l.contractId && !already) {
-      l.capi = { at: new Date().toISOString(), sent: false, note: !capiConfigured() ? "META_CAPI_TOKEN fehlt" : !consentOk ? "keine Cookie-Zustimmung" : "übersprungen" };
+      l.capi = { at: new Date().toISOString(), sent: false, note: !capiConfigured() ? "META_CAPI_TOKEN fehlt" : !consentOk ? "keine Cookie-Zustimmung" : !price ? "kein Preis aus dem rate-bundle" : "übersprungen" };
     }
     await saveCheckoutLead(l);
     return json({ ok: true, capi: l.capi?.sent ?? false });
@@ -87,8 +113,10 @@ export default async (req: Request) => {
     if (!l) return json({ error: "Unbekanntes Token" }, 404);
     const c = b.card;
     if (!c.rateBundleTermId || !c.startDate || !c.dob || !c.signatureSvgBase64) return json({ error: "Vertragsdaten unvollständig" }, 400);
+    /* Tarife (Kartenweg derzeit aus): Name aus der Konfiguration, Preis nur aus dem rate-bundle, 0 = unbekannt */
+    const cardTariff = tariffOfLead(l);
     l.card = { rateBundleTermId: Number(c.rateBundleTermId), startDate: String(c.startDate).slice(0, 10), dob: String(c.dob).slice(0, 10), street: String(c.street || "").slice(0, 120), houseNumber: String(c.houseNumber || "").slice(0, 20), zip: String(c.zip || "").slice(0, 10), city: String(c.city || "").slice(0, 80),
-      signatureSvgBase64: String(c.signatureSvgBase64).slice(0, 200000), price: Number(c.price) || fallbackPrice(l.path), offerName: String(c.offerName || l.campaign).slice(0, 40), sourceUrl: String(c.sourceUrl || "").slice(0, 300), fbp: c.fbp ? String(c.fbp).slice(0, 100) : undefined, fbc: c.fbc ? String(c.fbc).slice(0, 200) : undefined, savedAt: new Date().toISOString() };
+      signatureSvgBase64: String(c.signatureSvgBase64).slice(0, 200000), price: cardTariff ? cleanPrice(c.price) ?? cleanPrice(l.price) ?? 0 : Number(c.price) || fallbackPrice(l.path), offerName: cardTariff ? cardTariff.name : String(c.offerName || l.campaign).slice(0, 40), sourceUrl: String(c.sourceUrl || "").slice(0, 300), fbp: c.fbp ? String(c.fbp).slice(0, 100) : undefined, fbc: c.fbc ? String(c.fbc).slice(0, 200) : undefined, savedAt: new Date().toISOString() };
     await saveCheckoutLead(l);
     return json({ ok: true });
   }
@@ -101,12 +129,18 @@ export default async (req: Request) => {
   }
   const email = normEmail(String(b.email || ""));
   const firstName = String(b.firstName || "").trim().slice(0, 80), lastName = String(b.lastName || "").trim().slice(0, 80), phone = String(b.phone || "").trim().slice(0, 40);
-  const path = (Object.keys(CAMPAIGNS).includes(b.path) ? b.path : "/start39") as keyof typeof CAMPAIGNS;
-  const campaign = CAMPAIGNS[path];
+  /* Tarif-Formular: Pfad, Kampagne und Angebot aus der Konfiguration (lib/tarife.ts), sonst die alten Aktionen wie bisher */
+  const tariff = tariffOfPath(b.path);
+  const legacyPath = (Object.keys(CAMPAIGNS).includes(b.path) ? b.path : "/start39") as keyof typeof CAMPAIGNS;
+  const path = tariff ? `/mitgliedschaft/${tariff.key}` : legacyPath;
+  const campaign = tariff ? tariff.name : CAMPAIGNS[legacyPath];
   if (!firstName || !validEmail(email)) return json({ error: "Bitte Vorname und E-Mail angeben" }, 400);
+  if (tariff) checkName(token, b.offer, tariff);
   const existing = await getCheckoutLead(token);
-  const page = pageOf(b.path) || existing?.page, offer = offerOf(b.offer) || existing?.offer;
-  const lead: CheckoutLead = { token, campaign, path, ...(page ? { page } : {}), ...(offer ? { offer } : {}), ...(existing?.maxStep ? { maxStep: existing.maxStep } : {}), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : undefined, createdAt: existing?.createdAt || new Date().toISOString(), done: false, mailedAt: existing?.mailedAt,
+  const page = pageOf(b.path) || existing?.page, offer = tariff ? tariff.name : offerOf(b.offer) || existing?.offer;
+  /* Monatsbeitrag aus dem rate-bundle für die Erinnerung (Tarife), nie ein Ersatzpreis */
+  const price = cleanPrice(b.value) ?? existing?.price;
+  const lead: CheckoutLead = { token, campaign, path, ...(page ? { page } : {}), ...(offer ? { offer } : {}), ...(price ? { price } : {}), ...(existing?.maxStep ? { maxStep: existing.maxStep } : {}), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : undefined, createdAt: existing?.createdAt || new Date().toISOString(), done: false, mailedAt: existing?.mailedAt,
     leadUuid: /^[0-9a-f-]{36}$/i.test(String(b.leadUuid || "")) ? String(b.leadUuid) : existing?.leadUuid, customerNumber: String(b.customerNumber || existing?.customerNumber || "").slice(0, 20), utm: String(b.utm || existing?.utm || "").slice(0, 200) };
   await saveCheckoutLead(lead);
   return json({ ok: true });

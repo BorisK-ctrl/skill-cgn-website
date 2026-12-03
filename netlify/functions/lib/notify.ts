@@ -64,11 +64,30 @@ export async function sendCancelMail(b: Booking) {
 
 /* Abbrecher-Mail nach Schritt 1 ohne Vertrag. Absender info@, Link stellt die Sitzung per Token in Schritt 2 wieder her. */
 import type { CheckoutLead } from "./store";
+import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, TARIFF_TEXT } from "./tarife";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
-const isGymOnly = (offer: string) => /BLACK WEEK|GYM ONLY/i.test(offer);
+const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offer);
+/** Erinnerung mit Black-Week-Inhalt? Tarife (lib/tarife.ts tariffOfLead) haben eigenen Inhalt, alles andere bekommt den Inhalt von START 39
+ *  bzw. BACK 39 (checkout-reminder.mts prüft das Ende der Angebote). */
+export const reminderIsBlackWeek = (campaign: string) => isGymOnly(campaign);
 interface ReminderContent { subject: string; preheader: string; kicker: string; product: string; price: string; per: string; points: string[]; deadline?: string }
-export function reminderContent(campaign: string, firstName: string): ReminderContent {
+/** Was die Erinnerung über den Datensatz wissen muss. path und page zeigen den Tarif, price und months kommen aus Schritt 1. */
+export type ReminderLead = Pick<CheckoutLead, "campaign" | "firstName"> & Partial<Pick<CheckoutLead, "path" | "page" | "price" | "months">>;
+export function reminderContent(l: ReminderLead): ReminderContent {
+  const { campaign, firstName } = l;
+  /* Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
+     (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist. */
+  const tariff = tariffOfLead(l);
+  if (tariff) {
+    const price = cleanPrice(l.price), term = termText(l.months);
+    return {
+      subject: `${firstName}, deine Mitgliedschaft ${tariff.name} ist noch offen`,
+      preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
+      kicker: tariff.claim, product: tariff.name, price: price ? euro(price) : "", per: price ? TARIFF_TEXT.perMonth : "",
+      points: [...tariff.items, ...(term ? [`${l.months === 12 ? `${term} Laufzeit` : term}.`] : [])],
+    };
+  }
   if (isGymOnly(campaign)) return {
     subject: `${firstName}, dein Gym Only für 29 € ist noch offen`,
     preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig, nur bis 30.11.",
@@ -84,17 +103,19 @@ export function reminderContent(campaign: string, firstName: string): ReminderCo
     points: ["Gym und 4 Classes je 4 Wochen", "3D Scan zum Start, Plan mit deinem Namen", "Dusche, Getränke, Handtuch", "Monatlich kündbar, keine Aufnahmegebühr"],
   };
 }
-export const reminderPriceLine = (campaign: string) => { const c = reminderContent(campaign, ""); return `${c.product} für ${c.price} ${c.per}`; };
-export function reminderHtml(l: Pick<CheckoutLead, "campaign" | "firstName" | "path" | "token"> & { abandonedStep?: number }) {
-  const c = reminderContent(l.campaign, l.firstName);
-  const link = `${SITE}${l.path}?resume=${encodeURIComponent(l.token)}`;
+export const reminderPriceLine = (l: ReminderLead) => { const c = reminderContent({ ...l, firstName: "" }); return c.price ? `${c.product} für ${c.price} ${c.per}` : c.product; };
+export function reminderHtml(l: ReminderLead & Pick<CheckoutLead, "path" | "token"> & { abandonedStep?: number }) {
+  const c = reminderContent(l);
+  /* Tarife zurück aufs Formular des Tarifs (bei 12 Monaten mit ?laufzeit=12), dort lädt ?resume= die Daten aus Schritt 1 (src/lib/useResume.ts) */
+  const tariff = tariffOfLead(l), target = tariff ? tariffFormPath(tariff, l.months) : l.path;
+  const link = `${SITE}${target}${target.includes("?") ? "&" : "?"}resume=${encodeURIComponent(l.token)}`;
   const check = (t: string) => `<tr><td width="26" valign="top" style="padding:5px 0;font-family:${F_TEXT};font-weight:700;color:#FBFF00">✓</td><td style="padding:5px 0;font-family:${F_TEXT};font-size:15px;color:#fff">${t}</td></tr>`;
   const html = wrap(`<p style="margin:0 0 14px;font-family:${F_MONO};font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#FBFF00">${c.kicker}</p>
-<h1 style="margin:0 0 14px;font-family:${F_DISPLAY};font-weight:400;font-size:46px;line-height:0.95;letter-spacing:0.5px;text-transform:uppercase;color:#fff">Fast geschafft,<br><span style="color:#FBFF00">${l.firstName}.</span></h1>
+<h1 style="margin:0 0 14px;font-family:${F_DISPLAY};font-weight:400;font-size:46px;line-height:0.95;letter-spacing:0.5px;text-transform:uppercase;color:#fff">Fast geschafft,<br><span style="color:#FBFF00">${esc(l.firstName)}.</span></h1>
 <p style="margin:0 0 24px;color:#d4d8d9">${(l.abandonedStep || 0) >= 3 ? "Du bist kurz vor der Unterschrift stehen geblieben." : "Du hast deinen Abschluss gestartet, aber noch nicht beendet."} Deine Angaben sind gespeichert, du machst genau dort weiter, wo du aufgehört hast.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#2A3133;border-left:6px solid #FBFF00"><tr><td style="padding:20px 22px">
 <p style="margin:0;font-family:${F_MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#9aa3a6">${c.product}</p>
-<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px;line-height:1;color:#FBFF00">${c.price} <span style="font-family:${F_MONO};font-size:13px;letter-spacing:1px;color:#fff">${c.per}</span></p>
+${c.price ? `<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px;line-height:1;color:#FBFF00">${c.price} <span style="font-family:${F_MONO};font-size:13px;letter-spacing:1px;color:#fff">${c.per}</span></p>` : `<div style="height:12px"></div>`}
 <table role="presentation" cellpadding="0" cellspacing="0">${c.points.map(check).join("")}</table>
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:26px 0 10px"><tr><td align="center" bgcolor="#FBFF00" style="background:#FBFF00">
@@ -148,8 +169,19 @@ export async function sendSalesReport(subject: string, html: string, text: strin
 }
 
 /* ---------- Mitgliedschaft: "Neuer Vertrag" ans Team (Willkommensmail: lib/welcome.ts) ---------- */
-/* source: Quelle aus dem Browser (lib/events.ts landingSource), consent: Cookie-Wahl beim Abschluss, reminded: Erinnerungsmail war vorher raus */
-export interface ContractMail { firstName: string; lastName: string; email: string; phone: string; customerNumber?: string; contractId: string; offerName: string; price: number; startDate?: string; payment: "sepa" | "card" | "express"; months?: number; token?: string; source?: string; consent?: string; reminded?: boolean }
+/* source: Quelle aus dem Browser (lib/events.ts landingSource), consent: Cookie-Wahl beim Abschluss, reminded: Erinnerungsmail war vorher raus.
+   price: Monatsbeitrag aus dem rate-bundle. Bei den Tarifen fehlt er nur, wenn der Browser keinen geschickt hat, dann steht kein Betrag da. */
+export interface ContractMail { firstName: string; lastName: string; email: string; phone: string; customerNumber?: string; contractId: string; offerName: string; price?: number; startDate?: string; payment: "sepa" | "card" | "express"; months?: number; token?: string; source?: string; consent?: string; reminded?: boolean }
+/** Zeilen zum Angebot. Tarife GYM, SKILL, PERFORMANCE (D15): Name gegen die bekannten Tarife geprüft, Tarif und Laufzeit aus
+ *  src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile. */
+function offerRows(c: ContractMail): string {
+  const row = (k: string, v: string) => `<tr><td style="padding:4px 12px 4px 0;color:#888">${k}</td><td>${v}</td></tr>`;
+  const tariff = knownTariff(c.offerName);
+  if (!tariff) return row("Angebot", `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}, ${c.price} € alle vier Wochen`);
+  const price = cleanPrice(c.price);
+  return row("Tarif", `<strong>${tariff.name}</strong>`) + "\n" + row("Laufzeit", termText(c.months) || "nicht übermittelt, bitte in Magicline prüfen") + "\n"
+    + row("Preis", price ? `${euro(price)} ${TARIFF_TEXT.perMonth}` : "nicht übermittelt, bitte in Magicline prüfen");
+}
 export async function sendContractMails(c: ContractMail) {
   const pay = c.payment === "sepa" ? "SEPA-Lastschrift (Magicline)" : c.payment === "express" ? "Stripe-Abo (Apple Pay / Google Pay)" : "Stripe-Abo (Karte / Wallet)";
   const start = c.startDate ? new Date(c.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
@@ -158,13 +190,14 @@ export async function sendContractMails(c: ContractMail) {
   /* Ohne Zustimmung meldet checkout-lead den Kauf nicht an Meta (außer META_CAPI_ALWAYS=true) */
   const blind = process.env.META_CAPI_ALWAYS === "true" ? "" : " (Server meldet den Kauf nicht an Meta)";
   const cookies = c.consent === undefined ? "" : c.consent === "accepted" ? "zugestimmt" : (c.consent === "denied" ? "abgelehnt" : "nicht gewählt") + blind;
-  const staff = await send(STAFF_EMAIL, `Neuer Vertrag: ${c.firstName} ${c.lastName} — ${c.offerName}`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer Vertrag</h1>
+  const offerName = knownTariff(c.offerName)?.name ?? c.offerName;
+  const staff = await send(STAFF_EMAIL, `Neuer Vertrag: ${c.firstName} ${c.lastName} — ${offerName}`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer Vertrag</h1>
 <table style="border-collapse:collapse;color:#fff;font-size:14px">
-<tr><td style="padding:4px 12px 4px 0;color:#888">Angebot</td><td><strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}, ${c.price} € alle vier Wochen</td></tr>
-<tr><td style="padding:4px 12px 4px 0;color:#888">Name</td><td><strong>${c.firstName} ${c.lastName}</strong></td></tr>
-<tr><td style="padding:4px 12px 4px 0;color:#888">E-Mail</td><td>${c.email || "—"}</td></tr>
-<tr><td style="padding:4px 12px 4px 0;color:#888">Telefon</td><td>${c.phone || "—"}</td></tr>
-<tr><td style="padding:4px 12px 4px 0;color:#888">Magicline</td><td>Vertrag ${c.contractId}${c.customerNumber ? `, Kunde ${c.customerNumber}` : ""}</td></tr>
+${offerRows(c)}
+<tr><td style="padding:4px 12px 4px 0;color:#888">Name</td><td><strong>${esc(`${c.firstName} ${c.lastName}`)}</strong></td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#888">E-Mail</td><td>${esc(c.email || "—")}</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#888">Telefon</td><td>${esc(c.phone || "—")}</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#888">Magicline</td><td>Vertrag ${esc(c.contractId)}${c.customerNumber ? `, Kunde ${esc(c.customerNumber)}` : ""}</td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">Start</td><td>${start || "—"}</td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">Zahlung</td><td>${pay}</td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">Quelle</td><td>${source}</td></tr>
@@ -178,7 +211,7 @@ ${cookies ? `<tr><td style="padding:4px 12px 4px 0;color:#888">Cookies</td><td>$
 /* ---------- Zahlung bei Stripe eingegangen, Magicline-Vertrag nicht angelegt: dringender Hinweis ans Team, Zwischenbescheid an den Kunden ---------- */
 export async function sendContractFailedMails(c: Omit<ContractMail, "contractId"> & { error: string; stripe?: { sessionId?: string; subscriptionId?: string; customerId?: string } }) {
   const staff = await send(STAFF_EMAIL, `DRINGEND: Zahlung da, kein Vertrag — ${c.firstName} ${c.lastName} (${c.offerName})`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Zahlung eingegangen, Vertrag fehlt</h1>
-<p>Stripe hat die Zahlung für <strong>${c.offerName}</strong> (${c.price} €) bestätigt, Magicline hat den Vertrag abgelehnt. Bitte den Vertrag von Hand in Magicline anlegen.</p>
+<p>Stripe hat die Zahlung für <strong>${c.offerName}</strong>${c.price ? ` (${c.price} €)` : ""} bestätigt, Magicline hat den Vertrag abgelehnt. Bitte den Vertrag von Hand in Magicline anlegen.</p>
 <table style="border-collapse:collapse;color:#fff;font-size:14px">
 <tr><td style="padding:4px 12px 4px 0;color:#888">Name</td><td><strong>${c.firstName} ${c.lastName}</strong></td></tr>
 <tr><td style="padding:4px 12px 4px 0;color:#888">E-Mail</td><td>${c.email || "—"}</td></tr>

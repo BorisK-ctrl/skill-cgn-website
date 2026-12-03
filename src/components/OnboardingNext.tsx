@@ -3,6 +3,9 @@
  * Termin direkt auf der Seite (OnboardingBooking, live aus unseren Google-Kalendern, 90 Minuten). Ist die Anbindung nicht eingerichtet:
  * Google-Terminplan (VITE_ONBOARDING_BOOKING_URL, eingebettet), sonst derselbe Kalender mit Wunschterminen (ProbetrainingBooking kind="onboarding",
  * Team bestätigt per Mail, Boris 19.11.2026: Kalender statt WhatsApp). WhatsApp nur noch, wenn auch der nicht lädt.
+ * Dankeseite der Tarife GYM, SKILL, PERFORMANCE (src/pages/MitgliedschaftDanke.tsx): gleiche Buchung, aber als Scan-Termin (title,
+ * expectTitle) und mit eigener Liste ohne Trainingsplan (expect), den die neuen Tarife nicht nennen. Ohne diese Props alles wie bisher.
+ * noTrack (Dankeseite im Testmodus): der Knopf zur App misst nichts.
  */
 import { useState, type ReactNode } from "react";
 import { CalendarCheck, MessageCircle, ScanLine, Watch, ClipboardList, Dumbbell, Shirt, Footprints, ExternalLink, Smartphone, ArrowRight } from "lucide-react";
@@ -12,16 +15,18 @@ import OnboardingBooking from "@/components/OnboardingBooking";
 import ProbetrainingBooking from "@/components/ProbetrainingBooking";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
-const EXPECT = [
+export interface ExpectItem { icon: typeof ScanLine; t: string; d: string }
+const EXPECT: readonly ExpectItem[] = [
   { icon: ScanLine, t: "3D-Körperscan und Assessment", d: "Dein Startpunkt in Zahlen: Muskeln, Körperfett, Haltung." },
   { icon: Watch, t: "Dein Bändchen", d: "Damit kommst du ab dem Tag jederzeit ins Gym." },
   { icon: ClipboardList, t: "Dein Trainingsplan", d: "Wir erstellen ihn für dich, passend zu deinem Scan und deinem Ziel." },
   { icon: Dumbbell, t: "Einweisung, dann geht's los", d: "Wir zeigen dir Geräte und Ablauf. Danach startest du durch." },
-] as const;
+];
 
 /** booking: anderes Buchungs-Widget statt OnboardingBooking (offene Seite /onboarding ohne persönlichen Link), bekommt den letzten Rückfall
  *  (Google-Terminplan oder WhatsApp) und onBooked */
-export default function OnboardingNext({ waText, checkoutToken, contractId, token, booking }: { waText: string; checkoutToken?: string; contractId?: string; token?: string; booking?: (fallback: ReactNode, onBooked: (b: boolean) => void) => ReactNode }) {
+/** title: zweite Zeile der Überschrift, Standard "Onboarding-Termin.". expectTitle und expect: Überschrift und Liste "Das erwartet dich". */
+export default function OnboardingNext({ waText, checkoutToken, contractId, token, booking, title = "Onboarding-Termin.", expectTitle = "Das erwartet dich beim Onboarding", expect = EXPECT, noTrack = false }: { waText: string; checkoutToken?: string; contractId?: string; token?: string; booking?: (fallback: ReactNode, onBooked: (b: boolean) => void) => ReactNode; title?: string; expectTitle?: string; expect?: readonly ExpectItem[]; noTrack?: boolean }) {
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const [booked, setBooked] = useState(false);
   const embed = ONBOARDING_BOOKING_URL ? ONBOARDING_BOOKING_URL + (ONBOARDING_BOOKING_URL.includes("?") ? "&" : "?") + "gv=true" : "";
@@ -46,14 +51,14 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
   return (
     <section className="mt-12 min-w-0" aria-labelledby="onboarding-h">
       <p className={kicker}>{booked ? "Gebucht" : "Dein nächster Schritt"}</p>
-      <h2 id="onboarding-h" className="campaign-display mt-3 text-5xl uppercase leading-[0.88] md:text-6xl">{booked ? "Dein" : "Buch deinen"}<br /><span className="text-[#FBFF00]">Onboarding-Termin.</span></h2>
+      <h2 id="onboarding-h" className="campaign-display mt-3 text-5xl uppercase leading-[0.88] md:text-6xl">{booked ? "Dein" : "Buch deinen"}<br /><span className="text-[#FBFF00]">{title}</span></h2>
       <p className="mt-4 text-base leading-relaxed text-white/75">90 Minuten mit Coach, bei uns in der Herzogstraße. Danach trainierst du, wann es dir passt.</p>
 
       {booking ? booking(lastResort, setBooked) : <OnboardingBooking token={token} checkoutToken={checkoutToken} contractId={contractId} waText={waText} fallback={fallback} onBooked={setBooked} />}
 
-      <p className={`${kicker} mt-12`}>Das erwartet dich beim Onboarding</p>
+      <p className={`${kicker} mt-12`}>{expectTitle}</p>
       <ol className="mt-4 grid gap-px bg-white/15">
-        {EXPECT.map(({ icon: Icon, t, d }, i) => (
+        {expect.map(({ icon: Icon, t, d }, i) => (
           <li key={t} className="flex items-start gap-4 bg-black px-4 py-4">
             <span className="campaign-display w-8 shrink-0 text-3xl leading-none text-[#FBFF00]">0{i + 1}</span>
             <span className="min-w-0"><span className="flex items-center gap-2 text-base font-bold text-white"><Icon className="h-4 w-4 shrink-0 text-[#FBFF00]" />{t}</span><span className="mt-1 block text-sm leading-relaxed text-white/65">{d}</span></span>
@@ -73,7 +78,7 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
         <p className={kicker}>Deine App</p>
         <p className="mt-3 flex items-start gap-3 text-base font-bold text-white"><Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Lade dir unsere App von Technogym herunter.</p>
         <p className="mt-2 text-sm leading-relaxed text-white/70">Am besten gleich, dann ist zum Onboarding alles startklar.</p>
-        <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("cta_app_danke")} className="campaign-button mt-4 flex min-h-14 w-full items-center justify-center gap-2 border-2 border-[#FBFF00] px-4 text-sm font-bold uppercase tracking-[0.1em] text-[#FBFF00] hover:bg-[#FBFF00] hover:text-black">App herunterladen <ArrowRight className="h-4 w-4 shrink-0" /></a>
+        <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" onClick={() => { if (!noTrack) trackCta("cta_app_danke"); }} className="campaign-button mt-4 flex min-h-14 w-full items-center justify-center gap-2 border-2 border-[#FBFF00] px-4 text-sm font-bold uppercase tracking-[0.1em] text-[#FBFF00] hover:bg-[#FBFF00] hover:text-black">App herunterladen <ArrowRight className="h-4 w-4 shrink-0" /></a>
       </div>
     </section>
   );

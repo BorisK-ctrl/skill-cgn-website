@@ -3,6 +3,8 @@
  * Laufzeit 12 Monate oder monatlich als Umschalter, Preis wechselt live (rate-bundle, Fallback OFFERS). Express-Weg (Wallet) und SEPA-Weg wie bei START 39.
  * Zusammenfassung vor der Unterschrift: Tarif, Laufzeit, Preis, Classes, Parken (StartCheckout summary).
  * Alte Angebote (classic, performance, elite) und start39 leiten um. Noindex.
+ * Ab 1.12.2026 gibt es START 39 und BACK 39 nicht mehr (src/lib/campaigns.ts): ?offer=start39 führt auf /start39 mit dem Hinweis "beendet",
+ * ohne ViewContent für START 39, ?offer=back39 landet wie jeder unbekannte Wert bei der SKILL Mitgliedschaft.
  */
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -14,6 +16,7 @@ import { consent, track, CONSENT_EVENT, openCookieSettings } from "@/lib/pixel";
 import { OFFERS, WHATSAPP, type OfferKey } from "@/lib/magicline";
 import { useRateBundles, offerBundle, offerTerm, offerPrice, fmtPrice } from "@/lib/useRateBundles";
 import { tarif, parkingLabel } from "@/lib/tarife";
+import { start39Active } from "@/lib/campaigns";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
 type Months = 1 | 12;
@@ -32,6 +35,7 @@ export default function Checkout() {
   const price = offerPrice(bundles, key, months) ?? (months === 12 ? offer.prices.year ?? offer.prices.monthly : offer.prices.monthly);
 
   useEffect(() => {
+    if (key === "start39" && !start39Active()) return; // beendet: kein ViewContent, die Seite leitet gleich auf den Hinweis
     let fired = false;
     const fire = () => { if (fired) return; fired = true; track("ViewContent", { content_name: offer.title, content_category: "Membership", value: price, currency: "EUR" }); };
     if (consent() === "accepted") fire();
@@ -85,7 +89,7 @@ export default function Checkout() {
             {[t.gym, t.classes, t.scan, t.plan, ...(t.coachTalk ? [t.coachTalk] : []), parkingLabel(t.parkingPerWeek), "Keine Gebühr"].map(b => <li key={b} className="flex items-center gap-3 text-sm font-bold text-white/90 md:text-base"><span className="flex h-5 w-5 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-3 w-3 text-black" /></span>{b}</li>)}
           </ul>
           <button type="button" onClick={toForm} className="campaign-button mt-6 flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white lg:hidden">Jetzt abschließen <ArrowDown className="h-4 w-4" /></button>
-          <p className="mt-6 text-xs leading-relaxed text-white/45">Vertragsbeginn frei wählbar. 14 Tage Widerruf beim Onlineabschluss. Fragen? <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">WhatsApp</a>. <Link to="/memberships" className="underline hover:text-white">Alle Tarife vergleichen</Link>.</p>
+          <p className="mt-6 text-xs leading-relaxed text-white/45">Sofort starten oder bis zu 8 Wochen später, Preis heute sichern. 14 Tage Widerruf beim Onlineabschluss. Fragen? <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">WhatsApp</a>. <Link to="/memberships" className="underline hover:text-white">Alle Tarife vergleichen</Link>.</p>
         </div>
 
         <section id="formular" className="mt-8 scroll-mt-4 lg:mt-0">

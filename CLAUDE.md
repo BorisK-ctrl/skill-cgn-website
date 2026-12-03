@@ -13,8 +13,8 @@ Komponenten von 21st.dev werden als Prompt eingefügt. Danach IMMER an die Token
 
 ## Fachliches
 - Verträge entstehen über die Magicline Connect API, siehe src/lib/magicline.ts. Kein Server nötig. STUDIO_ID 1210006110.
-- Angebote: start39 (Term-ID kommt live aus rate-bundle), Classic, Performance, Elite. Starter und Kraftwerk werden NICHT angezeigt.
-- Preise NIE hart codieren, immer aus rate-bundle laden (Term = Laufzeit, price, flatFees = Aktivierungsgebühr).
+- Angebote ab 1.12.2026: GYM, SKILL, PERFORMANCE aus src/config/offers.ts, Preise aus rate-bundle. START 39 (Term-ID kommt live aus rate-bundle) bis zum Ende in src/lib/campaigns.ts. Alte Tarife (Classic, Elite, Starter, Kraftwerk, SKILL Mitgliedschaft, SKILL Unlimited) werden NICHT angezeigt.
+- Preise NIE hart codieren, immer aus rate-bundle laden (Term = Laufzeit, price, flatFees = Aufnahmegebühr).
 - Probetraining: Formular -> createLead -> Redirect auf GOOGLE_BOOKING.
 - Meta Pixel nur nach Consent (src/lib/pixel.ts). Events: PageView, ViewContent (start39, probetraining), InitiateCheckout, Purchase mit value.
 - Kündigungsbutton /kuendigung mit Netlify Forms (form name="kuendigung", data-netlify).

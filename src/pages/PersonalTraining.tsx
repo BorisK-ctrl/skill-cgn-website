@@ -13,6 +13,7 @@ import { track, trackOnce } from "@/lib/pixel";
 import { trackCta, utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { SHOP_PRODUCTS, shopPrice } from "@/lib/shop";
+import { useTarifeActive } from "@/lib/useCampaigns";
 
 const WA_TEXT = "Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?";
 const WA = `${WHATSAPP}?text=${encodeURIComponent(WA_TEXT)}`;
@@ -46,7 +47,12 @@ const FAQ = [
   ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
 ] as const;
 
+/* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE, src/config/offers.ts) ohne den alten Tarifnamen */
+const FAQ_TARIFE: Record<string, string> = { "Brauche ich eine Mitgliedschaft?": "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu." };
+
 export default function PersonalTraining() {
+  const neu = useTarifeActive();
+  const faq = neu ? FAQ.map(([q, a]) => [q, FAQ_TARIFE[q] ?? a] as const) : FAQ;
   usePageMeta("Personal Training in Köln mit Boris — SKILL CGN", "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.");
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
   useEffect(() => { setTimeout(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() }), 300); }, []);
@@ -178,7 +184,7 @@ export default function PersonalTraining() {
           <p className={kicker}>Fragen</p>
           <h2 className={`mt-4 ${h2}`}>Kurz<br /><span className="text-primary">beantwortet.</span></h2>
           <dl className="mt-10 divide-y divide-foreground/10 border-y border-foreground/10">
-            {FAQ.map(([q, a]) => <div key={q} className="py-5"><dt className="text-lg font-black uppercase tracking-tight">{q}</dt><dd className="mt-2 text-foreground/70">{a}</dd></div>)}
+            {faq.map(([q, a]) => <div key={q} className="py-5"><dt className="text-lg font-black uppercase tracking-tight">{q}</dt><dd className="mt-2 text-foreground/70">{a}</dd></div>)}
           </dl>
         </div>
       </section>

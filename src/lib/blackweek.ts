@@ -1,31 +1,59 @@
 /*
- * Black Week 2026: Gym Only für 29 € alle 4 Wochen, Abschluss 18. bis 30.11.2026, nur SEPA, Vertragsstart am Abschlusstag.
+ * Black Week 2026: Gym Only für 29 € alle 4 Wochen, Abschluss 18. bis 30.11.2026, nur SEPA, Start sofort oder bis 8 Wochen später.
  * Magicline (gelesen am 18.11.2026 aus GET rate-bundle): Vertragsangebot 1215762330 "BLACK WEEK ONLY GYM 29", Laufzeit-Term 1215762340
  * (1 Monat, 29,00 € alle 4 Wochen, Verlängerung je 1 Monat, Kündigungsfrist 1 Monat), allowedPaymentChoices DIRECT_DEBIT, keine flatFees.
  * Ab 1.12. verschwinden Startseiten-Balken und Preishinweis von allein; taucht das Angebot im rate-bundle nicht mehr auf, zeigt /blackweek "beendet".
+ * Datum aus src/lib/datum.ts (in Vorschauen auch ?datum=), START 39 und BACK 39 enden am selben Tag (src/lib/campaigns.ts).
  */
 import { useEffect, useState } from "react";
-import { berlinToday } from "./blackmonth";
+import { campaignToday, previewShiftMs } from "./datum";
+import { start39Active } from "./campaigns";
+import { tarifeActive, tariffByKey, tariffPath } from "@/config/offers";
+import { useCampaignToday } from "./useCampaigns";
 
 export const BLACK_WEEK = { offer: "BLACK WEEK 29", pixelName: "ONLY GYM 29", rateBundleId: 1215762330, termId: 1215762340, price: 29, end: "2026-11-30", afterPrice: 34 } as const;
-export const blackWeekActive = (today = berlinToday()) => today <= BLACK_WEEK.end;
+export const blackWeekActive = (today = campaignToday()) => today <= BLACK_WEEK.end;
 
 /** true bis einschließlich 30.11.2026. */
 export function useBlackWeekActive(): boolean {
-  /* Startwert aus dem Datum (Prerender: Build-Datum, Browser: heute), damit nach dem 30.11. nichts kurz aufblitzt */
-  const [active, setActive] = useState(() => blackWeekActive());
-  useEffect(() => { setActive(blackWeekActive()); }, []);
-  return active;
+  /* Startwert aus dem Datum (Prerender: Build-Datum, Browser: heute), damit nach dem 30.11. nichts kurz aufblitzt.
+     Prüfung nach dem Mount, danach jede Minute und bei Rückkehr in den Tab (src/lib/useCampaigns.ts). */
+  return blackWeekActive(useCampaignToday());
 }
 
-/* Die Website wirbt immer nur für ein Angebot (Boris, 18.11.2026): bis 30.11. Black Week, danach wieder START 39 mit den bisherigen Texten.
-   Genutzt von Startseiten-Banner, Hero-Knopf, fester Leiste mobil und dem gelben Knopf in der Navigation. */
-export interface Promo { key: "blackweek" | "start39"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
+/* Die Website wirbt immer nur für ein Angebot (Boris, 18.11.2026): bis 30.11. Black Week, danach START 39, solange es läuft (src/lib/campaigns.ts).
+   START 39 endet ebenfalls am 30.11.2026 (Boris, 28.11.2026), ab 1.12. ist das Probetraining das einzige beworbene Angebot, bis die neuen Tarife kommen.
+   Genutzt von Startseiten-Banner, Hero-Knopf, fester Leiste mobil, dem gelben Knopf in der Navigation, Shop und 404-Seite.
+   line ist die Preiszeile unter dem Hero-Knopf, leer = keine Zeile (Probetraining).
+   Ab 1.12.2026 (Tarifleiter, src/config/offers.ts) wird nur SKILL beworben, mit Name und Satz, ohne Preis im Text, Ziel ist das
+   SKILL-Formular. Das ersetzt den Rückfall auf das Probetraining. START 39 steht dann, solange es läuft, nur noch als Hinweis unter den
+   Karten, im Menü und auf /start39 selbst. */
+export interface Promo { key: "cyberweek" | "blackweek" | "start39" | "probetraining" | "skill"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
 const START39_PROMO: Promo = { key: "start39", path: "/start39", formPath: "/start39#formular", label: "START 39:", banner: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr", cta: "START 39 sichern",
   line: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr · nur Neukunden", sticky: "START 39 sichern · 39 € alle vier Wochen", nav: "START 39" };
 const BLACKWEEK_PROMO: Promo = { key: "blackweek", path: "/blackweek", formPath: "/blackweek#formular", label: "Black Week:", banner: "Gym Only 29\u00a0€ alle 4 Wochen", cta: "Gym Only 29\u00a0€ sichern",
   line: "29\u00a0€ alle 4 Wochen · monatlich kündbar", sticky: "Black Week · Gym Only 29\u00a0€ sichern", nav: "Black Week", ends: BLACK_WEEK.end };
-export function usePromo(): Promo { return useBlackWeekActive() ? BLACKWEEK_PROMO : START39_PROMO; }
+/* Texte wie auf /probetraining (src/pages/Probetraining.tsx: "Kostenlos und unverbindlich", "30 Minuten mit Coach, 3D Körperscan inklusive"), ohne Preiszeile */
+const PROBETRAINING_PROMO: Promo = { key: "probetraining", path: "/probetraining", formPath: "/probetraining#buchen", label: "Kostenloses Probetraining.", banner: "30 Minuten mit Coach, 3D Körperscan inklusive.",
+  cta: "Kostenloses Probetraining", line: "", sticky: "Kostenloses Probetraining", nav: "Probetraining buchen" };
+/* SKILL ab 1.12.2026: Name und Satz aus src/config/offers.ts, Link auf das SKILL-Formular. Gibt es SKILL in Magicline (noch) nicht,
+   zeigt das Formular den Hinweis mit dem Weg zum Probetraining (src/components/TariffCards.tsx TariffFallback). */
+const SKILL = tariffByKey("skill");
+const SKILL_PROMO: Promo = { key: "skill", path: tariffPath("skill"), formPath: tariffPath("skill"), label: `${SKILL.name}.`, banner: SKILL.claim,
+  cta: `Mit ${SKILL.name} starten`, line: `${SKILL.name}. ${SKILL.claim}`, sticky: `Mit ${SKILL.name} starten`, nav: SKILL.name };
+/* Cyber Week 1. bis 6.12.2026 (Boris 30.11.): gleiches Angebot wie die Black Week (1215762330), eigene Seite /cyberweek. Beworben vor SKILL. */
+export const CYBER_DAYS = { start: "2026-12-01", end: "2026-12-06" } as const;
+export const cyberWeekDay = (today = campaignToday()) => today >= CYBER_DAYS.start && today <= CYBER_DAYS.end;
+export const useCyberWeekDay = () => cyberWeekDay(useCampaignToday());
+/* Knopf und feste Leiste ohne Preis (Prüfung 1.12.2026): auf /shop und /404 stand "GYM Only 29 € sichern" ohne "alle 4 Wochen" neben
+   Einmalpreisen, und der Betrag war fest im Code. Preis und Rhythmus zeigt die Startseite live aus dem rate-bundle direkt am Knopf
+   (Home.tsx, cyberOffer), /shop im Satz darüber. line ist hier nur der Ersatz, die Startseite baut die Zeile selbst. */
+const CYBERWEEK_PROMO: Promo = { key: "cyberweek", path: "/cyberweek", formPath: "/cyberweek#formular", label: "Cyber Week:", banner: "GYM Only 29\u00a0€ alle 4 Wochen", cta: "GYM Only sichern",
+  line: "29\u00a0€ alle 4 Wochen, monatlich kündbar, nur bis 6.12.", sticky: "Cyber Week, GYM Only sichern", nav: "Cyber Week", ends: CYBER_DAYS.end };
+export function usePromo(): Promo {
+  const today = useCampaignToday();
+  return cyberWeekDay(today) ? CYBERWEEK_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
+}
 
 /** Reguläres Gym Only (Magicline 1215471120, Term 1215471130): 34 € alle 4 Wochen, 3 Monate Mindestlaufzeit, keine Aufnahmegebühr.
  *  Kein Streichpreis (Review Issue #1): Gym Only 34 € wurde nie öffentlich angeboten, ein Vergleich wäre nach § 5 UWG angreifbar.
@@ -37,14 +65,17 @@ export function blackWeekPrices(bundles: { id: number; terms?: { price: number }
   return { now: of(BLACK_WEEK.rateBundleId, BLACK_WEEK.price), was: of(ONLY_GYM_REGULAR.rateBundleId, ONLY_GYM_REGULAR.price) };
 }
 
-/** "noch 12 Tage", "nur noch heute" bis zum Enddatum (Berliner Datum). Erst nach dem Mount, damit Prerender und Client übereinstimmen. */
+/** "noch 12 Tage", "nur noch heute" bis zum Enddatum (Berliner Datum). Erst nach dem Mount, damit Prerender und Client übereinstimmen.
+ *  Rechnet beim Tageswechsel neu (useCampaignToday) und wird leer, wenn das Angebot kein Ende mehr hat: schaltet ein offener Tab nach
+ *  Mitternacht auf das Probetraining um, bleibt kein "nur noch heute" stehen. */
 export function useDaysLeft(end?: string): string {
   const [txt, setTxt] = useState("");
+  const today = useCampaignToday();
   useEffect(() => {
-    if (!end) return;
-    const days = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(berlinToday() + "T12:00:00Z")) / 86400000);
+    if (!end) { setTxt(""); return; }
+    const days = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86400000);
     setTxt(days > 1 ? `noch ${days} Tage` : days === 1 ? "nur noch bis morgen" : days === 0 ? "nur noch heute" : "");
-  }, [end]);
+  }, [end, today]);
   return txt;
 }
 
@@ -52,7 +83,8 @@ export function useDaysLeft(end?: string): string {
 export const afterText = (was: number | string) => `Nach der Black Week kostet Gym Only ${was}\u00a0€ alle 4 Wochen mit 3 Monaten Laufzeit.`;
 
 /* Countdown /blackweek (Issue #1): Ziel 30.11.2026 23:59:59 Berliner Zeit (MEZ = UTC+1). Zeitbasis ist der Server (Date-Header einer
-   HEAD-Anfrage), die Gerätezeit nur als Ersatz. Erster Render ohne Timer (Prerender), dann jede Minute neu. Nach Ablauf: ended = true. */
+   HEAD-Anfrage), die Gerätezeit nur als Ersatz. Erster Render ohne Timer (Prerender), dann jede Minute neu. Nach Ablauf: ended = true.
+   Vorschau-Datum (src/lib/datum.ts): die Uhr läuft um die Tage bis ?datum= vor, ohne Vorschau ändert sich nichts. */
 export const BLACK_WEEK_ENDS_AT = Date.parse("2026-11-30T23:59:59+01:00");
 /* Ein Ende für alles (Boris 26.11.2026): Timer, Text und Startseiten-Banner zählen bis zum echten Angebotsende 30.11. 23:59, wie Badge und
    "Abschluss bis 30.11.2026". Vorher zählte der Timer bis Black Friday 27.11. ("Black Week endet in 1 Tag"), obwohl der Deal bis 30.11. lief:
@@ -70,7 +102,7 @@ export function useBlackWeekMsLeft(tickMs = 60000): number | null {
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
     let offset = 0, timer = 0, on = true;
-    const tick = () => { if (on) setLeft(BLACK_WEEK_ENDS_AT - (Date.now() + offset)); };
+    const tick = () => { if (on) setLeft(BLACK_WEEK_ENDS_AT - (Date.now() + offset + previewShiftMs())); };
     fetch("/", { method: "HEAD", cache: "no-store" }).then(r => { const d = Date.parse(r.headers.get("date") || ""); if (d) offset = d - Date.now(); }).catch(() => {}).finally(() => { tick(); timer = window.setInterval(tick, tickMs); });
     return () => { on = false; window.clearInterval(timer); };
   }, [tickMs]);
