@@ -45,7 +45,7 @@ export async function sendGiftBuyer(g: GiftRecord): Promise<boolean> {
   const delivery = g.delivery === "recipient"
     ? `<p>Wir schicken den Gutschein ${g.sendDate ? `am <strong>${fmtDay(g.sendDate)} um 8 Uhr</strong>` : "<strong>jetzt gleich</strong>"} an ${esc(g.recipientEmail)}. Du bekommst eine Mail, sobald ${esc(g.recipientName)} ihn einlöst.</p>`
     : g.delivery === "theke"
-      ? `<p>Deine gedruckte Karte liegt ab morgen im Umschlag an der Theke in der Herzogstraße 16-20 für dich bereit.</p>`
+      ? `<p>Deine gedruckte Karte liegt ab dem nächsten Öffnungstag im Umschlag an der Theke in der Herzogstraße 16-20 für dich bereit. ${GIFT.closedText}</p>`
       : `<p>Zum Ausdrucken oder als PDF: <a href="${giftUrl(g)}" style="color:#FBFF00">Gutschein öffnen</a>. Du bekommst eine Mail, sobald ${esc(g.recipientName)} ihn einlöst.</p>`;
   return send(g.buyerEmail, `Dein Weihnachtsgutschein für ${g.recipientName}`, wrap(`<h1 style="font-size:30px;margin:0 0 10px">Danke${first ? `, ${esc(first)}` : ""}.</h1>
 <p>Dein Geschenk ist bezahlt und fertig.</p>${voucherBlock(g)}${delivery}

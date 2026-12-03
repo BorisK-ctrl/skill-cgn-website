@@ -9,7 +9,7 @@ import { usePageMeta } from "@/lib/meta";
 import { track, trackOnce } from "@/lib/pixel";
 import { utmParams } from "@/lib/events";
 import { berlinToday } from "@/lib/datum";
-import { GIFT, GIFT_TIERS, cleanGiftText, giftSaleState, type GiftTier } from "@/lib/weihnachten";
+import { GIFT, GIFT_TIERS, cleanGiftText, giftSaleState, thekeOpen, type GiftTier } from "@/lib/weihnachten";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
@@ -18,7 +18,7 @@ type Delivery = "self" | "recipient" | "theke";
 const DELIVERY: { id: Delivery; title: string; text: string; icon: typeof Mail }[] = [
   { id: "self", title: "An mich", text: "Du bekommst den Gutschein sofort per Mail, zum Ausdrucken oder Weiterleiten.", icon: Printer },
   { id: "recipient", title: "Direkt verschicken", text: "Wir schicken ihn an den Beschenkten, sofort oder an einem Tag deiner Wahl um 8 Uhr.", icon: Mail },
-  { id: "theke", title: "Karte an der Theke", text: "Gedruckt im Umschlag, ab dem nächsten Tag zum Abholen in der Herzogstraße.", icon: Store },
+  { id: "theke", title: "Karte an der Theke", text: "Gedruckt im Umschlag, ab dem nächsten Öffnungstag zum Abholen in der Herzogstraße. Bis 22.12. bestellen, dann liegt sie vor Heiligabend bereit.", icon: Store },
 ];
 const FAQ = [
   ["Wie lange gilt der Gutschein?", `${GIFT.validity}. Am besten startet man bis ${GIFT.startRecommendedBy}, dann ist der Januar noch frisch.`],
@@ -39,6 +39,7 @@ export default function Weihnachten() {
   const [delivery, setDelivery] = useState<Delivery>("self");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [sendDate, setSendDate] = useState("2026-12-24");
+  const [theke, setTheke] = useState(true); useEffect(() => { setTheke(thekeOpen()); }, []);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [cancelled, setCancelled] = useState(false);
   useEffect(() => { setCancelled(new URLSearchParams(location.search).has("abbruch")); }, []);
   useEffect(() => { setTimeout(() => trackOnce("vc-weihnachten", "ViewContent", { content_name: GIFT.pixelName, content_category: "Gutschein", ...utmParams() }), 300); }, []);
@@ -111,7 +112,7 @@ export default function Weihnachten() {
 
         <p className={`${kicker} mt-12`}>3. Zustellung</p>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
-          {DELIVERY.map(d => { const on = delivery === d.id; const Icon = d.icon; return (
+          {DELIVERY.filter(d => d.id !== "theke" || theke).map(d => { const on = delivery === d.id; const Icon = d.icon; return (
             <button type="button" key={d.id} onClick={() => setDelivery(d.id)} aria-pressed={on} className={`campaign-button border-2 p-5 text-left ${on ? "border-[#FBFF00] bg-[#FBFF00]/5" : "border-white/15 hover:border-white/40"}`}>
               <Icon className="h-5 w-5 text-[#FBFF00]" /><p className="mt-3 font-bold">{d.title}</p><p className="mt-1 text-sm text-white/70">{d.text}</p>
             </button>); })}
@@ -128,7 +129,7 @@ export default function Weihnachten() {
           </button>
         </div>
         {err && <p role="alert" className="mt-4 border border-[#FBFF00] p-4 text-sm">{err}</p>}
-        <p className="mt-4 text-[11px] leading-relaxed text-white/50">Gutschein gültig {GIFT.validity}. Einlösung bei SKILL CGN, Herzogstraße 16-20, 50667 Köln. Keine Barauszahlung. Es gelten die <a href="/agb" className="underline">AGB</a> und die <a href="/datenschutz" className="underline">Datenschutzerklärung</a>.</p>
+        <p className="mt-4 text-[11px] leading-relaxed text-white/50">Gutschein gültig {GIFT.validity}. Einlösung bei SKILL CGN, Herzogstraße 16-20, 50667 Köln. {GIFT.closedText} Keine Barauszahlung. Es gelten die <a href="/agb" className="underline">AGB</a> und die <a href="/datenschutz" className="underline">Datenschutzerklärung</a>.</p>
       </form>
 
       <section className="border-t border-white/10 bg-[#2A3133]/40">

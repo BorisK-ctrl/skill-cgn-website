@@ -10,7 +10,7 @@ import { allowHit, getGift, saveGift, acquireLock, releaseLock, type GiftRecord 
 import { stripe, stripeConfigured } from "./lib/stripe";
 import { createLeadServer } from "./lib/connect";
 import { newGiftCode, sendGiftRedeemed } from "./lib/gift";
-import { GIFT, GIFT_TIERS, cleanGiftText, giftSaleState, normGiftCode, type GiftTier } from "../../src/lib/weihnachten";
+import { GIFT, GIFT_TIERS, cleanGiftText, giftSaleState, normGiftCode, thekeOpen, type GiftTier } from "../../src/lib/weihnachten";
 
 const pub = (g: GiftRecord) => ({ code: g.code, tier: g.tier, price: GIFT_TIERS[g.tier].price, title: GIFT_TIERS[g.tier].title, recipientName: g.recipientName, dedication: g.dedication, fromName: g.fromName, status: g.status, delivery: g.delivery, sendDate: g.sendDate || null });
 
@@ -25,6 +25,7 @@ async function checkout(req: Request) {
   if (!recipientName) return json({ error: "Für wen ist der Gutschein?", field: "recipientName" }, 400);
   if (!fromName) return json({ error: "Von wem ist der Gutschein?", field: "fromName" }, 400);
   const delivery = ["self", "recipient", "theke"].includes(b.delivery) ? b.delivery as GiftRecord["delivery"] : "self";
+  if (delivery === "theke" && !thekeOpen()) return json({ error: "Karten an der Theke gibt es nur bis 22.12. Bitte per Mail zustellen lassen.", field: "delivery" }, 400);
   let recipientEmail: string | undefined, sendDate: string | undefined;
   if (delivery === "recipient") {
     recipientEmail = normEmail(String(b.recipientEmail || ""));

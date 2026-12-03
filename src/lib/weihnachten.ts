@@ -24,7 +24,11 @@ export const GIFT = {
   dedicationMax: 200,
   nameMax: 40,
   pixelName: "Weihnachtsgutschein",
+  /** Studio zu (Boris, 3.12.2026): 24.12., 25.12., 1.1. Karte an der Theke nur bis zum Ende der Bestellfrist, damit sie vor Heiligabend abholbar ist. */
+  closedText: "Am 24.12., 25.12. und 1.1. ist das Studio geschlossen.",
+  thekeOrderUntil: "2026-12-22T23:59:59+01:00",
 } as const;
+export const thekeOpen = (now = Date.now()) => now <= Date.parse(GIFT.thekeOrderUntil);
 export const giftSaleState = (now = Date.now()): "before" | "open" | "ended" =>
   now < Date.parse(GIFT.saleStart) ? "before" : now >= Date.parse(GIFT.saleEnd) ? "ended" : "open";
 /** Emojis und Steuerzeichen raus (die Schriften im Gutschein haben keine Emojis), Leerraum glätten. */

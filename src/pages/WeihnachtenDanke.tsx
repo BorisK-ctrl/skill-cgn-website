@@ -54,7 +54,7 @@ export default function WeihnachtenDanke() {
           <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">Geschenk <span className="text-[#FBFF00]">fertig.</span></h1>
           <p className="mt-5 text-lg text-white/85">{gift.delivery === "recipient"
             ? `Wir schicken den Gutschein ${gift.sendDate ? `am ${day(gift.sendDate)} um 8 Uhr` : "jetzt gleich"} an ${gift.recipientName}. Du bekommst ihn auch per Mail.`
-            : gift.delivery === "theke" ? "Deine gedruckte Karte liegt ab morgen im Umschlag an der Theke in der Herzogstraße 16-20. Per Mail hast du ihn auch."
+            : gift.delivery === "theke" ? "Deine gedruckte Karte liegt ab dem nächsten Öffnungstag im Umschlag an der Theke in der Herzogstraße 16-20. Per Mail hast du ihn auch."
             : "Der Gutschein ist in deinem Postfach. Hier kannst du ihn direkt drucken oder als PDF speichern."}</p>
           <div className="mt-8"><GiftVoucherCard v={gift} size="md" /></div>
           <div className="mt-8 flex flex-wrap gap-3">
