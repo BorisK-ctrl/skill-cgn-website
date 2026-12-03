@@ -104,7 +104,7 @@ export default function Shop() {
           <h2 className="text-xs font-black uppercase tracking-widest text-primary mb-6">Kurse</h2>
           {grid(tickets)}
           <div className="mt-14 mb-6 flex flex-wrap items-end justify-between gap-3"><h2 className="text-xs font-black uppercase tracking-widest text-primary">Personal Training</h2><Link to="/personal-training" className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-widest text-foreground/70 hover:text-primary">Alles zum Personal Training <ArrowRight className="h-3.5 w-3.5" /></Link></div>
-          <p className="mb-6 text-sm text-foreground/55">Jede Einheit 45 Minuten 1:1 mit deinem Coach. 3D Scan, Trainingsplanung für 6 Wochen und Geld-zurück-Garantie immer inklusive. Ersten Termin direkt nach dem Kauf online wählen.</p>
+          <p className="mb-6 text-sm text-foreground/55">Jede Einheit 45 Minuten 1:1 mit deinem Coach. 3D Scan und Trainingsplanung für 6 Wochen immer inklusive, Geld-zurück-Garantie ab der 5er-Karte. Ersten Termin direkt nach dem Kauf online wählen.</p>
           {grid(pt)}
 
           <div className="sticky bottom-4 z-20 mt-12">

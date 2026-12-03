@@ -7,6 +7,8 @@
 export interface ShopProduct {
   id: string; name: string; description: string; price: number; originalPrice?: number;
   category: "trial" | "ticket" | "pass" | "pt" | "aktion"; features: string[]; popular?: boolean; oneTimeOnly?: boolean; perUnit?: string;
+  /** Personal Training: Anzahl Einheiten der Karte (Preis je Einheit und Ersparnis gegenüber dem Einzeltermin auf /personal-training) */
+  units?: number;
   paymentLink: string;
 }
 /*
@@ -31,14 +33,18 @@ export const SHOP_PRODUCTS: ShopProduct[] = [
   /* Personal Training (Stand 2026-11-29, Boris): immer 45 Min 1:1, inklusive 3D Scan und Trainingsplanung für 6 Wochen. Einzeln 110 €, 5er 500 €, 10er 900 €.
      Coaches Nic, Peter, Boris. Den ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke (Buchung live aus Google, netlify/functions/pt-book.mts).
      Geld-zurück-Garantie nur für 5er- und 10er-Karte (wie im Kleingedruckten auf /personal-training), beim Einzeltermin nicht. Entscheidung Boris offen. */
-  { id: "pt-single", name: "Einzeltermin", description: "1 × 45 Minuten 1:1", price: 11000, category: "pt", perUnit: "45 Minuten, einmalig",
+  { id: "pt-single", units: 1, name: "Einzeltermin", description: "1 × 45 Minuten 1:1", price: 11000, category: "pt", perUnit: "45 Minuten, einmalig",
     features: ["45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen"], paymentLink: PT_SINGLE_LINK },
-  { id: "pt-5er", name: "5er-Karte", description: "5 × 45 Minuten 1:1", price: 50000, category: "pt", perUnit: "100 € je Einheit à 45 Minuten",
+  { id: "pt-5er", units: 5, name: "5er-Karte", description: "5 × 45 Minuten 1:1", price: 50000, category: "pt", perUnit: "100 € je Einheit à 45 Minuten",
     features: ["5 × 45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/bJe8wPdIvgf51bq3v15EY02" },
-  { id: "pt-10er", name: "10er-Karte", description: "10 × 45 Minuten 1:1", price: 90000, category: "pt", popular: true, perUnit: "90 € je Einheit à 45 Minuten",
+  { id: "pt-10er", units: 10, name: "10er-Karte", description: "10 × 45 Minuten 1:1", price: 90000, category: "pt", popular: true, perUnit: "90 € je Einheit à 45 Minuten",
     features: ["10 × 45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen", "Erfolgsversprechen, sonst Geld zurück"], paymentLink: "https://buy.stripe.com/4gM9AT9sffb107m9Tp5EY03" },
 ];
 export const shopPrice = (cents: number) => `${(cents / 100).toLocaleString("de-DE", { minimumFractionDigits: cents % 100 ? 2 : 0 })} €`;
 export const findProduct = (id: string | null) => SHOP_PRODUCTS.find(p => p.id === id) || null;
 /** Online kaufbar? Personal Training nur mit Stripe-Link (Einzeltermin: erst, wenn der neue 110-€-Link eingetragen ist). */
 export const isBuyable = (p: ShopProduct) => p.category !== "pt" || !!p.paymentLink;
+/** Personal Training: günstigster Preis je Einheit in Cent (heute die 10er-Karte), für "ab 90 € je Einheit" auf /personal-training und in der Leiste unten. */
+export const ptMinPerUnit = () => Math.min(...SHOP_PRODUCTS.filter(p => p.category === "pt").map(p => Math.round(p.price / (p.units ?? 1))));
+/** WhatsApp-Text für Fragen zum Personal Training (Seite /personal-training und Leiste unten). */
+export const PT_WHATSAPP_TEXT = "Hallo, ich interessiere mich für Personal Training bei SKILL CGN.";

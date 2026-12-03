@@ -1,6 +1,7 @@
 /* Feste Leiste unten, nur mobil: ein gelber Knopf zum aktuellen Angebot (usePromo, Ereignis cta_<angebot>_sticky).
    Anrufen und WhatsApp stehen im Footer. Auf /probetraining und /checkout ausgeblendet. Ab 1.12.2026 ist das Angebot das Probetraining
-   (src/lib/blackweek.ts), auf /probetraining selbst erscheint die Leiste deshalb nie. */
+   (src/lib/blackweek.ts), auf /probetraining selbst erscheint die Leiste deshalb nie.
+   Auf /personal-training: gelber Knopf zu den Preisen (mit Preis je Einheit aus src/lib/shop.ts) und daneben WhatsApp, gleiche Ausblend-Regel. */
 import { useEffect, useState } from "react";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -8,6 +9,7 @@ import { trackCta } from "@/lib/events";
 import { track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
 import { usePromo } from "@/lib/blackweek";
+import { ptMinPerUnit, shopPrice, PT_WHATSAPP_TEXT } from "@/lib/shop";
 
 export default function MobileContactBar() {
   const p = useLocation().pathname;
@@ -33,8 +35,12 @@ export default function MobileContactBar() {
   if (p.startsWith("/checkout") || p.startsWith("/danke") || p.startsWith("/probetraining")) return null; // Probetraining: gelbe Leiste sähe aus wie der Buchen-Knopf
   if (p.startsWith("/mitgliedschaft/")) return null; // Formular je Tarif und Dankeseite (Tarifleiter ab 1.12.2026): kein zweiter Knopf zu SKILL
   if (p.startsWith("/personal-training")) return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?")}`} target="_blank" rel="noopener noreferrer" onClick={() => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta("cta_pt_whatsapp_sticky"); }} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground"><MessageCircle className="h-4 w-4" /> Personal Training: Termin anfragen</a>
+    <div className={`fixed bottom-0 left-0 right-0 z-50 flex border-t-2 border-primary bg-background transition-transform duration-200 lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
+      <a href="#preise" tabIndex={hide ? -1 : 0} onClick={() => trackCta("cta_pt_karte_sticky")} className="flex min-h-[56px] flex-1 items-center justify-center gap-3 bg-primary px-4 text-primary-foreground">
+        <span className="flex flex-col items-start leading-tight"><span className="text-xs font-black uppercase tracking-widest">Karte wählen</span><span className="font-mono text-[11px] uppercase tracking-[0.12em]">ab {shopPrice(ptMinPerUnit())} je Einheit</span></span>
+        <ArrowRight className="h-4 w-4" />
+      </a>
+      <a href={`${WHATSAPP}?text=${encodeURIComponent(PT_WHATSAPP_TEXT)}`} target="_blank" rel="noopener noreferrer" tabIndex={hide ? -1 : 0} aria-label="Fragen zum Personal Training per WhatsApp" onClick={() => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta("cta_pt_whatsapp_sticky"); }} className="flex min-h-[56px] w-16 items-center justify-center bg-background text-primary"><MessageCircle className="h-6 w-6" /></a>
     </div>
   );
   return (
