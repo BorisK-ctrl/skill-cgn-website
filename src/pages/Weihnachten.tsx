@@ -56,7 +56,7 @@ export default function Weihnachten() {
     track("InitiateCheckout", { content_name: GIFT.pixelName, content_category: "Gutschein", value: t.price, currency: "EUR", ...utmParams() });
     const u = utmParams(); const utm = ["utm_source", "utm_medium", "utm_campaign", "utm_content"].map(k => u[k]).filter(Boolean).join("__");
     try {
-      const r = await fetch("/api/gift/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tier, ...preview, delivery, recipientEmail: recipientEmail.trim(), sendDate: delivery === "recipient" && sendDate > today ? sendDate : "", utm }) });
+      const r = await fetch("/api/gift/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...preview, delivery, recipientEmail: recipientEmail.trim(), sendDate: delivery === "recipient" && sendDate > today ? sendDate : "", utm }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.url) { setErr(d.error || "Das hat nicht geklappt. Bitte noch einmal."); setBusy(false); return; }
       location.href = d.url;
