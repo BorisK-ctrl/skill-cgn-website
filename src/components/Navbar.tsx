@@ -46,6 +46,10 @@ export default function Navbar() {
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
   const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
+  /* Leiste am Rechner erst ab 1280 px (xl), darunter das Menü wie am Handy. Fünf Menüpunkte, WhatsApp und der gelbe Knopf passen erst ab
+     rund 1360 px nebeneinander (Container höchstens 1400 px). Live gemessen am 20.12.2026: bei 768 px lagen Probetraining, Personal Training,
+     WhatsApp und der gelbe Knopf außerhalb des Bildschirms, bei 1024 px Personal Training, WhatsApp und Knopf, bei 1280 px der Knopf "SKILL"
+     (schon am 3.12. mit "Cyber Week"). Deshalb: gelber Knopf ohne Umbruch, WhatsApp unter 1360 px nur als Symbol. */
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-b-2 border-primary">
@@ -54,19 +58,19 @@ export default function Navbar() {
           <img src="/img/logo-white.svg" alt="SKILL CGN — Performance Training Köln" className="h-7 md:h-10 w-auto max-w-[180px] md:max-w-none" />
         </Link>
 
-        <div className="hidden md:flex items-center gap-6 lg:gap-7 ml-8">
+        <div className="hidden xl:flex items-center gap-6 ml-8">
           {desktopLinks.map(item => (
             <Link key={item.href} to={item.href} className="text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase whitespace-nowrap">{item.label}</Link>
           ))}
-          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
-            <MessageCircle className="w-4 h-4" /> WhatsApp
+          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-3.5 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
+            <MessageCircle className="w-4 h-4" /> <span className="hidden min-[1360px]:inline">WhatsApp</span>
           </a>
-          <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
+          <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-5 py-3 whitespace-nowrap hover:bg-white transition-all duration-200 hover:scale-[1.02]">
             {promo.nav} <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="md:hidden flex items-center gap-3">
+        <div className="xl:hidden flex items-center gap-3">
           <button className="p-2 hover:bg-foreground/10 rounded transition-colors" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Menü öffnen" aria-expanded={mobileMenuOpen}>
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
@@ -74,7 +78,7 @@ export default function Navbar() {
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden bg-background border-t-2 border-primary">
+        <div className="xl:hidden bg-background border-t-2 border-primary">
           <div className="container py-4 space-y-1">
             {navLinks.map(item => (
               <a key={item.href} href={item.href} onClick={e => { e.preventDefault(); go(item.href); }} className="block text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase py-3 border-b border-foreground/10">{item.label}</a>
