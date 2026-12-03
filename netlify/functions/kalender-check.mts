@@ -1,4 +1,4 @@
-/* GET /api/kalender-check → Prüfseite: Bucht die Website Onboarding und Probetraining live in Google Kalender oder nimmt sie noch Wunschtermine an?
+/* GET /api/kalender-check → Prüfseite: Bucht die Website Onboarding, Probetraining und Personal Training (Zielkalender aus KINDS) live in Google Kalender oder nimmt sie noch Wunschtermine an?
    Zeigt Schritt für Schritt, was fehlt (docs/onboarding-setup.md, Einrichtung). Nach dem Eintragen der Google-Werte in Netlify und dem
    Neuveröffentlichen diese Seite öffnen: alles grün = live. Wichtig, weil die Website bei jedem Google-Fehler still auf Wunschtermine zurückfällt
    und von außen gleich aussieht.
@@ -123,7 +123,7 @@ export async function runCheck(now = new Date()): Promise<CheckResult> {
     catch (e) { note("Anmeldung", e); const code = codeOf(e); add(L, "Anmeldung", "fehler", loginHint(code, message(e), delegation), code); }
   }
 
-  /* 3. Kalender: lesen (alle) und eintragen (Onboarding, Probetraining) */
+  /* 3. Kalender: lesen (alle) und eintragen (Zielkalender der Terminarten aus KINDS) */
   const K = "Kalender", cals = calendarList();
   let readOk = loginOk;
   const cannotBook = new Set<string>();
@@ -140,7 +140,7 @@ export async function runCheck(now = new Date()): Promise<CheckResult> {
       const apiOff = code === "accessNotConfigured" || code === "SERVICE_DISABLED";
       const none = !apiOff && (status === 404 || status === 403 || code === "notFound");
       add(K, `Alle ${cals.length} Kalender`, "fehler", !none ? calHint(code, status, who, "", false) : delegation
-        ? `${who} sieht keinen der Kalender. Ist GOOGLE_SA_SUBJECT das richtige Konto (info@skill-studios.com)? Sonst die Kalender für ${who} freigeben: Onboarding und Probetraining mit „${RIGHTS.writer}“, alle anderen mit „${RIGHTS.reader}“.`
+        ? `${who} sieht keinen der Kalender. Ist GOOGLE_SA_SUBJECT das richtige Konto (info@skill-studios.com)? Sonst die Kalender für ${who} freigeben: ${listDe(BOOK_LABELS)} mit „${RIGHTS.writer}“, alle anderen mit „${RIGHTS.reader}“.`
         : "Das Dienstkonto sieht keinen Kalender. Einfacher als jeden Kalender einzeln zu teilen: GOOGLE_SA_SUBJECT = info@skill-studios.com mit domainweiter Delegation (Anleitung Schritte 3 und 5).", code);
     } else cals.forEach((c, i) => {
       const r = res[i];
@@ -200,12 +200,16 @@ export async function runCheck(now = new Date()): Promise<CheckResult> {
   return { mode, configured, cannotBook: [...cannotBook], at: now.toISOString(), items };
 }
 
+/** Deutsche Aufzählung: "A", "A und B", "A, B und C" */
+const listDe = (xs: readonly string[]) => xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}`;
+/** Terminarten, die die Website selbst einträgt (Schreibrecht nötig) */
+const BOOK_LABELS = Object.values(KINDS).map(k => k.label);
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const ICON: Record<State, string> = { ok: "✓", fehler: "✗", hinweis: "!", offen: "·" };
 function headline(r: CheckResult): [string, string] {
-  if (r.mode === "live") return ["Live: Die Website bucht Onboarding und Probetraining direkt in Google Kalender.",
-    "Neue Termine landen sofort in den Kalendern Onboarding und Probetraining, Kunde und info@ bekommen eine Mail. Gelöschte oder verschobene Termine erkennt die Website beim nächsten Laden. Falls noch nicht geschehen: die alte Google-Terminseite für Probetrainings in info@ deaktivieren, sie kennt die Website-Termine nicht und kann einen Coach doppelt belegen."];
-  if (r.mode === "kaputt") return [`Achtung: ${r.cannotBook.join(" und ")} zeigt Live-Zeiten, aber die Buchung scheitert beim Eintragen.`,
+  if (r.mode === "live") return [`Live: Die Website bucht ${listDe(BOOK_LABELS)} direkt in Google Kalender.`,
+    `Neue Termine landen sofort in den Kalendern ${listDe(BOOK_LABELS)}, Kunde und info@ bekommen eine Mail. Gelöschte oder verschobene Termine erkennt die Website beim nächsten Laden. Falls noch nicht geschehen: die alte Google-Terminseite für Probetrainings in info@ deaktivieren, sie kennt die Website-Termine nicht und kann einen Coach doppelt belegen.`];
+  if (r.mode === "kaputt") return [`Achtung: ${listDe(r.cannotBook)} ${r.cannotBook.length > 1 ? "zeigen" : "zeigt"} Live-Zeiten, aber die Buchung scheitert beim Eintragen.`,
     "Es fehlt das Recht, Termine in den Kalender einzutragen (rote Punkte). Kunden sehen nach dem Absenden einen Fehler. Sofort beheben oder die Google-Werte in Netlify wieder entfernen, dann nimmt die Website wieder Wunschtermine an."];
   if (r.mode === "unklar") return ["Prüfung nicht fertig geworden: Google war zu langsam.", "Seite in einer Minute neu laden."];
   if (!r.configured) return ["Noch nicht eingerichtet: Die Website nimmt Wunschtermine an, es entsteht kein Kalendereintrag.",
