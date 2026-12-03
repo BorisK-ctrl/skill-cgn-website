@@ -1,0 +1,36 @@
+/*
+ * /gutschein/:code: der Gutschein zum Drucken oder als PDF (Browser-Druck, A5 quer). Nur bezahlte oder eingelöste Gutscheine.
+ * Beim Drucken verschwinden Navigation, Fußzeile und Knöpfe (CSS body.gift-print in src/styles/index.css).
+ */
+import { useEffect } from "react";
+import { useParams } from "react-router-dom";
+import { Printer } from "lucide-react";
+import { usePageMeta } from "@/lib/meta";
+import { GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
+import { useGift } from "@/lib/useGift";
+import GiftVoucherCard from "@/components/GiftVoucherCard";
+
+export default function Gutschein() {
+  usePageMeta("Dein Gutschein, SKILL CGN", "Weihnachtsgutschein SKILL CGN.", "noindex,nofollow");
+  const { code: raw = "" } = useParams(); const code = normGiftCode(raw);
+  const { gift, state, error } = useGift(code);
+  useEffect(() => { document.body.classList.add("gift-print"); return () => document.body.classList.remove("gift-print"); }, []);
+  return (
+    <main className="campaign-page min-h-screen bg-black text-white">
+      <div className="mx-auto max-w-[900px] px-5 py-12 md:px-8 md:py-16">
+        {!gift ? <p className="text-lg text-white/80">{state === "error" ? error : "Gutschein wird geladen."}</p> : <>
+          <div className="gift-print-area"><GiftVoucherCard v={gift} size="lg" /></div>
+          <div className="no-print mt-8 grid gap-6 md:grid-cols-[1fr_auto] md:items-start">
+            <div className="text-white/80">
+              <p className="font-bold text-white">So wird er eingelöst</p>
+              <p className="mt-2">Code auf skill-studios.com/einloesen eingeben, Termin für den 3D Körperscan wählen, danach geht es in die erste Class.</p>
+              <p className="mt-2 text-sm text-white/60">Drin ist: {GIFT_TIERS[gift.tier].afterRedeem}.{gift.status === "redeemed" ? " Dieser Gutschein ist schon eingelöst." : ""}</p>
+            </div>
+            <button type="button" onClick={() => window.print()} className="campaign-button inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><Printer className="h-5 w-5" /> Drucken oder PDF</button>
+          </div>
+          <p className="no-print mt-4 text-xs text-white/50">Tipp: Im Druckfenster "Als PDF sichern" wählen und Hintergrundgrafiken einschalten.</p>
+        </>}
+      </div>
+    </main>
+  );
+}

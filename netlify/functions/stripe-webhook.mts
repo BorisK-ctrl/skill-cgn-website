@@ -17,6 +17,8 @@ import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { SITE } from "./lib/util";
 import { completeMembership } from "./lib/membership";
 import { stripe, stripeConfigured } from "./lib/stripe";
+import { getGift, saveGift, addGiftDue } from "./lib/store";
+import { sendGiftBuyer, sendGiftRecipient, sendGiftStaff } from "./lib/gift";
 
 /* Kartenweg über Payment Link: Vertrag nach bezahlter Checkout-Sitzung anlegen. */
 async function handleMembership(s: any) {
@@ -109,6 +111,30 @@ async function handleBlackMonth(s: any, eventId: string) {
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
 }
+async function handleGift(s: any) {
+  const code = String(s.metadata?.gift_code || s.client_reference_id || "");
+  const g = code ? await getGift(code) : null;
+  if (!g) { await sendStaffAlert(`Gutschein bezahlt, aber unbekannt: ${code || s.id}`, [`Stripe-Sitzung ${s.id}, Betrag ${(s.amount_total || 0) / 100} €`, "Bitte in Stripe prüfen und den Käufer kontaktieren."]).catch(() => false); return { ok: false, note: "unbekannter Code" }; }
+  if (s.payment_status !== "paid") return { ok: false, note: `nicht bezahlt: ${s.payment_status}` };
+  if (g.status !== "pending") return { ok: true, note: "schon verarbeitet", code };
+  g.status = "paid"; g.paidAt = new Date().toISOString(); g.sessionId = s.id;
+  g.buyerEmail = normEmail(s.customer_details?.email || s.customer_email || "") || undefined; g.buyerName = String(s.customer_details?.name || "").trim() || undefined; g.buyerPhone = String(s.customer_details?.phone || "") || undefined;
+  await saveGift(g);
+  const now = new Date().toISOString(); const mails: Record<string, string> = {};
+  mails.buyer = (await sendGiftBuyer(g).catch(() => false)) ? now : "failed";
+  if (g.delivery === "recipient") {
+    if (g.sendDate && g.sendDate > berlinDate(new Date())) { await addGiftDue(g.code, g.sendDate); mails.recipient = "geplant " + g.sendDate; }
+    else mails.recipient = (await sendGiftRecipient(g).catch(() => false)) ? now : "failed";
+  }
+  mails.staff = (await sendGiftStaff(g).catch(() => false)) ? now : "failed";
+  g.mails = { ...(g.mails || {}), ...mails }; await saveGift(g);
+  if (capiConfigured() && g.buyerEmail) {
+    const [firstName, ...rest] = (g.buyerName || "").split(/\s+/);
+    try { await sendPurchase({ eventId: s.id, value: g.amount, contentName: "Weihnachtsgutschein", sourceUrl: `${SITE}/weihnachten/danke`, email: g.buyerEmail, phone: g.buyerPhone || "", firstName: firstName || "", lastName: rest.join(" "), userAgent: "stripe-server" }); } catch (e) { console.log("gift capi", String(e)); }
+  }
+  console.log(`stripe-webhook gift ${g.code} ${g.tier} ${g.delivery} mails=${JSON.stringify(mails)}`);
+  return { ok: true, code: g.code, mails };
+}
 /* Produkt zur Checkout-Sitzung: Metadaten des Payment Links, sonst Betrag (die Beträge sind eindeutig). */
 function productFor(s: any): string {
   const md = s.metadata || {}; if (md.product_id && PRODUCTS[md.product_id]) return md.product_id;
@@ -146,6 +172,11 @@ export default async (req: Request) => {
   if (s.mode === "subscription" && s.client_reference_id && s.payment_status === "paid") {
     const m = await handleMembership(s); await markEvent(event.id);
     return json({ received: true, membership: m });
+  }
+  /* Weihnachtsgutschein (gift.mts): Gutschein auf bezahlt, Mails an Käufer und Team, Beschenkter sofort oder zum Wunschtag (gift-deliver.mts) */
+  if (md.purchase_type === "gift") {
+    const m = await handleGift(s); await markEvent(event.id);
+    return json({ received: true, gift: m });
   }
   /* Black Month: nur bezahlte Sitzungen */
   if (isBlackMonth(s)) {

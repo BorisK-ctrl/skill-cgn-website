@@ -1,0 +1,69 @@
+/*
+ * /weihnachten/danke?code=…&session_id=…: Ziel nach der Stripe-Zahlung. Wartet, bis der Webhook den Gutschein auf bezahlt gesetzt hat,
+ * zeigt ihn und den Weg zum Drucken. Kauf-Event: Google Ads "Kauf" (transactionId = Code) und Meta Purchase (nur mit Zustimmung,
+ * eventID = Stripe-Sitzung wie beim Server-Event in stripe-webhook.mts), je Gutschein einmal.
+ */
+import { useEffect, useState } from "react";
+import { ArrowRight, Printer } from "lucide-react";
+import { usePageMeta } from "@/lib/meta";
+import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { gadsConversion } from "@/lib/gads";
+import { utmParams } from "@/lib/events";
+import { GIFT, normGiftCode } from "@/lib/weihnachten";
+import { useGift } from "@/lib/useGift";
+import GiftVoucherCard from "@/components/GiftVoucherCard";
+
+const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
+const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+
+export default function WeihnachtenDanke() {
+  usePageMeta("Danke für deinen Gutschein, SKILL CGN", "Dein Weihnachtsgutschein ist fertig.", "noindex,nofollow");
+  const [code, setCode] = useState(""); const [session, setSession] = useState("");
+  useEffect(() => { const q = new URLSearchParams(location.search); setCode(normGiftCode(q.get("code") || "")); setSession((q.get("session_id") || "").slice(0, 120)); }, []);
+  const { gift, state, error } = useGift(code, true);
+
+  useEffect(() => {
+    if (!gift) return;
+    gadsConversion({ value: gift.price, currency: "EUR", transactionId: gift.code });
+    let fired = false;
+    const fire = () => {
+      if (fired) return; fired = true;
+      const key = "skill-meta-purchase-" + gift.code;
+      try { if (sessionStorage.getItem(key)) return; } catch {}
+      let tries = 0;
+      const send = () => {
+        if (window.fbq) { track("Purchase", { value: gift.price, currency: "EUR", content_name: GIFT.pixelName, content_type: "product", ...utmParams() }, session ? { eventID: session } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
+        else if (++tries < 20) setTimeout(send, 300);
+      };
+      send();
+    };
+    if (consent() === "accepted") setTimeout(fire, 300);
+    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
+    window.addEventListener(CONSENT_EVENT, onConsent);
+    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+  }, [gift, session]);
+
+  return (
+    <main className="campaign-page min-h-screen bg-black text-white">
+      <div className="mx-auto max-w-[860px] px-5 py-14 md:px-8 md:py-20">
+        <p className={kicker}>Weihnachtsgutschein</p>
+        {!gift ? <>
+          <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">{state === "error" ? "Fast fertig." : "Einen Moment."}</h1>
+          <p className="mt-5 text-lg text-white/80">{state === "error" ? `${error} Die Zahlung ist bei uns angekommen, den Gutschein schicken wir dir per Mail. Bei Fragen: WhatsApp 0176 10877603.` : "Wir bestätigen deine Zahlung und machen den Gutschein fertig."}</p>
+        </> : <>
+          <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">Geschenk <span className="text-[#FBFF00]">fertig.</span></h1>
+          <p className="mt-5 text-lg text-white/85">{gift.delivery === "recipient"
+            ? `Wir schicken den Gutschein ${gift.sendDate ? `am ${day(gift.sendDate)} um 8 Uhr` : "jetzt gleich"} an ${gift.recipientName}. Du bekommst ihn auch per Mail.`
+            : gift.delivery === "theke" ? "Deine gedruckte Karte liegt ab morgen im Umschlag an der Theke in der Herzogstraße 16-20. Per Mail hast du ihn auch."
+            : "Der Gutschein ist in deinem Postfach. Hier kannst du ihn direkt drucken oder als PDF speichern."}</p>
+          <div className="mt-8"><GiftVoucherCard v={gift} size="md" /></div>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href={`/gutschein/${gift.code}`} className="campaign-button inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><Printer className="h-5 w-5" /> Drucken oder PDF</a>
+            <a href="/weihnachten" className="campaign-button inline-flex min-h-14 items-center gap-3 border-2 border-white/30 px-6 py-4 font-bold uppercase tracking-[0.14em] hover:border-[#FBFF00] hover:text-[#FBFF00]">Noch einen verschenken <ArrowRight className="h-5 w-5" /></a>
+          </div>
+          <p className="mt-6 text-sm text-white/60">Sobald {gift.recipientName} den Gutschein einlöst, bekommst du eine Mail. Die Rechnung kommt separat von Stripe.</p>
+        </>}
+      </div>
+    </main>
+  );
+}
