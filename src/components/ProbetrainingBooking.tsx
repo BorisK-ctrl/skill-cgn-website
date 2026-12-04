@@ -7,6 +7,7 @@
  * zeigt die Seite fallback: Formular mit Weiterleitung zur Google-Terminseite.
  * kind="onboarding": dieselbe Buchung für die offene Seite /onboarding (Mitglieder ohne persönlichen Link, z. B. aus der Magicline-Mail):
  * 90 Minuten, /api/onboarding/frei und /api/onboarding/start, Vertragsnummer optional, kein Lead (ist schon Mitglied).
+ * kind="personaltraining": /personal-training-buchen, nur Boris, 45 Minuten. Formular nur Name, E-Mail, Telefon. Kein Lead. Mehrere Termine.
  * Wunschtermin (Boris 19.11.2026: Kalender statt WhatsApp bzw. statt Formular mit Weiterleitung): ohne Google-Zugang liefern /api/onboarding/frei
  * und /api/probetraining/slots {anfrage:true, byDay} mit festen Zeitfenstern. Gleicher Kalender, Absenden an /api/<art>/anfrage, das Team bestätigt
  * per Mail. Probetraining: danach Lead in Magicline wie bisher. Onboarding auf der Dankeseite (checkoutToken): Name, E-Mail und Telefon kommen aus
@@ -41,10 +42,14 @@ const CFG = {
     intro: "Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
     anfrageIntro: "Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
     wa: "Hi Boris, ich möchte meinen Onboarding-Termin ausmachen." },
+  personaltraining: { label: "Personal Training", slots: "/api/personal-training/slots", start: "/api/personal-training/start", anfrage: "/api/personal-training/anfrage", lead: false, google: false,
+    intro: "45 Minuten mit Boris. Tipp auf Tag und Uhrzeit, dann Name, E-Mail und Handynummer. Die Bestätigung kommt sofort per E-Mail. Weitere Termine kannst du danach direkt dazubuchen.",
+    anfrageIntro: "Die Online-Buchung ist gerade nicht erreichbar. Schreib uns, wir finden einen Termin mit Boris.",
+    wa: "Hallo Boris, ich möchte Personal Training buchen." },
 } as const;
 const ANFRAGE_LABEL = "Wunschtermin, Bestätigung per Mail";
 
-export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId }: { fallback: ReactNode; kind?: "probetraining" | "onboarding"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string }) {
+export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId }: { fallback: ReactNode; kind?: "probetraining" | "onboarding" | "personaltraining"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string }) {
   const cfg = CFG[kind];
   const [mode, setMode] = useState<Mode>("live");
   const modeRef = useRef<Mode>("live"); modeRef.current = mode;
@@ -217,7 +222,9 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     <div ref={rootRef} className="mt-6 max-w-2xl border-2 border-primary bg-card p-5 md:p-7" role="status" aria-live="polite">
       <div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center bg-primary"><Check className="h-5 w-5 text-primary-foreground" strokeWidth={3} /></span><p className="font-display text-4xl uppercase leading-[0.9]">Termin steht{first ? `, ${first}` : ""}.</p></div>
       <p className="mt-4 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)} Uhr</p>
-      <p className="mt-2 text-sm leading-relaxed text-foreground/70">{booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16–20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.</p>
+      <p className="mt-2 text-sm leading-relaxed text-foreground/70">{kind === "personaltraining"
+        ? "45 Minuten mit Boris, Herzogstraße 16–20, 50667 Köln. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit."
+        : `${booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16–20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.`}</p>
       {(booked.google || booked.ics) && (
         <div className="mt-4 grid grid-cols-2 gap-2">
           {booked.google && <a href={booked.google} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center gap-2 border-2 border-foreground/30 px-3 text-[11px] font-black uppercase tracking-widest hover:border-primary"><CalendarPlus className="h-4 w-4 shrink-0" /> Google</a>}
@@ -225,6 +232,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
         </div>
       )}
       <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-sm text-foreground/70 underline underline-offset-4 hover:text-primary"><MessageCircle className="h-4 w-4" /> Termin verschieben? Schreib uns</a>
+      {kind === "personaltraining" && <button type="button" className="btn mt-4" onClick={() => { setBooked(null); setPick(null); setShowForm(false); setNote(null); setFormNote(null); phaseRef.current = "loading"; setPhase("loading"); load(); }}>Weiteren Termin buchen</button>}
     </div>
   );
 
@@ -278,9 +286,9 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
               <label><input type="radio" name="usc" value="nein" required />Nein</label>
               <label><input type="radio" name="usc" value="ja" />Ja</label>
             </div>
-          </> : <>
+          </> : kind === "onboarding" ? <>
             <label className="label" htmlFor="pt-vertrag">Vertragsnummer <span className="font-normal text-foreground/50">(optional, steht in deiner Mail von Magicline)</span></label><input className="input" id="pt-vertrag" name="vertrag" inputMode="numeric" maxLength={20} placeholder="z. B. 1215769690" />
-          </>}
+          </> : null}
           </>}
           {mode === "anfrage" && <>
             <label className="label" htmlFor="pt-note">Anmerkung <span className="font-normal text-foreground/50">(optional, z. B. andere Wunschzeit)</span></label>
