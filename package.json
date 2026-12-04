@@ -12,7 +12,8 @@
     "test:redirects": "node --test scripts/test-redirects.mjs",
     "test:tarife": "node --test scripts/test-tariffs.mjs",
     "test:formular": "node --test scripts/test-tariff-checkout.mjs",
-    "test:server": "node --experimental-transform-types --no-warnings --test scripts/test-server-tarife.mjs"
+    "test:server": "node --experimental-transform-types --no-warnings --test scripts/test-server-tarife.mjs",
+    "test:pt": "node --experimental-transform-types --no-warnings --test scripts/test-personaltraining-slots.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",
