@@ -216,6 +216,12 @@
   to = "https://skillgymkoeln-chjkqzei.manus.space/team/:splat"
   status = 302
 
+# Startmonat (Empfehlungsaktion): persönliche Links /s/<code> zeigen die vorgerenderte /startmonat, der Name kommt aus dem Pfad
+[[redirects]]
+  from = "/s/*"
+  to = "/startmonat.html"
+  status = 200
+
 # Unbekannte Pfade: echte 404 statt Startseite
 [[redirects]]
   from = "/*"

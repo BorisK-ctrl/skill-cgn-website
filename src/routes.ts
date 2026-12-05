@@ -56,6 +56,8 @@ export const ROUTES: RouteMeta[] = [
   { path: "/checkout", title: "Onlineabschluss — SKILL CGN", description: "Vertrag online abschließen. Drei Minuten, alle Konditionen vorab sichtbar.", robots: "noindex,nofollow" },
   { path: "/onboarding", title: "Onboarding-Termin wählen — SKILL CGN", description: "Such dir deinen Termin für 3D-Scan, Einweisung und Trainingsplan aus.", robots: "noindex,nofollow" },
   { path: "/danke", title: "Willkommen im Team — SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
+  /* Startmonat: /s/<code> wird per netlify.toml auf diese Seite umgeschrieben. Ungelistet, noindex. */
+  { path: "/startmonat", title: "Dein Startmonat bei SKILL CGN", description: "Ein Monat Training mit Coach, 3D-Körperscan und Plan nach Maß. Schon im Dezember zusammen starten.", robots: "noindex,nofollow", image: "/img/og-startmonat.jpg" },
   { path: "/kuendigung", title: "Vertrag kündigen — SKILL CGN", description: "Kündige deine Mitgliedschaft online. Bestätigung per E-Mail.", robots: "noindex,nofollow" },
   { path: "/kuendigung-bestaetigt", title: "Kündigung eingegangen — SKILL CGN", description: "Bestätigung deiner Kündigung.", robots: "noindex,nofollow" },
   { path: "/impressum", title: "Impressum — SKILL CGN", description: "Impressum der Impetus Kraftkonzept UG.", robots: "noindex,nofollow" },
