@@ -81,7 +81,7 @@ export default function Startmonat() {
           <div>
             <img src={LOGO} alt="SKILL CGN" width={180} height={18} className="mb-7 h-5 w-auto" />
             <p className="text-lg text-[#FBFF00]">{name ? `Ein Geschenk von ${name}` : "Ein Geschenk für dich"}</p>
-            <h1 className="campaign-display mt-2 text-[64px] uppercase leading-[0.9] sm:text-[88px] md:text-[112px]">Zu zweit ins <span className="text-[#FBFF00]">neue Jahr.</span></h1>
+            <h1 className="campaign-display mt-2 text-[64px] uppercase leading-[0.9] sm:text-[88px] md:text-[112px]">Zu zweit fit <span className="text-[#FBFF00]">ins neue Jahr.</span></h1>
             <p className="mt-5 max-w-[34ch] text-lg leading-relaxed text-white/90 md:text-xl">{name ? `${name} schenkt dir einen Monat bei SKILL.` : "Dein Monat bei SKILL."} Schon im Dezember gemeinsam trainieren, vor Neujahr starten.</p>
             <button type="button" onClick={toBook} className="campaign-button mt-7 inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-7 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Geschenk annehmen <ArrowDown className="h-5 w-5" /></button>
           </div>
