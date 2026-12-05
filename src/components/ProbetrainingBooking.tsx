@@ -49,7 +49,8 @@ const CFG = {
 } as const;
 const ANFRAGE_LABEL = "Wunschtermin, Bestätigung per Mail";
 
-export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId }: { fallback: ReactNode; kind?: "probetraining" | "onboarding" | "personaltraining"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string }) {
+export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId, referral }: { fallback: ReactNode; kind?: "probetraining" | "onboarding" | "personaltraining"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string;
+  /** Startmonat (/s/<code>): ohne PLZ und Urban-Sports-Frage, Code geht mit, der Lead nennt den Schenkenden */ referral?: { code: string; note: string } }) {
   const cfg = CFG[kind];
   const [mode, setMode] = useState<Mode>("live");
   const modeRef = useRef<Mode>("live"); modeRef.current = mode;
@@ -127,6 +128,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     if (!f.checkValidity()) { f.reportValidity(); return; }
     setBusy(true); setFormNote(null); setNote(null);
     const d = Object.fromEntries(new FormData(f).entries()) as Record<string, string>;
+    if (referral) d.ref = referral.code;
     const start = pick.start;
     if (mode === "anfrage") {
       /* Wunschtermin absenden. Doppelte Mails verhindert der Server (gleiche Person, gleiche Zeit). */
@@ -139,7 +141,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
           if (cfg.lead && leadRef.current !== leadKey && d.email) {
             leadRef.current = leadKey;
             createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
-              notes: `Probetraining über Website. PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}. Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}` }).catch(err => console.warn("lead", err));
+              notes: `${referral ? referral.note + "." : `Probetraining über Website. PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}.`} Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}` }).catch(err => console.warn("lead", err));
             track("Lead", { content_name: cfg.label });
           }
           setFirst(j.firstName || (d.firstname || "").trim()); setBooked({ start: j.start, end: j.end }); setPhase("requested");
@@ -169,7 +171,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
         if (cfg.lead && leadRef.current !== key) {
           leadRef.current = key;
           createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
-            notes: `Probetraining über Website. PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
+            notes: referral ? `${referral.note}. Termin über die Startmonat-Seite: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` : `Probetraining über Website. PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
           track("Lead", { content_name: "Probetraining" });
         }
         setFirst(d.firstname.trim()); setBooked({ start: j.start, end: j.end, coach: j.coach, google: j.google, ics: j.ics }); setPhase("booked");
@@ -279,7 +281,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
           <label className="label" htmlFor="pt-nn">Nachname</label><input className="input" id="pt-nn" name="lastname" required maxLength={40} autoComplete="family-name" />
           <label className="label" htmlFor="pt-em">E-Mail</label><input className="input" id="pt-em" name="email" type="email" required maxLength={120} autoComplete="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]{2,}" title="Bitte eine gültige E-Mail-Adresse, z. B. max@beispiel.de" />
           <label className="label" htmlFor="pt-tel">Handynummer</label><input className="input" id="pt-tel" name="phone" type="tel" required maxLength={40} autoComplete="tel" placeholder="+49 …" pattern="(?:\D*\d){6,}\D*" title="Bitte eine Handynummer mit mindestens 6 Ziffern" />
-          {kind === "probetraining" ? <>
+          {kind === "probetraining" && !referral ? <>
             <label className="label" htmlFor="pt-plz">Postleitzahl</label><input className="input" id="pt-plz" name="plz" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required autoComplete="postal-code" placeholder="50667" title="Bitte eine fünfstellige Postleitzahl" />
             <p className="label">Trainierst du über Urban Sports Club?</p>
             <div className="radio-row">

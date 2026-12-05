@@ -28,7 +28,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeek = page("CyberWeek"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke");
+  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeek = page("CyberWeek"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke");
   return (
     <>
       <ScrollManager />
@@ -61,6 +61,8 @@ export default function App() {
           <Route path="/cyberweek" element={<DateRedirect><CyberWeek /></DateRedirect>} />
           <Route path="/cyberweek/danke" element={<CyberWeekDanke />} />
           <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="/startmonat" element={<Startmonat />} />
+          <Route path="/s/:code" element={<Startmonat />} />
           <Route path="/kursplan" element={<Kursplan />} />
           <Route path="/shop/danke" element={<ShopDanke />} />
           <Route path="/checkout" element={<DateRedirect><Checkout /></DateRedirect>} />
