@@ -10,6 +10,7 @@
 import type { Config } from "@netlify/functions";
 import { json, strictEmail, clientKey } from "./lib/util";
 import { getCheckoutLead, allowHit, getAnfrage, saveAnfrage, hashKey } from "./lib/store";
+import { parseCode, giverNote } from "../../src/lib/startmonat";
 import { anfrageStart, anfrageMinutes, sendAnfrageTeam, sendAnfrageKunde, type Anfrage, type AnfrageKind } from "./lib/anfrage";
 
 const TOKEN = /^[a-z0-9]{16,48}$/; // wie checkout-lead
@@ -50,7 +51,11 @@ export default async (req: Request) => {
     if (!firstName || !lastName) return json({ error: "Bitte Vor- und Nachnamen eintragen (nur Buchstaben).", field: "name" }, 400);
     if (!strictEmail(email)) return json({ error: "Bitte eine gültige E-Mail-Adresse eintragen.", field: "email" }, 400);
     if (phone.replace(/\D/g, "").length < 6) return json({ error: "Bitte eine Handynummer mit mindestens 6 Ziffern eintragen.", field: "phone" }, 400);
-    if (kind === "probetraining") {
+    const giver = kind === "probetraining" && b.ref !== undefined ? parseCode(b.ref) : null;
+    if (giver) {
+      /* Startmonat (/s/<code>): ohne PLZ und Urban-Sports-Frage, der Schenkende steht in der Teammail */
+      person = { kind, name: `${firstName} ${lastName}`, email, phone, plz: "-", usc: "nein", offer: giverNote(giver), verified: false };
+    } else if (kind === "probetraining") {
       const plz = clean(b.plz, 5), usc = clean(b.usc, 4).toLowerCase();
       if (!/^\d{5}$/.test(plz)) return json({ error: "Bitte eine fünfstellige Postleitzahl eintragen.", field: "plz" }, 400);
       if (usc !== "ja" && usc !== "nein") return json({ error: "Bitte angeben, ob du über Urban Sports Club trainierst.", field: "usc" }, 400);
