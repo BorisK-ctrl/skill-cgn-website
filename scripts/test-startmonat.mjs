@@ -31,6 +31,7 @@ test("Vorschau: Titel und Beschreibung mit Namen, alles maskiert", () => {
   assert.match(out, /<title>Sanja schenkt dir einen Monat bei SKILL CGN<\/title>/);
   assert.match(out, /og:title" content="Sanja schenkt dir/);
   assert.match(out, /og:url" content="https:\/\/skill-studios.com\/s\/sanja-1234"/);
+  assert.match(out, /og:site_name" content="SKILL CGN"/); assert.match(out, /og:image:width" content="1200"/); assert.match(out, /twitter:card" content="summary_large_image"/);
 });
 
 test("Edge Function: andere Pfade und kaputte Codes bleiben unverändert", async () => {
