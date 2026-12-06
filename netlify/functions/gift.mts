@@ -10,7 +10,7 @@ import { allowHit, getGift, saveGift, acquireLock, releaseLock, type GiftRecord 
 import { stripe, stripeConfigured } from "./lib/stripe";
 import { createLeadServer } from "./lib/connect";
 import { newGiftCode, sendGiftRedeemed } from "./lib/gift";
-import { GIFT, GIFT_TIERS, cleanGiftText, giftSaleState, normGiftCode, thekeOpen, type GiftTier } from "../../src/lib/weihnachten";
+import { GIFT, GIFT_TIERS, GIFT_ON_SALE, cleanGiftText, giftSaleState, normGiftCode, thekeOpen, type GiftTier } from "../../src/lib/weihnachten";
 
 const pub = (g: GiftRecord) => ({ code: g.code, tier: g.tier, price: GIFT_TIERS[g.tier].price, title: GIFT_TIERS[g.tier].title, recipientName: g.recipientName, dedication: g.dedication, fromName: g.fromName, status: g.status, delivery: g.delivery, sendDate: g.sendDate || null });
 
@@ -19,7 +19,7 @@ async function checkout(req: Request) {
   if (!stripeConfigured()) return json({ error: "Zahlung gerade nicht verfügbar" }, 503);
   if (!(await allowHit("gift-checkout/" + clientKey(req), 30, 3600000).catch(() => true))) return json({ error: "Zu viele Versuche. Bitte später noch einmal." }, 429);
   let b: any; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
-  const tier = String(b.tier) as GiftTier; if (!GIFT_TIERS[tier]) return json({ error: "Gutschein wählen" }, 400);
+  const tier = String(b.tier) as GiftTier; if (!GIFT_TIERS[tier] || !GIFT_ON_SALE.includes(tier)) return json({ error: "Gutschein wählen" }, 400);
   const recipientName = cleanGiftText(b.recipientName, GIFT.nameMax), fromName = cleanGiftText(b.fromName, GIFT.nameMax);
   const dedication = cleanGiftText(b.dedication, GIFT.dedicationMax);
   if (!recipientName) return json({ error: "Für wen ist der Gutschein?", field: "recipientName" }, 400);
