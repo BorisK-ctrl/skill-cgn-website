@@ -78,10 +78,10 @@ export default function Weihnachten() {
         <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-14 md:px-8 md:py-20 lg:grid-cols-[1fr_1.05fr] lg:items-center">
           <div>
             <p className={kicker}>Weihnachtsgutschein · bis 24.12., 12 Uhr</p>
-            <h1 className="campaign-display mt-4 text-[64px] uppercase leading-[0.85] sm:text-[88px] md:text-[112px]">Schenk<br /><span className="text-[#FBFF00]">Training.</span></h1>
+            <h1 className="campaign-display mt-4 text-[64px] uppercase leading-[0.85] sm:text-[88px] md:text-[112px]">Training<br /><span className="text-[#FBFF00]">unter den Baum.</span></h1>
             <p className="mt-5 max-w-xl text-lg text-white/85">Ein Gutschein mit Namen und deiner Widmung. Der Beschenkte startet mit 3D Körperscan und Coach, dann geht es direkt in die erste Class.</p>
             <ul className="mt-6 space-y-2">
-              {["Personalisiert mit Name und Widmung", "Kein Abo, endet von allein", `Gültig ${GIFT.validity}`].map(p => <li key={p} className="flex items-center gap-3 font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{p}</li>)}
+              {["Personalisiert mit Name und Widmung", "Per Mail, zum Wunschtermin oder an der Theke", "Kein Abo, endet von allein"].map(p => <li key={p} className="flex items-center gap-3 font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{p}</li>)}
             </ul>
           </div>
           <div><GiftVoucherCard v={preview} size="lg" /><p className="mt-3 text-xs text-white/50">Live-Vorschau. Der Code entsteht nach der Zahlung.</p></div>
