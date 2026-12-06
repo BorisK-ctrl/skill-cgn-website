@@ -5,13 +5,15 @@
  * selbst steht nicht in index.html, weil die CSP in netlify.toml keine Inline-Skripte erlaubt.
  * Geladen wird nur, wenn VITE_OPENAI_PIXEL_ID gesetzt ist UND consent() "accepted" ist. Sonst keine Anfrage an OpenAI, kein Ereignis und
  * keine Warteschlange, die später nachsendet: Ereignisse vor der Zustimmung verfallen. Reihenfolge laut Doku: consent true, dann init, dann
- * der erste page_viewed (das Pixel sendet keinen automatischen Seitenaufruf). Weitere page_viewed bei jedem Seitenwechsel (src/App.tsx).
+ * der erste page_viewed (ein automatischer Seitenaufruf ist nicht dokumentiert, die Anweisung verlangt ihn selbst auszulösen). Weitere
+ * page_viewed bei jedem Seitenwechsel (src/App.tsx).
  * Widerruf ("Nur notwendige", auch aus einem anderen Tab): oaiq("consent", false), das Pixel entfernt dann __oppref und __obref.
  * Ereignisse und Datenformen laut Supported Events: page_viewed (contents), lead_created und appointment_scheduled (customer_action),
  * checkout_started und order_created (contents). Beträge als ganze Cent, currency "EUR". Nur dokumentierte Felder, sonst verwirft OpenAI still.
  * Testmodus (src/lib/testmode.ts): Pixel bereit, aber kein Ereignis, wie beim Meta-Pixel. Prerendering (ohne window): nichts.
- * Automatische erweiterte Zuordnung: bleibt beim Standard des Pixels (laut OpenAI für Web-Pixel an, außerhalb Japans ohne Schalter). Kein
- * Aufruf im Code schaltet sie ein oder aus, eigene Kundendaten (init mit user) schicken wir nicht. Beschrieben in Datenschutz Abschnitt 4.
+ * Automatische erweiterte Zuordnung: bleibt beim Standard des Pixels, so wie der Datenschutz-Entwurf (Abschnitt 4) sie beschreibt. Laut
+ * Hilfeseiten von OpenAI (Recherche 6.12.2026, Wortlaut nicht am Original geprüft) ist sie für Web-Pixel an und außerhalb Japans ohne Schalter.
+ * Kein Aufruf im Code schaltet sie ein oder aus, eigene Kundendaten (init mit user) schicken wir nicht.
  */
 import { consent, CONSENT_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
