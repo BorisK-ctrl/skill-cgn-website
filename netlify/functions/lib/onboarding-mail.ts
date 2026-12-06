@@ -24,16 +24,19 @@ const COPY = {
   probetraining: { label: "Probetraining", expect: PROBE_EXPECT, calendarName: "Probetraining" },
   personaltraining: { label: "Personal Training", expect: PT_EXPECT, calendarName: "Personal Training" },
 } as const;
+/* Startmonat (Boris, 6.12.2026): der Beschenkte liest nie "Probetraining". Kunde: Starttermin. Team: Startmonat. Kalender bleibt "Probetraining". */
+const STARTTERMIN = { label: "Starttermin", expect: PROBE_EXPECT, calendarName: "Probetraining" } as const;
+const copyFor = (o: { kind?: OnboardingMail["kind"]; ref?: string }) => o.kind === "probetraining" && o.ref === "startmonat" ? STARTTERMIN : COPY[o.kind || "onboarding"];
 const esc = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const day = (iso: string) => new Date(iso).toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
 const first = (name: string) => name.trim().split(/\s+/)[0] || "";
 
-export interface OnboardingMail { kind?: "onboarding" | "probetraining" | "personaltraining"; name: string; email: string; phone?: string; offer?: string; start: string; end: string; coach: string; coachFull: string; google: string; ics: string; minutes: number; uncertain?: string[] }
+export interface OnboardingMail { kind?: "onboarding" | "probetraining" | "personaltraining"; name: string; email: string; phone?: string; offer?: string; start: string; end: string; coach: string; coachFull: string; google: string; ics: string; minutes: number; uncertain?: string[]; ref?: string }
 
 export function onboardingCustomerMail(o: OnboardingMail) {
   const kind = o.kind || "onboarding";
-  const c = COPY[kind];
+  const c = copyFor(o);
   const when = `${day(o.start)}`, hours = `${time(o.start)} bis ${time(o.end)} Uhr`;
   const wa = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hi Boris, ich muss mein ${c.label} am ${day(o.start)} um ${time(o.start)} Uhr verschieben.`)}`;
   const label = (t: string) => `<p style="margin:26px 0 8px;font-family:${F_MONO};font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#9aa3a6">${t}</p>`;
@@ -64,19 +67,20 @@ ${label("Termin passt doch nicht?")}
 
 /** Nur die Kundenmail (auch zum erneuten Zusenden, wenn jemand mit derselben E-Mail noch einmal buchen will). */
 export async function sendOnboardingCustomerMail(o: OnboardingMail): Promise<boolean> {
-  const c = COPY[o.kind || "onboarding"];
+  const c = copyFor(o);
   const m = onboardingCustomerMail(o);
   return sendFrom(CHECKOUT_FROM, o.email, m.subject, m.html, { replyTo: STAFF_EMAIL, text: m.text }).then(Boolean).catch(e => { console.log(`${c.label} mail kunde`, String(e)); return false; });
 }
 
 export async function sendOnboardingMails(o: OnboardingMail) {
-  const c = COPY[o.kind || "onboarding"];
+  const c = copyFor(o);
+  const team = c === STARTTERMIN ? "Startmonat" : c.label;
   const customer = await sendOnboardingCustomerMail(o);
   const rows: [string, string][] = [["Wann", `${day(o.start)}, ${time(o.start)} bis ${time(o.end)} Uhr`], ["Coach", o.coachFull], ["Kunde", o.name], ["E-Mail", o.email], ["Telefon", o.phone || "keine Angabe"], [o.kind === "onboarding" ? "Angebot" : "Info", o.offer || "keine Angabe"]];
   /* Termin ohne sicheren Coach zur selben Zeit: der Coach ist frei gerechnet, aber wer den anderen Termin macht, steht nicht im Kalender */
   const check = o.uncertain?.length ? `Bitte prüfen: Zur selben Zeit steht ohne sicheren Coach im Kalender: ${o.uncertain.join(", ")}. Falls ${o.coach} den macht, übernimmt ein anderer Coach das ${c.label}. Tipp: Coach als Gast eintragen, dann ist es eindeutig.` : "";
   const buffer = o.kind === "personaltraining" ? "Im Kalender liegt der Termin 60 Minuten: 45 Minuten Training und 15 Minuten Pause." : "";
-  const staffHtml = wrap(`<h1 style="font-size:28px;margin:0 0 12px">${c.label} gebucht</h1><table style="border-collapse:collapse;color:#fff;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#9aa3a6">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>${check ? `<p style="margin:16px 0 0;padding:12px 14px;border-left:6px solid #FBFF00;background:#2A3133;font-size:14px;color:#fff">${esc(check)}</p>` : ""}<p style="margin-top:16px;font-size:14px;color:#d4d8d9">Steht im Kalender "${c.calendarName}". Gebucht über die Website.${buffer ? " " + esc(buffer) : ""}</p>`);
-  const staff = await sendFrom(CHECKOUT_FROM, STAFF_EMAIL, `${o.uncertain?.length ? "Bitte prüfen: " : ""}${c.label} gebucht: ${o.name}, ${day(o.start)} ${time(o.start)} (${o.coach})`, staffHtml, { text: [...rows.map(([k, v]) => `${k}: ${v}`), check, buffer].filter(Boolean).join("\n") }).then(Boolean).catch(e => { console.log(`${c.label} mail team`, String(e)); return false; });
+  const staffHtml = wrap(`<h1 style="font-size:28px;margin:0 0 12px">${team} gebucht</h1><table style="border-collapse:collapse;color:#fff;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#9aa3a6">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>${check ? `<p style="margin:16px 0 0;padding:12px 14px;border-left:6px solid #FBFF00;background:#2A3133;font-size:14px;color:#fff">${esc(check)}</p>` : ""}<p style="margin-top:16px;font-size:14px;color:#d4d8d9">Steht im Kalender "${c.calendarName}". Gebucht über die Website.${buffer ? " " + esc(buffer) : ""}</p>`);
+  const staff = await sendFrom(CHECKOUT_FROM, STAFF_EMAIL, `${o.uncertain?.length ? "Bitte prüfen: " : ""}${team} gebucht: ${o.name}, ${day(o.start)} ${time(o.start)} (${o.coach})`, staffHtml, { text: [...rows.map(([k, v]) => `${k}: ${v}`), check, buffer].filter(Boolean).join("\n") }).then(Boolean).catch(e => { console.log(`${c.label} mail team`, String(e)); return false; });
   return { customer, staff };
 }
