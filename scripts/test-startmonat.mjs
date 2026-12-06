@@ -21,7 +21,16 @@ test("Code: Vorname und Nummer, Umlaute, Groß und klein, Fälschungen", () => {
   assert.deepEqual(sm.parseCode("Bj%C3%B6rn-9001"), { code: "björn-9001", name: "Björn", num: "9001" });
   assert.equal(sm.codeFromPath("/s/sanja-1234").name, "Sanja");
   assert.equal(sm.codeFromPath("/s/sanja-1234/").name, "Sanja");
-  for (const bad of ["sanja", "sanja-", "s-1", "<script>-1", "sanja-1234567", "sa nja-1", "%E0%A4%A", "a1-12"]) assert.equal(sm.parseCode(bad), null, bad);
+  /* So baut die Magicline-Serienmail den Link: #Vorname-#Kundenmitgliedsnummer */
+  assert.deepEqual(sm.parseCode("Sanja%20Carina-1-9193"), { code: "sanja-9193", name: "Sanja", num: "9193" });
+  assert.deepEqual(sm.parseCode("Sanja Carina-1-9193"), { code: "sanja-9193", name: "Sanja", num: "9193" });
+  assert.deepEqual(sm.parseCode("Marie-Sophie-1-7358"), { code: "marie-7358", name: "Marie", num: "7358" });
+  assert.deepEqual(sm.parseCode("Lena-1-6733"), { code: "lena-6733", name: "Lena", num: "6733" });
+  assert.equal(sm.codeFromPath("/s/Sanja%20Carina-1-9193").name, "Sanja");
+  assert.deepEqual(sm.parseCode("1-9193-Sanja%20Carina"), { code: "sanja-9193", name: "Sanja", num: "9193" });
+  assert.deepEqual(sm.parseCode("1-9193-Sanja"), { code: "sanja-9193", name: "Sanja", num: "9193" });
+  assert.deepEqual(sm.parseCode("1-25-Tim Tashi"), { code: "tim-25", name: "Tim", num: "25" });
+  for (const bad of ["sanja", "sanja-", "s-1", "<script>-1", "sanja-1234567", "%E0%A4%A", "a1-12"]) assert.equal(sm.parseCode(bad), null, bad);
   assert.equal(sm.giverNote(sm.parseCode("sanja-1234")), "Startmonat, geschenkt von Sanja (Mitglied 1-1234, Code sanja-1234)");
 });
 
