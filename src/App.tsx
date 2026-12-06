@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import { page } from "@/pages/registry";
 import { track } from "@/lib/pixel";
+import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource } from "@/lib/events";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
@@ -11,11 +12,12 @@ import DateRedirect from "@/components/DateRedirect";
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
-  /* PageView je Seitenwechsel innerhalb der App (der erste PageView kommt beim Laden des Pixels) */
+  /* PageView (Meta) und page_viewed (OpenAI, src/lib/oaiq.ts) je Seitenwechsel innerhalb der App. Den ersten sendet jeweils das Pixel
+     beim Laden, deshalb hier nicht beim ersten Aufruf. Ohne Zustimmung verwerfen beide Helfer das Ereignis. */
   const first = useRef(true);
   /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert */
   useEffect(() => { utmParams(); captureLandingSource(); }, []);
-  useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); }, [pathname]);
+  useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
   useEffect(() => {
     if (!hash) { window.scrollTo(0, 0); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */

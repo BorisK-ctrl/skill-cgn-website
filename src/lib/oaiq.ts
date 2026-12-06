@@ -1,0 +1,123 @@
+/*
+ * OpenAI Measurement Pixel (ChatGPT Ads) nach der IT-Anweisung vom 6.12.2026. Gleiche Einwilligung wie das Meta-Pixel (src/lib/pixel.ts,
+ * Knopf "Marketing akzeptieren" im Banner src/components/CookieConsent.tsx), kein eigenes Banner.
+ * Lädt https://bzrcdn.openai.com/sdk/oaiq.min.js als externes Skript mit derselben Warteschlange wie das offizielle Snippet. Das Snippet
+ * selbst steht nicht in index.html, weil die CSP in netlify.toml keine Inline-Skripte erlaubt.
+ * Geladen wird nur, wenn VITE_OPENAI_PIXEL_ID gesetzt ist UND consent() "accepted" ist. Sonst keine Anfrage an OpenAI, kein Ereignis und
+ * keine Warteschlange, die später nachsendet: Ereignisse vor der Zustimmung verfallen. Reihenfolge laut Doku: consent true, dann init, dann
+ * der erste page_viewed (das Pixel sendet keinen automatischen Seitenaufruf). Weitere page_viewed bei jedem Seitenwechsel (src/App.tsx).
+ * Widerruf ("Nur notwendige", auch aus einem anderen Tab): oaiq("consent", false), das Pixel entfernt dann __oppref und __obref.
+ * Ereignisse und Datenformen laut Supported Events: page_viewed (contents), lead_created und appointment_scheduled (customer_action),
+ * checkout_started und order_created (contents). Beträge als ganze Cent, currency "EUR". Nur dokumentierte Felder, sonst verwirft OpenAI still.
+ * Testmodus (src/lib/testmode.ts): Pixel bereit, aber kein Ereignis, wie beim Meta-Pixel. Prerendering (ohne window): nichts.
+ * Automatische erweiterte Zuordnung: bleibt beim Standard des Pixels (laut OpenAI für Web-Pixel an, außerhalb Japans ohne Schalter). Kein
+ * Aufruf im Code schaltet sie ein oder aus, eigene Kundendaten (init mit user) schicken wir nicht. Beschrieben in Datenschutz Abschnitt 4.
+ */
+import { consent, CONSENT_EVENT } from "./pixel";
+import { testModeSilent } from "./testmode";
+
+type OaiqFn = ((...args: unknown[]) => void) & { q?: unknown[] };
+declare global { interface Window { oaiq?: OaiqFn } }
+
+/** Pixel-ID aus dem Ads Manager (ads.openai.com, Conversions). Nur als Umgebungsvariable, nie im Repo. */
+export const OAIQ_PIXEL_ID = (import.meta.env.VITE_OPENAI_PIXEL_ID || "").trim();
+/* SDK-Logs in der Browser-Konsole nur zum Testen: VITE_OPENAI_PIXEL_DEBUG=1 beim Build. In Produktion nicht gesetzt, also aus. */
+const DEBUG = (import.meta.env.VITE_OPENAI_PIXEL_DEBUG || "").trim() === "1";
+const SDK = "https://bzrcdn.openai.com/sdk/oaiq.min.js";
+
+/** Gesetzt und kein Platzhalter wie XXXX oder <YOUR-PIXEL-ID>. */
+export function oaiqConfigured() { return OAIQ_PIXEL_ID.length > 0 && !/^[x-]+$/i.test(OAIQ_PIXEL_ID) && !/[<>\s"']/.test(OAIQ_PIXEL_ID); }
+
+let loaded = false;  // Skript angefordert, init gelaufen
+let granted = false; // zuletzt consent true an das Pixel gegeben
+
+function call(...args: unknown[]) { window.oaiq?.(...args); }
+
+/** Pixel an die gespeicherte Wahl anpassen. "accepted": laden (beim ersten Mal mit page_viewed) oder nach einem Widerruf wieder freigeben.
+ *  Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl) und nach jedem Klick im Banner. */
+export function syncOaiq() {
+  if (typeof window === "undefined" || !oaiqConfigured()) return;
+  if (consent() === "accepted") {
+    if (!loaded) load();
+    else if (!granted) { call("consent", true); granted = true; }
+  } else if (loaded && granted) { call("consent", false); granted = false; }
+}
+
+function load() {
+  loaded = true; granted = true;
+  /* Wie das offizielle Snippet: Warteschlange anlegen, SDK asynchron vor das erste Skript setzen. Das SDK arbeitet die Warteschlange ab. */
+  if (!window.oaiq) {
+    const q = function () { q.q!.push(arguments); } as OaiqFn;
+    q.q = [];
+    window.oaiq = q;
+    const js = document.createElement("script");
+    js.async = true; js.src = SDK;
+    const first = document.getElementsByTagName("script")[0];
+    if (first?.parentNode) first.parentNode.insertBefore(js, first); else document.head.appendChild(js);
+  }
+  call("consent", true);
+  call("init", DEBUG ? { pixelId: OAIQ_PIXEL_ID, debug: true } : { pixelId: OAIQ_PIXEL_ID });
+  oaiqPageView(window.location.pathname);
+  /* Widerruf in einem anderen Tab: dort steht die Wahl schon in localStorage, hier nachziehen */
+  window.addEventListener("storage", () => syncOaiq());
+}
+
+/** Bereit zum Senden: geladen, freigegeben und die Zustimmung steht noch im Browser. */
+export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && consent() === "accepted"; }
+
+export type OaiqEvent = "page_viewed" | "lead_created" | "appointment_scheduled" | "checkout_started" | "order_created";
+interface OaiqItem { id: string; name: string; content_type: "page" | "product"; quantity?: number; amount?: number; currency?: "EUR" }
+export type OaiqData =
+  | { type: "contents"; amount?: number; currency?: "EUR"; contents?: OaiqItem[] }
+  | { type: "customer_action"; amount?: number; currency?: "EUR" };
+
+/** Ereignis senden: nur nach Zustimmung und außerhalb des Testmodus, sonst verworfen (nichts wird gemerkt). event_id im 4. Argument. */
+export function oaiqMeasure(event: OaiqEvent, data: OaiqData, options?: { event_id: string }): boolean {
+  if (!oaiqReady() || testModeSilent()) return false;
+  if (options) call("measure", event, data, options); else call("measure", event, data);
+  return true;
+}
+
+/** Einmal je Sitzung (sessionStorage, eigenes Präfix "skill-oaiq-"). Der Schlüssel wird erst beim wirklichen Senden gesetzt. */
+export function oaiqMeasureOnce(key: string, event: OaiqEvent, data: OaiqData, options?: { event_id: string }): boolean {
+  if (!oaiqReady() || testModeSilent()) return false;
+  const k = "skill-oaiq-" + key;
+  try { if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, "1"); } catch { /* Speicher gesperrt: wie beim Meta-Pixel trotzdem senden */ }
+  return oaiqMeasure(event, data, options);
+}
+
+/** Pfad für page_viewed: ohne Query und ohne Personenbezug. /s/<vorname-nummer> wird /s, /gutschein/<code> wird /gutschein. */
+export function oaiqPagePath(pathname: string): string {
+  const p = String(pathname || "/").replace(/\/+$/, "") || "/";
+  if (/^\/s\//i.test(p)) return "/s";
+  if (/^\/gutschein\//i.test(p)) return "/gutschein";
+  return p.slice(0, 100);
+}
+export function oaiqPageView(pathname: string) {
+  const id = oaiqPagePath(pathname);
+  return oaiqMeasure("page_viewed", { type: "contents", contents: [{ id, name: id, content_type: "page" }] });
+}
+
+/** Ein Produkt mit Menge 1: Event-Betrag und Stückpreis in Cent, EUR. */
+export function oaiqProduct(id: string, name: string, cents: number): OaiqData {
+  const amount = Math.round(cents);
+  return { type: "contents", amount, currency: "EUR", contents: [{ id, name, content_type: "product", quantity: 1, amount, currency: "EUR" }] };
+}
+
+/** Wie afterConsent in src/lib/pixel.ts, nur für dieses Pixel: send läuft sofort bei gespeicherter Zustimmung oder nach dem Klick auf
+ *  "Marketing akzeptieren" auf dieser Seite, sobald das Pixel bereit ist (bis 6 s), höchstens einmal. Ohne ID passiert nichts.
+ *  Rückgabe zum Aufräumen (useEffect). */
+export function oaiqAfterConsent(send: () => void): () => void {
+  if (typeof window === "undefined" || !oaiqConfigured()) return () => {};
+  let fired = false, stopped = false, timer = 0;
+  const fire = () => {
+    if (fired || stopped) return; fired = true;
+    let tries = 0;
+    const go = () => { if (stopped) return; if (oaiqReady()) send(); else if (++tries < 20) timer = window.setTimeout(go, 300); };
+    go();
+  };
+  if (consent() === "accepted") fire();
+  const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") timer = window.setTimeout(fire, 300); };
+  window.addEventListener(CONSENT_EVENT, onConsent);
+  return () => { stopped = true; window.clearTimeout(timer); window.removeEventListener(CONSENT_EVENT, onConsent); };
+}

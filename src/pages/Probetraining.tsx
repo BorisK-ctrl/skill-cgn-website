@@ -7,6 +7,7 @@ import ProbetrainingBooking from "@/components/ProbetrainingBooking";
 import { usePageMeta } from "@/lib/meta";
 import { FaqJsonLd } from "@/lib/jsonld";
 import { track } from "@/lib/pixel";
+import { oaiqMeasure } from "@/lib/oaiq";
 import { trackEvent } from "@/lib/events";
 import { createLead, GOOGLE_BOOKING, WHATSAPP } from "@/lib/magicline";
 
@@ -44,6 +45,8 @@ export default function Probetraining() {
     /* Absprung zu Google Calendar zählt als Lead (Näherungswert): Google Calendar bietet keine Rücksprung-URL nach der Terminwahl. */
     track("Lead", { content_name: "Probetraining" });
     track("Schedule", { content_name: "Probetraining" });
+    /* ChatGPT Ads (src/lib/oaiq.ts): nur lead_created. Der Termin ist hier noch nicht gebucht, deshalb kein appointment_scheduled. */
+    oaiqMeasure("lead_created", { type: "customer_action" });
     trackEvent("probetraining_calendar_open", { content_name: "Probetraining" });
     try { sessionStorage.setItem("skill-lead", JSON.stringify(d)); } catch {}
     window.location.href = GOOGLE_BOOKING;

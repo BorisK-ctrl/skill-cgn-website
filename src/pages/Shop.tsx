@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Gift, ShoppingBag, Zap, Shield, Clock, Me
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { track } from "@/lib/pixel";
+import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
 import { WHATSAPP } from "@/lib/magicline";
 import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
 import { OffersJsonLd } from "@/lib/jsonld";
@@ -58,6 +59,8 @@ export default function Shop() {
   const buy = () => {
     if (!product) return;
     track("InitiateCheckout", { content_name: product.name, value: product.price / 100, currency: "EUR" });
+    /* ChatGPT Ads (src/lib/oaiq.ts): vor der Weiterleitung zu Stripe, Betrag in Cent aus src/lib/shop.ts. Ohne Payment Link (WhatsApp) kein Checkout. */
+    if (product.paymentLink) oaiqMeasure("checkout_started", oaiqProduct(product.id, product.name, product.price));
     window.location.href = product.paymentLink || `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   };
 

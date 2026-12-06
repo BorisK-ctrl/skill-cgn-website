@@ -2,14 +2,17 @@
  * /weihnachten/danke?code=…&session_id=…: Ziel nach der Stripe-Zahlung. Wartet, bis der Webhook den Gutschein auf bezahlt gesetzt hat,
  * zeigt ihn und den Weg zum Drucken. Kauf-Event: Google Ads "Kauf" (transactionId = Code) und Meta Purchase (nur mit Zustimmung,
  * eventID = Stripe-Sitzung wie beim Server-Event in stripe-webhook.mts), je Gutschein einmal.
+ * ChatGPT Ads (src/lib/oaiq.ts): order_created wie im Shop, nur mit Zustimmung, einmal je Stripe-Sitzung, event_id = Stripe-Sitzung wie bei
+ * Meta. Betrag in Cent aus GIFT_TIERS. Ohne Gutscheincode und ohne Namen oder Widmung.
  */
 import { useEffect, useState } from "react";
 import { ArrowRight, Printer } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { oaiqAfterConsent, oaiqMeasureOnce, oaiqProduct } from "@/lib/oaiq";
 import { gadsConversion } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
-import { GIFT, normGiftCode } from "@/lib/weihnachten";
+import { GIFT, GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
 import { useGift } from "@/lib/useGift";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
 
@@ -41,6 +44,13 @@ export default function WeihnachtenDanke() {
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+  }, [gift, session]);
+
+  /* OpenAI order_created: erst wenn /api/gift/voucher den Gutschein als bezahlt liefert, nur mit Stripe-Sitzung (steht immer in der Rückkehr-URL) */
+  useEffect(() => {
+    const tier = gift ? GIFT_TIERS[gift.tier] : undefined;
+    if (!gift || !tier || !session) return;
+    return oaiqAfterConsent(() => { oaiqMeasureOnce("order-" + session, "order_created", oaiqProduct(`weihnachtsgutschein-${tier.id}`, GIFT.pixelName, tier.cents), { event_id: session }); });
   }, [gift, session]);
 
   return (

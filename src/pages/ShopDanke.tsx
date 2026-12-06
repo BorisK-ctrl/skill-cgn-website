@@ -1,12 +1,14 @@
 /*
  * SKILL CGN — Shop Danke-Seite (manus-src/client/src/pages/ShopSuccess.tsx). Ziel des Stripe Payment Links:
  * /shop/danke?p=<produkt-id>&session_id={CHECKOUT_SESSION_ID}. Kaufmessung für Meta und Google nur mit Consent, einmal je Sitzung.
+ * ChatGPT Ads (src/lib/oaiq.ts): order_created nur mit Consent, einmal je Stripe-Sitzung, event_id shop_<session_id> wie bei Meta.
  */
 import { useEffect, useMemo } from "react";
 import { Check, ArrowRight, Calendar, MessageCircle } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { oaiqAfterConsent, oaiqMeasureOnce, oaiqProduct } from "@/lib/oaiq";
 import { gadsConversion } from "@/lib/gads";
 import { WHATSAPP } from "@/lib/magicline";
 import { findProduct, shopPrice } from "@/lib/shop";
@@ -38,6 +40,13 @@ export default function ShopDanke() {
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+  }, [product, sessionId]);
+
+  /* OpenAI order_created: eigener Schlüssel skill-oaiq-order-<session_id> (nicht der von Meta), gesetzt erst beim Senden. Betrag in Cent. */
+  useEffect(() => {
+    if (!product || !sessionId) return;
+    const sid = sessionId.slice(0, 200);
+    return oaiqAfterConsent(() => { oaiqMeasureOnce("order-" + sid, "order_created", oaiqProduct(product.id, product.name, product.price), { event_id: "shop_" + sid }); });
   }, [product, sessionId]);
 
   return (

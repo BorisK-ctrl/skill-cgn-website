@@ -17,6 +17,7 @@ Komponenten von 21st.dev werden als Prompt eingefügt. Danach IMMER an die Token
 - Preise NIE hart codieren, immer aus rate-bundle laden (Term = Laufzeit, price, flatFees = Aufnahmegebühr).
 - Probetraining: Formular -> createLead -> Redirect auf GOOGLE_BOOKING.
 - Meta Pixel nur nach Consent (src/lib/pixel.ts). Events: PageView, ViewContent (start39, probetraining), InitiateCheckout, Purchase mit value.
+- OpenAI Measurement Pixel (ChatGPT Ads) nur nach Consent, gleicher Knopf "Marketing akzeptieren" (src/lib/oaiq.ts, Kopplung in CookieConsent.tsx). Events: page_viewed (Seitenwechsel), lead_created und appointment_scheduled (Probetraining, Termin nur bei fester Buchung), checkout_started (Shop), order_created (Shop-Danke und Weihnachtsgutschein, einmal je Stripe-Sitzung, event_id). Beträge in Cent, EUR, nur Felder aus der OpenAI-Doku (Supported Events). ID nur über VITE_OPENAI_PIXEL_ID in Netlify (Kontext Production), ohne ID lädt nichts. CSP-Hosts bzrcdn.openai.com und bzr.openai.com in netlify.toml.
 - Kündigungsbutton /kuendigung mit Netlify Forms (form name="kuendigung", data-netlify).
 - Rechtstexte 1:1 aus reference-site/impressum.html, datenschutz.html, agb.html übernehmen.
 

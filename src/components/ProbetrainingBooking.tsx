@@ -18,6 +18,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, CalendarPlus, Check, Loader2, MessageCircle } from "lucide-react";
 import { createLead, GOOGLE_BOOKING, WHATSAPP } from "@/lib/magicline";
 import { track } from "@/lib/pixel";
+import { oaiqMeasure } from "@/lib/oaiq";
 import { trackEvent } from "@/lib/events";
 
 interface Free { start: string; end: string }
@@ -143,6 +144,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
             createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
               notes: `${referral ? referral.note + "." : `Probetraining über Website. PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}.`} Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}` }).catch(err => console.warn("lead", err));
             track("Lead", { content_name: cfg.label });
+            oaiqMeasure("lead_created", { type: "customer_action" }); // ChatGPT Ads (src/lib/oaiq.ts), kein Betrag. Wunschtermin ist nicht fest gebucht, deshalb kein appointment_scheduled
           }
           setFirst(j.firstName || (d.firstname || "").trim()); setBooked({ start: j.start, end: j.end }); setPhase("requested");
           trackEvent(`${kind}_requested`, { content_name: cfg.label }); toCalendar();
@@ -173,9 +175,12 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
           createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
             notes: referral ? `${referral.note}. Termin über die Startmonat-Seite: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` : `Probetraining über Website. PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
           track("Lead", { content_name: "Probetraining" });
+          oaiqMeasure("lead_created", { type: "customer_action" }); // ChatGPT Ads (src/lib/oaiq.ts), kein Betrag
         }
         setFirst(d.firstname.trim()); setBooked({ start: j.start, end: j.end, coach: j.coach, google: j.google, ics: j.ics }); setPhase("booked");
         track("Schedule", { content_name: cfg.label }); trackEvent(`${kind}_booked`, { content_name: cfg.label });
+        /* ChatGPT Ads: fest gebuchter Termin nur beim Probetraining (auch Startmonat /s/<code>), nicht bei Onboarding und Personal Training */
+        if (kind === "probetraining") oaiqMeasure("appointment_scheduled", { type: "customer_action" });
         toCalendar();
       } else if (j?.alreadyBooked) {
         setFormNote(j.error);

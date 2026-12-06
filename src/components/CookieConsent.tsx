@@ -1,8 +1,10 @@
-/* Cookie-Banner (manus-src/client/src/components/CookieConsent.tsx) mit src/lib/pixel.ts */
+/* Cookie-Banner (manus-src/client/src/components/CookieConsent.tsx) mit src/lib/pixel.ts.
+   "Marketing akzeptieren" gilt für das Meta-Pixel und das OpenAI-Pixel der ChatGPT Ads (src/lib/oaiq.ts), kein zweites Banner. */
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { consent, setConsent, loadPixel, OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/pixel";
+import { syncOaiq } from "@/lib/oaiq";
 
 type Choice = "accepted" | "denied";
 
@@ -14,10 +16,12 @@ export default function CookieConsent() {
     const stored = consent();
     setChoice(stored);
     if (stored === "accepted") loadPixel();
+    syncOaiq(); // gespeicherte Zustimmung: OpenAI-Pixel laden wie das Meta-Pixel, sonst nichts
     if (!stored) { const timer = window.setTimeout(() => setIsVisible(true), 800); return () => window.clearTimeout(timer); }
   }, []);
 
-  const choose = (next: Choice) => { setConsent(next); setChoice(next); setIsVisible(false); };
+  /* setConsent lädt bei "accepted" das Meta-Pixel. syncOaiq lädt danach das OpenAI-Pixel bzw. setzt dort bei "denied" consent false. */
+  const choose = (next: Choice) => { setConsent(next); syncOaiq(); setChoice(next); setIsVisible(false); };
 
   /* Wiederöffnen über den Textlink "Cookie-Einstellungen" im Footer */
   useEffect(() => {
@@ -34,7 +38,7 @@ export default function CookieConsent() {
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
             <p className="text-xs leading-relaxed text-white/90 md:text-sm">
-              Notwendige Funktionen laufen ohne Marketing-Cookies. Meta Pixel und personalisierte Werbemessung werden erst nach deiner Zustimmung geladen.{" "}
+              Notwendige Funktionen laufen ohne Marketing-Cookies. Meta-Pixel, die ChatGPT-Ads-Messung von OpenAI und personalisierte Werbemessung werden erst nach deiner Zustimmung geladen.{" "}
               <Link to="/datenschutz" className="font-medium text-[#FBFF00] hover:underline">Datenschutz</Link>{" · "}
               <Link to="/impressum" className="font-medium text-[#FBFF00] hover:underline">Impressum</Link>
             </p>
