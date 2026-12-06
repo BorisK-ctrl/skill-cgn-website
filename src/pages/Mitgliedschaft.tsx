@@ -112,7 +112,7 @@ export default function Mitgliedschaft() {
       {/* ── KARTEN ── */}
       <section id="tarife" className="scroll-mt-24 bg-background py-16 md:py-20">
         <div className="container">
-          {promo.key === "cyberweek" && <CyberWeekHint place="mitgliedschaft" className="mb-8 md:max-w-xl" />}<TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill"} />
+          {promo.key === "cyberweek" && <CyberWeekHint place="mitgliedschaft" className="mb-8 md:max-w-xl" />}<TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
           <TariffNotes state={state} />
           <Start39Hint />
         </div>
