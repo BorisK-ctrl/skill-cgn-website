@@ -89,7 +89,7 @@ function span(ev: GEvent): Span | null {
 const rx = (n: string) => new RegExp(`(^|[^\\p{L}])${n}([^\\p{L}]|$)`, "iu");
 const STAFF_RX = STAFF.map(s => ({ key: s.key, rx: rx(s.name) }));
 const OTHER_RX = OTHERS.map(rx);
-const namesIn = (t: string) => STAFF_RX.filter(x => x.rx.test(t)).map(x => x.key);
+export const namesIn = (t: string) => STAFF_RX.filter(x => x.rx.test(t)).map(x => x.key);
 const otherIn = (t: string) => OTHER_RX.some(r => r.test(t));
 /** Zeile "Coach: Vorname Nachname" (Kurse aus Magicline). Nur bis zum Zeilenende. */
 const coachLine = (ev: GEvent) => (ev.description || "").match(/^[ \t]*Coach:[ \t]*(\S[^\n]*)$/im)?.[1].trim() || "";

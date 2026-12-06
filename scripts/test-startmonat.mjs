@@ -82,3 +82,22 @@ test("Startmonat heißt beim Beschenkten Starttermin, nie Probetraining", async 
   assert.match(bk.icsFile("probetraining", base.start, base.end), /SUMMARY:Probetraining bei SKILL CGN/);
   assert.match(decodeURIComponent(bk.bookedView({ ...base, staff: "peter", ref: "startmonat" }).google), /Starttermin/);
 });
+
+test("Kalendertitel nennt den Schenker, außer er heißt wie ein Coach", async () => {
+  const ob = await import("../netlify/functions/lib/onboarding.ts");
+  assert.equal(ob.namesIn("Sanja").length, 0);
+  assert.ok(ob.namesIn("Peter").length > 0);
+});
+
+test("Zähler: WhatsApp zählt als geteilt, Menschen als geöffnet, Bots gar nicht", async () => {
+  assert.equal(edge.visitKind("WhatsApp/2.23.20.0"), "geteilt");
+  assert.equal(edge.visitKind("facebookexternalhit/1.1"), "geteilt");
+  assert.equal(edge.visitKind("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1"), "geoeffnet");
+  assert.equal(edge.visitKind("Mozilla/5.0 (compatible; Googlebot/2.1)"), null);
+  assert.equal(edge.visitKind(""), null);
+  const rep = await import("../netlify/functions/startmonat-report.mts");
+  const rows = rep.aggregate(["e/sanja-9193/geteilt/20261206T120000123Z-ab12cd34", "e/sanja-9193/geoeffnet/20261206T120100000Z-ab12cd35", "e/sanja-9193/geteilt/20261201T080000000Z-ab12cd36", "e/aaron-7578/geoeffnet/20261206T130000000Z-x"], Date.parse("2026-12-06T00:00:00Z"));
+  assert.equal(rows[0].code, "sanja-9193"); assert.equal(rows[0].geteilt, 2); assert.equal(rows[0].neuGeteilt, 1); assert.equal(rows[0].geoeffnet, 1); assert.equal(rows[0].name, "Sanja");
+  const m = rep.reportMail(rows);
+  assert.match(m.subject, /2 geteilt, 2 geöffnet \(2 Mitglieder\)/);
+});

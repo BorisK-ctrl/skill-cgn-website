@@ -4,10 +4,30 @@
  * mit dem Namen aus dem Link ein, etwa "Sanja schenkt dir einen Monat bei SKILL CGN". Name nur aus Buchstaben (src/lib/startmonat.ts).
  * Dazu Seitenname, Typ und Bildgröße: WhatsApp baut die Vorschau damit zuverlässiger (Test 5.12.2026, WhatsApp Web zeigte nur die Domain).
  * Wirft nie: bei jedem Fehler geht die Seite unverändert raus, onError "bypass" fängt den Rest.
+ * Zähler (Boris 6.12.2026, "sehen wir, wie oft das weitergeleitet wird?"): je Aufruf ein leerer Eintrag im Blob-Store "startmonat"
+ * unter e/<code>/<art>/<zeit>-<zufall>. Art "geteilt" = eine App holt die Vorschau (WhatsApp und Co., also wurde der Link verschickt),
+ * "geoeffnet" = ein Mensch öffnet den Link. Suchmaschinen und andere Bots zählen nicht. Keine IP, kein Gerät, keine Besucherdaten,
+ * nur Code und Zeit. Ein Eintrag je Aufruf statt eines Zählers: kein Verlust, wenn zwei gleichzeitig kommen. Auswertung: startmonat-report.
  */
+import { getStore } from "@netlify/blobs";
 import { codeFromPath } from "../../src/lib/startmonat.ts";
 
-interface EdgeContext { next: () => Promise<Response> }
+interface EdgeContext { next: () => Promise<Response>; waitUntil?: (p: Promise<unknown>) => void }
+const PREVIEW = /whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|skypeuripreview|signal|viber|snapchat|pinterest|embedly|iframely/i;
+const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python|node-fetch|axios|go-http|java\//i;
+/** Art des Aufrufs aus dem User-Agent: Vorschau einer App (= geteilt), Mensch (= geöffnet) oder sonstiger Bot (null, zählt nicht). */
+export function visitKind(ua: string | null): "geteilt" | "geoeffnet" | null {
+  const u = ua || "";
+  if (PREVIEW.test(u)) return "geteilt";
+  if (!u || BOT.test(u)) return null;
+  return "geoeffnet";
+}
+async function count(code: string, kind: string) {
+  try {
+    const key = `e/${code}/${kind}/${new Date().toISOString().replace(/[:.]/g, "")}-${crypto.randomUUID().slice(0, 8)}`;
+    await getStore("startmonat").set(key, "");
+  } catch (e) { console.log("startmonat zaehler", String(e)); }
+}
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
 export function personalize(html: string, name: string, url: string): string {
@@ -30,6 +50,8 @@ export default async function startmonatVorschau(request: Request, context: Edge
     const url = new URL(request.url);
     const g = codeFromPath(url.pathname);
     if (!g || !(res.headers.get("content-type") || "").includes("text/html")) return res;
+    const kind = request.method === "GET" ? visitKind(request.headers.get("user-agent")) : null;
+    if (kind) { const job = count(g.code, kind); if (context.waitUntil) context.waitUntil(job); else await job; }
     const html = personalize(await res.text(), g.name, `${url.origin}/s/${encodeURIComponent(g.code)}`);
     const headers = new Headers(res.headers); headers.delete("content-length");
     return new Response(html, { status: res.status, headers });
