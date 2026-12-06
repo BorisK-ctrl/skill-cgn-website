@@ -3,7 +3,7 @@
  * Kein Login, keine Datenbank. Kaufknopf öffnet den Stripe-Link des Produkts, Stripe leitet nach Zahlung auf /shop/danke.
  */
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ShoppingBag, Zap, Shield, Clock, MessageCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Gift, ShoppingBag, Zap, Shield, Clock, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { track } from "@/lib/pixel";
@@ -100,8 +100,8 @@ export default function Shop() {
         <div className="container max-w-5xl">
           {xmas && <Link to="/weihnachten" className="campaign-button mb-14 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 md:flex-row md:items-center md:justify-between md:p-8 hover:bg-primary/10">
             <div><p className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">Weihnachtsgutschein · bis 24.12., 12 Uhr</p>
-              <p className="mt-2 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl">3 Kurse und Körperscan verschenken</p>
-              <p className="mt-3 text-sm text-foreground/70">3 Kurse mit Coach, dazu 3D Körperscan mit Coach-Gespräch, Getränke und Handtuch. Mit Namen und deiner Widmung, per Mail, zum Wunschtermin oder als Karte an der Theke.</p></div>
+              <p className="mt-2 flex items-center gap-3 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl"><Gift className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />Training unter den Baum.</p>
+              <p className="mt-3 text-sm text-foreground/70">3 Kurse mit Coach, dazu 3D Körperscan mit Coach-Gespräch. Mit Namen und deiner Widmung.</p></div>
             <span className="inline-flex shrink-0 items-center gap-3 bg-primary px-6 py-4 text-sm font-black uppercase tracking-widest text-primary-foreground">39&nbsp;€ verschenken <ArrowRight className="h-4 w-4" /></span>
           </Link>}
           <h2 className="text-xs font-black uppercase tracking-widest text-primary mb-6">Kurse</h2>
