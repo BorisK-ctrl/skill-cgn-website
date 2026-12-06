@@ -6,7 +6,7 @@
    wenn die erste eingetragen ist, und sieht deren Termin. Überschneidungen über Onboarding und Probetraining hinweg sind damit auch abgedeckt. */
 import { berlinDate, berlinToDate, addDays, SITE } from "./util";
 import { insertEvent, listEvents, getEvent } from "./gcal";
-import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, KINDS, HORIZON_DAYS, STEP_MIN, PT_WINDOW, STAFF, type Kind, type Staff } from "./onboarding";
+import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, KINDS, HORIZON_DAYS, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
 import { loadCalData } from "./onboarding-live";
 import { acquireLock, releaseLock, getOnboarding, saveOnboarding, type OnboardingRecord } from "./store";
 
@@ -89,12 +89,16 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
     const uncertain = slot.uncertain ? unclearAt(data, start, end) : [];
 
     const name = kind === "probetraining" && p.ref === "startmonat" ? "Startmonat" : k.label;
+    /* Startmonat (Boris 6.12.2026): Schenker im Titel, damit der Coach ihn beim Abschluss im Empfehlungsprogramm einträgt.
+       Heißt der Schenker wie ein Coach, bleibt er draußen (der Titel zählt sonst als Termin dieses Coaches), er steht ja in der Beschreibung. */
+    const giver = name === "Startmonat" ? (p.offer || "").match(/geschenkt von ([\p{L}]+)/u)?.[1] || "" : "";
+    const title = giver && !namesIn(giver).length ? `${name} von ${giver}` : name;
     const lines = [`${name} über skill-studios.com`, `Coach: ${staff.full}`, `Kunde: ${p.name}`, `E-Mail: ${p.email}`, p.phone ? `Telefon: ${p.phone}` : "", p.offer ? `Angebot: ${p.offer}` : "", p.ref ? `Referenz: ${p.ref}` : "",
       kind === "personaltraining" ? `Dauer: ${k.sessionMin} Minuten Training, im Kalender ${k.durationMin} Minuten inkl. 15 Minuten Pause` : "",
       uncertain.length ? `Bitte prüfen: gleichzeitig ohne sicheren Coach im Kalender: ${uncertain.join(", ")}` : "", ...(p.notes || [])].filter(Boolean);
     let ev: any;
     try {
-      ev = await insertEvent(k.calendar, { summary: `${p.name} - ${name} (${staff.name})`, description: lines.join("\n"), location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
+      ev = await insertEvent(k.calendar, { summary: `${p.name} - ${title} (${staff.name})`, description: lines.join("\n"), location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
         start: { dateTime: start, timeZone: "Europe/Berlin" }, end: { dateTime: end, timeZone: "Europe/Berlin" },
         extendedProperties: { private: { source: k.source, staff: staff.key, email: p.email.trim().toLowerCase(), kind } } });
     } catch (e) { console.log(`${kind}-book insert`, String(e)); return { ok: false, status: 502, error: "Termin konnte nicht eingetragen werden. Bitte gleich noch einmal versuchen." }; }
