@@ -88,3 +88,11 @@ Kalender-Export als JSON `{service, classes, absences, appointments, personal}` 
     node scripts/test-onboarding-slots.mjs export.json --now 2026-11-18T23:00:00+01:00
 
 Zeigt alle buchbaren Starts je Tag für Onboarding (90 Min) und Probetraining (30 Min) und prüft sie mit eigener, einfacher Logik gegen alle Termine (Schicht, Kurs, Abwesenheit, Termine, eigener Kalender). Exit-Code 1 bei einer Kollision. Stand 18.11.2026 mit echten Daten (19.11. bis 10.12.): Onboarding 57 Starts, Probetraining 155 Starts, 0 Kollisionen.
+
+Personal Training (festes Fenster, nur Boris, ohne Schichtzwang): `npm run test:pt`.
+
+## Personal Training buchen (`/personal-training-buchen`)
+
+Ungelistete Seite, nicht in Navigation, Footer oder Sitemap, `noindex`. Die Verkaufsseite `/personal-training` bleibt unverändert. Buchbar ist nur Boris, täglich 12:00–20:00 (Europe/Berlin), 45 Minuten Training plus 15 Minuten Pause im Kalender, letzter Start 19:00, frühestens 24 Stunden vorher, drei Wochen sichtbar. Der Termin landet im bestehenden Kalender **Personal Training**. Mehrere künftige Termine je Person sind erlaubt.
+
+Bevor die Seite live Zeiten zeigt, muss Boris seinen Kalender `boris.k@skill-studios.com` für `info@skill-studios.com` mindestens auf "Nur Verfügbarkeit (frei/belegt)" freigeben. Solange Google diesen Kalender nicht lesen kann, gilt Boris als belegt und die Seite zeigt WhatsApp und Kontakt statt freier Zeiten. Dieselbe Freigabe steht schon bei der Onboarding-Einrichtung (Schritt 4). Mit domainweiter Delegation schreibt die Website in den Kalender Personal Training, ohne ihn einzeln zu teilen. Ohne Delegation braucht dieser Kalender für das Dienstkonto das Recht "Änderungen an Terminen vornehmen".

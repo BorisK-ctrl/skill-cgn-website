@@ -1,15 +1,26 @@
-/* Cyber-Week-Countdown bis 6.12.2026 23:59:59 nach Serverzeit (src/lib/cyberweek.ts). Erster Render leer (Prerender), danach jede Sekunde.
-   variant "campaign": große Ziffernkacheln auf /cyberweek. variant "bar": eine Zeile für den Balken auf der Startseite. Nach Ablauf nichts. */
+/* Cyber-Week-Countdown bis 6.12.2026 23:59:59 nach Serverzeit (src/lib/cyberweek.ts). Erster Render ohne Uhr (Prerender), danach jede Sekunde.
+   variant "campaign": große Ziffernkacheln auf /cyberweek. variant "bar": eine Zeile für Balken und Hero der Startseite, mit Satzanfang:
+   "endet in 5T 11:37:12", am letzten Tag "endet heute um 23:59, noch 02:59:55". Vor der ersten Uhr (Prerender, erster Render) steht idle,
+   nach Ablauf done (bis die Seite nach höchstens 60 s auf SKILL umschaltet). So steht nie ein "endet in" ohne Zeit da (Prüfung 1.12.2026:
+   am 6.12. stand "endet in endet heute 23:59"). */
+import type { ReactNode } from "react";
 import { splitLeft, cyberCountdownLabel, useCyberWeekMsLeft } from "@/lib/cyberweek";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export default function CyberCountdown({ variant = "campaign", className = "" }: { variant?: "campaign" | "bar"; className?: string }) {
+export default function CyberCountdown({ variant = "campaign", className = "", prefix, idle, done }: {
+  variant?: "campaign" | "bar";
+  /** bar: Klassen für die Ziffern */ className?: string;
+  /** bar: steht direkt vor "endet", nur zusammen mit der Uhr (etwa ein Trennpunkt) */ prefix?: ReactNode;
+  /** bar: steht, solange es noch keine Uhr gibt (Prerender, erster Render) */ idle?: ReactNode;
+  /** bar: steht nach Ablauf, bis die Seite umschaltet */ done?: ReactNode;
+}) {
   const left = useCyberWeekMsLeft(1000);
-  if (left == null || left <= 0) return null;
+  if (left == null) return variant === "bar" && idle ? <>{idle}</> : null;
+  if (left <= 0) return variant === "bar" && done ? <>{done}</> : null;
   const { d, h, m, s, lastDay } = splitLeft(left);
   if (variant === "bar") return (
-    <span className={`tabular-nums ${className}`} role="timer" aria-label={cyberCountdownLabel(left)}>{lastDay ? "endet heute 23:59 · " : `${d}T `}{pad(h)}:{pad(m)}:{pad(s)}</span>
+    <span role="timer" aria-label={cyberCountdownLabel(left)}>{prefix}{lastDay ? "endet heute um 23:59, noch " : "endet in "}<span className={`tabular-nums ${className}`}>{lastDay ? "" : `${d}T `}{pad(h)}:{pad(m)}:{pad(s)}</span></span>
   );
   const parts = [[d, "Tage"], [h, "Std"], [m, "Min"], [s, "Sek"]] as const;
   const shown = lastDay ? parts.slice(1) : parts;

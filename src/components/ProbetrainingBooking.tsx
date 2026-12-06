@@ -7,6 +7,7 @@
  * zeigt die Seite fallback: Formular mit Weiterleitung zur Google-Terminseite.
  * kind="onboarding": dieselbe Buchung für die offene Seite /onboarding (Mitglieder ohne persönlichen Link, z. B. aus der Magicline-Mail):
  * 90 Minuten, /api/onboarding/frei und /api/onboarding/start, Vertragsnummer optional, kein Lead (ist schon Mitglied).
+ * kind="personaltraining": /personal-training-buchen, nur Boris, 45 Minuten. Formular nur Name, E-Mail, Telefon. Kein Lead. Mehrere Termine.
  * Wunschtermin (Boris 19.11.2026: Kalender statt WhatsApp bzw. statt Formular mit Weiterleitung): ohne Google-Zugang liefern /api/onboarding/frei
  * und /api/probetraining/slots {anfrage:true, byDay} mit festen Zeitfenstern. Gleicher Kalender, Absenden an /api/<art>/anfrage, das Team bestätigt
  * per Mail. Probetraining: danach Lead in Magicline wie bisher. Onboarding auf der Dankeseite (checkoutToken): Name, E-Mail und Telefon kommen aus
@@ -41,10 +42,15 @@ const CFG = {
     intro: "Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
     anfrageIntro: "Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
     wa: "Hi Boris, ich möchte meinen Onboarding-Termin ausmachen." },
+  personaltraining: { label: "Personal Training", slots: "/api/personal-training/slots", start: "/api/personal-training/start", anfrage: "/api/personal-training/anfrage", lead: false, google: false,
+    intro: "45 Minuten mit Boris. Tipp auf Tag und Uhrzeit, dann Name, E-Mail und Handynummer. Die Bestätigung kommt sofort per E-Mail. Weitere Termine kannst du danach direkt dazubuchen.",
+    anfrageIntro: "Die Online-Buchung ist gerade nicht erreichbar. Schreib uns, wir finden einen Termin mit Boris.",
+    wa: "Hallo Boris, ich möchte Personal Training buchen." },
 } as const;
 const ANFRAGE_LABEL = "Wunschtermin, Bestätigung per Mail";
 
-export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId }: { fallback: ReactNode; kind?: "probetraining" | "onboarding"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string }) {
+export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId, referral }: { fallback: ReactNode; kind?: "probetraining" | "onboarding" | "personaltraining"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string;
+  /** Startmonat (/s/<code>): ohne PLZ und Urban-Sports-Frage, Code geht mit, der Lead nennt den Schenkenden */ referral?: { code: string; note: string } }) {
   const cfg = CFG[kind];
   const [mode, setMode] = useState<Mode>("live");
   const modeRef = useRef<Mode>("live"); modeRef.current = mode;
@@ -122,6 +128,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     if (!f.checkValidity()) { f.reportValidity(); return; }
     setBusy(true); setFormNote(null); setNote(null);
     const d = Object.fromEntries(new FormData(f).entries()) as Record<string, string>;
+    if (referral) d.ref = referral.code;
     const start = pick.start;
     if (mode === "anfrage") {
       /* Wunschtermin absenden. Doppelte Mails verhindert der Server (gleiche Person, gleiche Zeit). */
@@ -134,7 +141,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
           if (cfg.lead && leadRef.current !== leadKey && d.email) {
             leadRef.current = leadKey;
             createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
-              notes: `Probetraining über Website. PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}. Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}` }).catch(err => console.warn("lead", err));
+              notes: `${referral ? referral.note + "." : `Probetraining über Website. PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}.`} Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}` }).catch(err => console.warn("lead", err));
             track("Lead", { content_name: cfg.label });
           }
           setFirst(j.firstName || (d.firstname || "").trim()); setBooked({ start: j.start, end: j.end }); setPhase("requested");
@@ -164,7 +171,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
         if (cfg.lead && leadRef.current !== key) {
           leadRef.current = key;
           createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
-            notes: `Probetraining über Website. PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
+            notes: referral ? `${referral.note}. Termin über die Startmonat-Seite: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` : `Probetraining über Website. PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
           track("Lead", { content_name: "Probetraining" });
         }
         setFirst(d.firstname.trim()); setBooked({ start: j.start, end: j.end, coach: j.coach, google: j.google, ics: j.ics }); setPhase("booked");
@@ -185,7 +192,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     finally { setBusy(false); }
   }
 
-  const wa = `${WHATSAPP}?text=${encodeURIComponent(cfg.wa)}`;
+  const wa = `${WHATSAPP}?text=${encodeURIComponent(referral ? "Hallo, es geht um meinen Starttermin für den Startmonat." : cfg.wa)}`;
 
   if (phase === "fallback") return <>{fallback}</>;
 
@@ -198,7 +205,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
       <p>{note}</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" onClick={() => { setNote(null); setPhase("loading"); load(); }} className="btn">Noch einmal laden</button>
-        {cfg.google ? <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>
+        {cfg.google && !referral ? <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>
           : <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>}
       </div>
     </div>
@@ -217,7 +224,9 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     <div ref={rootRef} className="mt-6 max-w-2xl border-2 border-primary bg-card p-5 md:p-7" role="status" aria-live="polite">
       <div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center bg-primary"><Check className="h-5 w-5 text-primary-foreground" strokeWidth={3} /></span><p className="font-display text-4xl uppercase leading-[0.9]">Termin steht{first ? `, ${first}` : ""}.</p></div>
       <p className="mt-4 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)} Uhr</p>
-      <p className="mt-2 text-sm leading-relaxed text-foreground/70">{booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16–20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.</p>
+      <p className="mt-2 text-sm leading-relaxed text-foreground/70">{kind === "personaltraining"
+        ? "45 Minuten mit Boris, Herzogstraße 16–20, 50667 Köln. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit."
+        : `${booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16–20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.`}</p>
       {(booked.google || booked.ics) && (
         <div className="mt-4 grid grid-cols-2 gap-2">
           {booked.google && <a href={booked.google} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center gap-2 border-2 border-foreground/30 px-3 text-[11px] font-black uppercase tracking-widest hover:border-primary"><CalendarPlus className="h-4 w-4 shrink-0" /> Google</a>}
@@ -225,6 +234,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
         </div>
       )}
       <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-sm text-foreground/70 underline underline-offset-4 hover:text-primary"><MessageCircle className="h-4 w-4" /> Termin verschieben? Schreib uns</a>
+      {kind === "personaltraining" && <button type="button" className="btn mt-4" onClick={() => { setBooked(null); setPick(null); setShowForm(false); setNote(null); setFormNote(null); phaseRef.current = "loading"; setPhase("loading"); load(); }}>Weiteren Termin buchen</button>}
     </div>
   );
 
@@ -236,10 +246,10 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
       {note && <p role="alert" className="mt-3 border-l-4 border-primary bg-primary/10 px-3 py-2 text-sm font-bold text-primary">{note}</p>}
       {days.length === 0 ? (
         <div className="mt-3 border-2 border-foreground/15 p-5 text-sm leading-relaxed text-foreground/75">
-          In den nächsten drei Wochen ist online gerade nichts frei. Schreib uns kurz{cfg.google ? " oder wähl einen Termin über Google" : ", wir finden einen Termin"}.
+          In den nächsten drei Wochen ist online gerade nichts frei. Schreib uns kurz{cfg.google && !referral ? " oder wähl einen Termin über Google" : ", wir finden einen Termin"}.
           <div className="mt-4 flex flex-wrap gap-3">
             <a href={wa} target="_blank" rel="noopener noreferrer" className="btn"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>
-            {cfg.google && <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>}
+            {cfg.google && !referral && <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>}
           </div>
         </div>
       ) : (
@@ -271,25 +281,25 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
           <label className="label" htmlFor="pt-nn">Nachname</label><input className="input" id="pt-nn" name="lastname" required maxLength={40} autoComplete="family-name" />
           <label className="label" htmlFor="pt-em">E-Mail</label><input className="input" id="pt-em" name="email" type="email" required maxLength={120} autoComplete="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]{2,}" title="Bitte eine gültige E-Mail-Adresse, z. B. max@beispiel.de" />
           <label className="label" htmlFor="pt-tel">Handynummer</label><input className="input" id="pt-tel" name="phone" type="tel" required maxLength={40} autoComplete="tel" placeholder="+49 …" pattern="(?:\D*\d){6,}\D*" title="Bitte eine Handynummer mit mindestens 6 Ziffern" />
-          {kind === "probetraining" ? <>
+          {kind === "probetraining" && !referral ? <>
             <label className="label" htmlFor="pt-plz">Postleitzahl</label><input className="input" id="pt-plz" name="plz" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required autoComplete="postal-code" placeholder="50667" title="Bitte eine fünfstellige Postleitzahl" />
             <p className="label">Trainierst du über Urban Sports Club?</p>
             <div className="radio-row">
               <label><input type="radio" name="usc" value="nein" required />Nein</label>
               <label><input type="radio" name="usc" value="ja" />Ja</label>
             </div>
-          </> : <>
+          </> : kind === "onboarding" ? <>
             <label className="label" htmlFor="pt-vertrag">Vertragsnummer <span className="font-normal text-foreground/50">(optional, steht in deiner Mail von Magicline)</span></label><input className="input" id="pt-vertrag" name="vertrag" inputMode="numeric" maxLength={20} placeholder="z. B. 1215769690" />
-          </>}
+          </> : null}
           </>}
           {mode === "anfrage" && <>
             <label className="label" htmlFor="pt-note">Anmerkung <span className="font-normal text-foreground/50">(optional, z. B. andere Wunschzeit)</span></label>
             <textarea className="input min-h-[96px] py-3" id="pt-note" name="note" maxLength={300} rows={3} />
             <div className="hidden" aria-hidden="true"><label htmlFor="pt-web">Website</label><input id="pt-web" name="website" type="text" tabIndex={-1} autoComplete="off" /></div>
           </>}
-          <p className="text-sm mute mt-4">Mit dem Absenden stimmst du zu, dass wir dich zu deinem {cfg.label} per E-Mail und Telefon kontaktieren. <Link to="/datenschutz" className="underline">Datenschutz</Link></p>
+          <p className="text-sm mute mt-4">Mit dem Absenden stimmst du zu, dass wir dich zu deinem {referral ? "Starttermin" : cfg.label} per E-Mail und Telefon kontaktieren. <Link to="/datenschutz" className="underline">Datenschutz</Link></p>
           {formNote && <p role="alert" className="mt-4 border-l-4 border-primary bg-primary/10 px-3 py-2 text-sm font-bold text-primary">{formNote}</p>}
-          <div className="btns"><button className="btn w-full justify-center sm:w-auto" type="submit" disabled={busy || !pick}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {mode === "anfrage" ? "Wird gesendet …" : "Wird eingetragen …"}</> : pick ? <>{cfg.label} {when(pick.start)} {mode === "anfrage" ? "anfragen" : "buchen"} <ArrowRight className="h-4 w-4" /></> : "Erst Uhrzeit wählen"}</button></div>
+          <div className="btns"><button className="btn w-full justify-center sm:w-auto" type="submit" disabled={busy || !pick}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {mode === "anfrage" ? "Wird gesendet …" : "Wird eingetragen …"}</> : pick ? <>{referral ? "Starttermin" : cfg.label} {when(pick.start)} {mode === "anfrage" ? "anfragen" : "buchen"} <ArrowRight className="h-4 w-4" /></> : "Erst Uhrzeit wählen"}</button></div>
         </form>
       )}
     </div>

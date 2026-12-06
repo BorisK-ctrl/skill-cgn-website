@@ -1,7 +1,7 @@
 /* Neubau nach Mitternacht an Umschalttagen (Auftrag Tarife 2027, D19). Das vorgerenderte HTML zeigt den Stand des Build-Tags: ein Build vom
    30.11.2026 liefert ab 1.12. bis zum Laden von JavaScript noch Black Week, alte Tarife und im Kopf "statt 89 €" (src/lib/umschalttage.ts).
    Läuft jeden Tag um 23:05 und 23:35 UTC, also kurz nach Mitternacht Berliner Zeit (im Sommer eine Stunde später). Ist heute in Berlin ein
-   Umschalttag (1.12.2026, Tag nach dem Ende von START 39 bzw. BACK 39), löst sie einmal den Build Hook aus. Der zweite Lauf baut nur, wenn
+   Umschalttag (1.12.2026, Tag nach dem Ende von START 39 bzw. BACK 39, 7.12.2026 nach der Cyber Week), löst sie einmal den Build Hook aus. Der zweite Lauf baut nur, wenn
    der erste nicht geklappt hat (Eintrag im Blob-Store "neubau").
    Einrichten: in Netlify unter Build and deploy, Build hooks einen Hook für den Branch main anlegen und die Adresse als Variable
    BUILD_HOOK_URL eintragen (https://api.netlify.com/build_hooks/…). Ohne Variable baut sie nicht und schreibt nur ins Log, dann am Umschalttag

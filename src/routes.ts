@@ -41,6 +41,8 @@ export const ROUTES: RouteMeta[] = [
   { path: "/mitgliedschaft/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/probetraining", title: "Kostenloses Probetraining in Köln mit 3D Scan — SKILL CGN", description: "Probetraining im Fitnessstudio Köln Neumarkt: 30 Minuten mit Coach, 3D Körperscan inklusive. Kostenlos, unverbindlich. Jetzt Termin wählen.", priority: 0.8 },
   { path: "/personal-training", title: "Personal Training in Köln mit Boris — SKILL CGN", description: "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.", priority: 0.8 },
+  /* Ungelistet: nicht in der Sitemap (kein priority), noindex. Nur über den direkten Link. */
+  { path: "/personal-training-buchen", title: "Personal Training mit Boris buchen — SKILL CGN", description: "45 Minuten Personal Training mit Boris. Termin wählen, Bestätigung per E-Mail.", robots: "noindex,nofollow" },
   TARIFE_ON ? { path: "/blackmonth", ...moved } : { path: "/blackmonth", title: "Black Month: 6 Monate Gym für 149 € — SKILL CGN Köln", description: "BLACK MONTH bei SKILL CGN: 6 Monate Gym in Köln-Mitte für 149 €, einmal zahlen, kein Abo, endet von allein. Nur vom 2. bis 30.11.2026, nur für Neukunden.", image: "/img/og-blackmonth.jpg" },
   TARIFE_ON ? { path: "/blackweek", ...moved } : { path: "/blackweek", title: "Black Week: Gym Only für 29 € alle 4 Wochen, SKILL CGN Köln", description: "Black Week bei SKILL CGN in Köln: Gym Only für 29 € alle 4 Wochen, monatlich kündbar, 0 € Aufnahmegebühr. Nur bis 30.11.2026.", priority: 0.8 },
   { path: "/blackweek/danke", title: "Du bist drin — Black Week bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
@@ -57,6 +59,8 @@ export const ROUTES: RouteMeta[] = [
   { path: "/checkout", title: "Onlineabschluss — SKILL CGN", description: "Vertrag online abschließen. Drei Minuten, alle Konditionen vorab sichtbar.", robots: "noindex,nofollow" },
   { path: "/onboarding", title: "Onboarding-Termin wählen — SKILL CGN", description: "Such dir deinen Termin für 3D-Scan, Einweisung und Trainingsplan aus.", robots: "noindex,nofollow" },
   { path: "/danke", title: "Willkommen im Team — SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
+  /* Startmonat: /s/<code> wird per netlify.toml auf diese Seite umgeschrieben. Ungelistet, noindex. */
+  { path: "/startmonat", title: "Dein Startmonat bei SKILL CGN", description: "Ein Monat Training mit Coach, 3D-Körperscan und Plan nach Maß. Schon im Dezember zusammen starten.", robots: "noindex,nofollow", image: "/img/og-startmonat-geschenk.jpg" },
   { path: "/kuendigung", title: "Vertrag kündigen — SKILL CGN", description: "Kündige deine Mitgliedschaft online. Bestätigung per E-Mail.", robots: "noindex,nofollow" },
   { path: "/kuendigung-bestaetigt", title: "Kündigung eingegangen — SKILL CGN", description: "Bestätigung deiner Kündigung.", robots: "noindex,nofollow" },
   { path: "/impressum", title: "Impressum — SKILL CGN", description: "Impressum der Impetus Kraftkonzept UG.", robots: "noindex,nofollow" },

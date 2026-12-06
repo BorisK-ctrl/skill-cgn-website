@@ -101,7 +101,9 @@ export default function VorOrt() {
       const tariffs = resolved.flatMap(t => (t.available && t.main ? [fromTariff(t, t.main)] : []));
       if (tariffs.length) {
         const s39 = visible.find(b => b.id === START39.rateBundleId) ?? visible.find(b => isStart39Offer(b));
-        return [...tariffs, ...(s39 ? [fromBundle(s39)] : [])];
+        /* Cyber Week 1. bis 6.12.2026 (gleiches Angebot 1215762330 wie die Black Week, die am Tresen vorn stand): vor den Tarifen, solange sie
+           läuft (visible enthält es nur bis 6.12., campaignEnded). Vorausgewählt bleibt SKILL. Vorher fiel es hier heraus (Prüfung 1.12.2026). */
+        return [...visible.filter(isBW).map(fromBundle), ...tariffs, ...(s39 ? [fromBundle(s39)] : [])];
       }
     }
     const known = ORDER.map(n => visible.find(b => b.name.toLowerCase() === n.toLowerCase())).filter(Boolean) as RateBundle[];
@@ -134,8 +136,11 @@ export default function VorOrt() {
   const term: RateBundleTerm | null = picked?.term ?? null;
   const rt = picked?.rt;
   const bw = isBW(bundle);
+  /* Cyber Week am Tresen wie online (/cyberweek mit startToday, Magicline CONTRACT_CONCLUSION): Vertrag startet am Tag des Abschlusses, kein
+     späterer Start. In der Black Week durfte der Start bis 8 Wochen später liegen (Boris 27.11.2026). Prüfung 1.12.2026. */
+  const startNow = bw && cyberWeekDay();
   /* Gewählter Start, immer im Fenster heute bis 8 Wochen (auch wenn die Seite über Mitternacht offen war) */
-  const start = clampStart(startDate);
+  const start = startNow ? today() : clampStart(startDate);
   const fee = term ? termFees(term) : "";
   const priceLine = rt ? tariffPriceLine(rt) : term ? `${withFreq(`${fmtPrice(term.price)} €`, term)}, ${termLabel(term)}, ${termFees(term) === "keine" ? "0 € Aufnahmegebühr" : "Gebühr: " + termFees(term)}` : "";
 
@@ -202,7 +207,7 @@ export default function VorOrt() {
           </aside>
           <section className="mt-8 lg:mt-0">
             <StartCheckout term={term} offerName={offer.name} path="/vor-ort" priceLine={priceLine} pos={{ staff, startDate: start }} onStartChange={setCustStart} onSuccess={onSuccess} prefill={prefill || undefined}
-              {...(rt ? { months: rt.months, billing: TARIFF_BILLING, priceUnit: TARIFF_TEXT.perMonth, trustNote: trustLine(rt), cancelNote: closingNote(rt, true), laterLabel: LATER_LABEL, laterHint: (latest: string) => laterHint(rt, latest) } : { billing: freqSepa(term) })} />
+              {...(rt ? { months: rt.months, billing: TARIFF_BILLING, priceUnit: TARIFF_TEXT.perMonth, trustNote: trustLine(rt), cancelNote: closingNote(rt, true), laterLabel: LATER_LABEL, laterHint: (latest: string) => laterHint(rt, latest) } : { billing: freqSepa(term), priceUnit: freqShort(term) || undefined, startToday: startNow || undefined })} />
           </section>
         </div>
       </main>
@@ -271,8 +276,10 @@ export default function VorOrt() {
             </div>
             <div>
               <p className={kicker}>3. Start</p>
-              <input type="date" value={start} min={today()} max={maxStart()} onChange={e => setStartDate(clampStart(e.target.value))} className="campaign-field campaign-date mt-3 min-h-[52px] text-base" aria-label="Startdatum" />
-              <p className="mt-2 text-xs text-white/45">Heute vorbelegt, wählbar bis {fmtDe(maxStart())} (8 Wochen).{bw ? " Abschluss nur bis 30.11., der Start darf später liegen." : ""}{freeMonth(rt) ? " Der erste Monat kostet 0\u00a0€." : " Erste Abbuchung zum Startdatum."}</p>
+              {startNow
+                ? <p className="mt-3 flex min-h-[52px] items-center border-2 border-white/15 px-4 text-base font-bold">Heute, {fmtDe(today())}</p>
+                : <input type="date" value={start} min={today()} max={maxStart()} onChange={e => setStartDate(clampStart(e.target.value))} className="campaign-field campaign-date mt-3 min-h-[52px] text-base" aria-label="Startdatum" />}
+              <p className="mt-2 text-xs text-white/45">{startNow ? `Cyber Week: Start am Tag des Abschlusses, wie online. Abschluss nur bis ${BW_END.slice(0, 6)}` : <>Heute vorbelegt, wählbar bis {fmtDe(maxStart())} (8 Wochen).{bw ? ` Abschluss nur bis ${BW_END.slice(0, 6)}, der Start darf später liegen.` : ""}</>}{freeMonth(rt) ? " Der erste Monat kostet 0\u00a0€." : " Erste Abbuchung zum Startdatum."}</p>
             </div>
           </div>
         )}

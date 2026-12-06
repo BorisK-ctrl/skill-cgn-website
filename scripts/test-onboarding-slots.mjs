@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { build } from "rolldown";
 
 const args = process.argv.slice(2);
-const file = args.find(a => !a.startsWith("--") && !/^\d/.test(a) && !/^(onboarding|probetraining|beide)$/.test(a));
+const file = args.find(a => !a.startsWith("--") && !/^\d/.test(a) && !/^(onboarding|probetraining|personaltraining|beide)$/.test(a));
 const opt = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : d; };
 if (!file) { console.error("Aufruf: node scripts/test-onboarding-slots.mjs <export.json> [--kind onboarding|probetraining|beide] [--now ISO]"); process.exit(2); }
 
@@ -22,7 +22,8 @@ const out = await build({ input: new URL("../netlify/functions/lib/onboarding.ts
 const lib = await import("data:text/javascript;base64," + Buffer.from(out.output[0].code).toString("base64"));
 const data = JSON.parse(readFileSync(file, "utf8"));
 const now = new Date(opt("now", new Date().toISOString()));
-const kinds = opt("kind", "beide") === "beide" ? Object.keys(lib.KINDS) : [opt("kind")];
+/* Personal Training hat kein Schichtfenster. Die Prüfung dafür liegt in scripts/test-personaltraining-slots.mjs. */
+const kinds = opt("kind", "beide") === "beide" ? ["onboarding", "probetraining"] : [opt("kind")];
 
 const tz = { timeZone: "Europe/Berlin" };
 const day = iso => new Date(iso).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", ...tz });
@@ -33,6 +34,7 @@ const names = lib.STAFF.map(s => s.name);
 let failed = 0;
 
 for (const kind of kinds) {
+  if (kind === "personaltraining") { console.log("Personal Training prüft npm run test:pt (festes Fenster, kein Schichtzwang)."); continue; }
   const K = lib.KINDS[kind];
   const to = new Date(now.getTime() + lib.HORIZON_DAYS * 86400000);
   const slots = lib.computeSlots(data, { from: now, to, now, durationMin: K.durationMin, leadHours: K.leadHours });
