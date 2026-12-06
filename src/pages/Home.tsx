@@ -252,7 +252,7 @@ export default function Home() {
       <section className="py-20 bg-background border-b border-foreground/10" id="memberships">
         <div className="container">
           <div className="mb-10"><div className={badge}>Mitgliedschaft</div><h2 className="text-4xl md:text-6xl font-black uppercase tracking-tight leading-none">{head[0]}<br /><span className="text-primary">{head[1]}</span></h2></div>
-          <TariffCards state={tariffs} place="home" promoCta={promo.key === "skill"} />
+          <TariffCards state={tariffs} place="home" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
           <TariffNotes state={tariffs} />
           <Start39Hint />
           <div className="mt-8 text-center"><Link to="/mitgliedschaft" onClick={() => trackCta("cta_mitgliedschaft_startseite")} className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-primary hover:underline">Alle Tarife vergleichen <ArrowRight className="w-3.5 h-3.5" /></Link></div>

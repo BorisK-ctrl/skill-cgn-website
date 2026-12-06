@@ -19,7 +19,7 @@ export const GIFT_TIERS: Record<GiftTier, GiftTierInfo> = {
 /** Im Verkauf (Boris 6.12.2026, 17:29: "75 € ausschalten, wir machen nur das kleine Paket"). 75 bleibt definiert, damit Code und Anzeige alter Daten funktionieren. */
 export const GIFT_ON_SALE: GiftTier[] = ["39"];
 export const GIFT = {
-  saleStart: "2026-12-07T00:00:00+01:00",
+  saleStart: "2026-12-06T18:00:00+01:00", // vorgezogen (Boris 6.12.2026, 18:11: "jetzt gleich rein")
   saleEnd: "2026-12-24T12:00:00+01:00",
   startRecommendedBy: "31.3.2027",
   validity: "3 Jahre",
