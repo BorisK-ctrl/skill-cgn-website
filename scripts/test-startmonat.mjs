@@ -65,3 +65,20 @@ test("Buchungsstart: mit Code ohne PLZ, mit falschem Code abgelehnt, ohne Code w
   assert.equal((await post({ ...base, ref: "<b>-1" })).status, 400);
   assert.equal((await (await post(base)).json()).field, "plz");
 });
+
+test("Startmonat heißt beim Beschenkten Starttermin, nie Probetraining", async () => {
+  const mail = await import("../netlify/functions/lib/onboarding-mail.ts");
+  const bk = await import("../netlify/functions/lib/booking.ts");
+  const base = { kind: "probetraining", name: "Lena Test", email: "lena@example.com", start: "2026-12-08T09:00:00.000Z", end: "2026-12-08T09:30:00.000Z", coach: "Peter", coachFull: "Peter Schaale", google: "g", ics: "i", minutes: 30 };
+  const m = mail.onboardingCustomerMail({ ...base, ref: "startmonat" });
+  assert.doesNotMatch(m.subject + m.html + m.text, /Probetraining/);
+  assert.match(m.subject, /^Dein Starttermin/);
+  assert.match(m.html, /Starttermin gebucht/);
+  const p = mail.onboardingCustomerMail({ ...base, ref: "probetraining" });
+  assert.match(p.subject, /^Dein Probetraining/);
+  const g = decodeURIComponent(bk.googleCalLink("probetraining", base.start, base.end, "startmonat"));
+  assert.match(g, /Starttermin bei SKILL CGN/); assert.doesNotMatch(g, /Probetraining/);
+  assert.match(bk.icsFile("probetraining", base.start, base.end, "startmonat"), /SUMMARY:Starttermin bei SKILL CGN/);
+  assert.match(bk.icsFile("probetraining", base.start, base.end), /SUMMARY:Probetraining bei SKILL CGN/);
+  assert.match(decodeURIComponent(bk.bookedView({ ...base, staff: "peter", ref: "startmonat" }).google), /Starttermin/);
+});

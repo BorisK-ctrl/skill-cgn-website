@@ -62,8 +62,8 @@ export default async (req: Request) => {
     if (!r.ok) return json({ error: r.error }, r.status);
     const rec: OnboardingRecord = { ...base, start: r.start, end: r.end, staff: r.staff.key, eventId: r.eventId, uncertain: r.uncertain.length ? r.uncertain : undefined };
     await saveOnboarding(rec); // sofort, damit ein zweiter Klick den Termin sieht
-    const google = googleCalLink(kind, r.start, r.end), ics = icsLink(kind, r.start, r.end);
-    rec.mails = await sendOnboardingMails({ kind, name: t.n, email: t.e, phone: t.p, offer: t.o, start: r.start, end: r.end, coach: r.staff.name, coachFull: r.staff.full, google, ics,
+    const google = googleCalLink(kind, r.start, r.end, t.r), ics = icsLink(kind, r.start, r.end, t.r);
+    rec.mails = await sendOnboardingMails({ kind, ref: t.r, name: t.n, email: t.e, phone: t.p, offer: t.o, start: r.start, end: r.end, coach: r.staff.name, coachFull: r.staff.full, google, ics,
       minutes: KINDS[kind].durationMin, uncertain: r.uncertain }).catch(e => { console.log(`${kind} mail`, String(e)); return { customer: false, staff: false }; });
     await saveOnboarding(rec).catch(e => console.log(`${kind}-book save mails`, String(e)));
     console.log(`${kind}-book ${r.start} ${r.staff.key}${r.uncertain.length ? " (bitte prüfen)" : ""} mail=${JSON.stringify(rec.mails)}`);
@@ -90,13 +90,14 @@ async function bookPersonal(t: OnbToken, startMs: number) {
 }
 /** Termin schon vorhanden (offene Seiten): neutrale Antwort, Bestätigung erneut an die gespeicherte Adresse (höchstens einmal je 24 Stunden). */
 async function alreadyBooked(rec: OnboardingRecord, past: boolean, kind: Kind) {
-  const label = KINDS[kind].label, art = kind === "probetraining" ? "ein Probetraining" : "ein Onboarding";
+  const start = kind === "probetraining" && rec.ref === "startmonat";
+  const label = start ? "Starttermin" : KINDS[kind].label, art = start ? "ein Starttermin" : kind === "probetraining" ? "ein Probetraining" : "ein Onboarding";
   if (past) return { alreadyBooked: true, error: `Für diese E-Mail gab es schon ${art}. Für einen weiteren Termin schreib uns kurz per WhatsApp.` };
   let resent = false;
   if (!rec.resentAt || Date.now() - Date.parse(rec.resentAt) > 86400000) {
     const coach = STAFF.find(s => s.key === rec.staff);
-    resent = await sendOnboardingCustomerMail({ kind, name: rec.name, email: rec.email, start: rec.start, end: rec.end, coach: coach?.name || "deinem Coach", coachFull: coach?.full || "",
-      google: googleCalLink(kind, rec.start, rec.end), ics: icsLink(kind, rec.start, rec.end), minutes: KINDS[kind].durationMin });
+    resent = await sendOnboardingCustomerMail({ kind, ref: rec.ref, name: rec.name, email: rec.email, start: rec.start, end: rec.end, coach: coach?.name || "deinem Coach", coachFull: coach?.full || "",
+      google: googleCalLink(kind, rec.start, rec.end, rec.ref), ics: icsLink(kind, rec.start, rec.end, rec.ref), minutes: KINDS[kind].durationMin });
     if (resent) { rec.resentAt = new Date().toISOString(); await saveOnboarding(rec).catch(() => {}); }
   }
   return { alreadyBooked: true, error: `Für diese E-Mail ist schon ${art} eingetragen. ${resent ? "Wir haben dir die Bestätigung gerade noch einmal geschickt." : "Die Details stehen in deiner Bestätigungsmail."} Verschieben geht per WhatsApp.`, label };

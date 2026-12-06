@@ -192,7 +192,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     finally { setBusy(false); }
   }
 
-  const wa = `${WHATSAPP}?text=${encodeURIComponent(cfg.wa)}`;
+  const wa = `${WHATSAPP}?text=${encodeURIComponent(referral ? "Hallo, es geht um meinen Starttermin für den Startmonat." : cfg.wa)}`;
 
   if (phase === "fallback") return <>{fallback}</>;
 
@@ -205,7 +205,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
       <p>{note}</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" onClick={() => { setNote(null); setPhase("loading"); load(); }} className="btn">Noch einmal laden</button>
-        {cfg.google ? <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>
+        {cfg.google && !referral ? <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>
           : <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>}
       </div>
     </div>
@@ -246,10 +246,10 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
       {note && <p role="alert" className="mt-3 border-l-4 border-primary bg-primary/10 px-3 py-2 text-sm font-bold text-primary">{note}</p>}
       {days.length === 0 ? (
         <div className="mt-3 border-2 border-foreground/15 p-5 text-sm leading-relaxed text-foreground/75">
-          In den nächsten drei Wochen ist online gerade nichts frei. Schreib uns kurz{cfg.google ? " oder wähl einen Termin über Google" : ", wir finden einen Termin"}.
+          In den nächsten drei Wochen ist online gerade nichts frei. Schreib uns kurz{cfg.google && !referral ? " oder wähl einen Termin über Google" : ", wir finden einen Termin"}.
           <div className="mt-4 flex flex-wrap gap-3">
             <a href={wa} target="_blank" rel="noopener noreferrer" className="btn"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>
-            {cfg.google && <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>}
+            {cfg.google && !referral && <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>}
           </div>
         </div>
       ) : (
@@ -297,9 +297,9 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
             <textarea className="input min-h-[96px] py-3" id="pt-note" name="note" maxLength={300} rows={3} />
             <div className="hidden" aria-hidden="true"><label htmlFor="pt-web">Website</label><input id="pt-web" name="website" type="text" tabIndex={-1} autoComplete="off" /></div>
           </>}
-          <p className="text-sm mute mt-4">Mit dem Absenden stimmst du zu, dass wir dich zu deinem {cfg.label} per E-Mail und Telefon kontaktieren. <Link to="/datenschutz" className="underline">Datenschutz</Link></p>
+          <p className="text-sm mute mt-4">Mit dem Absenden stimmst du zu, dass wir dich zu deinem {referral ? "Starttermin" : cfg.label} per E-Mail und Telefon kontaktieren. <Link to="/datenschutz" className="underline">Datenschutz</Link></p>
           {formNote && <p role="alert" className="mt-4 border-l-4 border-primary bg-primary/10 px-3 py-2 text-sm font-bold text-primary">{formNote}</p>}
-          <div className="btns"><button className="btn w-full justify-center sm:w-auto" type="submit" disabled={busy || !pick}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {mode === "anfrage" ? "Wird gesendet …" : "Wird eingetragen …"}</> : pick ? <>{cfg.label} {when(pick.start)} {mode === "anfrage" ? "anfragen" : "buchen"} <ArrowRight className="h-4 w-4" /></> : "Erst Uhrzeit wählen"}</button></div>
+          <div className="btns"><button className="btn w-full justify-center sm:w-auto" type="submit" disabled={busy || !pick}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> {mode === "anfrage" ? "Wird gesendet …" : "Wird eingetragen …"}</> : pick ? <>{referral ? "Starttermin" : cfg.label} {when(pick.start)} {mode === "anfrage" ? "anfragen" : "buchen"} <ArrowRight className="h-4 w-4" /></> : "Erst Uhrzeit wählen"}</button></div>
         </form>
       )}
     </div>

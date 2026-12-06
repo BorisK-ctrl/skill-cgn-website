@@ -88,12 +88,13 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
     if (!slot || !staff) return { ok: false, status: 409, error: GONE };
     const uncertain = slot.uncertain ? unclearAt(data, start, end) : [];
 
-    const lines = [`${k.label} über skill-studios.com`, `Coach: ${staff.full}`, `Kunde: ${p.name}`, `E-Mail: ${p.email}`, p.phone ? `Telefon: ${p.phone}` : "", p.offer ? `Angebot: ${p.offer}` : "", p.ref ? `Referenz: ${p.ref}` : "",
+    const name = kind === "probetraining" && p.ref === "startmonat" ? "Startmonat" : k.label;
+    const lines = [`${name} über skill-studios.com`, `Coach: ${staff.full}`, `Kunde: ${p.name}`, `E-Mail: ${p.email}`, p.phone ? `Telefon: ${p.phone}` : "", p.offer ? `Angebot: ${p.offer}` : "", p.ref ? `Referenz: ${p.ref}` : "",
       kind === "personaltraining" ? `Dauer: ${k.sessionMin} Minuten Training, im Kalender ${k.durationMin} Minuten inkl. 15 Minuten Pause` : "",
       uncertain.length ? `Bitte prüfen: gleichzeitig ohne sicheren Coach im Kalender: ${uncertain.join(", ")}` : "", ...(p.notes || [])].filter(Boolean);
     let ev: any;
     try {
-      ev = await insertEvent(k.calendar, { summary: `${p.name} - ${k.label} (${staff.name})`, description: lines.join("\n"), location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
+      ev = await insertEvent(k.calendar, { summary: `${p.name} - ${name} (${staff.name})`, description: lines.join("\n"), location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
         start: { dateTime: start, timeZone: "Europe/Berlin" }, end: { dateTime: end, timeZone: "Europe/Berlin" },
         extendedProperties: { private: { source: k.source, staff: staff.key, email: p.email.trim().toLowerCase(), kind } } });
     } catch (e) { console.log(`${kind}-book insert`, String(e)); return { ok: false, status: 502, error: "Termin konnte nicht eingetragen werden. Bitte gleich noch einmal versuchen." }; }
@@ -125,10 +126,10 @@ export async function currentBooking(email: string, kind: Kind = "onboarding"): 
   return { state: Date.parse(rec.end) > Date.now() ? "booked" : "past", rec };
 }
 /** Antwort für die Seite: gebuchter Termin mit Coach-Vorname und Kalenderlinks. */
-export const bookedView = (rec: { start: string; end: string; staff?: string; kind?: string }) => {
+export const bookedView = (rec: { start: string; end: string; staff?: string; kind?: string; ref?: string }) => {
   const kind: Kind = rec.kind === "probetraining" || rec.kind === "personaltraining" ? rec.kind : "onboarding";
   const end = kind === "personaltraining" ? sessionEnd(kind, rec.start) : rec.end;
-  return { start: rec.start, end, coach: STAFF.find(s => s.key === rec.staff)?.name, google: googleCalLink(kind, rec.start, end), ics: icsLink(kind, rec.start, end) };
+  return { start: rec.start, end, coach: STAFF.find(s => s.key === rec.staff)?.name, google: googleCalLink(kind, rec.start, end, rec.ref), ics: icsLink(kind, rec.start, end, rec.ref) };
 };
 
 /* ---------- Kalender des Kunden: Google-Vorlage und .ics (Apple, Outlook) ---------- */
@@ -143,14 +144,17 @@ const COPY: Record<Kind, { title: string; details: string; location: string }> =
     location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
   },
 };
+/** Startmonat (Boris, 6.12.2026): beim Beschenkten nie "Probetraining", sondern Starttermin. Intern bleibt es die Terminart Probetraining. */
+const STARTTERMIN = { title: "Starttermin bei SKILL CGN", details: DETAILS, location: ADDRESS };
+const copyOf = (kind: Kind, ref?: string) => kind === "probetraining" && ref === "startmonat" ? STARTTERMIN : COPY[kind];
 const stamp = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-export function googleCalLink(kind: Kind, start: string, end: string) {
-  const c = COPY[kind];
+export function googleCalLink(kind: Kind, start: string, end: string, ref?: string) {
+  const c = copyOf(kind, ref);
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(c.title)}&dates=${stamp(start)}/${stamp(end)}&location=${encodeURIComponent(c.location)}&details=${encodeURIComponent(c.details + " skill-studios.com")}`;
 }
-export function icsLink(kind: Kind, start: string, end: string) { return `${SITE}/api/termin.ics?d=${signData({ k: kind, s: start, e: end })}`; }
-export function icsFile(kind: Kind, start: string, end: string) {
-  const c = COPY[kind];
+export function icsLink(kind: Kind, start: string, end: string, ref?: string) { return `${SITE}/api/termin.ics?d=${signData({ k: kind, s: start, e: end, ...(ref === "startmonat" ? { r: ref } : {}) })}`; }
+export function icsFile(kind: Kind, start: string, end: string, ref?: string) {
+  const c = copyOf(kind, ref);
   const esc = (t: string) => t.replace(/[,;\\]/g, m => "\\" + m);
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SKILL CGN//Termine//DE", "METHOD:PUBLISH", "BEGIN:VEVENT",
     `UID:${stamp(start)}-${kind}@skill-studios.com`, `DTSTAMP:${stamp(new Date().toISOString())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
