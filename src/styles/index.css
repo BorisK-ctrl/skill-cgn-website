@@ -326,3 +326,12 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 .cyber-ticker-track { display: flex; width: max-content; white-space: nowrap; animation: marquee 36s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .cyber-glitch::before, .cyber-glitch::after { animation: none; opacity: 0; } .cyber-dot, .cyber-ticker-track { animation: none; } }
 
+
+/* Weihnachtsgutschein /gutschein/:code drucken: nur die Karte, A5 quer, Farben erzwingen */
+@media print {
+  @page { size: A5 landscape; margin: 8mm; }
+  body.gift-print nav, body.gift-print footer, body.gift-print .no-print, body.gift-print [data-cookie-banner] { display: none !important; }
+  body.gift-print main { padding: 0 !important; min-height: 0 !important; }
+  body.gift-print .gift-print-area { margin: 0; }
+  body.gift-print, body.gift-print * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}

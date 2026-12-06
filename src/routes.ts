@@ -48,6 +48,9 @@ export const ROUTES: RouteMeta[] = [
   { path: "/blackweek/danke", title: "Du bist drin — Black Week bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   /* Cyber Week 1. bis 6.12.2026, nicht in der Sitemap. Titel mit dem Stand des rate-bundle, die Seite setzt ihn live. */
   { path: "/cyberweek", title: "Cyber Week: GYM Only für 29 € alle 4 Wochen, SKILL CGN Köln", description: "Cyber Week bei SKILL CGN in Köln: GYM Only für 29 € alle 4 Wochen, monatlich kündbar, 0 € Aufnahmegebühr. Nur bis 6.12.2026." },
+  { path: "/weihnachten", title: "Weihnachtsgutschein: Training verschenken in Köln, SKILL CGN", description: "Schenk Training bei SKILL CGN in Köln. Gutschein mit Namen und persönlicher Widmung, 39 € für 3 Kurse und Körperscan oder 75 € für einen Monat SKILL. Bis 24.12., 12 Uhr." },
+  { path: "/weihnachten/danke", title: "Danke für deinen Gutschein, SKILL CGN", description: "Dein Weihnachtsgutschein ist fertig.", robots: "noindex,nofollow" },
+  { path: "/einloesen", title: "Gutschein einlösen, SKILL CGN", description: "Weihnachtsgutschein von SKILL CGN einlösen und Termin für Scan und erste Class wählen.", robots: "noindex,nofollow" },
   { path: "/cyberweek/danke", title: "Du bist drin, Cyber Week bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/blackmonth/danke", title: "Du bist dabei — Black Month bei SKILL CGN", description: "Deine Zahlung ist angekommen.", robots: "noindex,nofollow" },
   { path: "/shop", title: "Tickets und Pässe fürs Gym in Köln — SKILL CGN", description: "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.", priority: 0.8 },
