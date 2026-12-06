@@ -34,9 +34,9 @@ function stripeEvent(session, id) {
 let code = "";
 
 test("Kauf startet Stripe Checkout mit Code und Widmung ohne Emojis", async () => {
-  const r = await post("/api/gift/checkout", { tier: "75", recipientName: "Lena", fromName: "Tom", dedication: "Für dein bestes Jahr 💪 <b>los</b>", delivery: "self" });
+  const r = await post("/api/gift/checkout", { tier: "39", recipientName: "Lena", fromName: "Tom", dedication: "Für dein bestes Jahr 💪 <b>los</b>", delivery: "self" });
   const d = await r.json(); assert.equal(r.status, 200, JSON.stringify(d)); assert.match(d.code, /^SKILL-[A-Z2-9]{4}-[A-Z2-9]{4}$/); code = d.code;
-  const p = stripeCalls.at(-1); assert.equal(p.get("line_items[0][price_data][unit_amount]"), "7500"); assert.equal(p.get("metadata[purchase_type]"), "gift");
+  const p = stripeCalls.at(-1); assert.equal(p.get("line_items[0][price_data][unit_amount]"), "3900"); assert.equal(p.get("metadata[purchase_type]"), "gift");
   const g = await store.getGift(code); assert.equal(g.status, "pending"); assert.equal(g.dedication, "Für dein bestes Jahr <b>los</b>");
 });
 test("Unbezahlt: Gutschein noch nicht abrufbar, Einlösen gesperrt", async () => {
@@ -46,17 +46,17 @@ test("Unbezahlt: Gutschein noch nicht abrufbar, Einlösen gesperrt", async () =>
 });
 test("Webhook: bezahlt, Mails an Käufer und Team, Widmung escaped", async () => {
   mails.length = 0;
-  const r = await stripeEvent({ id: "cs_test_gift_1", mode: "payment", payment_status: "paid", amount_total: 7500, client_reference_id: code, metadata: { purchase_type: "gift", gift_code: code }, customer_details: { email: "tom@example.com", name: "Tom Test", phone: "+49 151 22222222" } }, "evt_gift_1");
+  const r = await stripeEvent({ id: "cs_test_gift_1", mode: "payment", payment_status: "paid", amount_total: 3900, client_reference_id: code, metadata: { purchase_type: "gift", gift_code: code }, customer_details: { email: "tom@example.com", name: "Tom Test", phone: "+49 151 22222222" } }, "evt_gift_1");
   const d = await r.json(); assert.equal(d.gift.ok, true, JSON.stringify(d));
   assert.equal((await store.getGift(code)).status, "paid");
   const to = mails.map(m => [].concat(m.to).join()); assert.ok(to.includes("tom@example.com")); assert.ok(to.some(t => t.includes("info@")));
   const buyer = mails.find(m => [].concat(m.to).includes("tom@example.com")); assert.ok(buyer.html.includes("&lt;b&gt;los&lt;/b&gt;")); assert.ok(!buyer.html.includes("<b>los</b>")); assert.ok(buyer.html.includes(code));
-  const again = await (await stripeEvent({ id: "cs_test_gift_1", mode: "payment", payment_status: "paid", amount_total: 7500, metadata: { purchase_type: "gift", gift_code: code } }, "evt_gift_2")).json();
+  const again = await (await stripeEvent({ id: "cs_test_gift_1", mode: "payment", payment_status: "paid", amount_total: 3900, metadata: { purchase_type: "gift", gift_code: code } }, "evt_gift_2")).json();
   assert.equal(again.gift.note, "schon verarbeitet");
 });
 test("Gutschein abrufbar, Code-Schreibweise egal", async () => {
   const r = await get(`/api/gift/voucher?code=${code.toLowerCase().replace(/-/g, " ")}`); const d = await r.json();
-  assert.equal(r.status, 200); assert.equal(d.recipientName, "Lena"); assert.equal(d.title, "1 Monat SKILL");
+  assert.equal(r.status, 200); assert.equal(d.recipientName, "Lena"); assert.equal(d.title, "3 Kurse und Körperscan");
 });
 test("Einlösen: einmal, Mails an Beschenkte, Team und Käufer, zweites Mal gesperrt", async () => {
   mails.length = 0;
@@ -76,4 +76,9 @@ test("Versand an den Beschenkten zum Wunschtag über gift-deliver", async () => 
   assert.ok(!mails.some(m => [].concat(m.to).includes("max@example.com")), "noch nicht an Max");
   assert.equal((await store.listGiftDue()).length, 1);
   await deliver(); assert.ok(!mails.some(m => [].concat(m.to).includes("max@example.com")), "Wunschtag morgen, noch nicht");
+});
+
+test("75 € ist aus dem Verkauf (Boris 6.12.2026)", async () => {
+  const r = await post("/api/gift/checkout", { tier: "75", recipientName: "Lena", fromName: "Tom", delivery: "self" }, "7.7.7.7");
+  assert.equal(r.status, 400);
 });

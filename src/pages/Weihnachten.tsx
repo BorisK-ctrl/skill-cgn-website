@@ -1,5 +1,5 @@
 /*
- * /weihnachten: Weihnachtsgutschein SKILL CGN (Entscheidung Boris 2.12.2026). Zwei Gutscheine, 39 € und 75 €, personalisiert mit Name, Widmung, Absender.
+ * /weihnachten: Weihnachtsgutschein SKILL CGN (Entscheidung Boris 2.12.2026). Gutschein 39 € (75 € seit 6.12. aus dem Verkauf), personalisiert mit Name, Widmung, Absender.
  * Live-Vorschau beim Tippen. Kauf über Stripe Checkout (/api/gift/checkout), Kauf-Event erst auf /weihnachten/danke.
  * Verkauf 7.12. bis 24.12.2026, 12 Uhr. Davor ist die Seite sichtbar, der Kaufknopf zeigt den Starttag. Danach: Aktion beendet.
  */
@@ -9,7 +9,7 @@ import { usePageMeta } from "@/lib/meta";
 import { track, trackOnce } from "@/lib/pixel";
 import { utmParams } from "@/lib/events";
 import { berlinToday } from "@/lib/datum";
-import { GIFT, GIFT_TIERS, cleanGiftText, giftSaleState, thekeOpen, type GiftTier } from "@/lib/weihnachten";
+import { GIFT, GIFT_TIERS, GIFT_ON_SALE, cleanGiftText, giftSaleState, thekeOpen, type GiftTier } from "@/lib/weihnachten";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
@@ -24,15 +24,15 @@ const FAQ = [
   ["Wie lange gilt der Gutschein?", `${GIFT.validity}. Am besten startet man bis ${GIFT.startRecommendedBy}, dann ist der Januar noch frisch.`],
   ["Wie wird er eingelöst?", "Code auf skill-studios.com/einloesen eingeben, Termin für den 3D Körperscan wählen, danach geht es in die erste Class. Weitere Kurse bucht man selbst in der App."],
   ["Ist das ein Abo?", "Nein. Der Gutschein endet von allein. Wer danach weitermachen will, bekommt am Ende ein Gespräch und ein Angebot, ohne Pflicht."],
-  ["Für wen passt welcher Gutschein?", "39 € für alle, die SKILL kennenlernen wollen. 75 € für alle, die einen Monat richtig trainieren wollen, mit Gym, 4 Kursen und zwei Scans."],
+  ["Für wen passt der Gutschein?", "Für alle, die SKILL kennenlernen wollen: 3 Kurse mit Coach und ein 3D Körperscan zum Start, für 39 €."],
   ["Kann ich auch im Studio kaufen?", "Ja, an der Theke in der Herzogstraße 16-20 kaufen wir ihn mit dir zusammen am iPad. Online geht es mit Karte, Apple Pay oder Google Pay."],
 ] as const;
 
 export default function Weihnachten() {
-  usePageMeta("Weihnachtsgutschein: Training verschenken in Köln, SKILL CGN", "Schenk Training bei SKILL CGN in Köln. Gutschein mit Namen und persönlicher Widmung, 39 € für 3 Kurse und Körperscan oder 75 € für einen Monat SKILL. Bis 24.12., 12 Uhr.", "index,follow");
+  usePageMeta("Weihnachtsgutschein: Training verschenken in Köln, SKILL CGN", "Schenk Training bei SKILL CGN in Köln. Gutschein mit Namen und persönlicher Widmung, 39 € für 3 Kurse und Körperscan. Bis 24.12., 12 Uhr.", "index,follow");
   const [state, setState] = useState<"before" | "open" | "ended">("open");
   useEffect(() => { setState(new URLSearchParams(location.search).has("test") ? "open" : giftSaleState()); }, []);
-  const [tier, setTier] = useState<GiftTier>("75");
+  const [tier, setTier] = useState<GiftTier>(GIFT_ON_SALE[0]);
   const [recipientName, setRecipient] = useState("");
   const [fromName, setFrom] = useState("");
   const [dedication, setDedication] = useState("");
@@ -91,8 +91,8 @@ export default function Weihnachten() {
       <form onSubmit={buy} className="mx-auto max-w-[1180px] px-5 py-14 md:px-8 md:py-20">
         {cancelled && <p className="mb-8 border border-white/20 p-4 text-sm text-white/80">Die Zahlung wurde abgebrochen. Deine Angaben sind noch da, du kannst es einfach noch einmal versuchen.</p>}
         <p className={kicker}>1. Gutschein wählen</p>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {(["39", "75"] as GiftTier[]).map(id => { const x = GIFT_TIERS[id]; const on = tier === id; return (
+        <div className={`mt-4 grid gap-4 ${GIFT_ON_SALE.length > 1 ? "md:grid-cols-2" : "max-w-xl"}`}>
+          {GIFT_ON_SALE.map(id => { const x = GIFT_TIERS[id]; const on = tier === id; return (
             <button type="button" key={id} onClick={() => setTier(id)} aria-pressed={on} className={`campaign-button border-2 p-6 text-left ${on ? "border-[#FBFF00] bg-[#FBFF00]/5" : "border-white/15 hover:border-white/40"}`}>
               <p className="campaign-mono text-[10px] uppercase tracking-[0.2em] text-white/60">{x.short}</p>
               <p className="campaign-display mt-2 text-4xl uppercase leading-none">{x.title}</p>

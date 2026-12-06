@@ -16,6 +16,8 @@ export const GIFT_TIERS: Record<GiftTier, GiftTierInfo> = {
     afterRedeem: "4 Wochen SKILL ab dem Scan, mit 4 Kursen",
     staffTodo: "In MyWellness anlegen, 4 Wochen Gym und 4 Kurse laden, ab Scan. Zweiten Scan in Woche 4 einplanen" },
 };
+/** Im Verkauf (Boris 6.12.2026, 17:29: "75 € ausschalten, wir machen nur das kleine Paket"). 75 bleibt definiert, damit Code und Anzeige alter Daten funktionieren. */
+export const GIFT_ON_SALE: GiftTier[] = ["39"];
 export const GIFT = {
   saleStart: "2026-12-07T00:00:00+01:00",
   saleEnd: "2026-12-24T12:00:00+01:00",
