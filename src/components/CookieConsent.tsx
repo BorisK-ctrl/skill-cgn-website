@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { consent, setConsent, loadPixel, OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/pixel";
-import { syncOaiq } from "@/lib/oaiq";
+import { syncOaiq, markConsentVersion, oaiqNeedsConsent } from "@/lib/oaiq";
 
 type Choice = "accepted" | "denied";
 
@@ -16,12 +16,15 @@ export default function CookieConsent() {
     const stored = consent();
     setChoice(stored);
     if (stored === "accepted") loadPixel();
-    syncOaiq(); // gespeicherte Zustimmung: OpenAI-Pixel laden wie das Meta-Pixel, sonst nichts
-    if (!stored) { const timer = window.setTimeout(() => setIsVisible(true), 800); return () => window.clearTimeout(timer); }
+    syncOaiq(); // gespeicherte Zustimmung zum aktuellen Bannertext: OpenAI-Pixel laden wie das Meta-Pixel, sonst nichts
+    /* Banner ohne gespeicherte Wahl, und einmal neu bei einer Zustimmung von vor der ChatGPT-Ads-Messung (src/lib/oaiq.ts, oaiqNeedsConsent).
+       Bis zum neuen Klick laufen Meta und Google wie gespeichert, OpenAI nicht. */
+    if (!stored || oaiqNeedsConsent()) { const timer = window.setTimeout(() => setIsVisible(true), 800); return () => window.clearTimeout(timer); }
   }, []);
 
-  /* setConsent lädt bei "accepted" das Meta-Pixel. syncOaiq lädt danach das OpenAI-Pixel bzw. setzt dort bei "denied" consent false. */
-  const choose = (next: Choice) => { setConsent(next); syncOaiq(); setChoice(next); setIsVisible(false); };
+  /* markConsentVersion merkt den Stand des Bannertextes, vor setConsent, damit Zuhörer auf CONSENT_EVENT ihn schon sehen. setConsent lädt bei
+     "accepted" das Meta-Pixel. syncOaiq lädt danach das OpenAI-Pixel bzw. setzt dort bei "denied" consent false. */
+  const choose = (next: Choice) => { markConsentVersion(); setConsent(next); syncOaiq(); setChoice(next); setIsVisible(false); };
 
   /* Wiederöffnen über den Textlink "Cookie-Einstellungen" im Footer */
   useEffect(() => {

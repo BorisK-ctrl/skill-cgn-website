@@ -6,6 +6,8 @@ dist-ssr
 dist-debug
 .env
 .env.local
+# Deploy von Hand: OpenAI-Pixel-ID nur hier, nie im Repo (scripts/check-deploy-env.mjs)
+.env.production.local
 
 # Große oder fremde Dateien, nicht ins Repository
 public/img/manus/drone-video-hyrox_be8a75c1.mp4

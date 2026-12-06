@@ -4,15 +4,17 @@
  * ein Versprechen im Hero, Assessment als Einstieg, Pakete statt Einzelstunden im Fokus, Leistungen klar aufgelistet, Garantie, Coach sichtbar.
  * Preise und Stripe-Links aus src/lib/shop.ts (Kategorie pt). Termin immer auf Anfrage per WhatsApp.
  * Tracking nur nach Zustimmung: ViewContent (Personal Training) beim Laden, Contact beim WhatsApp-Klick, InitiateCheckout beim Kauf.
+ * ChatGPT Ads (src/lib/oaiq.ts): checkout_started beim Kauf mit Stripe-Link wie im Shop, der Kauf selbst kommt als order_created auf /shop/danke.
  */
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, ClipboardCheck, FileText, ListChecks, MessageCircle, ShieldCheck, Target } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { track, trackOnce } from "@/lib/pixel";
+import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
 import { trackCta, utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
-import { SHOP_PRODUCTS, shopPrice } from "@/lib/shop";
+import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
 import { useTarifeActive } from "@/lib/useCampaigns";
 
 const WA_TEXT = "Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?";
@@ -57,7 +59,11 @@ export default function PersonalTraining() {
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
   useEffect(() => { setTimeout(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() }), 300); }, []);
   const contact = (where: string) => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta(`cta_pt_whatsapp_${where}`); };
-  const buy = (name: string, price: number) => track("InitiateCheckout", { content_name: name, content_category: "PT", value: price / 100, currency: "EUR" });
+  const buy = (p: ShopProduct) => {
+    track("InitiateCheckout", { content_name: p.name, content_category: "PT", value: p.price / 100, currency: "EUR" });
+    /* ChatGPT Ads: wie src/pages/Shop.tsx nur mit Stripe-Link (sonst WhatsApp), Betrag in Cent aus src/lib/shop.ts */
+    if (p.paymentLink) oaiqMeasure("checkout_started", oaiqProduct(p.id, p.name, p.price));
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -138,7 +144,7 @@ export default function PersonalTraining() {
                   <p className="mt-1 text-xs font-black uppercase tracking-widest text-primary">{p.description}</p>
                   <div className="mt-5"><span className="font-mono text-5xl font-black">{shopPrice(p.price)}</span>{p.perUnit && <p className="mt-1 text-xs text-foreground/50">{p.perUnit}</p>}</div>
                   <ul className="mt-5 flex-1 space-y-2">{p.features.map(f => <li key={f} className="flex items-start gap-2 text-sm text-foreground/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{f}</li>)}</ul>
-                  <a href={p.paymentLink || WA} target={p.paymentLink ? undefined : "_blank"} rel={p.paymentLink ? undefined : "noopener noreferrer"} onClick={() => buy(p.name, p.price)} className={`campaign-button mt-6 inline-flex items-center justify-center gap-2 px-5 py-4 text-xs font-black uppercase tracking-widest ${hi ? "bg-primary text-primary-foreground hover:bg-white" : "border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground"}`}>Jetzt kaufen <ArrowRight className="h-3.5 w-3.5" /></a>
+                  <a href={p.paymentLink || WA} target={p.paymentLink ? undefined : "_blank"} rel={p.paymentLink ? undefined : "noopener noreferrer"} onClick={() => buy(p)} className={`campaign-button mt-6 inline-flex items-center justify-center gap-2 px-5 py-4 text-xs font-black uppercase tracking-widest ${hi ? "bg-primary text-primary-foreground hover:bg-white" : "border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground"}`}>Jetzt kaufen <ArrowRight className="h-3.5 w-3.5" /></a>
                 </div>
               );
             })}

@@ -3,7 +3,8 @@
  * Knopf "Marketing akzeptieren" im Banner src/components/CookieConsent.tsx), kein eigenes Banner.
  * Lädt https://bzrcdn.openai.com/sdk/oaiq.min.js als externes Skript mit derselben Warteschlange wie das offizielle Snippet. Das Snippet
  * selbst steht nicht in index.html, weil die CSP in netlify.toml keine Inline-Skripte erlaubt.
- * Geladen wird nur, wenn VITE_OPENAI_PIXEL_ID gesetzt ist UND consent() "accepted" ist. Sonst keine Anfrage an OpenAI, kein Ereignis und
+ * Geladen wird nur, wenn VITE_OPENAI_PIXEL_ID gesetzt ist UND consent() "accepted" ist, und zwar zum aktuellen Bannertext (Einwilligung
+ * unten). Sonst keine Anfrage an OpenAI, kein Ereignis und
  * keine Warteschlange, die später nachsendet: Ereignisse vor der Zustimmung verfallen. Reihenfolge laut Doku: consent true, dann init, dann
  * der erste page_viewed (ein automatischer Seitenaufruf ist nicht dokumentiert, die Anweisung verlangt ihn selbst auszulösen). Weitere
  * page_viewed bei jedem Seitenwechsel (src/App.tsx).
@@ -14,6 +15,13 @@
  * Automatische erweiterte Zuordnung: bleibt beim Standard des Pixels, so wie der Datenschutz-Entwurf (Abschnitt 4) sie beschreibt. Laut
  * Hilfeseiten von OpenAI (Recherche 6.12.2026, Wortlaut nicht am Original geprüft) ist sie für Web-Pixel an und außerhalb Japans ohne Schalter.
  * Kein Aufruf im Code schaltet sie ein oder aus, eigene Kundendaten (init mit user) schicken wir nicht.
+ * Einwilligung (Prüfung 6.12.2026): Es zählt nur eine Zustimmung zum Bannertext, der die ChatGPT-Ads-Messung nennt (Stand 2, siehe
+ * CONSENT_VERSION). Ältere Zustimmungen laden weiter Meta und Google, OpenAI erst nach einem neuen Klick, der Banner kommt dafür einmal neu.
+ * Mit der Attrappe nicht prüfbar, deshalb vor dem Live-Gang im Test Pixel des Ads Managers (mit debug) nachsehen: kommen checkout_started
+ * (src/pages/Shop.tsx) und lead_created im Rückfall-Formular (src/pages/Probetraining.tsx) trotz der direkt folgenden Weiterleitung an,
+ * sonst die Weiterleitung kurz verzögern. Ebenso offen: Schickt das SDK die volle Adresse mit (Gutscheincode in /weihnachten/danke?code= und
+ * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
+ * __oppref und __obref wie beschrieben?
  */
 import { consent, CONSENT_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
@@ -30,16 +38,48 @@ const SDK = "https://bzrcdn.openai.com/sdk/oaiq.min.js";
 /** Gesetzt und kein Platzhalter wie XXXX oder <YOUR-PIXEL-ID>. */
 export function oaiqConfigured() { return OAIQ_PIXEL_ID.length > 0 && !/^[x-]+$/i.test(OAIQ_PIXEL_ID) && !/[<>\s"']/.test(OAIQ_PIXEL_ID); }
 
+/* Stand des Bannertextes, zu dem die gespeicherte Wahl gehört (localStorage, neben skill-cgn-cookie-consent aus src/lib/pixel.ts).
+   "2": Text nennt die ChatGPT-Ads-Messung (ab diesem Release). Bis dahin nannte er nur Meta-Pixel und Werbemessung, eine Zustimmung von damals
+   nennt OpenAI also nicht. Ob sie trotzdem reicht, entscheidet der Anwalt. Wenn ja: oaiqConsent nur noch consent() === "accepted" prüfen lassen
+   und oaiqNeedsConsent false liefern lassen, dann gilt die alte Zustimmung auch für OpenAI und der Banner kommt nicht neu. */
+const CONSENT_VERSION_KEY = "skill-cgn-consent-version";
+const CONSENT_VERSION = "2";
+/** Wahl im Banner mit dem aktuellen Text merken. CookieConsent ruft es bei jedem Klick vor setConsent auf. */
+export function markConsentVersion() { try { localStorage.setItem(CONSENT_VERSION_KEY, CONSENT_VERSION); } catch { /* Speicher gesperrt: dann auch keine Zustimmung für OpenAI */ } }
+function consentVersionCurrent() { try { return localStorage.getItem(CONSENT_VERSION_KEY) === CONSENT_VERSION; } catch { return false; } }
+/** Zustimmung, die für OpenAI gilt: "Marketing akzeptieren" zum aktuellen Bannertext. */
+function oaiqConsent() { return consent() === "accepted" && consentVersionCurrent(); }
+/** Gespeicherte Zustimmung von vor der ChatGPT-Ads-Messung und eine Pixel-ID ist gesetzt: Banner noch einmal zeigen. */
+export function oaiqNeedsConsent() { return typeof window !== "undefined" && oaiqConfigured() && consent() === "accepted" && !consentVersionCurrent(); }
+
+/* oppref (Klick-Kennung einer ChatGPT-Anzeige) liest das SDK beim Start aus der Adresse. Es startet erst nach der Zustimmung. Wer vorher in
+   der App die Seite wechselt, hat ihn dann nicht mehr in der Adresse, weil die Links der App die Query nicht mitnehmen. Deshalb beim Laden der
+   Seite nur im Arbeitsspeicher merken (nichts im Browser speichern, nichts senden) und direkt vor dem Einfügen des SDK wieder an die Adresse
+   hängen, wie src/main.tsx die Adresse mit replaceState ändert. Ein Wechsel mit ganzem Neuladen der Seite verliert ihn weiterhin. */
+const LANDING_OPPREF = (() => {
+  if (typeof window === "undefined") return "";
+  try { const v = new URLSearchParams(window.location.search).get("oppref") || ""; return v.length <= 512 ? v : ""; } catch { return ""; }
+})();
+function restoreOppref() {
+  if (!LANDING_OPPREF) return;
+  try {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("oppref")) return;
+    u.searchParams.set("oppref", LANDING_OPPREF);
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  } catch { /* Adresse nicht änderbar: SDK startet ohne oppref */ }
+}
+
 let loaded = false;  // Skript angefordert, init gelaufen
 let granted = false; // zuletzt consent true an das Pixel gegeben
 
 function call(...args: unknown[]) { window.oaiq?.(...args); }
 
-/** Pixel an die gespeicherte Wahl anpassen. "accepted": laden (beim ersten Mal mit page_viewed) oder nach einem Widerruf wieder freigeben.
- *  Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl) und nach jedem Klick im Banner. */
+/** Pixel an die gespeicherte Wahl anpassen. Zustimmung zum aktuellen Bannertext: laden (beim ersten Mal mit page_viewed) oder nach einem
+ *  Widerruf wieder freigeben. Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl) und nach jedem Klick im Banner. */
 export function syncOaiq() {
   if (typeof window === "undefined" || !oaiqConfigured()) return;
-  if (consent() === "accepted") {
+  if (oaiqConsent()) {
     if (!loaded) load();
     else if (!granted) { call("consent", true); granted = true; }
   } else if (loaded && granted) { call("consent", false); granted = false; }
@@ -49,6 +89,7 @@ function load() {
   loaded = true; granted = true;
   /* Wie das offizielle Snippet: Warteschlange anlegen, SDK asynchron vor das erste Skript setzen. Das SDK arbeitet die Warteschlange ab. */
   if (!window.oaiq) {
+    restoreOppref();
     const q = function () { q.q!.push(arguments); } as OaiqFn;
     q.q = [];
     window.oaiq = q;
@@ -59,13 +100,13 @@ function load() {
   }
   call("consent", true);
   call("init", DEBUG ? { pixelId: OAIQ_PIXEL_ID, debug: true } : { pixelId: OAIQ_PIXEL_ID });
-  oaiqPageView(window.location.pathname);
+  pageView(window.location.pathname, true);
   /* Widerruf in einem anderen Tab: dort steht die Wahl schon in localStorage, hier nachziehen */
   window.addEventListener("storage", () => syncOaiq());
 }
 
 /** Bereit zum Senden: geladen, freigegeben und die Zustimmung steht noch im Browser. */
-export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && consent() === "accepted"; }
+export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && oaiqConsent(); }
 
 export type OaiqEvent = "page_viewed" | "lead_created" | "appointment_scheduled" | "checkout_started" | "order_created";
 interface OaiqItem { id: string; name: string; content_type: "page" | "product"; quantity?: number; amount?: number; currency?: "EUR" }
@@ -95,10 +136,18 @@ export function oaiqPagePath(pathname: string): string {
   if (/^\/gutschein\//i.test(p)) return "/gutschein";
   return p.slice(0, 100);
 }
-export function oaiqPageView(pathname: string) {
+let lastPage = ""; // Pfad des letzten page_viewed, gesendet oder verworfen (ohne Zustimmung, Testmodus)
+function pageView(pathname: string, initial: boolean) {
   const id = oaiqPagePath(pathname);
+  /* Weiterleitung im Browser (src/components/DateRedirect.tsx, etwa /memberships): load() meldet beim Start schon das Ziel, der Seitenwechsel
+     in src/App.tsx gleich danach denselben Pfad noch einmal. Derselbe Pfad direkt hintereinander zählt deshalb nur einmal. Der erste nach dem
+     Laden des Pixels (load) geht immer raus, auch wenn vor der Zustimmung schon dieser Pfad verworfen wurde. */
+  if (!initial && id === lastPage) return false;
+  lastPage = id;
   return oaiqMeasure("page_viewed", { type: "contents", contents: [{ id, name: id, content_type: "page" }] });
 }
+/** page_viewed beim Seitenwechsel in der App (src/App.tsx). */
+export function oaiqPageView(pathname: string) { return pageView(pathname, false); }
 
 /** Ein Produkt mit Menge 1: Event-Betrag und Stückpreis in Cent, EUR. */
 export function oaiqProduct(id: string, name: string, cents: number): OaiqData {
@@ -106,8 +155,8 @@ export function oaiqProduct(id: string, name: string, cents: number): OaiqData {
   return { type: "contents", amount, currency: "EUR", contents: [{ id, name, content_type: "product", quantity: 1, amount, currency: "EUR" }] };
 }
 
-/** Wie afterConsent in src/lib/pixel.ts, nur für dieses Pixel: send läuft sofort bei gespeicherter Zustimmung oder nach dem Klick auf
- *  "Marketing akzeptieren" auf dieser Seite, sobald das Pixel bereit ist (bis 6 s), höchstens einmal. Ohne ID passiert nichts.
+/** Wie afterConsent in src/lib/pixel.ts, nur für dieses Pixel: send läuft sofort bei gespeicherter Zustimmung (zum aktuellen Bannertext) oder
+ *  nach dem Klick auf "Marketing akzeptieren" auf dieser Seite, sobald das Pixel bereit ist (bis 6 s), höchstens einmal. Ohne ID passiert nichts.
  *  Rückgabe zum Aufräumen (useEffect). */
 export function oaiqAfterConsent(send: () => void): () => void {
   if (typeof window === "undefined" || !oaiqConfigured()) return () => {};
@@ -118,7 +167,8 @@ export function oaiqAfterConsent(send: () => void): () => void {
     const go = () => { if (stopped) return; if (oaiqReady()) send(); else if (++tries < 20) timer = window.setTimeout(go, 300); };
     go();
   };
-  if (consent() === "accepted") fire();
+  /* Alte Zustimmung (oaiqNeedsConsent): noch nicht, sonst wäre fire verbraucht, bevor der neue Klick im Banner kommt */
+  if (oaiqConsent()) fire();
   const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") timer = window.setTimeout(fire, 300); };
   window.addEventListener(CONSENT_EVENT, onConsent);
   return () => { stopped = true; window.clearTimeout(timer); window.removeEventListener(CONSENT_EVENT, onConsent); };
