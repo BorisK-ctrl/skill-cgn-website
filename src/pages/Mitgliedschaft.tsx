@@ -7,7 +7,6 @@
  * erst mit den Daten, sonst nur die festen Antworten aus dem Auftrag. Solange START 39 läuft, darunter der Hinweis auf /start39.
  * Tracking (D7): ViewContent "Mitgliedschaft" einmal beim Öffnen dieser Seite (nicht je Tarif), nur nach Cookie-Zustimmung.
  */
-import { CyberWeekHint } from "@/components/CyberWeekBar";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ChevronDown } from "lucide-react";
@@ -112,7 +111,7 @@ export default function Mitgliedschaft() {
       {/* ── KARTEN ── */}
       <section id="tarife" className="scroll-mt-24 bg-background py-16 md:py-20">
         <div className="container">
-          {promo.key === "cyberweek" && <CyberWeekHint place="mitgliedschaft" className="mb-8 md:max-w-xl" />}<TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
+          <TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
           <TariffNotes state={state} />
           <Start39Hint />
         </div>

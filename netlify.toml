@@ -107,6 +107,13 @@
   to = "/blackweek"
   status = 301
   force = true
+# Cyber Week beendet (1. bis 6.12.2026): /cyberweek.html leitet die Edge Function direkt auf /mitgliedschaft. Fällt sie aus (onError bypass),
+# landet die Adresse hier auf /cyberweek und von dort im Browser (DateRedirect) auf /mitgliedschaft, statt die 404-Seite mit Status 200 zu zeigen.
+[[redirects]]
+  from = "/cyberweek.html"
+  to = "/cyberweek"
+  status = 301
+  force = true
 [[redirects]]
   from = "/back39.html"
   to = "/back39"

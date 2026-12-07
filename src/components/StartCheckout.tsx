@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
 import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
-import { BLACK_WEEK, blackWeekActive, cyberWeekDay, CYBER_DAYS } from "@/lib/blackweek";
+import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams, landingSource, setSessionSource } from "@/lib/events";
@@ -120,7 +120,7 @@ export interface SummaryRow { label: string; value: string }
 /** Formular eines Tarifs der Tarifleiter (src/config/offers.ts) */
 export type TariffCheckoutPath = `/mitgliedschaft/${TariffKey}`;
 export const isTariffCheckoutPath = (p: string): p is TariffCheckoutPath => p.startsWith("/mitgliedschaft/");
-export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/cyberweek" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
   /** Testmodus erlaubt (Tarif-Formulare, nicht am iPad): aktiv nur in Netlify-Vorschauen oder lokal mit localStorage skill-testmodus=1
       (src/lib/testmode.ts), geprüft bei jedem Absenden. Dann wird nichts gesendet. */ testMode?: boolean;
   /** Abrechnung im Satz zum SEPA-Mandat, Standard "alle vier Wochen", Tarife "jeden Monat". */ billing?: string;
@@ -183,9 +183,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /* Befristetes Angebot schon beendet? Geprüft beim Absenden, mit dem Datum von jetzt (src/lib/campaigns.ts, src/lib/blackweek.ts) */
   const [ended, setEnded] = useState<{ name: string; end: string } | null>(null);
   const endedOffer = (): { name: string; end: string } | null => {
-    /* Gleiches Angebot 1215762330: Black Week bis 30.11., danach Cyber Week bis 6.12.2026 */
-    if ((path === "/blackweek" || path === "/cyberweek" || term?.id === BLACK_WEEK.termId || /black\s*week|cyber\s*week/i.test(offerName)) && !blackWeekActive() && !cyberWeekDay())
-      return { name: "Cyber Week", end: CYBER_DAYS.end };
+    if ((path === "/blackweek" || term?.id === BLACK_WEEK.termId || /black\s*week/i.test(offerName)) && !blackWeekActive()) return { name: "Black Week", end: BLACK_WEEK.end };
     if ((path === "/start39" || term?.id === START39_TERM_ID || isStart39Offer({ name: offerName })) && !start39Active()) return { name: START39.name, end: START39.end };
     if ((path === "/back39" || isBack39Offer({ name: offerName })) && !back39Active()) return { name: BACK39.name, end: BACK39.end };
     return null;

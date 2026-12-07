@@ -2,7 +2,7 @@
    Aufruf: npm run test:redirects */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES, CYBER_WEEK_DAYS } from "../src/lib/redirects.ts";
+import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES } from "../src/lib/redirects.ts";
 import { START39, BACK39 } from "../src/lib/campaigns.ts";
 import { TARIFE_START } from "../src/config/offers.ts";
 import handler, { config, edgeToday, locationFor } from "../netlify/edge-functions/datum-weiterleitungen.ts";
@@ -18,10 +18,11 @@ test("Daten aus der einen Quelle", () => {
   assert.equal(REDIRECT_DATES.back39End, BACK39.end);
 });
 
-test("Cyber Week 1. bis 6.12.2026", () => {
-  assert.equal(redirectTarget("/cyberweek", "2026-12-06", dates), null);
-  assert.equal(redirectTarget("/cyberweek", "2026-12-07", dates), "/mitgliedschaft");
-  assert.equal(redirectTarget("/blackweek", "2026-12-06", dates), "/cyberweek");
+test("/cyberweek nach der Cyber Week auf /mitgliedschaft, auch Großschreibung, Schrägstrich, .html, Dankeseite bleibt", () => {
+  for (const p of ["/cyberweek", "/CyberWeek", "/cyberweek/", "/cyberweek.html", "/CYBERWEEK.HTML"]) for (const d of ["2026-12-07", "2027-03-01"])
+    assert.equal(redirectTarget(p, d, dates), "/mitgliedschaft", `${p} ${d}`);
+  for (const p of ["/cyberweek/danke", "/cyberweek/danke.html"]) assert.equal(redirectTarget(p, "2026-12-07", dates), null, p);
+  assert.equal(locationFor(new Request("https://skill-studios.com/cyberweek?utm_source=meta&fbclid=x"), new Date("2026-12-07T00:00:00+01:00")), "/mitgliedschaft?utm_source=meta&fbclid=x");
 });
 
 test("Bis 30.11.2026 keine Weiterleitung", () => {
@@ -30,7 +31,7 @@ test("Bis 30.11.2026 keine Weiterleitung", () => {
 });
 
 test("Ab 1.12.2026 alte Adressen auf /mitgliedschaft, Dankeseiten bleiben", () => {
-  for (const p of OLD) assert.equal(redirectTarget(p, "2026-12-01", dates), ["/blackweek", "/onlygym29", "/blackmonth"].includes(normPath(p)) ? "/cyberweek" : "/mitgliedschaft", p);
+  for (const p of OLD) assert.equal(redirectTarget(p, "2026-12-01", dates), "/mitgliedschaft", p);
   for (const p of OLD) assert.equal(redirectTarget(p, "2026-12-07", dates), "/mitgliedschaft", p);
   for (const p of KEEP) assert.equal(redirectTarget(p, "2026-12-01", dates), null, p);
   for (const p of ["/BlackWeek", "/blackweek/", "/memberships.html", "/checkout/", "/Pricing"]) assert.equal(redirectTarget(p, "2027-03-01", dates), "/mitgliedschaft", p);
@@ -79,7 +80,7 @@ test("Edge Function: in Produktion zählt ?datum= nicht", () => {
   assert.equal(edgeToday(url, now), "2026-11-29");
   assert.equal(locationFor(new Request(url), now), "");
   assert.equal(locationFor(new Request(url), new Date("2026-11-30T23:30:00+01:00")), "", "30.11. 23:30 Berlin");
-  assert.equal(locationFor(new Request(url), new Date("2026-12-01T00:00:00+01:00")), "/cyberweek?datum=2099-01-01", "1.12. 0:00 Berlin, Cyber Week");
+  assert.equal(locationFor(new Request(url), new Date("2026-12-01T00:00:00+01:00")), "/mitgliedschaft?datum=2099-01-01", "1.12. 0:00 Berlin");
   assert.equal(locationFor(new Request("https://skill-studios.com/checkout", { method: "POST" }), new Date("2027-01-01T12:00:00Z")), "");
 });
 
@@ -95,7 +96,6 @@ test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 
   assert.equal(nextDay("2026-12-31"), "2027-01-01");
   assert.ok(SWITCH_DAYS.includes(TARIFE_START));
   assert.ok(SWITCH_DAYS.includes(nextDay(START39.end)) && SWITCH_DAYS.includes(nextDay(BACK39.end)));
-  assert.ok(SWITCH_DAYS.includes(nextDay(CYBER_WEEK_DAYS.end)) && rebuildDue("2026-12-07"), "Neubau am Tag nach der Cyber Week");
   assert.deepEqual([...SWITCH_DAYS], [...new Set(SWITCH_DAYS)].sort(), "sortiert, ohne Doppelte");
   assert.equal(rebuildDue("2026-12-01"), true);
   assert.equal(rebuildDue("2026-11-30"), false);
