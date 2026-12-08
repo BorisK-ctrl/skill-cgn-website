@@ -1,0 +1,152 @@
+/* Meta Conversions API nur mit Cookie-Zustimmung, auch bei Karte und Express (netlify/functions/lib/membership.ts). Beide Wege sind
+   derzeit aus (StartCheckout cardAvailable = false, Express nur für die beendeten START 39 und BACK 39). Der Test hält die Regel fest,
+   falls einer wieder angeht: Die Wahl beim Absenden landet in l.card.consent (checkout-lead.mts Kartenweg, stripe-express.mts), und
+   completeMembership meldet den Kauf nur mit "accepted" an Meta, außer META_CAPI_ALWAYS=true. Ältere Datensätze ohne Feld: keine Meldung.
+   Ohne Netz: fetch beantwortet Stripe, Meta und Resend mit Attrappen und schreibt mit, jede andere Adresse wirft. Magicline im Trockenlauf
+   (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: In-Memory-Ersatz aus lib/store.ts. Erfundene Testpersonen, Schlüssel
+   sind Platzhalter. Aufruf: npm run test:meta */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { register } from "node:module";
+
+/* Die Functions importieren ohne Dateiendung (esbuild löst das auf), Node braucht sie: ".ts" ergänzen */
+register("data:text/javascript," + encodeURIComponent(`
+export async function resolve(spec, ctx, next) {
+  try { return await next(spec, ctx); }
+  catch (e) { if ((spec.startsWith("./") || spec.startsWith("../")) && !/\\.[mc]?[jt]sx?$/.test(spec)) return next(spec + ".ts", ctx); throw e; }
+}`));
+
+const meta = [], mails = [], stripeCalls = [];
+const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url), method = init.method || "GET";
+  if (u.startsWith("https://graph.facebook.com/")) { meta.push(JSON.parse(init.body)); return ok({ events_received: 1 }); }
+  if (u === "https://api.resend.com/emails") { mails.push(JSON.parse(init.body)); return ok({}); }
+  if (u.startsWith("https://api.stripe.com/v1/")) {
+    const p = u.slice("https://api.stripe.com/v1".length).split("?")[0];
+    stripeCalls.push(method + " " + p);
+    if (method === "POST" && p === "/customers") return ok({ id: "cus_attrappe" });
+    if (method === "POST" && p === "/subscriptions") return ok({ id: "sub_attrappe", status: "incomplete", latest_invoice: { payment_intent: { client_secret: "pi_attrappe_secret", status: "requires_payment_method" } } });
+    if (method === "GET" && p === "/subscriptions/sub_attrappe") return ok({ id: "sub_attrappe", status: "active", customer: "cus_attrappe", latest_invoice: { paid: true, payment_intent: { status: "succeeded", amount: 3900 } } });
+  }
+  throw new Error("Netz im Test gesperrt: " + method + " " + u);
+};
+process.env.META_CAPI_TOKEN = "platzhalter-nur-fuer-den-test-0000000000";
+process.env.STRIPE_SECRET_KEY = "platzhalter-nur-fuer-den-test";
+process.env.RESEND_API_KEY = "re_test_nur_lokal";
+process.env.MAGICLINE_DRY_RUN = "1";
+for (const k of ["META_CAPI_ALWAYS", "META_CAPI_TEST_CODE", "MAGICLINE_OPEN_API_KEY", "STRIPE_PRICE_START39"]) delete process.env[k];
+
+const F = "../netlify/functions/";
+const store = await import(F + "lib/store.ts");
+const { completeMembership } = await import(F + "lib/membership.ts");
+const checkoutLead = (await import(F + "checkout-lead.mts")).default;
+const express = (await import(F + "stripe-express.mts")).default;
+
+const person = { firstName: "Mara", lastName: "Beispiel", email: "mara.beispiel@example.org", phone: "0170 1234567" };
+const tok = (s) => ("meta" + s).padEnd(24, "x").toLowerCase();
+const req = (path, body) => new Request("https://skill-studios.com" + path, { method: "POST", headers: { "Content-Type": "application/json", "user-agent": "node-test" }, body: JSON.stringify(body) });
+const reset = () => { meta.length = 0; mails.length = 0; stripeCalls.length = 0; delete process.env.META_CAPI_ALWAYS; };
+
+/* Express: subscribe (Datensatz, Stripe-Kunde, Abo) und complete (Abo bezahlt, Vertrag, Meta) wie im Browser */
+async function expressKauf(t, consent) {
+  const sub = { action: "subscribe", token: t, offerName: "START 39", months: 1, path: "/start39", ...person, street: "Teststraße", houseNumber: "1", zip: "50667", city: "Köln",
+    dob: "1990-05-05", signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", rateBundleTermId: 4711, startDate: "2027-01-04", price: 39,
+    sourceUrl: "https://skill-studios.com/start39", fbp: "fb.1.1700000000000.1111", ...(consent === undefined ? {} : { consent }) };
+  let r = await express(req("/api/stripe/express", sub));
+  assert.equal(r.status, 200, "subscribe");
+  const l = await store.getCheckoutLead(t);
+  r = await express(req("/api/stripe/express", { action: "complete", token: t }));
+  const j = await r.json();
+  assert.equal(j.done, true, "complete legt den Vertrag an (Trockenlauf)");
+  return { stored: l.card.consent, lead: await store.getCheckoutLead(t) };
+}
+
+test("Express ohne Zustimmung (\"Nur notwendige\"): Vertrag ja, Meta nein, Vermerk im Datensatz", async () => {
+  reset();
+  const { stored, lead } = await expressKauf(tok("e1"), "denied");
+  assert.equal(stored, "denied");
+  assert.equal(meta.length, 0, "kein Aufruf an die Meta Conversions API");
+  assert.equal(lead.capi.sent, false); assert.equal(lead.capi.note, "keine Cookie-Zustimmung");
+  assert.equal(lead.done, true); assert.equal(lead.contractId, "DRY-RUN");
+  assert.ok(mails.length >= 1, "Teammail Neuer Vertrag geht trotzdem raus");
+  assert.deepEqual(stripeCalls, ["POST /customers", "POST /subscriptions", "GET /subscriptions/sub_attrappe"]);
+});
+
+test("Express ohne Angabe (älterer Browser-Stand): gilt als keine Zustimmung", async () => {
+  reset();
+  const { stored, lead } = await expressKauf(tok("e2"), undefined);
+  assert.equal(stored, "denied");
+  assert.equal(meta.length, 0); assert.equal(lead.capi.note, "keine Cookie-Zustimmung");
+});
+
+test("Express mit fremdem Wert: gilt als keine Zustimmung", async () => {
+  reset();
+  const { stored } = await expressKauf(tok("e3"), "yes");
+  assert.equal(stored, "denied"); assert.equal(meta.length, 0);
+});
+
+test("Express mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer, Wert 39", async () => {
+  reset();
+  const { stored, lead } = await expressKauf(tok("e4"), "accepted");
+  assert.equal(stored, "accepted");
+  assert.equal(meta.length, 1);
+  const ev = meta[0].data[0];
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, "DRY-RUN"); assert.equal(ev.custom_data.value, 39);
+  assert.equal(ev.user_data.fbp, "fb.1.1700000000000.1111");
+  assert.equal(lead.capi.sent, true);
+  /* zweites complete: schon angelegt, keine zweite Meldung */
+  await express(req("/api/stripe/express", { action: "complete", token: tok("e4") }));
+  assert.equal(meta.length, 1);
+});
+
+test("Express ohne Zustimmung, aber META_CAPI_ALWAYS=true: Meldung wie bisher (bewusste Einstellung in Netlify)", async () => {
+  reset();
+  process.env.META_CAPI_ALWAYS = "true";
+  const { stored, lead } = await expressKauf(tok("e5"), "denied");
+  assert.equal(stored, "denied");
+  assert.equal(meta.length, 1); assert.equal(lead.capi.sent, true);
+  delete process.env.META_CAPI_ALWAYS;
+});
+
+/* Kartenweg: Schritt 1 und Vertragsdaten über /api/checkout-lead, danach legt der Stripe-Webhook den Vertrag an (completeMembership) */
+async function kartenKauf(t, card, top = {}) {
+  let r = await checkoutLead(req("/api/checkout-lead", { token: t, path: "/mitgliedschaft/skill", offer: "SKILL", value: 75, months: 12, utm: "Instagram", ...person }));
+  assert.equal(r.status, 200, "Schritt 1");
+  r = await checkoutLead(req("/api/checkout-lead", { token: t, ...top, card: { rateBundleTermId: 4712, startDate: "2027-01-04", dob: "1990-05-05", street: "Teststraße", houseNumber: "1",
+    zip: "50667", city: "Köln", signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", price: 75, offerName: "SKILL", sourceUrl: "https://skill-studios.com/mitgliedschaft/skill", ...card } }));
+  assert.equal(r.status, 200, "Vertragsdaten gesichert");
+  return store.getCheckoutLead(t);
+}
+
+test("Karte: die Wahl beim Absenden wird gespeichert (card.consent oder consent im Body, sonst denied)", async () => {
+  reset();
+  assert.equal((await kartenKauf(tok("k1"), { consent: "accepted" })).card.consent, "accepted");
+  assert.equal((await kartenKauf(tok("k2"), {}, { consent: "accepted" })).card.consent, "accepted");
+  assert.equal((await kartenKauf(tok("k3"), { consent: "denied" })).card.consent, "denied");
+  assert.equal((await kartenKauf(tok("k4"), {})).card.consent, "denied");
+  assert.equal((await kartenKauf(tok("k5"), { consent: "ja" })).card.consent, "denied");
+  assert.equal(meta.length, 0, "vor der Zahlung meldet niemand etwas");
+});
+
+test("Karte nach der Zahlung (Webhook): Meta nur mit Zustimmung", async () => {
+  reset();
+  let l = await kartenKauf(tok("k6"), { consent: "denied" });
+  let r = await completeMembership(l, { sessionId: "cs_attrappe_k6" });
+  assert.equal(r.ok, true); assert.equal(meta.length, 0);
+  assert.equal((await store.getCheckoutLead(tok("k6"))).capi.note, "keine Cookie-Zustimmung");
+
+  l = await kartenKauf(tok("k7"), { consent: "accepted" });
+  r = await completeMembership(l, { sessionId: "cs_attrappe_k7" });
+  assert.equal(r.ok, true); assert.equal(meta.length, 1);
+  assert.equal(meta[0].data[0].custom_data.value, 75); assert.equal(meta[0].data[0].custom_data.content_name, "SKILL");
+});
+
+test("Alter Kartendatensatz ohne Feld consent (vor dieser Änderung gespeichert): keine Meldung an Meta", async () => {
+  reset();
+  const l = await kartenKauf(tok("k8"), { consent: "accepted" });
+  delete l.card.consent;
+  const r = await completeMembership(l, { sessionId: "cs_attrappe_k8" });
+  assert.equal(r.ok, true); assert.equal(meta.length, 0);
+  assert.equal((await store.getCheckoutLead(tok("k8"))).capi.note, "keine Cookie-Zustimmung");
+});

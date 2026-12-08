@@ -25,7 +25,7 @@
  * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
  * __oppref und __obref wie beschrieben?
  */
-import { consent, CONSENT_EVENT } from "./pixel";
+import { consent, CONSENT_EVENT, trackingOff } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 type OaiqFn = ((...args: unknown[]) => void) & { q?: unknown[] };
@@ -78,10 +78,11 @@ let granted = false; // zuletzt consent true an das Pixel gegeben
 function call(...args: unknown[]) { window.oaiq?.(...args); }
 
 /** Pixel an die gespeicherte Wahl anpassen. Zustimmung zum aktuellen Bannertext: laden (beim ersten Mal mit page_viewed) oder nach einem
- *  Widerruf wieder freigeben. Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl) und nach jedem Klick im Banner. */
+ *  Widerruf wieder freigeben. Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl), nach jedem Klick im Banner und bei einer
+ *  Wahl in einem anderen Tab (unten). Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): wie ohne Zustimmung. */
 export function syncOaiq() {
   if (typeof window === "undefined" || !oaiqConfigured()) return;
-  if (oaiqConsent()) {
+  if (oaiqConsent() && !trackingOff()) {
     if (!loaded) load();
     else if (!granted) { call("consent", true); granted = true; }
   } else if (loaded && granted) { call("consent", false); granted = false; }
@@ -103,12 +104,18 @@ function load() {
   call("consent", true);
   call("init", DEBUG ? { pixelId: OAIQ_PIXEL_ID, debug: true } : { pixelId: OAIQ_PIXEL_ID });
   pageView(window.location.pathname, true);
-  /* Widerruf in einem anderen Tab: dort steht die Wahl schon in localStorage, hier nachziehen */
+}
+/* Wahl in einem anderen Tab und Rückkehr aus dem Zurück-Speicher: src/lib/pixel.ts wendet sie hier an und meldet CONSENT_EVENT, ein neuer
+   Bannertext-Stand kommt als storage-Ereignis. Beides hier nachziehen, auch wenn das Pixel noch nicht geladen ist. Sonst verbrauchte eine
+   Zustimmung aus einem anderen Tab oaiqAfterConsent auf der Dankeseite, ohne dass OpenAI hier lädt (order_created fehlte). Nach einem Klick im
+   Banner dieses Tabs ruft CookieConsent syncOaiq zusätzlich auf, doppelt schadet nicht. */
+if (typeof window !== "undefined") {
+  window.addEventListener(CONSENT_EVENT, () => syncOaiq());
   window.addEventListener("storage", () => syncOaiq());
 }
 
 /** Bereit zum Senden: geladen, freigegeben und die Zustimmung steht noch im Browser. */
-export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && oaiqConsent(); }
+export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && oaiqConsent() && !trackingOff(); }
 
 export type OaiqEvent = "page_viewed" | "lead_created" | "appointment_scheduled" | "checkout_started" | "order_created";
 interface OaiqItem { id: string; name: string; content_type: "page" | "product"; quantity?: number; amount?: number; currency?: "EUR" }

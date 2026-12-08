@@ -2,7 +2,7 @@
    Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel lädt erst dann. Das Google-Tag lädt dagegen auf jeder Seite
    (Consent Mode v2, src/lib/gads.ts), deshalb prüft trackEvent die Zustimmung selbst: ohne sie keine eigenen Ereignisse an Google, auch
    keine Klick-IDs (gclid) als Parameter, die ads_data_redaction umgehen würden. */
-import { consent, trackCustomOnce, REVOKE_EVENT } from "./pixel";
+import { consent, marketingAllowed, trackCustomOnce, REVOKE_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 /** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
@@ -90,13 +90,23 @@ export function captureLandingSource() {
     srcMemo[key] = !prev || campaign || (weakSource(prev) && !weakSource(fresh)) ? fresh : prev;
   }
 }
+/* Sichern gewünscht (Formular abgeschickt), die Zustimmung kam aber erst danach: persistLandingSource holt das nach. Ein Widerruf vergisst den
+   Wunsch, danach sichert erst das nächste Absenden wieder. */
+const persistWanted = new Set<string>();
+if (typeof window !== "undefined") window.addEventListener(REVOKE_EVENT, () => persistWanted.clear());
 /** Quelle der Sitzung. withContent: mit utm_content (welche Anzeige). persist: beim Absenden eines Formulars im Tab sichern (übersteht Neuladen). */
 export function landingSource(withContent = false, persist = false): string {
   const key = SRC_KEYS[withContent ? 1 : 0];
   const v = srcMemo[key] || storedSource(key) || computeSource(withContent);
   srcMemo[key] = v;
-  if (persist && consent() === "accepted") { try { sessionStorage.setItem(key, v); } catch {} }
+  if (persist) { persistWanted.add(key); if (consent() === "accepted") { try { sessionStorage.setItem(key, v); } catch {} } }
   return v;
+}
+/** Zustimmung erst nach dem Absenden eines Formulars (src/App.tsx bei CONSENT_EVENT): Quelle jetzt sichern, damit sie ein Neuladen bis zum
+ *  Abschluss übersteht. Ohne vorheriges Absenden nichts. */
+export function persistLandingSource() {
+  if (consent() !== "accepted") return;
+  for (const key of persistWanted) { const v = srcMemo[key]; if (v) { try { sessionStorage.setItem(key, v); } catch {} } }
 }
 /** Rückkehr über die Erinnerungsmail: Quelle aus Schritt 1 behalten. Nur Arbeitsspeicher, gesichert wird beim nächsten Absenden. */
 export function setSessionSource(v: string) { for (const k of SRC_KEYS) srcMemo[k] = v; }
@@ -106,8 +116,8 @@ function onceKey(name: string) { try { const k = "skill-ev-" + name; if (session
 /** Ereignis an Meta (benutzerdefiniert) und Google (gtag event). */
 export function trackEvent(name: string, params: Record<string, unknown> = {}) {
   /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): weder Meta noch Google. Ohne Zustimmung ebenso nichts
-     (siehe oben), das gilt auch für onceKey im sessionStorage. */
-  if (typeof window === "undefined" || testModeSilent() || consent() !== "accepted") return;
+     (siehe oben), das gilt auch für onceKey im sessionStorage. Kassen-Tab und Studio-Gerät (trackingOff in src/lib/pixel.ts): auch nichts. */
+  if (typeof window === "undefined" || testModeSilent() || !marketingAllowed()) return;
   const data = { ...utmParams(), ...params };
   trackCustomOnce(name, name, data);
   if (window.gtag && onceKey("g-" + name)) window.gtag("event", name, data);

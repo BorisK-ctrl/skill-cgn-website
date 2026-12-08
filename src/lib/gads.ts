@@ -10,8 +10,11 @@
    dort wie in createLead auch 409 (Person schon in Magicline), das zählt bewusst, Begründung in ProbetrainingFallback. Die Weiterleitung zu
    Google wartet dann aufs Senden, höchstens etwa 1 s. Nie bei Onboarding und Personal Training, nie im Testmodus (Netlify-Vorschauen, lokal
    mit Flag, siehe gadsLead). Ohne Wert im Code, siehe gadsLead.
-   Erweiterte Conversions (E-Mail und Telefon, normalisiert in src/lib/userdata.ts) sind vorbereitet, aber aus: ENHANCED_CONVERSIONS. */
-import { consent, CONSENT_EVENT } from "./pixel";
+   Erweiterte Conversions (E-Mail und Telefon, normalisiert in src/lib/userdata.ts) sind vorbereitet, aber aus: ENHANCED_CONVERSIONS.
+   Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): Google bleibt auf abgelehnt, auch mit gespeicherter Zustimmung, und
+   bekommt dort nach einer Zustimmung keine Conversion. Ohne Zustimmung gilt das Gerät wie jedes andere (Ping ohne Cookies), das
+   Studio-Kennzeichen wird dafür nicht gelesen. */
+import { consent, CONSENT_EVENT, marketingAllowed, trackingOff } from "./pixel";
 import { testModeActive, testModeSilent } from "./testmode";
 import { normEmail, normPhone } from "./userdata";
 
@@ -54,7 +57,7 @@ export function loadGads() {
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer!.push(arguments); };
   /* Consent Mode v2: Standard vor dem Laden setzen; bei bereits erteilter Zustimmung direkt granted */
-  window.gtag("consent", "default", { ...(consent() === "accepted" ? GRANTED : DENIED), wait_for_update: 500 });
+  window.gtag("consent", "default", { ...(marketingAllowed() ? GRANTED : DENIED), wait_for_update: 500 });
   window.gtag("set", "ads_data_redaction", true);
   window.gtag("set", "url_passthrough", true);
   window.gtag("js", new Date());
@@ -64,14 +67,16 @@ export function loadGads() {
   s.async = true; s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GADS_ID)}`;
   document.head.appendChild(s);
 }
-function updateConsent(v: "accepted" | "denied") { if (window.gtag) window.gtag("consent", "update", v === "accepted" ? GRANTED : DENIED); }
+function updateConsent(v: "accepted" | "denied") { if (window.gtag) window.gtag("consent", "update", v === "accepted" && !trackingOff() ? GRANTED : DENIED); }
+/* Zustimmung auf einem Studio-Gerät oder im Kassen-Tab: keine Conversion (siehe oben) */
+const studioWithConsent = () => consent() === "accepted" && trackingOff();
 
 /** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung). transaction_id sperrt Doppelzählung bei Reload.
  *  Die Sperre steht nur mit Cookie-Zustimmung im sessionStorage (§ 25 TDDDG), sonst nur im Arbeitsspeicher. Kommt die Zustimmung erst danach,
  *  sichert initGads sie nach. Google zählt dieselbe transaction_id je Aktion ohnehin nur einmal. */
 const convMemo = new Set<string>();
 export function gadsConversion(p: { value?: number; currency?: string; transactionId?: string } = {}) {
-  if (!loaded || !window.gtag || !labelConfigured() || testModeSilent()) return false;
+  if (!loaded || !window.gtag || !labelConfigured() || testModeSilent() || studioWithConsent()) return false;
   const key = "skill-gads-conv-" + (p.transactionId || "last");
   if (convMemo.has(key)) return false;
   if (consent() === "accepted") { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {} }
@@ -93,7 +98,7 @@ export function gadsConversion(p: { value?: number; currency?: string; transacti
 export function gadsLead(p: { email?: string; phone?: string }, opts?: { onSent?: () => void; timeoutMs?: number }): boolean {
   let done = false;
   const finish = () => { if (done) return; done = true; opts?.onSent?.(); };
-  if (!loaded || !window.gtag || !gadsConfigured() || !GADS_LABEL_PROBETRAINING || testModeActive()) { finish(); return false; }
+  if (!loaded || !window.gtag || !gadsConfigured() || !GADS_LABEL_PROBETRAINING || testModeActive() || studioWithConsent()) { finish(); return false; }
   const id = "pt-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   try {
     if (ENHANCED_CONVERSIONS && consent() === "accepted") {

@@ -6,7 +6,7 @@ import ProbetrainingBooking from "@/components/ProbetrainingBooking";
 import ProbetrainingFallback from "@/components/ProbetrainingFallback";
 import { usePageMeta } from "@/lib/meta";
 import { FaqJsonLd } from "@/lib/jsonld";
-import { track } from "@/lib/pixel";
+import { afterConsent, track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
 
 const PROBETRAINING_FAQ: [string, string][] = [
@@ -26,7 +26,9 @@ const PROBETRAINING_FAQ: [string, string][] = [
  */
 export default function Probetraining() {
   usePageMeta("Kostenloses Probetraining in Köln mit 3D Scan — SKILL CGN", "30 Minuten mit Coach, 3D Körperscan inklusive. Du siehst deinen Startpunkt in Zahlen. Kostenlos, unverbindlich. Jetzt Termin wählen.");
-  useEffect(() => { track("ViewContent", { content_name: "Probetraining" }); }, []);
+  /* ViewContent über afterConsent wie auf /hyrox: Beim direkten Aufruf hängt die Seite vor dem Banner ein, der das Pixel erst lädt. Ein
+     einfacher Aufruf beim Einhängen ginge dann ins Leere. Auch wenn die Zustimmung erst hier kommt, höchstens einmal. */
+  useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Probetraining" })), []);
 
   return (
     <>

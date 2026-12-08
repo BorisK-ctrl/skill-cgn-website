@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { page } from "@/pages/registry";
 import { track, CONSENT_EVENT } from "@/lib/pixel";
 import { oaiqPageView } from "@/lib/oaiq";
-import { utmParams, captureLandingSource } from "@/lib/events";
+import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -17,10 +17,11 @@ function ScrollManager() {
   const first = useRef(true);
   /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert. Ohne Zustimmung
      nur im Arbeitsspeicher (src/lib/events.ts). Kommt die Zustimmung später (Banner nach dem Landen), sofort in den Browser-Speicher, damit
-     ein Abschluss nach Neuladen oder an einem anderen Tag der Anzeige zugeordnet bleibt. */
+     ein Abschluss nach Neuladen oder an einem anderen Tag der Anzeige zugeordnet bleibt. Die Quelle fürs Team nur, wenn in diesem Tab schon
+     ein Formular abgeschickt wurde (persistLandingSource). */
   useEffect(() => {
     utmParams(); captureLandingSource();
-    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") utmParams(); };
+    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") { utmParams(); persistLandingSource(); } };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
   }, []);
