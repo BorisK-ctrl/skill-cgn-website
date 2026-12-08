@@ -116,7 +116,9 @@ export function initGads() {
   if (typeof window === "undefined") return;
   loadGads();
   window.addEventListener(CONSENT_EVENT, (e) => {
-    const ok = (e as CustomEvent).detail === "accepted";
+    /* Nur granted, wenn die Zustimmung auch gespeichert ist (oder bei gesperrtem Speicher im Arbeitsspeicher steht, consent()). Doppelte
+       Absicherung zum storage-Zuhörer in src/lib/pixel.ts, der nach der Rückkehr aus dem Zurück-Speicher alte Werte nachgeliefert bekommt. */
+    const ok = (e as CustomEvent).detail === "accepted" && consent() === "accepted";
     updateConsent(ok ? "accepted" : "denied");
     /* Zustimmung erst nach dem Kauf (Dankeseite): Sperren aus dem Arbeitsspeicher sichern, sonst zählte ein Neuladen doppelt. Nicht im
        Kassen-Tab und nicht auf dem Studio-Gerät: Dort gilt die Zustimmung nicht für den Kunden, Google bleibt denied (updateConsent). */

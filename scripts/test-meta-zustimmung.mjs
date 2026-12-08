@@ -7,9 +7,13 @@
    (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: Netlify Blobs im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz
    als JSON ablegt. Jedes Lesen liefert eine eigene Kopie, ein vergessenes Speichern der hier geprüften Felder (Vermerk capi, Vertrag,
    Willkommensmail, Wahl) fällt also auf. Die erste Prüfung stellt sicher, dass dieser Ersatz wirklich greift: lib/store.ts fiele sonst still auf
-   eine Map zurück, die dieselben Objekte liefert. Erfundene Testpersonen, Schlüssel sind Platzhalter. Aufruf: npm run test:meta */
+   eine Map zurück, die dieselben Objekte liefert. Willkommensmail: Gespeichert sein muss auch ihr Ergebnis (versandt oder übersprungen), sonst
+   schickte checkout-reminder sie später noch einmal. Kontaktdaten an Meta prüft der SEPA-Test auf den genauen Hash nach Metas Regeln (klein
+   geschrieben, Telefon mit 49), nicht nur auf das Format, und dass sie auch klein geschrieben nirgends im Klartext stehen. Erfundene
+   Testpersonen, Schlüssel sind Platzhalter. Aufruf: npm run test:meta */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { register } from "node:module";
 
 const BLOBS = `const stores = new Map(); let n = 0;
@@ -84,7 +88,7 @@ test("Selbstprüfung: der Blobs-Ersatz greift, jedes Lesen liefert eine eigene K
 async function expressKauf(t, consent) {
   const sub = { action: "subscribe", token: t, offerName: "START 39", months: 1, path: "/start39", ...person, street: "Teststraße", houseNumber: "1", zip: "50667", city: "Köln",
     dob: "1990-05-05", signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", rateBundleTermId: 4711, startDate: "2027-01-04", price: 39,
-    sourceUrl: "https://skill-studios.com/start39", fbp: "fb.1.1700000000000.1111", ...(consent === undefined ? {} : { consent }) };
+    sourceUrl: "https://skill-studios.com/start39", fbp: "fb.1.1700000000000.1111", fbc: "fb.1.1700000000000.ExpressKlick", ...(consent === undefined ? {} : { consent }) };
   let r = await express(req("/api/stripe/express", sub));
   assert.equal(r.status, 200, "subscribe");
   const l = await store.getCheckoutLead(t);
@@ -126,6 +130,7 @@ test("Express mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnum
   const ev = meta[0].data[0];
   assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, "DRY-RUN"); assert.equal(ev.custom_data.value, 39);
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.1111");
+  assert.equal(ev.user_data.fbc, "fb.1.1700000000000.ExpressKlick", "Klick-Kennung fbc gespeichert und gemeldet");
   assert.equal(lead.capi.sent, true);
   /* zweites complete: schon angelegt, keine zweite Meldung */
   await express(req("/api/stripe/express", { action: "complete", token: tok("e4") }));
@@ -182,13 +187,16 @@ test("Karte nach der Zahlung (Webhook): Meta nur mit Zustimmung", async () => {
   assert.equal(r.ok, true); assert.equal(meta.length, 0);
   assert.equal((await store.getCheckoutLead(tok("k6"))).capi.note, "keine Cookie-Zustimmung");
 
-  l = await kartenKauf(tok("k7"), { consent: "accepted" });
+  l = await kartenKauf(tok("k7"), { consent: "accepted", fbp: "fb.1.1700000000000.3333", fbc: "fb.1.1700000000000.KarteKlick" });
   r = await completeMembership(l, { sessionId: "cs_attrappe_k7" });
   assert.equal(r.ok, true); assert.equal(meta.length, 1);
   assert.equal(meta[0].data[0].custom_data.value, 75); assert.equal(meta[0].data[0].custom_data.content_name, "SKILL");
+  assert.equal(meta[0].data[0].user_data.fbp, "fb.1.1700000000000.3333");
+  assert.equal(meta[0].data[0].user_data.fbc, "fb.1.1700000000000.KarteKlick", "Klick-Kennung fbc aus den Vertragsdaten");
   const k7 = await store.getCheckoutLead(tok("k7"));
   assert.equal(k7.capi.sent, true, "Vermerk gespeichert"); assert.equal(k7.done, true);
   assert.ok(k7.welcome && k7.welcome.pendingSince, "Stand der Willkommensmail gespeichert (checkout-reminder holt sie sonst nie nach)");
+  assert.ok(k7.welcome.skipped || k7.welcome.sentAt, "Ergebnis der Willkommensmail gespeichert (sonst schickte checkout-reminder sie noch einmal)");
 });
 
 test("Alter Kartendatensatz ohne Feld consent (vor dieser Änderung gespeichert): keine Meldung an Meta", async () => {
@@ -211,6 +219,10 @@ async function sepaKauf(t, consent, extra = {}) {
   return { cid, res: await r.json(), lead: await store.getCheckoutLead(t) };
 }
 const hex64 = /^[0-9a-f]{64}$/;
+const sha256 = (v) => createHash("sha256").update(v).digest("hex");
+/* Was Meta für die Testperson bekommen muss: normalisiert wie verlangt (E-Mail und Namen klein, Telefon nur Ziffern mit Ländervorwahl 49 statt
+   der 0, Ort klein ohne Leerzeichen), dann SHA-256 */
+const ERWARTET = { em: "mara.beispiel@example.org", ph: "491701234567", fn: "mara", ln: "beispiel", zp: "50667", ct: "köln", country: "de" };
 
 test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer, Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
   reset();
@@ -223,11 +235,13 @@ test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.2222");
   assert.equal(ev.user_data.fbc, "fb.1.1700000000000.AbCdEfKlick", "Klick-Kennung fbc wie im Abschluss-Aufruf");
   for (const k of ["em", "ph", "fn", "ln", "zp", "ct"]) { const v = [].concat(ev.user_data[k])[0]; assert.match(String(v), hex64, k + " gehasht"); }
+  for (const [k, klar] of Object.entries(ERWARTET)) assert.deepEqual(ev.user_data[k], [sha256(klar)], k + " = SHA-256 von \"" + klar + "\"");
   const body = JSON.stringify(meta[0]);
-  for (const klar of ["mara.beispiel@example.org", "Mara", "Beispiel", "1234567", "50667", "Köln", "köln"]) assert.ok(!body.includes(klar), "kein Klartext: " + klar);
+  for (const klar of ["mara.beispiel@example.org", "Mara", "Beispiel", "mara", "beispiel", "1234567", "491701234567", "50667", "Köln", "köln"]) assert.ok(!body.includes(klar), "kein Klartext: " + klar);
   assert.equal(lead.done, true); assert.equal(lead.contractId, cid);
   assert.equal(lead.capi.sent, true, "Vermerk im gespeicherten Datensatz");
   assert.ok(lead.welcome && lead.welcome.pendingSince, "Stand der Willkommensmail gespeichert");
+  assert.ok(lead.welcome.skipped || lead.welcome.sentAt, "Ergebnis der Willkommensmail gespeichert (sonst schickte checkout-reminder sie noch einmal)");
   assert.ok(mails.length >= 1, "Teammail Neuer Vertrag");
   /* zweiter Abschluss-Aufruf mit demselben Token (etwa doppelt abgesendet, StartCheckout schickt done sonst nur einmal): keine zweite Meldung */
   const again = await checkoutLead(req("/api/checkout-lead", { token: tok("s1"), done: true, contractId: cid, value: 75, path: "/mitgliedschaft/skill", offer: "SKILL", months: 12, consent: "accepted" }));

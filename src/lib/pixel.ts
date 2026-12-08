@@ -36,12 +36,17 @@ export function consentForServer(): Choice | null { const c = consent(); return 
 /* Zuletzt in diesem Tab angewendete Wahl. Beim Laden die gespeicherte: CookieConsent lädt dann das Pixel, src/lib/gads.ts setzt Google. */
 let applied: Choice | null = typeof window !== "undefined" ? consent() : null;
 /* Widerruf auch in Tabs umsetzen, die dabei nicht auf der Website waren (Zahlung bei Stripe, Kalender bei Google, ein vom Handy verworfener Tab,
-   Seiten im Zurück-Speicher des Browsers): Deren sessionStorage erreicht der Widerruf nicht, ein storage-Ereignis bekommen sie nicht.
+   Seiten im Zurück-Speicher des Browsers): Deren sessionStorage erreicht der Widerruf nicht, und die storage-Ereignisse aus der Zeit kommen
+   erst nach der Rückkehr (Chromium liefert sie dann mit den Werten von damals nach, siehe syncStored) oder gar nicht.
    Deshalb merkt sich der Widerruf seinen Zeitpunkt (REVOKED im localStorage, gehört wie die Wahl selbst zur Cookie-Verwaltung). Jeder Tab räumt
    beim Laden und bei der Rückkehr aus dem Zurück-Speicher nach (cleanAfterRevoke), wenn er diesen Widerruf noch nicht umgesetzt hat. Umgesetzt
    heißt: REVOKED_ACK im sessionStorage des Tabs, geschrieben nur mit Zustimmung. Ohne früheren Widerruf wird nur REVOKED gelesen, sonst nichts. */
 const REVOKED = "skill-cgn-consent-revoked";
 const REVOKED_ACK = "skill-cgn-revoked-ack";
+/* Dasselbe je Dokument (missedRevoke): Klick-IDs, UTM und Quelle stehen auch im Arbeitsspeicher (src/lib/events.ts, der oppref in
+   src/lib/oaiq.ts), und REVOKED_ACK gilt für den ganzen Tab, kann also von einem anderen Dokument desselben Tabs stammen. Bis zu diesem
+   Zeitpunkt hat dieses Dokument jeden Widerruf umgesetzt: beim Laden gab es nichts Älteres, danach setzt revokeMarketing ihn weiter. */
+let revokeSeen = Date.now();
 const SESSION_KEYS = ["skill-utm-params", "skill-src", "skill-src-content"];
 /* Werbe-Cookies auf dieser Domain: Google (_gcl_*), Meta (_fbp, _fbc) und das OpenAI-Pixel (__oppref, __obref, Datenschutzerklärung). Die
    von OpenAI entfernt das Pixel beim Widerruf selbst, aber nur, wenn es in diesem Tab geladen ist. Auf dem Studio-Gerät lädt es nie.
@@ -63,20 +68,52 @@ function applyConsent(v: Choice, prev: Choice | null) {
 /* Zustimmung in diesem Tab: Alles von vor dem letzten Widerruf ist hier schon weg (revokeMarketing oder cleanAfterRevoke), was ab jetzt
    gespeichert wird, ist neu und bleibt beim nächsten Laden. */
 function ackRevoke() { try { const r = localStorage.getItem(REVOKED); if (r) sessionStorage.setItem(REVOKED_ACK, r); } catch {} }
-/** Widerruf nachholen, den dieser Tab verpasst hat. Ohne Zustimmung: gespeicherte UTM und Quelle sind dann sicher alt und gehen weg. Mit
- *  Zustimmung (nach dem Widerruf erneut erteilt): alles von vor dem Widerruf, also bis dieser Tab ihn bestätigt hat. true, wenn der Tab dadurch
- *  auch im Arbeitsspeicher alte Werte haben kann (src/lib/events.ts leert ihn dann über REVOKE_EVENT). */
-function cleanAfterRevoke(): boolean {
+/** Seit dem Zeitpunkt t (Date.now()) eine Zustimmung widerrufen, in diesem oder einem anderen Tab? Liest nur den Merker der Cookie-Verwaltung.
+ *  src/lib/oaiq.ts verwirft damit den oppref einer Landung von vor dem Widerruf, bevor es das SDK lädt. Einen verpassten Widerruf holt
+ *  syncStored zwar nach, aber erst beim storage-Ereignis der Wahl, und das eines anderen Schlüssels kann vorher kommen. */
+export function revokedSince(t: number): boolean { try { return Number(localStorage.getItem(REVOKED) || 0) >= t; } catch { return false; } }
+/* Widerruf nachholen, den dieser Tab verpasst hat. Ohne Zustimmung: gespeicherte UTM und Quelle sind dann sicher alt und gehen weg. Mit
+   Zustimmung (nach dem Widerruf erneut erteilt): alles von vor dem Widerruf, also bis dieser Tab ihn bestätigt hat. Den Arbeitsspeicher des
+   Dokuments räumt syncStored (REVOKE_EVENT), beim Laden ist er ohnehin leer. */
+function cleanAfterRevoke() {
   let c: string | null = null, r: string | null = null;
-  try { c = localStorage.getItem(KEY); if (c !== "accepted" && c !== "denied") return false; r = localStorage.getItem(REVOKED); } catch { return false; }
-  if (!r) return false;
+  try { c = localStorage.getItem(KEY); if (c !== "accepted" && c !== "denied") return; r = localStorage.getItem(REVOKED); } catch { return; }
+  if (!r) return;
   try {
-    if (c === "accepted" && sessionStorage.getItem(REVOKED_ACK) === r) return false;
-    let stale = false;
-    for (const k of SESSION_KEYS) if (sessionStorage.getItem(k) !== null) { sessionStorage.removeItem(k); stale = true; }
+    if (c === "accepted" && sessionStorage.getItem(REVOKED_ACK) === r) return;
+    for (const k of SESSION_KEYS) sessionStorage.removeItem(k);
     if (c === "accepted") sessionStorage.setItem(REVOKED_ACK, r);
-    return stale || c === "accepted";
-  } catch { return false; }
+  } catch {}
+}
+/* Seit revokeSeen widerrufen, ohne dass dieses Dokument es umgesetzt hat? Dann gilt der Widerruf ab jetzt als gesehen. */
+function missedRevoke(): boolean {
+  let r = 0;
+  try { r = Number(localStorage.getItem(REVOKED) || 0); } catch {}
+  if (!(r > revokeSeen)) return false;
+  revokeSeen = r;
+  return true;
+}
+/* Gespeicherte Wahl übernehmen, die ein anderer Tab oder ein anderes Dokument dieses Tabs getroffen hat (storage-Ereignis, Rückkehr aus dem
+   Zurück-Speicher). Immer den gespeicherten Wert, nie e.newValue: Nach der Rückkehr aus dem Zurück-Speicher liefert Chromium die
+   storage-Ereignisse der Pause mit den Werten von damals nach, etwa erst accepted, dann denied. Mit dem Wert aus dem Ereignis lüde Meta dann
+   kurz und Google stünde kurz auf granted, obwohl längst widerrufen ist.
+   Einen Widerruf dazwischen kann das Dokument dabei verpasst haben (Zurück-Speicher, angehaltener Tab im Hintergrund, Widerruf und neue
+   Zustimmung schneller als das storage-Ereignis): Dann steht schon wieder accepted im Speicher, aber Klick-IDs, UTM und Quelle von vor dem
+   Widerruf noch im Arbeitsspeicher. Deshalb erst den Widerruf nachholen wie ein offener Tab (mit Zustimmung im Dokument revokeMarketing, sonst
+   nur Tab und Arbeitsspeicher räumen), dann die gespeicherte Wahl anwenden. Umgekehrt sicherte die Zustimmung (CONSENT_EVENT, src/App.tsx)
+   die alten Werte wieder und gäbe sie mit dem nächsten Klick an Google und Meta. */
+function syncStored() {
+  let v: string | null = null;
+  try { v = localStorage.getItem(KEY); } catch {}
+  if (v !== "accepted" && v !== "denied") return;
+  /* Die Wahl steht im Speicher, den Ersatz im Arbeitsspeicher braucht es nicht. Er bliebe sonst stehen, wenn die Website-Daten später
+     gelöscht werden, und die Seite hielte eine Zustimmung, die es nicht mehr gibt. */
+  consentMemo = null;
+  if (missedRevoke()) {
+    if (applied === "accepted") applyConsent("denied", "accepted");
+    else { cleanAfterRevoke(); window.dispatchEvent(new Event(REVOKE_EVENT)); }
+  }
+  if (v !== applied) applyConsent(v, applied);
 }
 if (typeof window !== "undefined") {
   /* Wahl in einem anderen Tab dieser Seite (zum Beispiel Datenschutz im neuen Tab, dort Cookie-Einstellungen): hier genauso anwenden. Sonst
@@ -85,18 +122,14 @@ if (typeof window !== "undefined") {
     /* Ein anderer Tab öffnet /vor-ort und macht den Browser zum Studio-Gerät: auch hier sofort aus, nicht erst beim Neuladen. Den Wert des
        Kennzeichens liest erst studioStop, und nur nach einer Zustimmung (hier nur der Name des geänderten Schlüssels). */
     if (e.key === STUDIO_KEY) { studioStop(); return; }
-    if (e.key !== KEY) return;
-    const v = e.newValue;
-    if ((v === "accepted" || v === "denied") && v !== applied) { consentMemo = v; applyConsent(v, applied); }
+    if (e.key === KEY) syncStored();
   });
   /* Rückkehr aus dem Zurück-Speicher (bfcache, etwa Zurück-Knopf nach Stripe): Die Seite lief nicht und hat eine Wahl in einem anderen Tab
-     verpasst. Jetzt nachziehen, sonst blieben Google auf granted und das Meta-Pixel frei, obwohl längst widerrufen ist. */
+     verpasst. Jetzt nachziehen, sonst blieben Google auf granted und das Meta-Pixel frei, obwohl längst widerrufen ist. Die nachgelieferten
+     storage-Ereignisse der Pause ändern danach nichts mehr. */
   window.addEventListener("pageshow", (e) => {
     if (!(e as PageTransitionEvent).persisted) return;
-    let v: string | null = null;
-    try { v = localStorage.getItem(KEY); } catch {}
-    if ((v === "accepted" || v === "denied") && v !== applied) { consentMemo = v; applyConsent(v, applied); }
-    if (cleanAfterRevoke()) window.dispatchEvent(new Event(REVOKE_EVENT));
+    syncStored();
     /* Inzwischen Studio-Gerät geworden (/vor-ort in einem anderen Tab): Was diese Seite freigegeben hatte, wieder stoppen */
     studioStop();
   });
@@ -105,7 +138,8 @@ if (typeof window !== "undefined") {
   studioStop();
 }
 /** Studio-Gerät oder Kassen-Tab mit gespeicherter Zustimmung (trackingOff): Meta stoppen (fbq consent revoke, falls in diesem Tab schon
- *  geladen), Google auf abgelehnt (TRACKING_OFF_EVENT, src/lib/gads.ts), und den Werbe-Speicher früherer Kunden auf diesem Gerät löschen:
+ *  geladen), Google auf abgelehnt und OpenAI abgleichen (TRACKING_OFF_EVENT, src/lib/gads.ts und src/lib/oaiq.ts), und den Werbe-Speicher
+ *  früherer Kunden auf diesem Gerät löschen:
  *  Klick-IDs, UTM, die gesicherte Quelle und die Werbe-Cookies (adCookie). Beim Laden, wenn ein anderer Tab /vor-ort öffnet
  *  (storage-Ereignis für skill-pos-staff), bei der Rückkehr aus dem Zurück-Speicher und beim Öffnen von /vor-ort (src/pages/VorOrt.tsx).
  *  Ohne Zustimmung nichts: Dann liest die Website weder das Studio-Kennzeichen noch diesen Speicher (§ 25 TDDDG), gespeichert hat sie dann
@@ -124,18 +158,21 @@ export function studioStop() {
  *  abgeleitete Quelle des Besuchs (skill-src) werden gelöscht,
  *  ebenso die Werbe-Cookies von Google (_gcl_*), Meta (_fbp, _fbc) und OpenAI (__oppref, __obref) auf dieser Domain. Die Einmal-Sperren skill-ev-* (ohne Kennung, nur bis zum
  *  Schließen des Tabs) bleiben, damit eine erneute Zustimmung nichts doppelt zählt. Google (src/lib/gads.ts) und OpenAI (src/lib/oaiq.ts) reagieren
- *  selbst auf CONSENT_EVENT. Tabs, die dabei nicht auf der Website waren, räumen beim nächsten Laden nach (cleanAfterRevoke).
+ *  selbst auf CONSENT_EVENT. Tabs, die dabei nicht auf der Website waren, räumen beim nächsten Laden nach (cleanAfterRevoke), Dokumente, die
+ *  ihn verpasst haben, sobald sie wieder laufen (syncStored).
  *  Bei "Nur notwendige" ohne vorherige Zustimmung läuft das nicht: Diese Version speichert ohne Zustimmung nichts davon und greift dann auch zum
  *  Löschen nicht auf den Browser-Speicher zu (§ 25 TDDDG). Klick-IDs, die die frühere Version der Website ohne Zustimmung gespeichert hat
  *  (skill-click-ids), bleiben deshalb liegen, bis der Besucher zustimmt oder seine Browserdaten löscht. Gelesen werden sie nur mit Zustimmung. */
 function revokeMarketing() {
+  revokeSeen = Date.now();
   try { window.fbq?.("consent", "revoke"); } catch {}
   try { localStorage.removeItem("skill-click-ids"); } catch {}
   try { for (const k of SESSION_KEYS) sessionStorage.removeItem(k); } catch {}
   try { dropCookies(adCookie); } catch {}
   window.dispatchEvent(new Event(REVOKE_EVENT));
 }
-/* Google und Meta setzen ihre Cookies auf die Hauptdomain (.skill-studios.com), deshalb mit und ohne domain löschen */
+/* Werbe-Cookies können auf der Hauptdomain (.skill-studios.com, so setzen es Google und Meta) oder nur auf dem Host stehen, deshalb mit und
+   ohne domain löschen */
 function dropCookies(match: (name: string) => boolean) {
   const names = document.cookie.split(";").map(c => c.split("=")[0].trim()).filter(n => n && match(n));
   const parts = window.location.hostname.split(".");

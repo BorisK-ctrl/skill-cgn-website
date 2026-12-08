@@ -26,7 +26,7 @@
  * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
  * __oppref und __obref wie beschrieben?
  */
-import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, trackingOff } from "./pixel";
+import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, trackingOff, revokedSince } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 type OaiqFn = ((...args: unknown[]) => void) & { q?: unknown[] };
@@ -59,13 +59,18 @@ export function oaiqNeedsConsent() { return typeof window !== "undefined" && oai
    der App die Seite wechselt, hat ihn dann nicht mehr in der Adresse, weil die Links der App die Query nicht mitnehmen. Deshalb beim Laden der
    Seite nur im Arbeitsspeicher merken (nichts im Browser speichern, nichts senden) und direkt vor dem Einfügen des SDK wieder an die Adresse
    hängen, wie src/main.tsx die Adresse mit replaceState ändert. Ein Wechsel mit ganzem Neuladen der Seite verliert ihn weiterhin. Ein Widerruf
-   vergisst ihn (REVOKE_EVENT unten), wie src/lib/events.ts Klick-IDs und Quelle, danach zählt nur noch die aktuelle Adresse. */
+   vergisst ihn (REVOKE_EVENT unten), wie src/lib/events.ts Klick-IDs und Quelle, danach zählt nur noch die aktuelle Adresse. Einen Widerruf,
+   den diese Seite verpasst hat (Zurück-Speicher, angehaltener Tab), holt src/lib/pixel.ts beim storage-Ereignis der Wahl nach. Das Ereignis
+   eines anderen Schlüssels (unten), etwa des Widerrufs-Merkers selbst, kann aber vorher kommen und das SDK laden: restoreOppref prüft deshalb
+   selbst den Zeitpunkt des letzten Widerrufs gegen den der Landung (revokedSince, src/lib/pixel.ts). */
+const landingAt = Date.now();
 let landingOppref = (() => {
   if (typeof window === "undefined") return "";
   try { const v = new URLSearchParams(window.location.search).get("oppref") || ""; return v.length <= 512 ? v : ""; } catch { return ""; }
 })();
 function restoreOppref() {
   if (!landingOppref) return;
+  if (revokedSince(landingAt)) { landingOppref = ""; return; }
   try {
     const u = new URL(window.location.href);
     if (u.searchParams.get("oppref")) return;
@@ -119,7 +124,9 @@ function load() {
    dann weder als storage-Ereignis noch als CONSENT_EVENT an. Sonst fehlte order_created auf der Dankeseite (oaiqAfterConsent wartet auf
    READY_EVENT). Nach einem Klick im Banner dieses Tabs ruft CookieConsent syncOaiq zusätzlich auf, doppelt schadet nicht. */
 if (typeof window !== "undefined") {
-  window.addEventListener(REVOKE_EVENT, () => { landingOppref = ""; });
+  /* Widerruf, auch ein nachgeholter (syncStored in src/lib/pixel.ts): dem Pixel consent false geben wie in einem offenen Tab, auch wenn schon
+     wieder eine neue Zustimmung im Speicher steht. Die gibt syncOaiq gleich danach mit consent true weiter (CONSENT_EVENT). */
+  window.addEventListener(REVOKE_EVENT, () => { landingOppref = ""; if (loaded && granted) { call("consent", false); granted = false; } });
   window.addEventListener(CONSENT_EVENT, () => syncOaiq());
   window.addEventListener(TRACKING_OFF_EVENT, () => syncOaiq());
   window.addEventListener("storage", () => syncOaiq());
