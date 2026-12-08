@@ -15,7 +15,8 @@ function ScrollManager() {
   /* PageView (Meta) und page_viewed (OpenAI, src/lib/oaiq.ts) je Seitenwechsel innerhalb der App. Den ersten sendet jeweils das Pixel
      beim Laden, deshalb hier nicht beim ersten Aufruf. Ohne Zustimmung verwerfen beide Helfer das Ereignis. */
   const first = useRef(true);
-  /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert */
+  /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert. Ohne Zustimmung
+     nur im Arbeitsspeicher (src/lib/events.ts). */
   useEffect(() => { utmParams(); captureLandingSource(); }, []);
   useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
   useEffect(() => {
@@ -30,7 +31,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
+  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Hyrox = page("Hyrox"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
   return (
     <>
       <ScrollManager />
@@ -53,6 +54,7 @@ export default function App() {
           <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />
+          <Route path="/hyrox" element={<Hyrox />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/personal-training" element={<PersonalTraining />} />
           <Route path="/personal-training-buchen" element={<PersonalTrainingBuchen />} />

@@ -12,6 +12,9 @@
  * und /api/probetraining/slots {anfrage:true, byDay} mit festen Zeitfenstern. Gleicher Kalender, Absenden an /api/<art>/anfrage, das Team bestätigt
  * per Mail. Probetraining: danach Lead in Magicline wie bisher. Onboarding auf der Dankeseite (checkoutToken): Name, E-Mail und Telefon kommen aus
  * dem Kauf, Zeit antippen, absenden. Kein Nachladen im Hintergrund (feste Zeiten).
+ * Lead-Messung nur beim Probetraining (auch Startmonat), einmal je Person und Seitenaufruf, nur bei Erfolg: Meta Lead, OpenAI lead_created und
+ * Google Ads "Probetraining Anfrage" (gadsLead in src/lib/gads.ts). Die Magicline-Notiz nennt die Quelle des Besuchs (probetrainingNote),
+ * beim Startmonat steht dort stattdessen der Schenkende.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -19,7 +22,8 @@ import { ArrowRight, CalendarPlus, Check, Loader2, MessageCircle } from "lucide-
 import { createLead, GOOGLE_BOOKING, WHATSAPP } from "@/lib/magicline";
 import { track } from "@/lib/pixel";
 import { oaiqMeasure } from "@/lib/oaiq";
-import { trackEvent } from "@/lib/events";
+import { landingSource, trackEvent } from "@/lib/events";
+import { gadsLead } from "@/lib/gads";
 
 interface Free { start: string; end: string }
 interface Booked extends Free { coach?: string; google?: string; ics?: string }
@@ -36,8 +40,8 @@ const when = (iso: string) => `${dayChip(dayOf(iso))}, ${timeOf(iso)} Uhr`;
 
 const CFG = {
   probetraining: { label: "Probetraining", slots: "/api/probetraining/slots", start: "/api/probetraining/start", anfrage: "/api/probetraining/anfrage", lead: true, google: true,
-    intro: "30 Minuten mit Coach: Erstgespräch und 3D Scan. Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
-    anfrageIntro: "30 Minuten mit Coach: Erstgespräch und 3D Scan. Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
+    intro: "30 Minuten mit Coach, Erstgespräch und 3D Scan. Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
+    anfrageIntro: "30 Minuten mit Coach, Erstgespräch und 3D Scan. Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
     wa: "Hallo, ich möchte ein Probetraining buchen." },
   onboarding: { label: "Onboarding", slots: "/api/onboarding/frei", start: "/api/onboarding/start", anfrage: "/api/onboarding/anfrage", lead: false, google: false,
     intro: "Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
@@ -49,6 +53,19 @@ const CFG = {
     wa: "Hallo Boris, ich möchte Personal Training buchen." },
 } as const;
 const ANFRAGE_LABEL = "Wunschtermin, Bestätigung per Mail";
+/** Anfang der Magicline-Notiz eines Probetraining-Leads mit der Quelle des Besuchs (landingSource in src/lib/events.ts), z. B.
+ *  "Probetraining über Website (Quelle: google / cpc / hyrox · Google-Anzeige · Einstieg /hyrox)." Nur beim Absenden aufrufen, das sichert
+ *  die Quelle im Tab. Auch im Rückfall-Formular (src/components/ProbetrainingFallback.tsx).
+ *  Die Quelle kommt schon auf höchstens 160 Zeichen gekürzt (computeSource) und bleibt hier ganz, damit Anzeige und Einstieg am Ende nicht
+ *  wegfallen. Länger ist sie nur nach der Erinnerungsmail eines Tarif-Formulars (setSessionSource hängt etwas an), dann wird vorn der
+ *  UTM-Teil gekürzt. So bleiben die Notizen bei höchstens 300 Zeichen: Kalender 299, Rückfall 267, Wunschtermin ohne Anmerkung 300 (danach ohnehin gekürzt). */
+const NOTE_SOURCE_MAX = 160;
+const noteSource = (s: string) => {
+  if (s.length <= NOTE_SOURCE_MAX) return s;
+  const tail = s.slice(Math.max(0, s.indexOf(" · "))); // ab Anzeige bzw. Einstieg
+  return tail.length <= NOTE_SOURCE_MAX - 20 ? s.slice(0, NOTE_SOURCE_MAX - tail.length) + tail : s.slice(0, NOTE_SOURCE_MAX);
+};
+export const probetrainingNote = () => `Probetraining über Website (Quelle: ${noteSource(landingSource(false, true))}).`;
 
 export default function ProbetrainingBooking({ fallback, kind = "probetraining", onBooked, checkoutToken, contractId, referral }: { fallback: ReactNode; kind?: "probetraining" | "onboarding" | "personaltraining"; onBooked?: (booked: boolean) => void; checkoutToken?: string; contractId?: string;
   /** Startmonat (/s/<code>): ohne PLZ und Urban-Sports-Frage, Code geht mit, der Lead nennt den Schenkenden */ referral?: { code: string; note: string } }) {
@@ -141,10 +158,14 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
           const leadKey = JSON.stringify([d.firstname, d.lastname, d.email, d.phone].map(v => (v || "").trim().toLowerCase()));
           if (cfg.lead && leadRef.current !== leadKey && d.email) {
             leadRef.current = leadKey;
+            /* Notiz höchstens 300 Zeichen wie überall bei Magicline (createContract, connect.ts). Gilt bewusst auch beim Startmonat: Dort konnte
+               eine lange Anmerkung die Notiz bisher auf gut 400 Zeichen bringen. Gekürzt wird nur die Anmerkung am Ende, Anfang und Wunschtermin
+               bleiben stehen, die Anmerkung steht vollständig in der Mail ans Team. */
             createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
-              notes: `${referral ? referral.note + "." : `Probetraining über Website. PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}.`} Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}` }).catch(err => console.warn("lead", err));
+              notes: `${referral ? referral.note + "." : `${probetrainingNote()} PLZ ${(d.plz || "").trim()}. Urban Sports Club: ${d.usc || "?"}.`} Wunschtermin (noch zu bestätigen): ${longDay(j.start)}, ${timeOf(j.start)} Uhr.${d.note?.trim() ? ` Anmerkung: ${d.note.trim().slice(0, 300)}` : ""}`.slice(0, 300) }).catch(err => console.warn("lead", err));
             track("Lead", { content_name: cfg.label });
             oaiqMeasure("lead_created", { type: "customer_action" }); // ChatGPT Ads (src/lib/oaiq.ts), kein Betrag. Wunschtermin ist nicht fest gebucht, deshalb kein appointment_scheduled
+            if (kind === "probetraining") gadsLead({ email: d.email, phone: d.phone }); // Google Ads "Probetraining Anfrage" (src/lib/gads.ts), auch Startmonat
           }
           setFirst(j.firstName || (d.firstname || "").trim()); setBooked({ start: j.start, end: j.end }); setPhase("requested");
           trackEvent(`${kind}_requested`, { content_name: cfg.label }); toCalendar();
@@ -173,9 +194,10 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
         if (cfg.lead && leadRef.current !== key) {
           leadRef.current = key;
           createLead({ firstname: d.firstname.trim(), lastname: d.lastname.trim(), email: d.email.trim(), phone: d.phone.trim(),
-            notes: referral ? `${referral.note}. Termin über die Startmonat-Seite: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` : `Probetraining über Website. PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
+            notes: referral ? `${referral.note}. Termin über die Startmonat-Seite: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` : `${probetrainingNote()} PLZ ${d.plz.trim()}. Urban Sports Club: ${d.usc}. Termin über den Website-Kalender: ${longDay(j.start)}, ${timeOf(j.start)} Uhr.` }).catch(err => console.warn("lead", err));
           track("Lead", { content_name: "Probetraining" });
           oaiqMeasure("lead_created", { type: "customer_action" }); // ChatGPT Ads (src/lib/oaiq.ts), kein Betrag
+          if (kind === "probetraining") gadsLead({ email: d.email, phone: d.phone }); // Google Ads "Probetraining Anfrage" (src/lib/gads.ts), auch Startmonat
         }
         setFirst(d.firstname.trim()); setBooked({ start: j.start, end: j.end, coach: j.coach, google: j.google, ics: j.ics }); setPhase("booked");
         track("Schedule", { content_name: cfg.label }); trackEvent(`${kind}_booked`, { content_name: cfg.label });
@@ -247,7 +269,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
   return (
     <div ref={rootRef} className="max-w-2xl">
       <p className="lead mute">{mode === "anfrage" ? cfg.anfrageIntro : cfg.intro}</p>
-      <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.2em] text-foreground/50">Uhrzeiten in Köln · {mode === "anfrage" ? ANFRAGE_LABEL : "live aus unserem Kalender"}</p>
+      <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.2em] text-foreground/50">Uhrzeiten in Köln. {mode === "anfrage" ? ANFRAGE_LABEL : "Live aus unserem Kalender"}</p>
       {note && <p role="alert" className="mt-3 border-l-4 border-primary bg-primary/10 px-3 py-2 text-sm font-bold text-primary">{note}</p>}
       {days.length === 0 ? (
         <div className="mt-3 border-2 border-foreground/15 p-5 text-sm leading-relaxed text-foreground/75">
@@ -265,7 +287,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
                 className={`shrink-0 border-2 px-3 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.1em] ${day === d ? "border-primary bg-primary text-primary-foreground" : "border-foreground/20 text-foreground/75 hover:border-primary/60"}`}>{dayChip(d)}</button>
             ))}
           </div>
-          {otherDay && <p className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-primary">Gewählt: {when(pick!.start)}</p>}
+          {otherDay && <p className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-primary">Gewählt ist {when(pick!.start)}</p>}
           <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5" role="radiogroup" aria-label={`Uhrzeit am ${day ? dayChip(day) : ""} wählen`}>
             {free.map(f => (
               <button key={f.start} type="button" role="radio" aria-checked={pick?.start === f.start} onClick={() => choose(f)}
@@ -280,7 +302,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
 
       {showForm && (
         <form ref={formRef} onSubmit={submit} noValidate className="mt-8 scroll-mt-24 border-t-2 border-primary pt-6">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-primary">{pick ? `${mode === "anfrage" ? "Dein Wunschtermin" : "Dein Termin"}: ${when(pick.start)}` : "Bitte oben eine Uhrzeit wählen"}</p>
+          <p className="font-mono text-xs uppercase tracking-[0.16em] text-primary">{pick ? `${mode === "anfrage" ? "Dein Wunschtermin" : "Dein Termin"} ist ${when(pick.start)}` : "Bitte oben eine Uhrzeit wählen"}</p>
           {slim ? <p className="mt-3 text-sm leading-relaxed text-foreground/70">Name, E-Mail und Telefon nehmen wir aus deinem Vertrag.</p> : <>
           <label className="label" htmlFor="pt-vn">Vorname</label><input className="input" id="pt-vn" name="firstname" required maxLength={40} autoComplete="given-name" />
           <label className="label" htmlFor="pt-nn">Nachname</label><input className="input" id="pt-nn" name="lastname" required maxLength={40} autoComplete="family-name" />
@@ -294,11 +316,11 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
               <label><input type="radio" name="usc" value="ja" />Ja</label>
             </div>
           </> : kind === "onboarding" ? <>
-            <label className="label" htmlFor="pt-vertrag">Vertragsnummer <span className="font-normal text-foreground/50">(optional, steht in deiner Mail von Magicline)</span></label><input className="input" id="pt-vertrag" name="vertrag" inputMode="numeric" maxLength={20} placeholder="z. B. 1215769690" />
+            <label className="label" htmlFor="pt-vertrag">Vertragsnummer <span className="font-normal text-foreground/50">optional, steht in deiner Mail von Magicline</span></label><input className="input" id="pt-vertrag" name="vertrag" inputMode="numeric" maxLength={20} placeholder="z. B. 1215769690" />
           </> : null}
           </>}
           {mode === "anfrage" && <>
-            <label className="label" htmlFor="pt-note">Anmerkung <span className="font-normal text-foreground/50">(optional, z. B. andere Wunschzeit)</span></label>
+            <label className="label" htmlFor="pt-note">Anmerkung <span className="font-normal text-foreground/50">optional, etwa eine andere Wunschzeit</span></label>
             <textarea className="input min-h-[96px] py-3" id="pt-note" name="note" maxLength={300} rows={3} />
             <div className="hidden" aria-hidden="true"><label htmlFor="pt-web">Website</label><input id="pt-web" name="website" type="text" tabIndex={-1} autoComplete="off" /></div>
           </>}

@@ -18,8 +18,10 @@
  * Einwilligung (Prüfung 6.12.2026): Es zählt nur eine Zustimmung zum Bannertext, der die ChatGPT-Ads-Messung nennt (Stand 2, siehe
  * CONSENT_VERSION). Ältere Zustimmungen laden weiter Meta und Google, OpenAI erst nach einem neuen Klick, der Banner kommt dafür einmal neu.
  * Mit der Attrappe nicht prüfbar, deshalb vor dem Live-Gang im Test Pixel des Ads Managers (mit debug) nachsehen: kommen checkout_started
- * (src/pages/Shop.tsx) und lead_created im Rückfall-Formular (src/pages/Probetraining.tsx) trotz der direkt folgenden Weiterleitung an,
- * sonst die Weiterleitung kurz verzögern. Ebenso offen: Schickt das SDK die volle Adresse mit (Gutscheincode in /weihnachten/danke?code= und
+ * (src/pages/Shop.tsx) und lead_created im Rückfall-Formular (src/components/ProbetrainingFallback.tsx, für /probetraining und /hyrox) trotz
+ * der folgenden Weiterleitung an? Dort wartet die Weiterleitung nur mit Google-Ads-Label und Lead ok auf das Senden an Google (bis etwa 1 s),
+ * sonst geht sie direkt nach lead_created weiter. Kommt lead_created ohne diese Wartezeit nicht an, die Weiterleitung dort auch ohne Label kurz
+ * verzögern. Ebenso offen: Schickt das SDK die volle Adresse mit (Gutscheincode in /weihnachten/danke?code= und
  * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
  * __oppref und __obref wie beschrieben?
  */

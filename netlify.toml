@@ -13,6 +13,19 @@
   status = 302
   force = true
 
+# ── Google Ads (8.12.2026): der Sitelink zeigt auf /mitgliedschaften (Plural) und lieferte 404. Fest auf /mitgliedschaft.
+#    Query-Parameter wie gclid und utm_* reicht Netlify bei der Weiterleitung von selbst weiter.
+[[redirects]]
+  from = "/mitgliedschaften"
+  to = "/mitgliedschaft"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/mitgliedschaften/*"
+  to = "/mitgliedschaft"
+  status = 301
+  force = true
+
 # ── Weiterleitungen nach Datum (Tarife 2027): die Edge Function netlify/edge-functions/datum-weiterleitungen.ts läuft vor diesen Regeln.
 #    Ab 1.12.2026 00:00 Berliner Zeit schickt sie /blackweek, /onlygym29, /blackmonth, /memberships, /pricing und /checkout per 302 auf
 #    /mitgliedschaft, /start39 und /back39 nach dem Ende von START 39 bzw. BACK 39 (src/lib/campaigns.ts). Davor reicht sie alles weiter,
@@ -31,10 +44,7 @@
   force = true
 
 # ── Alte URLs der Manus-Seite und der statischen Vorgängerseite ─────────────
-[[redirects]]
-  from = "/hyrox"
-  to = "/classes"
-  status = 301
+# /hyrox leitet seit 8.12.2026 nicht mehr auf /classes, dort steht jetzt die Landingpage für Google Ads (src/pages/Hyrox.tsx).
 [[redirects]]
   from = "/athx"
   to = "/classes"
@@ -132,6 +142,11 @@
 [[redirects]]
   from = "/probetraining.html"
   to = "/probetraining"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/hyrox.html"
+  to = "/hyrox"
   status = 301
   force = true
 [[redirects]]

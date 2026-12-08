@@ -1,19 +1,29 @@
-/* Klick-Ereignisse für Meta und Google, benannt nach Ziel (cta_probetraining_hero …).
-   Nur nach Cookie-Zustimmung: fbq und gtag existieren erst dann. Einmal je Sitzung, mit UTM-Parametern der Sitzung. */
-import { trackCustomOnce } from "./pixel";
+/* Klick-Ereignisse für Meta und Google, benannt nach Ziel (cta_probetraining_hero …). Einmal je Sitzung, mit UTM-Parametern der Sitzung.
+   Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel lädt erst dann. Das Google-Tag lädt dagegen auf jeder Seite
+   (Consent Mode v2, src/lib/gads.ts), deshalb prüft trackEvent die Zustimmung selbst: ohne sie keine eigenen Ereignisse an Google, auch
+   keine Klick-IDs (gclid) als Parameter, die ads_data_redaction umgehen würden. */
+import { consent, trackCustomOnce } from "./pixel";
 import { testModeSilent } from "./testmode";
 
-/** UTM-Parameter beim ersten Aufruf merken (Sitzung), damit spätere Klicks die Quelle behalten. */
+/** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
+ *  Ohne Cookie-Zustimmung nur im Arbeitsspeicher (übersteht den Seitenwechsel im selben Tab, nicht das Neuladen), der Browser-Speicher wird
+ *  dann weder gelesen noch beschrieben (§ 25 TDDDG). Mit Zustimmung wie bisher: in der Sitzung (sessionStorage), Klick-IDs auch darüber
+ *  hinaus (localStorage), damit ein späterer Abschluss der Anzeige zugeordnet werden kann. */
+let utmMemo: Record<string, string> = {};
 export function utmParams(): Record<string, string> {
   try {
-    const stored = sessionStorage.getItem("skill-utm-params");
-    if (stored) return JSON.parse(stored);
-    const p = new URLSearchParams(window.location.search); const out: Record<string, string> = {};
-    for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"]) { const v = p.get(k); if (v) out[k] = v.slice(0, 200); }
-    /* Klick-IDs überleben die Sitzung (localStorage), damit ein späterer Abschluss der Anzeige zugeordnet werden kann. */
+    const allowed = consent() === "accepted";
+    if (allowed) { const stored = sessionStorage.getItem("skill-utm-params"); if (stored) return (utmMemo = JSON.parse(stored)); }
+    if (!Object.keys(utmMemo).length) {
+      const p = new URLSearchParams(window.location.search); const fresh: Record<string, string> = {};
+      for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"]) { const v = p.get(k); if (v) fresh[k] = v.slice(0, 200); }
+      utmMemo = fresh;
+    }
+    const out = { ...utmMemo };
+    if (!allowed) return out;
     try { const old = JSON.parse(localStorage.getItem("skill-click-ids") || "{}"); for (const k of ["fbclid", "gclid", "utm_source", "utm_campaign"]) if (!out[k] && old[k]) out[k] = old[k]; if (out.fbclid || out.gclid) localStorage.setItem("skill-click-ids", JSON.stringify({ fbclid: out.fbclid, gclid: out.gclid, utm_source: out.utm_source, utm_campaign: out.utm_campaign, at: Date.now() })); } catch {}
     if (Object.keys(out).length) sessionStorage.setItem("skill-utm-params", JSON.stringify(out));
-    return out;
+    return (utmMemo = out);
   } catch { return {}; }
 }
 
@@ -91,8 +101,9 @@ function onceKey(name: string) { try { const k = "skill-ev-" + name; if (session
 
 /** Ereignis an Meta (benutzerdefiniert) und Google (gtag event). */
 export function trackEvent(name: string, params: Record<string, unknown> = {}) {
-  /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): weder Meta noch Google */
-  if (typeof window === "undefined" || testModeSilent()) return;
+  /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): weder Meta noch Google. Ohne Zustimmung ebenso nichts
+     (siehe oben), das gilt auch für onceKey im sessionStorage. */
+  if (typeof window === "undefined" || testModeSilent() || consent() !== "accepted") return;
   const data = { ...utmParams(), ...params };
   trackCustomOnce(name, name, data);
   if (window.gtag && onceKey("g-" + name)) window.gtag("event", name, data);

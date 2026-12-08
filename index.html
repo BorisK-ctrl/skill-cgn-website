@@ -11,7 +11,8 @@
 <meta property="og:url" content="https://skill-studios.com/">
 <meta name="theme-color" content="#000000">
 <!-- Google Tag (Google Ads %VITE_GADS_ID%): wird nicht inline geladen, weil die CSP keine Inline-Skripte erlaubt.
-     src/lib/gads.ts lädt https://www.googletagmanager.com/gtag/js erst nach Cookie-Consent "accepted".
+     src/lib/gads.ts lädt https://www.googletagmanager.com/gtag/js auf jeder Seite, ohne Zustimmung mit Consent Mode v2 "denied"
+     (keine Cookies). Eigene Klick-Ereignisse (src/lib/events.ts) bekommt das Tag nur nach Cookie-Consent "accepted".
      Werte aus .env: VITE_GADS_ID und VITE_GADS_LABEL. -->
 <meta name="google-ads-id" content="%VITE_GADS_ID%">
 <script type="application/ld+json">

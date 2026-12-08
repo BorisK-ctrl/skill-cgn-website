@@ -69,7 +69,7 @@ export default function Footer() {
           <div>
             <h3 className="text-xs font-black uppercase tracking-widest text-foreground/40 mb-5 font-sans">Partner</h3>
             <ul className="space-y-3">
-              <li><Link to="/classes#format-hyrox" className={linkCls}>HYROX Official Gym</Link></li>
+              <li><Link to="/hyrox" className={linkCls}>HYROX Official Gym</Link></li>
               <li><Link to="/classes#format-athx" className={linkCls}>ATHX Affiliate</Link></li>
               <li><a href="https://urbansportsclub.com/de/venues/18836" target="_blank" rel="noopener noreferrer" className={linkCls}>Urban Sports Club</a></li>
             </ul>
