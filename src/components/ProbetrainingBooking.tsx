@@ -252,8 +252,8 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
       <div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center bg-primary"><Check className="h-5 w-5 text-primary-foreground" strokeWidth={3} /></span><p className="font-display text-4xl uppercase leading-[0.9]">Termin steht{first ? `, ${first}` : ""}.</p></div>
       <p className="mt-4 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)} Uhr</p>
       <p className="mt-2 text-sm leading-relaxed text-foreground/70">{kind === "personaltraining"
-        ? "45 Minuten mit Boris, Herzogstraße 16–20, 50667 Köln. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit."
-        : `${booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16–20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.`}</p>
+        ? "45 Minuten mit Boris, Herzogstraße 16 bis 20, 50667 Köln. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit."
+        : `${booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16 bis 20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.`}</p>
       {(booked.google || booked.ics) && (
         <div className="mt-4 grid grid-cols-2 gap-2">
           {booked.google && <a href={booked.google} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center justify-center gap-2 border-2 border-foreground/30 px-3 text-[11px] font-black uppercase tracking-widest hover:border-primary"><CalendarPlus className="h-4 w-4 shrink-0" /> Google</a>}

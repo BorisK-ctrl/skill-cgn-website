@@ -13,7 +13,8 @@ let utmMemo: Record<string, string> = {};
 export function utmParams(): Record<string, string> {
   try {
     const allowed = consent() === "accepted";
-    if (allowed) { const stored = sessionStorage.getItem("skill-utm-params"); if (stored) return (utmMemo = JSON.parse(stored)); }
+    /* Jeder Zugriff auf den Browser-Speicher einzeln abgesichert: Ist er gesperrt, gilt der Arbeitsspeicher weiter (sonst fehlten gclid und UTM) */
+    if (allowed) { try { const stored = sessionStorage.getItem("skill-utm-params"); if (stored) return (utmMemo = JSON.parse(stored)); } catch {} }
     if (!Object.keys(utmMemo).length) {
       const p = new URLSearchParams(window.location.search); const fresh: Record<string, string> = {};
       for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"]) { const v = p.get(k); if (v) fresh[k] = v.slice(0, 200); }
@@ -22,9 +23,9 @@ export function utmParams(): Record<string, string> {
     const out = { ...utmMemo };
     if (!allowed) return out;
     try { const old = JSON.parse(localStorage.getItem("skill-click-ids") || "{}"); for (const k of ["fbclid", "gclid", "utm_source", "utm_campaign"]) if (!out[k] && old[k]) out[k] = old[k]; if (out.fbclid || out.gclid) localStorage.setItem("skill-click-ids", JSON.stringify({ fbclid: out.fbclid, gclid: out.gclid, utm_source: out.utm_source, utm_campaign: out.utm_campaign, at: Date.now() })); } catch {}
-    if (Object.keys(out).length) sessionStorage.setItem("skill-utm-params", JSON.stringify(out));
+    try { if (Object.keys(out).length) sessionStorage.setItem("skill-utm-params", JSON.stringify(out)); } catch {}
     return (utmMemo = out);
-  } catch { return {}; }
+  } catch { return { ...utmMemo }; }
 }
 
 /* Quelle des Besuchs fürs Team (Magicline-Notiz, Mail "Neuer Vertrag", Tagesbericht). Bestimmt bei jedem Laden der Seite (App-Start), denn die

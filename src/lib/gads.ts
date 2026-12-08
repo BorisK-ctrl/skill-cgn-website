@@ -27,6 +27,9 @@ export const GADS_LABEL = (import.meta.env.VITE_GADS_LABEL || "").trim();
 const cleanLabel = (v?: string) => {
   const parts = (v || "").split("/").map(x => x.trim());
   const s = parts.length === 1 ? parts[0] : parts.length === 2 && parts[0] === GADS_ID ? parts[1] : "";
+  /* Verwechslungen aus Google Ads abfangen: Conversion-ID oder Konto-ID statt Label (nur Ziffern, AW-…) und das Label der Aktion Kauf.
+     Sonst gingen Probetraining-Anfragen still verloren oder zählten als Kauf. Gleiche Regel in scripts/check-deploy-env.mjs. */
+  if (/^(AW-)?\d+$/i.test(s) || (GADS_LABEL && s === GADS_LABEL)) return "";
   return s && !PLACEHOLDER.test(s) && /^[\w-]+$/.test(s) ? s : "";
 };
 /** Label der Aktion "Probetraining Anfrage". Leer, solange nicht gesetzt oder Platzhalter: dann feuert gadsLead nicht. */

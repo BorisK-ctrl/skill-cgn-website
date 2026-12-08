@@ -274,7 +274,7 @@ export default function Hyrox() {
             <div className="min-w-0">
               <p className={kicker}>Standort</p>
               <h2 className={h2}>Zwei Minuten{" "}<br /><span className="text-primary">vom Neumarkt.</span></h2>
-              <address className="mt-6 flex items-start gap-3 text-base not-italic leading-relaxed text-white/85"><MapPin className="mt-1 h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span>SKILL CGN<br />Herzogstraße 16–20, 50667 Köln<br /><span className="text-sm text-white/70">Bahn Neumarkt oder Rudolfplatz.</span></span></address>
+              <address className="mt-6 flex items-start gap-3 text-base not-italic leading-relaxed text-white/85"><MapPin className="mt-1 h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span>SKILL CGN<br />Herzogstraße 16 bis 20, 50667 Köln<br /><span className="text-sm text-white/70">Bahn Neumarkt oder Rudolfplatz.</span></span></address>
               <div className="mt-6 flex flex-wrap gap-3">
                 <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="campaign-button inline-flex min-h-12 items-center gap-2 border-2 border-primary px-5 py-3 font-sans text-xs font-bold uppercase tracking-[0.14em] text-primary hover:bg-primary hover:text-primary-foreground">Route in Google Maps <ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
                 <a href={PHONE_HREF} onClick={() => trackCta("cta_anrufen_hyrox")} className="campaign-button inline-flex min-h-12 items-center gap-2 border-2 border-white/30 px-5 py-3 font-mono text-xs uppercase tracking-[0.12em] text-white/85 hover:border-primary hover:text-primary"><Phone className="h-4 w-4 text-primary" aria-hidden="true" />{PHONE}</a>
@@ -338,7 +338,7 @@ export default function Hyrox() {
       {/* Fußzeile wie CampaignLanding, dazu Kündigung wie im Footer der übrigen Seiten */}
       <footer className="border-t border-white/10 bg-black pb-24 md:pb-0">
         <div className="wrap flex flex-col gap-4 py-8 text-[11px] text-white/60 md:flex-row md:items-center md:justify-between">
-          <span className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />SKILL CGN, Herzogstraße 16–20, 50667 Köln</span>
+          <span className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</span>
           <nav aria-label="Rechtliches" className="flex flex-wrap gap-x-4 gap-y-2 font-mono uppercase tracking-[0.16em]">
             <Link to="/impressum" className="hover:text-white">Impressum</Link>
             <Link to="/datenschutz" className="hover:text-white">Datenschutz</Link>

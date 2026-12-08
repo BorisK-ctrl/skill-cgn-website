@@ -20,7 +20,8 @@ const ptRaw = (env.VITE_GADS_LABEL_PROBETRAINING || "").trim();
 const ptParts = ptRaw.split("/").map(x => x.trim());
 const ptLabel = ptParts.length === 1 ? ptParts[0] : ptParts.length === 2 && ptParts[0] === id ? ptParts[1] : "";
 const ptWhy = !ptRaw ? "leer" : /X{4,}/i.test(ptRaw) ? "ein Platzhalter"
-  : !ptLabel ? `"${ptRaw}" und passt nicht (das ganze send_to nur mit der Konto-ID ${id} davor)` : !/^[\w-]+$/.test(ptLabel) ? `"${ptRaw}", erlaubt sind nur Buchstaben, Ziffern, - und _` : "";
+  : !ptLabel ? `"${ptRaw}" und passt nicht (das ganze send_to nur mit der Konto-ID ${id} davor)` : !/^[\w-]+$/.test(ptLabel) ? `"${ptRaw}", erlaubt sind nur Buchstaben, Ziffern, - und _`
+  : /^(AW-)?\d+$/i.test(ptLabel) ? `"${ptRaw}", das ist die Conversion-ID oder Konto-ID, nicht das Label` : label && ptLabel === label ? `gleich dem Label der Aktion Kauf (VITE_GADS_LABEL), jede Anfrage zählte dann als Kauf` : "";
 if (ptWhy) {
   console.warn(`Hinweis: VITE_GADS_LABEL_PROBETRAINING ist ${ptWhy}. Nach diesem Deploy meldet die Website keine Probetraining-Anfragen an Google Ads, bis Netlify wieder selbst baut.\nFür den Deploy von Hand das Label aus Netlify (Environment variables, Kontext Production) in .env.production.local eintragen.`);
 } else console.log(`Google Ads Probetraining ok: Label ${ptLabel}`);
