@@ -7,7 +7,7 @@ import { useEffect, useMemo } from "react";
 import { Check, ArrowRight, Calendar, MessageCircle } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
-import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { oaiqAfterConsent, oaiqMeasureOnce, oaiqProduct } from "@/lib/oaiq";
 import { gadsConversion } from "@/lib/gads";
 import { WHATSAPP } from "@/lib/magicline";
@@ -26,7 +26,7 @@ export default function ShopDanke() {
     gadsConversion({ value, currency: "EUR", transactionId: sessionId });
     let fired = false;
     const fire = () => {
-      if (fired) return; fired = true;
+      if (fired || !marketingAllowed()) return; fired = true;
       const key = "skill-shop-purchase-" + sessionId;
       try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch {}
       let tries = 0;
@@ -36,7 +36,8 @@ export default function ShopDanke() {
       };
       send();
     };
-    if (consent() === "accepted") setTimeout(fire, 300);
+    /* Nur mit Zustimmung, im Kassen-Tab und auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);

@@ -14,7 +14,7 @@
    Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): Google bleibt auf abgelehnt, auch mit gespeicherter Zustimmung, und
    bekommt dort nach einer Zustimmung keine Conversion. Ohne Zustimmung gilt das Gerät wie jedes andere (Ping ohne Cookies), das
    Studio-Kennzeichen wird dafür nicht gelesen. */
-import { consent, CONSENT_EVENT, marketingAllowed, trackingOff } from "./pixel";
+import { consent, CONSENT_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
 import { testModeActive, testModeSilent } from "./testmode";
 import { normEmail, normPhone } from "./userdata";
 
@@ -121,4 +121,6 @@ export function initGads() {
     /* Zustimmung erst nach dem Kauf (Dankeseite): Sperren aus dem Arbeitsspeicher sichern, sonst zählte ein Neuladen doppelt */
     if (ok) for (const k of convMemo) { try { sessionStorage.setItem(k, "1"); } catch {} }
   });
+  /* Browser ist eben Studio-Gerät geworden (/vor-ort in einem anderen Tab) oder kommt als solches aus dem Zurück-Speicher (src/lib/pixel.ts) */
+  window.addEventListener(TRACKING_OFF_EVENT, () => updateConsent("denied"));
 }

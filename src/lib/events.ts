@@ -2,19 +2,21 @@
    Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel lädt erst dann. Das Google-Tag lädt dagegen auf jeder Seite
    (Consent Mode v2, src/lib/gads.ts), deshalb prüft trackEvent die Zustimmung selbst: ohne sie keine eigenen Ereignisse an Google, auch
    keine Klick-IDs (gclid) als Parameter, die ads_data_redaction umgehen würden. */
-import { consent, marketingAllowed, trackCustomOnce, REVOKE_EVENT } from "./pixel";
+import { marketingAllowed, trackCustomOnce, REVOKE_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 /** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
  *  Ohne Cookie-Zustimmung nur im Arbeitsspeicher (übersteht den Seitenwechsel im selben Tab, nicht das Neuladen), der Browser-Speicher wird
- *  dann weder gelesen noch beschrieben (§ 25 TDDDG). Mit Zustimmung wie bisher: in der Sitzung (sessionStorage), Klick-IDs auch darüber
- *  hinaus (localStorage), damit ein späterer Abschluss der Anzeige zugeordnet werden kann. */
+ *  dann weder gelesen noch beschrieben (§ 25 TDDDG). Ebenso im Kassen-Tab und auf dem Studio-Gerät (marketingAllowed in src/lib/pixel.ts):
+ *  Eine dort gespeicherte Zustimmung stammt nicht vom jeweiligen Kunden, sonst landeten Kennungen eines Kunden in der Anfrage des nächsten.
+ *  Mit Zustimmung wie bisher: in der Sitzung (sessionStorage), Klick-IDs auch darüber hinaus (localStorage), damit ein späterer Abschluss
+ *  der Anzeige zugeordnet werden kann. */
 let utmMemo: Record<string, string> = {};
 /* Widerruf (src/lib/pixel.ts): auch die Kopie im Arbeitsspeicher vergessen, sonst schriebe eine erneute Zustimmung im selben Tab alte Kennungen zurück */
 if (typeof window !== "undefined") window.addEventListener(REVOKE_EVENT, () => { utmMemo = {}; });
 export function utmParams(): Record<string, string> {
   try {
-    const allowed = consent() === "accepted";
+    const allowed = marketingAllowed();
     /* Jeder Zugriff auf den Browser-Speicher einzeln abgesichert: Ist er gesperrt, gilt der Arbeitsspeicher weiter (sonst fehlten gclid und UTM) */
     if (allowed) { try { const stored = sessionStorage.getItem("skill-utm-params"); if (stored) return (utmMemo = JSON.parse(stored)); } catch {} }
     if (!Object.keys(utmMemo).length) {
@@ -35,9 +37,10 @@ export function utmParams(): Record<string, string> {
    · Google-Anzeige · Einstieg /". Ohne UTM: Kanal aus der Klick-ID (gclid, wbraid, gbraid = Google-Anzeige; fbclid = Instagram/Facebook,
    bezahlt oder nicht) oder aus dem Referrer, sonst "direkt".
    Datenschutz: beim Laden nur im Arbeitsspeicher (übersteht den Wechsel Startseite → /blackweek). In den sessionStorage erst beim Absenden
-   eines Formulars (persist) und nur mit Cookie-Zustimmung, gelesen wird er auch nur dann (§ 25 TDDDG). Ohne Zustimmung gilt nach dem
-   Neuladen die Quelle der neuen Adresse. Eine neue Anzeige oder Kampagne im selben Tab ersetzt die alte Quelle, ein späterer
-   direkter Aufruf nicht. */
+   eines Formulars (persist) und nur mit Cookie-Zustimmung, gelesen wird er auch nur dann (§ 25 TDDDG), im Kassen-Tab und auf dem
+   Studio-Gerät nie (marketingAllowed). Ohne Zustimmung gilt nach dem Neuladen die Quelle der neuen Adresse. Eine neue Anzeige oder Kampagne
+   im selben Tab ersetzt die alte Quelle, ein späterer direkter Aufruf nicht. Ein Widerruf vergisst sie auch im Arbeitsspeicher, danach gilt
+   die Quelle der aktuellen Adresse wie nach einem Neuladen. */
 const SRC_KEYS = ["skill-src", "skill-src-content"] as const;
 const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "wbraid", "gbraid", "fbclid", "msclkid", "ttclid"];
 const srcMemo: Record<string, string> = {};
@@ -77,7 +80,7 @@ function computeSource(withContent: boolean): string {
     return `${head} · Einstieg ${srcClean(window.location.pathname) || "/"}`.slice(0, 160); // Magicline-Notiz bleibt unter 300 Zeichen
   } catch { return "unbekannt"; }
 }
-const storedSource = (key: string) => { if (consent() !== "accepted") return ""; try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };
+const storedSource = (key: string) => { if (!marketingAllowed()) return ""; try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };
 const weakSource = (v: string) => /^(direkt|intern|unbekannt)( · |$)/.test(v);
 /** App-Start, bei jedem Laden: Quelle im Arbeitsspeicher festhalten, bevor ein Link der Startseite die URL ändert. Schreibt nichts in den Browser.
     Gespeichert ist eine Quelle nur, wenn in diesem Tab schon ein Formular abgeschickt wurde (mit Zustimmung); eine neue Kampagne ersetzt sie. */
@@ -91,21 +94,21 @@ export function captureLandingSource() {
   }
 }
 /* Sichern gewünscht (Formular abgeschickt), die Zustimmung kam aber erst danach: persistLandingSource holt das nach. Ein Widerruf vergisst den
-   Wunsch, danach sichert erst das nächste Absenden wieder. */
+   Wunsch und die Quelle im Arbeitsspeicher (src/lib/pixel.ts löscht sie im Browser), danach sichert erst das nächste Absenden wieder. */
 const persistWanted = new Set<string>();
-if (typeof window !== "undefined") window.addEventListener(REVOKE_EVENT, () => persistWanted.clear());
+if (typeof window !== "undefined") window.addEventListener(REVOKE_EVENT, () => { persistWanted.clear(); for (const k of SRC_KEYS) delete srcMemo[k]; });
 /** Quelle der Sitzung. withContent: mit utm_content (welche Anzeige). persist: beim Absenden eines Formulars im Tab sichern (übersteht Neuladen). */
 export function landingSource(withContent = false, persist = false): string {
   const key = SRC_KEYS[withContent ? 1 : 0];
   const v = srcMemo[key] || storedSource(key) || computeSource(withContent);
   srcMemo[key] = v;
-  if (persist) { persistWanted.add(key); if (consent() === "accepted") { try { sessionStorage.setItem(key, v); } catch {} } }
+  if (persist) { persistWanted.add(key); if (marketingAllowed()) { try { sessionStorage.setItem(key, v); } catch {} } }
   return v;
 }
 /** Zustimmung erst nach dem Absenden eines Formulars (src/App.tsx bei CONSENT_EVENT): Quelle jetzt sichern, damit sie ein Neuladen bis zum
  *  Abschluss übersteht. Ohne vorheriges Absenden nichts. */
 export function persistLandingSource() {
-  if (consent() !== "accepted") return;
+  if (!marketingAllowed()) return;
   for (const key of persistWanted) { const v = srcMemo[key]; if (v) { try { sessionStorage.setItem(key, v); } catch {} } }
 }
 /** Rückkehr über die Erinnerungsmail: Quelle aus Schritt 1 behalten. Nur Arbeitsspeicher, gesichert wird beim nächsten Absenden. */

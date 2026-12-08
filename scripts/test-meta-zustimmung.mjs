@@ -1,17 +1,38 @@
-/* Meta Conversions API nur mit Cookie-Zustimmung, auch bei Karte und Express (netlify/functions/lib/membership.ts). Beide Wege sind
-   derzeit aus (StartCheckout cardAvailable = false, Express nur für die beendeten START 39 und BACK 39). Der Test hält die Regel fest,
-   falls einer wieder angeht: Die Wahl beim Absenden landet in l.card.consent (checkout-lead.mts Kartenweg, stripe-express.mts), und
-   completeMembership meldet den Kauf nur mit "accepted" an Meta, außer META_CAPI_ALWAYS=true. Ältere Datensätze ohne Feld: keine Meldung.
+/* Meta Conversions API nur mit Cookie-Zustimmung beim Absenden: SEPA (Abschluss-Aufruf in checkout-lead.mts, derzeit der einzige Live-Weg),
+   Karte und Express (netlify/functions/lib/membership.ts). Karte und Express sind derzeit aus (StartCheckout cardAvailable = false, Express
+   nur für die beendeten START 39 und BACK 39), der Test hält die Regel fest, falls einer wieder angeht: Die Wahl beim Absenden landet in
+   l.card.consent (checkout-lead.mts Kartenweg, stripe-express.mts), und completeMembership meldet den Kauf nur mit "accepted" an Meta. Bei SEPA
+   zählt consent im Abschluss-Aufruf, genau "accepted". Überall außer META_CAPI_ALWAYS=true. Ältere Datensätze ohne Feld: keine Meldung.
    Ohne Netz: fetch beantwortet Stripe, Meta und Resend mit Attrappen und schreibt mit, jede andere Adresse wirft. Magicline im Trockenlauf
-   (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: In-Memory-Ersatz aus lib/store.ts. Erfundene Testpersonen, Schlüssel
-   sind Platzhalter. Aufruf: npm run test:meta */
+   (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: Netlify Blobs im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz
+   als JSON ablegt. Jedes Lesen liefert eine eigene Kopie, ein vergessenes Speichern fällt also auf. Erfundene Testpersonen, Schlüssel sind
+   Platzhalter. Aufruf: npm run test:meta */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 
-/* Die Functions importieren ohne Dateiendung (esbuild löst das auf), Node braucht sie: ".ts" ergänzen */
+const BLOBS = `const stores = new Map(); let n = 0;
+export function getStore(opts) {
+  const name = typeof opts === "string" ? opts : opts.name; const m = stores.get(name) || new Map(); stores.set(name, m);
+  const read = (v, o) => (o && o.type === "json") ? JSON.parse(v.data) : v.data;
+  const put = (key, data, o) => { const cur = m.get(key);
+    if (o && o.onlyIfNew && cur !== undefined) return { modified: false };
+    if (o && o.onlyIfMatch && (!cur || cur.etag !== o.onlyIfMatch)) return { modified: false };
+    const etag = "e" + (++n); m.set(key, { data, etag }); return { modified: true, etag }; };
+  return {
+    async get(key, o) { const v = m.get(key); return v === undefined ? null : read(v, o); },
+    async getWithMetadata(key, o) { const v = m.get(key); return v === undefined ? null : { data: read(v, o), etag: v.etag, metadata: {} }; },
+    async setJSON(key, value, o) { return put(key, JSON.stringify(value), o); },
+    async set(key, value, o) { return put(key, String(value), o); },
+    async list(o) { const p = (o && o.prefix) || ""; return { blobs: [...m.keys()].filter(k => k.startsWith(p)).map(key => ({ key, etag: m.get(key).etag })), directories: [] }; },
+    async delete(key) { m.delete(key); },
+  };
+}`;
+const BLOBS_URL = "data:text/javascript," + encodeURIComponent(BLOBS);
+/* Die Functions importieren ohne Dateiendung (esbuild löst das auf), Node braucht sie: ".ts" ergänzen. @netlify/blobs: Ersatz von oben */
 register("data:text/javascript," + encodeURIComponent(`
 export async function resolve(spec, ctx, next) {
+  if (spec === "@netlify/blobs") return { url: ${JSON.stringify(BLOBS_URL)}, shortCircuit: true };
   try { return await next(spec, ctx); }
   catch (e) { if ((spec.startsWith("./") || spec.startsWith("../")) && !/\\.[mc]?[jt]sx?$/.test(spec)) return next(spec + ".ts", ctx); throw e; }
 }`));
@@ -109,6 +130,20 @@ test("Express ohne Zustimmung, aber META_CAPI_ALWAYS=true: Meldung wie bisher (b
   delete process.env.META_CAPI_ALWAYS;
 });
 
+test("Express, zweiter Versuch mit anderer Wahl (Zahlung abgebrochen, Cookie-Wahl geändert): es gilt die Wahl beim letzten Absenden", async () => {
+  for (const [n, erst, dann, erwartet] of [["e6", "accepted", "denied", 0], ["e7", "denied", "accepted", 1]]) {
+    reset();
+    const t = tok(n);
+    const sub = (consent) => ({ action: "subscribe", token: t, offerName: "START 39", months: 1, path: "/start39", ...person, street: "Teststraße", houseNumber: "1", zip: "50667", city: "Köln",
+      dob: "1990-05-05", signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", rateBundleTermId: 4711, startDate: "2027-01-04", price: 39, consent });
+    assert.equal((await express(req("/api/stripe/express", sub(erst)))).status, 200, "erster Versuch");
+    assert.equal((await express(req("/api/stripe/express", sub(dann)))).status, 200, "zweiter Versuch");
+    assert.equal((await store.getCheckoutLead(t)).card.consent, dann);
+    await express(req("/api/stripe/express", { action: "complete", token: t }));
+    assert.equal(meta.length, erwartet, `erst ${erst}, dann ${dann}`);
+  }
+});
+
 /* Kartenweg: Schritt 1 und Vertragsdaten über /api/checkout-lead, danach legt der Stripe-Webhook den Vertrag an (completeMembership) */
 async function kartenKauf(t, card, top = {}) {
   let r = await checkoutLead(req("/api/checkout-lead", { token: t, path: "/mitgliedschaft/skill", offer: "SKILL", value: 75, months: 12, utm: "Instagram", ...person }));
@@ -145,8 +180,70 @@ test("Karte nach der Zahlung (Webhook): Meta nur mit Zustimmung", async () => {
 test("Alter Kartendatensatz ohne Feld consent (vor dieser Änderung gespeichert): keine Meldung an Meta", async () => {
   reset();
   const l = await kartenKauf(tok("k8"), { consent: "accepted" });
-  delete l.card.consent;
-  const r = await completeMembership(l, { sessionId: "cs_attrappe_k8" });
+  delete l.card.consent; await store.saveCheckoutLead(l);
+  const r = await completeMembership(await store.getCheckoutLead(tok("k8")), { sessionId: "cs_attrappe_k8" });
   assert.equal(r.ok, true); assert.equal(meta.length, 0);
   assert.equal((await store.getCheckoutLead(tok("k8"))).capi.note, "keine Cookie-Zustimmung");
+});
+
+/* SEPA: Schritt 1, dann legt der Browser den Vertrag in Magicline an und meldet den Abschluss (done) mit seiner Cookie-Wahl */
+async function sepaKauf(t, consent, extra = {}) {
+  let r = await checkoutLead(req("/api/checkout-lead", { token: t, path: "/mitgliedschaft/skill", offer: "SKILL", value: 75, months: 12, utm: "Instagram", ...person }));
+  assert.equal(r.status, 200, "Schritt 1");
+  const cid = "SEPA-" + t.slice(4, 10);
+  r = await checkoutLead(req("/api/checkout-lead", { token: t, done: true, contractId: cid, customerNumber: "K-1", value: 75, path: "/mitgliedschaft/skill", offer: "SKILL", months: 12,
+    startDate: "2027-01-04", zip: "50667", city: "Köln", sourceUrl: "https://skill-studios.com/mitgliedschaft/skill", fbp: "fb.1.1700000000000.2222", ...(consent === undefined ? {} : { consent }), ...extra }));
+  assert.equal(r.status, 200, "Abschluss");
+  return { cid, res: await r.json(), lead: await store.getCheckoutLead(t) };
+}
+const hex64 = /^[0-9a-f]{64}$/;
+
+test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer, Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
+  reset();
+  const { cid, res, lead } = await sepaKauf(tok("s1"), "accepted");
+  assert.equal(res.capi, true);
+  assert.equal(meta.length, 1);
+  const ev = meta[0].data[0];
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, cid);
+  assert.equal(ev.custom_data.value, 75); assert.equal(ev.custom_data.content_name, "SKILL");
+  assert.equal(ev.user_data.fbp, "fb.1.1700000000000.2222");
+  for (const k of ["em", "ph", "fn", "ln"]) { const v = [].concat(ev.user_data[k])[0]; assert.match(String(v), hex64, k + " gehasht"); }
+  const body = JSON.stringify(meta[0]);
+  for (const klar of ["mara.beispiel@example.org", "Mara", "Beispiel", "1234567"]) assert.ok(!body.includes(klar), "kein Klartext: " + klar);
+  assert.equal(lead.done, true); assert.equal(lead.contractId, cid);
+  assert.equal(lead.capi.sent, true, "Vermerk im gespeicherten Datensatz");
+  assert.ok(mails.length >= 1, "Teammail Neuer Vertrag");
+  /* zweiter Abschluss-Aufruf (Neuladen der Dankeseite): keine zweite Meldung */
+  const again = await checkoutLead(req("/api/checkout-lead", { token: tok("s1"), done: true, contractId: cid, value: 75, path: "/mitgliedschaft/skill", offer: "SKILL", months: 12, consent: "accepted" }));
+  assert.equal(again.status, 200); assert.equal(meta.length, 1);
+});
+
+test("SEPA ohne Zustimmung (\"Nur notwendige\", Kassen-iPad schickt denied): Vertrag und Mails ja, Meta nein, Vermerk gespeichert", async () => {
+  reset();
+  const { res, lead } = await sepaKauf(tok("s2"), "denied");
+  assert.equal(res.capi, false); assert.equal(meta.length, 0);
+  assert.equal(lead.done, true); assert.equal(lead.capi.sent, false); assert.equal(lead.capi.note, "keine Cookie-Zustimmung");
+  assert.ok(mails.length >= 1, "Teammail Neuer Vertrag geht trotzdem raus");
+});
+
+test("SEPA ohne Angabe, mit fremdem Wert, anderer Schreibweise oder true: gilt als keine Zustimmung", async () => {
+  for (const [n, c] of [["s3", undefined], ["s4", "Accepted"], ["s5", "ja"], ["s6", true], ["s7", ""], ["s8", ["accepted"]]]) {
+    reset();
+    const { lead } = await sepaKauf(tok(n), c);
+    assert.equal(meta.length, 0, "keine Meldung bei consent=" + JSON.stringify(c));
+    assert.equal(lead.capi.note, "keine Cookie-Zustimmung", "Vermerk bei consent=" + JSON.stringify(c));
+  }
+});
+
+test("SEPA ohne Zustimmung, aber META_CAPI_ALWAYS=true: Meldung wie bisher (bewusste Einstellung in Netlify)", async () => {
+  reset();
+  process.env.META_CAPI_ALWAYS = "true";
+  const { lead } = await sepaKauf(tok("s9"), "denied");
+  assert.equal(meta.length, 1); assert.equal(lead.capi.sent, true);
+  delete process.env.META_CAPI_ALWAYS;
+  /* nur genau "true" */
+  process.env.META_CAPI_ALWAYS = "1";
+  await sepaKauf(tok("sa"), "denied");
+  assert.equal(meta.length, 1, "META_CAPI_ALWAYS=1 zählt nicht");
+  delete process.env.META_CAPI_ALWAYS;
 });

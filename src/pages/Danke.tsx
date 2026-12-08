@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP, OFFERS } from "@/lib/magicline";
-import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { gadsConversion } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import OnboardingNext from "@/components/OnboardingNext";
@@ -70,7 +70,7 @@ export default function Danke() {
     if (cid) gadsConversion({ value, currency: "EUR", transactionId: cid });
     let fired = false;
     const fire = () => {
-      if (fired || !cid) return; fired = true;
+      if (fired || !cid || !marketingAllowed()) return; fired = true;
       /* Meta Purchase: Pixel lädt nach Consent asynchron, daher kurz warten, bis fbq da ist. Sperre je Vertrag gegen Doppelzählung. */
       const key = "skill-meta-purchase-" + cid;
       let done = false; try { done = !!sessionStorage.getItem(key); } catch {}
@@ -84,7 +84,8 @@ export default function Danke() {
         send();
       }
     };
-    if (consent() === "accepted") setTimeout(fire, 300);
+    /* Nur mit Zustimmung, im Kassen-Tab und auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);

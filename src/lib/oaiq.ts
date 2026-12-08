@@ -25,7 +25,7 @@
  * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
  * __oppref und __obref wie beschrieben?
  */
-import { consent, CONSENT_EVENT, trackingOff } from "./pixel";
+import { consent, CONSENT_EVENT, TRACKING_OFF_EVENT, trackingOff } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 type OaiqFn = ((...args: unknown[]) => void) & { q?: unknown[] };
@@ -74,6 +74,10 @@ function restoreOppref() {
 
 let loaded = false;  // Skript angefordert, init gelaufen
 let granted = false; // zuletzt consent true an das Pixel gegeben
+/* Intern: OpenAI ist eben bereit geworden (geladen oder nach einem Widerruf wieder freigegeben). oaiqAfterConsent wartet darauf, denn die
+   Zustimmung für OpenAI kann ohne CONSENT_EVENT gültig werden: neuer Bannertext-Stand aus einem anderen Tab bei schon gespeicherter
+   Zustimmung, Rückkehr aus dem Zurück-Speicher. */
+const READY_EVENT = "skill:oaiq-ready";
 
 function call(...args: unknown[]) { window.oaiq?.(...args); }
 
@@ -85,6 +89,8 @@ export function syncOaiq() {
   if (oaiqConsent() && !trackingOff()) {
     if (!loaded) load();
     else if (!granted) { call("consent", true); granted = true; }
+    else return;
+    window.dispatchEvent(new Event(READY_EVENT));
   } else if (loaded && granted) { call("consent", false); granted = false; }
 }
 
@@ -106,12 +112,15 @@ function load() {
   pageView(window.location.pathname, true);
 }
 /* Wahl in einem anderen Tab und Rückkehr aus dem Zurück-Speicher: src/lib/pixel.ts wendet sie hier an und meldet CONSENT_EVENT, ein neuer
-   Bannertext-Stand kommt als storage-Ereignis. Beides hier nachziehen, auch wenn das Pixel noch nicht geladen ist. Sonst verbrauchte eine
-   Zustimmung aus einem anderen Tab oaiqAfterConsent auf der Dankeseite, ohne dass OpenAI hier lädt (order_created fehlte). Nach einem Klick im
-   Banner dieses Tabs ruft CookieConsent syncOaiq zusätzlich auf, doppelt schadet nicht. */
+   Bannertext-Stand kommt als storage-Ereignis, ebenso das Studio-Kennzeichen (TRACKING_OFF_EVENT). Alles hier nachziehen, auch wenn das Pixel
+   noch nicht geladen ist. Bei der Rückkehr aus dem Zurück-Speicher selbst nachsehen: Ein neuer Bannertext-Stand aus der Zwischenzeit kommt
+   dann weder als storage-Ereignis noch als CONSENT_EVENT an. Sonst fehlte order_created auf der Dankeseite (oaiqAfterConsent wartet auf
+   READY_EVENT). Nach einem Klick im Banner dieses Tabs ruft CookieConsent syncOaiq zusätzlich auf, doppelt schadet nicht. */
 if (typeof window !== "undefined") {
   window.addEventListener(CONSENT_EVENT, () => syncOaiq());
+  window.addEventListener(TRACKING_OFF_EVENT, () => syncOaiq());
   window.addEventListener("storage", () => syncOaiq());
+  window.addEventListener("pageshow", (e) => { if ((e as PageTransitionEvent).persisted) syncOaiq(); });
 }
 
 /** Bereit zum Senden: geladen, freigegeben und die Zustimmung steht noch im Browser. */
@@ -164,21 +173,25 @@ export function oaiqProduct(id: string, name: string, cents: number): OaiqData {
   return { type: "contents", amount, currency: "EUR", contents: [{ id, name, content_type: "product", quantity: 1, amount, currency: "EUR" }] };
 }
 
-/** Wie afterConsent in src/lib/pixel.ts, nur für dieses Pixel: send läuft sofort bei gespeicherter Zustimmung (zum aktuellen Bannertext) oder
- *  nach dem Klick auf "Marketing akzeptieren" auf dieser Seite, sobald das Pixel bereit ist (bis 6 s), höchstens einmal. Ohne ID passiert nichts.
- *  Rückgabe zum Aufräumen (useEffect). */
+/** Wie afterConsent in src/lib/pixel.ts, nur für dieses Pixel: send läuft sofort bei gespeicherter Zustimmung (zum aktuellen Bannertext), nach
+ *  dem Klick auf "Marketing akzeptieren" auf dieser Seite oder sobald OpenAI hier anders bereit wird (READY_EVENT: Zustimmung oder neuer
+ *  Bannertext-Stand aus einem anderen Tab, Rückkehr aus dem Zurück-Speicher), sobald das Pixel bereit ist (bis 6 s), höchstens einmal. Ohne ID
+ *  passiert nichts. Rückgabe zum Aufräumen (useEffect). */
 export function oaiqAfterConsent(send: () => void): () => void {
   if (typeof window === "undefined" || !oaiqConfigured()) return () => {};
   let fired = false, stopped = false, timer = 0;
   const fire = () => {
     if (fired || stopped) return; fired = true;
     let tries = 0;
-    const go = () => { if (stopped) return; if (oaiqReady()) send(); else if (++tries < 20) timer = window.setTimeout(go, 300); };
+    /* Nach 6 s ohne bereites Pixel wieder offen: Eine spätere Zustimmung (READY_EVENT) sendet dann noch, gesendet wird trotzdem höchstens einmal */
+    const go = () => { if (stopped) return; if (oaiqReady()) send(); else if (++tries < 20) timer = window.setTimeout(go, 300); else fired = false; };
     go();
   };
-  /* Alte Zustimmung (oaiqNeedsConsent): noch nicht, sonst wäre fire verbraucht, bevor der neue Klick im Banner kommt */
+  const later = () => { if (fired || stopped) return; window.clearTimeout(timer); timer = window.setTimeout(fire, 300); };
+  /* Alte Zustimmung (oaiqNeedsConsent): noch nicht, erst mit dem neuen Klick im Banner (hier oder in einem anderen Tab) */
   if (oaiqConsent()) fire();
-  const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") timer = window.setTimeout(fire, 300); };
+  const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") later(); };
   window.addEventListener(CONSENT_EVENT, onConsent);
-  return () => { stopped = true; window.clearTimeout(timer); window.removeEventListener(CONSENT_EVENT, onConsent); };
+  window.addEventListener(READY_EVENT, later);
+  return () => { stopped = true; window.clearTimeout(timer); window.removeEventListener(CONSENT_EVENT, onConsent); window.removeEventListener(READY_EVENT, later); };
 }

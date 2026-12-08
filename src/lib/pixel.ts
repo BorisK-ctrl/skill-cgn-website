@@ -1,6 +1,6 @@
 import { PIXEL_ID } from "./magicline";
 import { testModeSilent } from "./testmode";
-import { studioDevice } from "./studio";
+import { studioDevice, STUDIO_KEY } from "./studio";
 declare global { interface Window { fbq?: any; _fbq?: any } }
 const KEY = "skill-cgn-cookie-consent";
 /* Wahl auch im Arbeitsspeicher, falls der Browser-Speicher gesperrt ist (Cookies und Website-Daten blockiert): sonst stünde die Zustimmung
@@ -13,11 +13,15 @@ export const CONSENT_EVENT = "skill:consent-changed";
 /** Nur beim Widerruf einer erteilten Zustimmung (in diesem oder einem anderen Tab): src/lib/events.ts vergisst Klick-IDs und UTM dann auch im Arbeitsspeicher. */
 export const REVOKE_EVENT = "skill:marketing-revoked";
 export const OPEN_COOKIE_SETTINGS_EVENT = "skill:open-cookie-settings";
+/** Mit gespeicherter Zustimmung ist dieser Browser eben Studio-Gerät geworden oder kommt als solches aus dem Zurück-Speicher (studioStop
+ *  unten): src/lib/gads.ts stellt Google auf abgelehnt, src/lib/oaiq.ts gleicht OpenAI ab. */
+export const TRACKING_OFF_EVENT = "skill:tracking-off";
 
 /** Keine Messung im Kassen-Tab /vor-ort und auf Studio-Geräten (src/lib/studio.ts), auch nicht mit gespeicherter Zustimmung: Dort kaufen und
  *  buchen nacheinander verschiedene Kunden, eine gespeicherte Zustimmung stammt also nicht vom jeweiligen Kunden. Gilt für Meta, Google (bleibt
- *  auf abgelehnt, keine Conversion), OpenAI und die eigenen Klick-Ereignisse. Nur nach einer Zustimmung abfragen (wie marketingAllowed): Ohne
- *  Zustimmung misst die Website ohnehin nicht mit Cookies und liest dafür auch das Studio-Kennzeichen nicht. */
+ *  auf abgelehnt, keine Conversion), OpenAI, die eigenen Klick-Ereignisse und den Werbe-Speicher im Browser (Klick-IDs, UTM, Quelle, Sperren,
+ *  siehe studioStop). Nur nach einer Zustimmung abfragen (wie marketingAllowed): Ohne Zustimmung misst die Website ohnehin nicht mit Cookies
+ *  und liest dafür auch das Studio-Kennzeichen nicht. */
 export function trackingOff(): boolean {
   if (typeof window === "undefined") return false;
   try { if ((window.location.pathname.replace(/\/+$/, "") || "/") === "/vor-ort") return true; } catch {}
@@ -74,6 +78,8 @@ if (typeof window !== "undefined") {
   /* Wahl in einem anderen Tab dieser Seite (zum Beispiel Datenschutz im neuen Tab, dort Cookie-Einstellungen): hier genauso anwenden. Sonst
      bliebe Google in diesem Tab auf granted, das Meta-Pixel frei, und die eben gelöschten Werbe-Cookies kämen zurück. */
   window.addEventListener("storage", (e) => {
+    /* Ein anderer Tab öffnet /vor-ort und macht den Browser zum Studio-Gerät: auch hier sofort aus, nicht erst beim Neuladen */
+    if (e.key === STUDIO_KEY) { if (e.newValue !== null) studioStop(); return; }
     if (e.key !== KEY) return;
     const v = e.newValue;
     if ((v === "accepted" || v === "denied") && v !== applied) { consentMemo = v; applyConsent(v, applied); }
@@ -86,9 +92,27 @@ if (typeof window !== "undefined") {
     try { v = localStorage.getItem(KEY); } catch {}
     if ((v === "accepted" || v === "denied") && v !== applied) { consentMemo = v; applyConsent(v, applied); }
     if (cleanAfterRevoke()) window.dispatchEvent(new Event(REVOKE_EVENT));
+    /* Inzwischen Studio-Gerät geworden (/vor-ort in einem anderen Tab): Was diese Seite freigegeben hatte, wieder stoppen */
+    studioStop();
   });
   /* Beim Laden, bevor die App UTM und Quelle aus dem sessionStorage liest (src/App.tsx, src/lib/events.ts) */
   cleanAfterRevoke();
+  studioStop();
+}
+/** Studio-Gerät oder Kassen-Tab mit gespeicherter Zustimmung (trackingOff): Meta stoppen (fbq consent revoke, falls in diesem Tab schon
+ *  geladen), Google auf abgelehnt (TRACKING_OFF_EVENT, src/lib/gads.ts), und den Werbe-Speicher früherer Kunden auf diesem Gerät löschen:
+ *  Klick-IDs, UTM, die gesicherte Quelle und die Werbe-Cookies _gcl_*, _fbp, _fbc. Beim Laden, wenn ein anderer Tab /vor-ort öffnet
+ *  (storage-Ereignis für skill-pos-staff), bei der Rückkehr aus dem Zurück-Speicher und beim Öffnen von /vor-ort (src/pages/VorOrt.tsx).
+ *  Ohne Zustimmung nichts: Dann liest die Website weder das Studio-Kennzeichen noch diesen Speicher (§ 25 TDDDG), gespeichert hat sie dann
+ *  ohnehin nichts davon. Kein REVOKE_EVENT und kein Widerrufs-Merker: Die Wahl bleibt gespeichert, und was ein offener Tab im Arbeitsspeicher
+ *  hat, gehört zum Kunden in diesem Tab (seine Anfrage behält ihre Quelle), gespeichert wird davon nichts mehr (marketingAllowed). */
+export function studioStop() {
+  if (typeof window === "undefined" || consent() !== "accepted" || !trackingOff()) return;
+  try { window.fbq?.("consent", "revoke"); } catch {}
+  try { localStorage.removeItem("skill-click-ids"); } catch {}
+  try { for (const k of SESSION_KEYS) sessionStorage.removeItem(k); } catch {}
+  try { dropCookies(n => n.startsWith("_gcl_") || n === "_fbp" || n === "_fbc"); } catch {}
+  window.dispatchEvent(new Event(TRACKING_OFF_EVENT));
 }
 /** Widerruf über "Cookie-Einstellungen" nach einer Zustimmung: Das schon geladene Meta-Pixel sendet nichts mehr (fbq consent revoke, dazu prüfen
  *  track und trackCustom die Zustimmung). Gespeicherte Klick-IDs und UTM (src/lib/events.ts, auch die Kopie im Arbeitsspeicher) und die daraus
