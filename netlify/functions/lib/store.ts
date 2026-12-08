@@ -72,7 +72,9 @@ export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign:
      und Mails, nie ein Ersatzpreis (lib/tarife.ts cleanPrice). */
   price?: number;
   /* Kartenweg: Vertragsdaten bis zur Stripe-Bestätigung (Unterschrift wird nach der Vertragsanlage gelöscht) */
-  card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string };
+  card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string;
+    /** Cookie-Wahl beim Absenden (Karte, Express). Ohne "accepted" meldet lib/membership.ts den Kauf nicht an Meta, ältere Datensätze ohne Feld auch nicht. */
+    consent?: "accepted" | "denied" };
   stripe?: { sessionId?: string; subscriptionId?: string; customerId?: string; paidAt?: string; amount?: number };
   /* Express-Abschluss (Apple Pay, Google Pay, Link direkt auf der Seite): Kontaktdaten kamen aus der Wallet */
   express?: boolean; wallet?: string;

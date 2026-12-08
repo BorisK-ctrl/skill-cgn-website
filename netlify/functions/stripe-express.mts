@@ -57,7 +57,8 @@ async function subscribe(b: any, token: string, req: Request) {
       console.log(`stripe-express lead ${token}: Magicline ${lead.status} ${lead.customerNumber || "-"}`);
     } catch (e) { console.log("stripe-express lead error", String(e)); }
   }
-  l.card = { rateBundleTermId: termId, startDate, dob, street, houseNumber, zip, city, signatureSvgBase64: sig, price: Number(b.price) || 39, offerName, sourceUrl: str(b.sourceUrl, 300), fbp: b.fbp ? str(b.fbp, 100) : undefined, fbc: b.fbc ? str(b.fbc, 200) : undefined, savedAt: new Date().toISOString() };
+  l.card = { rateBundleTermId: termId, startDate, dob, street, houseNumber, zip, city, signatureSvgBase64: sig, price: Number(b.price) || 39, offerName, sourceUrl: str(b.sourceUrl, 300), fbp: b.fbp ? str(b.fbp, 100) : undefined, fbc: b.fbc ? str(b.fbc, 200) : undefined, savedAt: new Date().toISOString(),
+    consent: b.consent === "accepted" ? "accepted" : "denied" };
   /* Bestehendes, noch unbezahltes Abo weiterverwenden (zweiter Versuch), sonst Kunde + Abo anlegen */
   let subId = l.stripe?.subscriptionId || "", customerId = l.stripe?.customerId || "", clientSecret = "";
   if (subId) {

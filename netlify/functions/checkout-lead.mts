@@ -116,7 +116,8 @@ export default async (req: Request) => {
     /* Tarife (Kartenweg derzeit aus): Name aus der Konfiguration, Preis nur aus dem rate-bundle, 0 = unbekannt */
     const cardTariff = tariffOfLead(l);
     l.card = { rateBundleTermId: Number(c.rateBundleTermId), startDate: String(c.startDate).slice(0, 10), dob: String(c.dob).slice(0, 10), street: String(c.street || "").slice(0, 120), houseNumber: String(c.houseNumber || "").slice(0, 20), zip: String(c.zip || "").slice(0, 10), city: String(c.city || "").slice(0, 80),
-      signatureSvgBase64: String(c.signatureSvgBase64).slice(0, 200000), price: cardTariff ? cleanPrice(c.price) ?? cleanPrice(l.price) ?? 0 : Number(c.price) || fallbackPrice(l.path), offerName: cardTariff ? cardTariff.name : String(c.offerName || l.campaign).slice(0, 40), sourceUrl: String(c.sourceUrl || "").slice(0, 300), fbp: c.fbp ? String(c.fbp).slice(0, 100) : undefined, fbc: c.fbc ? String(c.fbc).slice(0, 200) : undefined, savedAt: new Date().toISOString() };
+      signatureSvgBase64: String(c.signatureSvgBase64).slice(0, 200000), price: cardTariff ? cleanPrice(c.price) ?? cleanPrice(l.price) ?? 0 : Number(c.price) || fallbackPrice(l.path), offerName: cardTariff ? cardTariff.name : String(c.offerName || l.campaign).slice(0, 40), sourceUrl: String(c.sourceUrl || "").slice(0, 300), fbp: c.fbp ? String(c.fbp).slice(0, 100) : undefined, fbc: c.fbc ? String(c.fbc).slice(0, 200) : undefined, savedAt: new Date().toISOString(),
+      consent: c.consent === "accepted" || b.consent === "accepted" ? "accepted" : "denied" };
     await saveCheckoutLead(l);
     return json({ ok: true });
   }

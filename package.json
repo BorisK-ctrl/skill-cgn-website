@@ -15,7 +15,9 @@
     "test:server": "node --experimental-transform-types --no-warnings --test scripts/test-server-tarife.mjs",
     "test:gutschein": "node --experimental-transform-types --no-warnings --test scripts/test-gutschein.mjs",
     "test:pt": "node --experimental-transform-types --no-warnings --test scripts/test-personaltraining-slots.mjs",
-    "test:startmonat": "node --experimental-transform-types --no-warnings --test scripts/test-startmonat.mjs"
+    "test:startmonat": "node --experimental-transform-types --no-warnings --test scripts/test-startmonat.mjs",
+    "test:userdata": "node --experimental-transform-types --no-warnings --test scripts/test-userdata.mjs",
+    "test:meta": "node --experimental-transform-types --no-warnings --test scripts/test-meta-zustimmung.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",
