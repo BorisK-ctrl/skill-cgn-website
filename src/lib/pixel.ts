@@ -5,20 +5,38 @@ const KEY = "skill-cgn-cookie-consent";
 /* Wahl auch im Arbeitsspeicher, falls der Browser-Speicher gesperrt ist (Cookies und Website-Daten blockiert): sonst stünde die Zustimmung
    nach dem Klick zwar für Google (CONSENT_EVENT), aber nicht für track und trackEvent fest. Gespeichert wird sie dann nicht, der Banner kommt
    beim nächsten Laden wieder. */
-let consentMemo: "accepted" | "denied" | null = null;
-export function consent(): "accepted" | "denied" | null { try { return (localStorage.getItem(KEY) as any) ?? consentMemo; } catch { return consentMemo; } }
+type Choice = "accepted" | "denied";
+let consentMemo: Choice | null = null;
+export function consent(): Choice | null { try { return (localStorage.getItem(KEY) as any) ?? consentMemo; } catch { return consentMemo; } }
 export const CONSENT_EVENT = "skill:consent-changed";
+/** Nur beim Widerruf einer erteilten Zustimmung (in diesem oder einem anderen Tab): src/lib/events.ts vergisst Klick-IDs und UTM dann auch im Arbeitsspeicher. */
+export const REVOKE_EVENT = "skill:marketing-revoked";
 export const OPEN_COOKIE_SETTINGS_EVENT = "skill:open-cookie-settings";
-export function setConsent(v: "accepted" | "denied") { consentMemo = v; try { localStorage.setItem(KEY, v); } catch {} if (v === "accepted") loadPixel(); else revokeMarketing(); window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: v })); }
-/** Widerruf über "Cookie-Einstellungen" (oder "Nur notwendige"): Das schon geladene Meta-Pixel sendet im selben Tab nichts mehr (fbq consent
- *  revoke, dazu prüfen track und trackCustom die Zustimmung). Gespeicherte Klick-IDs, UTM (src/lib/events.ts) und die Einmal-Sperren der
- *  Ereignisse werden gelöscht, ebenso die Werbe-Cookies von Google (_gcl_*) und Meta (_fbp, _fbc) auf dieser Domain. Google (src/lib/gads.ts)
- *  und OpenAI (src/lib/oaiq.ts) reagieren selbst auf CONSENT_EVENT. */
+export function setConsent(v: Choice) { const prev = consent(); consentMemo = v; try { localStorage.setItem(KEY, v); } catch {} applyConsent(v, prev); }
+function applyConsent(v: Choice, prev: string | null) {
+  if (v === "accepted") loadPixel(); else if (prev === "accepted") revokeMarketing();
+  window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: v }));
+}
+/* Wahl in einem anderen Tab dieser Seite (zum Beispiel Datenschutz im neuen Tab, dort Cookie-Einstellungen): hier genauso anwenden. Sonst bliebe
+   Google in diesem Tab auf granted, das Meta-Pixel frei, und die eben gelöschten Werbe-Cookies kämen zurück. */
+if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
+  if (e.key !== KEY) return;
+  const v = e.newValue, prev = e.oldValue;
+  if ((v === "accepted" || v === "denied") && v !== prev) { consentMemo = v; applyConsent(v, prev); }
+});
+/** Widerruf über "Cookie-Einstellungen" nach einer Zustimmung: Das schon geladene Meta-Pixel sendet nichts mehr (fbq consent revoke, dazu prüfen
+ *  track und trackCustom die Zustimmung). Gespeicherte Klick-IDs und UTM (src/lib/events.ts, auch die Kopie im Arbeitsspeicher) und die daraus
+ *  abgeleitete Quelle des Besuchs (skill-src) werden gelöscht,
+ *  ebenso die Werbe-Cookies von Google (_gcl_*) und Meta (_fbp, _fbc) auf dieser Domain. Die Einmal-Sperren skill-ev-* (ohne Kennung, nur bis zum
+ *  Schließen des Tabs) bleiben, damit eine erneute Zustimmung nichts doppelt zählt. Google (src/lib/gads.ts) und OpenAI (src/lib/oaiq.ts) reagieren
+ *  selbst auf CONSENT_EVENT. Bei "Nur notwendige" ohne vorherige Zustimmung läuft das nicht: Dann hat die Website nichts davon gespeichert und
+ *  greift auch zum Löschen nicht auf den Browser-Speicher zu (§ 25 TDDDG). */
 function revokeMarketing() {
   try { window.fbq?.("consent", "revoke"); } catch {}
   try { localStorage.removeItem("skill-click-ids"); } catch {}
-  try { sessionStorage.removeItem("skill-utm-params"); for (const k of Object.keys(sessionStorage)) if (k.startsWith("skill-ev-")) sessionStorage.removeItem(k); } catch {}
+  try { for (const k of ["skill-utm-params", "skill-src", "skill-src-content"]) sessionStorage.removeItem(k); } catch {}
   try { dropCookies(n => n.startsWith("_gcl_") || n === "_fbp" || n === "_fbc"); } catch {}
+  window.dispatchEvent(new Event(REVOKE_EVENT));
 }
 /* Google und Meta setzen ihre Cookies auf die Hauptdomain (.skill-studios.com), deshalb mit und ohne domain löschen */
 function dropCookies(match: (name: string) => boolean) {

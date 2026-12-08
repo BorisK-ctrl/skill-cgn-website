@@ -2,7 +2,7 @@
    Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel lädt erst dann. Das Google-Tag lädt dagegen auf jeder Seite
    (Consent Mode v2, src/lib/gads.ts), deshalb prüft trackEvent die Zustimmung selbst: ohne sie keine eigenen Ereignisse an Google, auch
    keine Klick-IDs (gclid) als Parameter, die ads_data_redaction umgehen würden. */
-import { consent, trackCustomOnce } from "./pixel";
+import { consent, trackCustomOnce, REVOKE_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 /** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
@@ -10,6 +10,8 @@ import { testModeSilent } from "./testmode";
  *  dann weder gelesen noch beschrieben (§ 25 TDDDG). Mit Zustimmung wie bisher: in der Sitzung (sessionStorage), Klick-IDs auch darüber
  *  hinaus (localStorage), damit ein späterer Abschluss der Anzeige zugeordnet werden kann. */
 let utmMemo: Record<string, string> = {};
+/* Widerruf (src/lib/pixel.ts): auch die Kopie im Arbeitsspeicher vergessen, sonst schriebe eine erneute Zustimmung im selben Tab alte Kennungen zurück */
+if (typeof window !== "undefined") window.addEventListener(REVOKE_EVENT, () => { utmMemo = {}; });
 export function utmParams(): Record<string, string> {
   try {
     const allowed = consent() === "accepted";
@@ -33,7 +35,8 @@ export function utmParams(): Record<string, string> {
    · Google-Anzeige · Einstieg /". Ohne UTM: Kanal aus der Klick-ID (gclid, wbraid, gbraid = Google-Anzeige; fbclid = Instagram/Facebook,
    bezahlt oder nicht) oder aus dem Referrer, sonst "direkt".
    Datenschutz: beim Laden nur im Arbeitsspeicher (übersteht den Wechsel Startseite → /blackweek). In den sessionStorage erst beim Absenden
-   eines Formulars (persist), wie vorher utmSource. Eine neue Anzeige oder Kampagne im selben Tab ersetzt die alte Quelle, ein späterer
+   eines Formulars (persist) und nur mit Cookie-Zustimmung, gelesen wird er auch nur dann (§ 25 TDDDG). Ohne Zustimmung gilt nach dem
+   Neuladen die Quelle der neuen Adresse. Eine neue Anzeige oder Kampagne im selben Tab ersetzt die alte Quelle, ein späterer
    direkter Aufruf nicht. */
 const SRC_KEYS = ["skill-src", "skill-src-content"] as const;
 const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "wbraid", "gbraid", "fbclid", "msclkid", "ttclid"];
@@ -74,10 +77,10 @@ function computeSource(withContent: boolean): string {
     return `${head} · Einstieg ${srcClean(window.location.pathname) || "/"}`.slice(0, 160); // Magicline-Notiz bleibt unter 300 Zeichen
   } catch { return "unbekannt"; }
 }
-const storedSource = (key: string) => { try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };
+const storedSource = (key: string) => { if (consent() !== "accepted") return ""; try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };
 const weakSource = (v: string) => /^(direkt|intern|unbekannt)( · |$)/.test(v);
 /** App-Start, bei jedem Laden: Quelle im Arbeitsspeicher festhalten, bevor ein Link der Startseite die URL ändert. Schreibt nichts in den Browser.
-    Gespeichert ist eine Quelle nur, wenn in diesem Tab schon ein Formular abgeschickt wurde; eine neue Kampagne ersetzt sie. */
+    Gespeichert ist eine Quelle nur, wenn in diesem Tab schon ein Formular abgeschickt wurde (mit Zustimmung); eine neue Kampagne ersetzt sie. */
 export function captureLandingSource() {
   let campaign = false;
   try { const p = new URLSearchParams(window.location.search); campaign = CAMPAIGN_KEYS.some(k => p.get(k)); } catch {}
@@ -92,7 +95,7 @@ export function landingSource(withContent = false, persist = false): string {
   const key = SRC_KEYS[withContent ? 1 : 0];
   const v = srcMemo[key] || storedSource(key) || computeSource(withContent);
   srcMemo[key] = v;
-  if (persist) try { sessionStorage.setItem(key, v); } catch {}
+  if (persist && consent() === "accepted") { try { sessionStorage.setItem(key, v); } catch {} }
   return v;
 }
 /** Rückkehr über die Erinnerungsmail: Quelle aus Schritt 1 behalten. Nur Arbeitsspeicher, gesichert wird beim nächsten Absenden. */

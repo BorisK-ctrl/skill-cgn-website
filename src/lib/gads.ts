@@ -66,11 +66,16 @@ export function loadGads() {
 }
 function updateConsent(v: "accepted" | "denied") { if (window.gtag) window.gtag("consent", "update", v === "accepted" ? GRANTED : DENIED); }
 
-/** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung). transaction_id sperrt Doppelzählung bei Reload. */
+/** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung). transaction_id sperrt Doppelzählung bei Reload.
+ *  Die Sperre steht nur mit Cookie-Zustimmung im sessionStorage (§ 25 TDDDG), sonst nur im Arbeitsspeicher. Kommt die Zustimmung erst danach,
+ *  sichert initGads sie nach. Google zählt dieselbe transaction_id je Aktion ohnehin nur einmal. */
+const convMemo = new Set<string>();
 export function gadsConversion(p: { value?: number; currency?: string; transactionId?: string } = {}) {
   if (!loaded || !window.gtag || !labelConfigured() || testModeSilent()) return false;
   const key = "skill-gads-conv-" + (p.transactionId || "last");
-  try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {}
+  if (convMemo.has(key)) return false;
+  if (consent() === "accepted") { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {} }
+  convMemo.add(key);
   window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });
   return true;
 }
@@ -105,5 +110,10 @@ export function gadsLead(p: { email?: string; phone?: string }, opts?: { onSent?
 export function initGads() {
   if (typeof window === "undefined") return;
   loadGads();
-  window.addEventListener(CONSENT_EVENT, (e) => updateConsent((e as CustomEvent).detail === "accepted" ? "accepted" : "denied"));
+  window.addEventListener(CONSENT_EVENT, (e) => {
+    const ok = (e as CustomEvent).detail === "accepted";
+    updateConsent(ok ? "accepted" : "denied");
+    /* Zustimmung erst nach dem Kauf (Dankeseite): Sperren aus dem Arbeitsspeicher sichern, sonst zählte ein Neuladen doppelt */
+    if (ok) for (const k of convMemo) { try { sessionStorage.setItem(k, "1"); } catch {} }
+  });
 }
