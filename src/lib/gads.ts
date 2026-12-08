@@ -72,14 +72,14 @@ function updateConsent(v: "accepted" | "denied") { if (window.gtag) window.gtag(
 const studioWithConsent = () => consent() === "accepted" && trackingOff();
 
 /** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung). transaction_id sperrt Doppelzählung bei Reload.
- *  Die Sperre steht nur mit Cookie-Zustimmung im sessionStorage (§ 25 TDDDG), sonst nur im Arbeitsspeicher. Kommt die Zustimmung erst danach,
- *  sichert initGads sie nach. Google zählt dieselbe transaction_id je Aktion ohnehin nur einmal. */
+ *  Die Sperre steht nur mit Cookie-Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät) im sessionStorage (§ 25 TDDDG), sonst nur im
+ *  Arbeitsspeicher. Kommt die Zustimmung erst danach, sichert initGads sie nach. Google zählt dieselbe transaction_id je Aktion ohnehin nur einmal. */
 const convMemo = new Set<string>();
 export function gadsConversion(p: { value?: number; currency?: string; transactionId?: string } = {}) {
   if (!loaded || !window.gtag || !labelConfigured() || testModeSilent() || studioWithConsent()) return false;
   const key = "skill-gads-conv-" + (p.transactionId || "last");
   if (convMemo.has(key)) return false;
-  if (consent() === "accepted") { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {} }
+  if (marketingAllowed()) { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {} }
   convMemo.add(key);
   window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });
   return true;
@@ -101,7 +101,7 @@ export function gadsLead(p: { email?: string; phone?: string }, opts?: { onSent?
   if (!loaded || !window.gtag || !gadsConfigured() || !GADS_LABEL_PROBETRAINING || testModeActive() || studioWithConsent()) { finish(); return false; }
   const id = "pt-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   try {
-    if (ENHANCED_CONVERSIONS && consent() === "accepted") {
+    if (ENHANCED_CONVERSIONS && marketingAllowed()) {
       const email = normEmail(p.email), phone = normPhone(p.phone);
       if (email) window.gtag("set", "user_data", { email, ...(phone ? { phone_number: phone } : {}) });
     }
@@ -118,8 +118,9 @@ export function initGads() {
   window.addEventListener(CONSENT_EVENT, (e) => {
     const ok = (e as CustomEvent).detail === "accepted";
     updateConsent(ok ? "accepted" : "denied");
-    /* Zustimmung erst nach dem Kauf (Dankeseite): Sperren aus dem Arbeitsspeicher sichern, sonst zählte ein Neuladen doppelt */
-    if (ok) for (const k of convMemo) { try { sessionStorage.setItem(k, "1"); } catch {} }
+    /* Zustimmung erst nach dem Kauf (Dankeseite): Sperren aus dem Arbeitsspeicher sichern, sonst zählte ein Neuladen doppelt. Nicht im
+       Kassen-Tab und nicht auf dem Studio-Gerät: Dort gilt die Zustimmung nicht für den Kunden, Google bleibt denied (updateConsent). */
+    if (ok && marketingAllowed()) for (const k of convMemo) { try { sessionStorage.setItem(k, "1"); } catch {} }
   });
   /* Browser ist eben Studio-Gerät geworden (/vor-ort in einem anderen Tab) oder kommt als solches aus dem Zurück-Speicher (src/lib/pixel.ts) */
   window.addEventListener(TRACKING_OFF_EVENT, () => updateConsent("denied"));

@@ -8,7 +8,8 @@
  * keine Warteschlange, die später nachsendet: Ereignisse vor der Zustimmung verfallen. Reihenfolge laut Doku: consent true, dann init, dann
  * der erste page_viewed (ein automatischer Seitenaufruf ist nicht dokumentiert, die Anweisung verlangt ihn selbst auszulösen). Weitere
  * page_viewed bei jedem Seitenwechsel (src/App.tsx).
- * Widerruf ("Nur notwendige", auch aus einem anderen Tab): oaiq("consent", false), das Pixel entfernt dann __oppref und __obref.
+ * Widerruf ("Nur notwendige", auch aus einem anderen Tab): oaiq("consent", false), das Pixel entfernt dann __oppref und __obref. src/lib/pixel.ts
+ * löscht beide zusätzlich selbst, beim Widerruf und auf dem Studio-Gerät (studioStop), wo das Pixel nie lädt.
  * Ereignisse und Datenformen laut Supported Events: page_viewed (contents), lead_created und appointment_scheduled (customer_action),
  * checkout_started und order_created (contents). Beträge als ganze Cent, currency "EUR". Nur dokumentierte Felder, sonst verwirft OpenAI still.
  * Testmodus (src/lib/testmode.ts): Pixel bereit, aber kein Ereignis, wie beim Meta-Pixel. Prerendering (ohne window): nichts.
@@ -25,7 +26,7 @@
  * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
  * __oppref und __obref wie beschrieben?
  */
-import { consent, CONSENT_EVENT, TRACKING_OFF_EVENT, trackingOff } from "./pixel";
+import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, trackingOff } from "./pixel";
 import { testModeSilent } from "./testmode";
 
 type OaiqFn = ((...args: unknown[]) => void) & { q?: unknown[] };
@@ -46,7 +47,7 @@ export function oaiqConfigured() { return OAIQ_PIXEL_ID.length > 0 && !/^[x-]+$/
    und oaiqNeedsConsent false liefern lassen, dann gilt die alte Zustimmung auch für OpenAI und der Banner kommt nicht neu. */
 const CONSENT_VERSION_KEY = "skill-cgn-consent-version";
 const CONSENT_VERSION = "2";
-/** Wahl im Banner mit dem aktuellen Text merken. CookieConsent ruft es bei jedem Klick vor setConsent auf. */
+/** Wahl im Banner mit dem aktuellen Text merken. CookieConsent ruft es bei jedem Klick nach setConsent auf (Grund steht dort). */
 export function markConsentVersion() { try { localStorage.setItem(CONSENT_VERSION_KEY, CONSENT_VERSION); } catch { /* Speicher gesperrt: dann auch keine Zustimmung für OpenAI */ } }
 function consentVersionCurrent() { try { return localStorage.getItem(CONSENT_VERSION_KEY) === CONSENT_VERSION; } catch { return false; } }
 /** Zustimmung, die für OpenAI gilt: "Marketing akzeptieren" zum aktuellen Bannertext. */
@@ -57,17 +58,18 @@ export function oaiqNeedsConsent() { return typeof window !== "undefined" && oai
 /* oppref (Klick-Kennung einer ChatGPT-Anzeige) liest das SDK beim Start aus der Adresse. Es startet erst nach der Zustimmung. Wer vorher in
    der App die Seite wechselt, hat ihn dann nicht mehr in der Adresse, weil die Links der App die Query nicht mitnehmen. Deshalb beim Laden der
    Seite nur im Arbeitsspeicher merken (nichts im Browser speichern, nichts senden) und direkt vor dem Einfügen des SDK wieder an die Adresse
-   hängen, wie src/main.tsx die Adresse mit replaceState ändert. Ein Wechsel mit ganzem Neuladen der Seite verliert ihn weiterhin. */
-const LANDING_OPPREF = (() => {
+   hängen, wie src/main.tsx die Adresse mit replaceState ändert. Ein Wechsel mit ganzem Neuladen der Seite verliert ihn weiterhin. Ein Widerruf
+   vergisst ihn (REVOKE_EVENT unten), wie src/lib/events.ts Klick-IDs und Quelle, danach zählt nur noch die aktuelle Adresse. */
+let landingOppref = (() => {
   if (typeof window === "undefined") return "";
   try { const v = new URLSearchParams(window.location.search).get("oppref") || ""; return v.length <= 512 ? v : ""; } catch { return ""; }
 })();
 function restoreOppref() {
-  if (!LANDING_OPPREF) return;
+  if (!landingOppref) return;
   try {
     const u = new URL(window.location.href);
     if (u.searchParams.get("oppref")) return;
-    u.searchParams.set("oppref", LANDING_OPPREF);
+    u.searchParams.set("oppref", landingOppref);
     window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
   } catch { /* Adresse nicht änderbar: SDK startet ohne oppref */ }
 }
@@ -117,6 +119,7 @@ function load() {
    dann weder als storage-Ereignis noch als CONSENT_EVENT an. Sonst fehlte order_created auf der Dankeseite (oaiqAfterConsent wartet auf
    READY_EVENT). Nach einem Klick im Banner dieses Tabs ruft CookieConsent syncOaiq zusätzlich auf, doppelt schadet nicht. */
 if (typeof window !== "undefined") {
+  window.addEventListener(REVOKE_EVENT, () => { landingOppref = ""; });
   window.addEventListener(CONSENT_EVENT, () => syncOaiq());
   window.addEventListener(TRACKING_OFF_EVENT, () => syncOaiq());
   window.addEventListener("storage", () => syncOaiq());

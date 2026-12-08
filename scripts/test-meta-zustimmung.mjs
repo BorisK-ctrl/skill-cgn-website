@@ -5,8 +5,9 @@
    zählt consent im Abschluss-Aufruf, genau "accepted". Überall außer META_CAPI_ALWAYS=true. Ältere Datensätze ohne Feld: keine Meldung.
    Ohne Netz: fetch beantwortet Stripe, Meta und Resend mit Attrappen und schreibt mit, jede andere Adresse wirft. Magicline im Trockenlauf
    (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: Netlify Blobs im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz
-   als JSON ablegt. Jedes Lesen liefert eine eigene Kopie, ein vergessenes Speichern fällt also auf. Erfundene Testpersonen, Schlüssel sind
-   Platzhalter. Aufruf: npm run test:meta */
+   als JSON ablegt. Jedes Lesen liefert eine eigene Kopie, ein vergessenes Speichern der hier geprüften Felder (Vermerk capi, Vertrag,
+   Willkommensmail, Wahl) fällt also auf. Die erste Prüfung stellt sicher, dass dieser Ersatz wirklich greift: lib/store.ts fiele sonst still auf
+   eine Map zurück, die dieselben Objekte liefert. Erfundene Testpersonen, Schlüssel sind Platzhalter. Aufruf: npm run test:meta */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -68,6 +69,16 @@ const person = { firstName: "Mara", lastName: "Beispiel", email: "mara.beispiel@
 const tok = (s) => ("meta" + s).padEnd(24, "x").toLowerCase();
 const req = (path, body) => new Request("https://skill-studios.com" + path, { method: "POST", headers: { "Content-Type": "application/json", "user-agent": "node-test" }, body: JSON.stringify(body) });
 const reset = () => { meta.length = 0; mails.length = 0; stripeCalls.length = 0; delete process.env.META_CAPI_ALWAYS; };
+
+test("Selbstprüfung: der Blobs-Ersatz greift, jedes Lesen liefert eine eigene Kopie, eine Änderung ohne Speichern bleibt draußen", async () => {
+  const t = tok("x0");
+  await store.saveCheckoutLead({ token: t, campaign: "SKILL", path: "/mitgliedschaft/skill", ...person, createdAt: new Date().toISOString() });
+  const a = await store.getCheckoutLead(t), b = await store.getCheckoutLead(t);
+  assert.ok(a && b, "gespeichert und gelesen");
+  assert.notEqual(a, b, "zwei Lesevorgänge liefern verschiedene Objekte (sonst liest lib/store.ts aus seiner Map statt aus dem Ersatz)");
+  a.done = true;
+  assert.equal((await store.getCheckoutLead(t)).done, undefined, "Änderung ohne Speichern landet nicht im Speicher");
+});
 
 /* Express: subscribe (Datensatz, Stripe-Kunde, Abo) und complete (Abo bezahlt, Vertrag, Meta) wie im Browser */
 async function expressKauf(t, consent) {
@@ -175,6 +186,9 @@ test("Karte nach der Zahlung (Webhook): Meta nur mit Zustimmung", async () => {
   r = await completeMembership(l, { sessionId: "cs_attrappe_k7" });
   assert.equal(r.ok, true); assert.equal(meta.length, 1);
   assert.equal(meta[0].data[0].custom_data.value, 75); assert.equal(meta[0].data[0].custom_data.content_name, "SKILL");
+  const k7 = await store.getCheckoutLead(tok("k7"));
+  assert.equal(k7.capi.sent, true, "Vermerk gespeichert"); assert.equal(k7.done, true);
+  assert.ok(k7.welcome && k7.welcome.pendingSince, "Stand der Willkommensmail gespeichert (checkout-reminder holt sie sonst nie nach)");
 });
 
 test("Alter Kartendatensatz ohne Feld consent (vor dieser Änderung gespeichert): keine Meldung an Meta", async () => {
@@ -200,20 +214,22 @@ const hex64 = /^[0-9a-f]{64}$/;
 
 test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer, Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
   reset();
-  const { cid, res, lead } = await sepaKauf(tok("s1"), "accepted");
+  const { cid, res, lead } = await sepaKauf(tok("s1"), "accepted", { fbc: "fb.1.1700000000000.AbCdEfKlick" });
   assert.equal(res.capi, true);
   assert.equal(meta.length, 1);
   const ev = meta[0].data[0];
   assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, cid);
   assert.equal(ev.custom_data.value, 75); assert.equal(ev.custom_data.content_name, "SKILL");
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.2222");
-  for (const k of ["em", "ph", "fn", "ln"]) { const v = [].concat(ev.user_data[k])[0]; assert.match(String(v), hex64, k + " gehasht"); }
+  assert.equal(ev.user_data.fbc, "fb.1.1700000000000.AbCdEfKlick", "Klick-Kennung fbc wie im Abschluss-Aufruf");
+  for (const k of ["em", "ph", "fn", "ln", "zp", "ct"]) { const v = [].concat(ev.user_data[k])[0]; assert.match(String(v), hex64, k + " gehasht"); }
   const body = JSON.stringify(meta[0]);
-  for (const klar of ["mara.beispiel@example.org", "Mara", "Beispiel", "1234567"]) assert.ok(!body.includes(klar), "kein Klartext: " + klar);
+  for (const klar of ["mara.beispiel@example.org", "Mara", "Beispiel", "1234567", "50667", "Köln", "köln"]) assert.ok(!body.includes(klar), "kein Klartext: " + klar);
   assert.equal(lead.done, true); assert.equal(lead.contractId, cid);
   assert.equal(lead.capi.sent, true, "Vermerk im gespeicherten Datensatz");
+  assert.ok(lead.welcome && lead.welcome.pendingSince, "Stand der Willkommensmail gespeichert");
   assert.ok(mails.length >= 1, "Teammail Neuer Vertrag");
-  /* zweiter Abschluss-Aufruf (Neuladen der Dankeseite): keine zweite Meldung */
+  /* zweiter Abschluss-Aufruf mit demselben Token (etwa doppelt abgesendet, StartCheckout schickt done sonst nur einmal): keine zweite Meldung */
   const again = await checkoutLead(req("/api/checkout-lead", { token: tok("s1"), done: true, contractId: cid, value: 75, path: "/mitgliedschaft/skill", offer: "SKILL", months: 12, consent: "accepted" }));
   assert.equal(again.status, 200); assert.equal(meta.length, 1);
 });

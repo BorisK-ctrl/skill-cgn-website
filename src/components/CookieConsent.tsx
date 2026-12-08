@@ -22,9 +22,11 @@ export default function CookieConsent() {
     if (!stored || oaiqNeedsConsent()) { const timer = window.setTimeout(() => setIsVisible(true), 800); return () => window.clearTimeout(timer); }
   }, []);
 
-  /* markConsentVersion merkt den Stand des Bannertextes, vor setConsent, damit Zuhörer auf CONSENT_EVENT ihn schon sehen. setConsent lädt bei
-     "accepted" das Meta-Pixel. syncOaiq lädt danach das OpenAI-Pixel bzw. setzt dort bei "denied" consent false. */
-  const choose = (next: Choice) => { markConsentVersion(); setConsent(next); syncOaiq(); setChoice(next); setIsVisible(false); };
+  /* Erst die Wahl (setConsent), dann der Stand des Bannertextes (markConsentVersion): Ein anderer offener Tab sieht den neuen Stand so nie
+     zusammen mit der alten Wahl. Sonst lüde OpenAI dort bei einer Zustimmung von vor der ChatGPT-Ads-Messung kurz, obwohl hier gerade
+     "Nur notwendige" gewählt wird (storage-Ereignis des Stands, src/lib/oaiq.ts). setConsent lädt bei "accepted" das Meta-Pixel. syncOaiq
+     danach lädt das OpenAI-Pixel, jetzt mit dem neuen Stand, bzw. setzt dort bei "denied" consent false. */
+  const choose = (next: Choice) => { setConsent(next); markConsentVersion(); syncOaiq(); setChoice(next); setIsVisible(false); };
 
   /* Wiederöffnen über den Textlink "Cookie-Einstellungen" im Footer */
   useEffect(() => {
