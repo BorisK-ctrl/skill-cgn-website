@@ -1,7 +1,8 @@
 /*
  * /blackmonth/danke: Ziel des Stripe Payment Links (…/blackmonth/danke?session_id={CHECKOUT_SESSION_ID}).
- * Kauf-Event genau hier: Google Ads Conversion (Wert 149, transaction_id = Stripe-Sitzung) sofort, Meta Purchase (Pixel 577923356905873)
- * nur mit Zustimmung, event_id = Stripe-Sitzung (Dedup mit der Conversions API aus dem Webhook). Je Sitzung nur einmal.
+ * Kauf-Event genau hier, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion (Wert 149,
+ * transaction_id = Stripe-Sitzung, src/lib/gads.ts) und Meta Purchase (Pixel 577923356905873), event_id = Stripe-Sitzung (Dedup mit der
+ * Conversions API aus dem Webhook). Je Sitzung nur einmal.
  * Buchungslink aus VITE_BOOKING_URL, solange leer der WhatsApp-Hinweis an Boris.
  */
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Check, MessageCircle } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { BLACK_MONTH } from "@/lib/blackmonth";
 
 const BOOKING_URL = (import.meta.env.VITE_BOOKING_URL || "").trim();
@@ -26,7 +27,7 @@ export default function BlackMonthDanke() {
 
   useEffect(() => {
     const id = sessionId || "blackmonth_" + new Date().toISOString().slice(0, 10);
-    gadsConversion({ value: BLACK_MONTH.price, currency: "EUR", transactionId: id });
+    const stopGads = gadsPurchase({ value: BLACK_MONTH.price, currency: "EUR", transactionId: id });
     let fired = false;
     const fire = () => {
       if (fired || !marketingAllowed()) return; fired = true;
@@ -43,7 +44,7 @@ export default function BlackMonthDanke() {
     if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [sessionId]);
 
   return (

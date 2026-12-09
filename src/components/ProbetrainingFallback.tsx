@@ -6,8 +6,8 @@
  * keepalive mit CORS-Vorabfrage ablehnt), folgt ein zweiter Versuch ohne keepalive im selben Zeitlimit. Kommt die Seite nach "Zurück" aus dem
  * bfcache, ist der Knopf wieder frei.
  * Ereignisse wie bisher: Meta Lead und Schedule, OpenAI lead_created, probetraining_calendar_open. Dazu Google Ads "Probetraining Anfrage"
- * (gadsLead, src/lib/gads.ts), aber nur, wenn Magicline rechtzeitig mit ok antwortet. Dann geht es erst nach dem Senden weiter, höchstens
- * etwa 1 s später. Ohne Conversion (Fehler, Zeitablauf, kein Label, Testmodus) sofort weiter wie bisher.
+ * (gadsLead, src/lib/gads.ts), aber nur mit Zustimmung und wenn Magicline rechtzeitig mit ok antwortet. Dann geht es erst nach dem Senden
+ * weiter, höchstens etwa 1 s später. Ohne Conversion (keine Zustimmung, Fehler, Zeitablauf, kein Label, Testmodus) sofort weiter wie bisher.
  * ok heißt wie in createLead (src/lib/magicline.ts) 2xx oder 409. 409 bedeutet, Magicline kennt die Person schon. Das zählt bewusst als
  * Conversion: Die Anfrage ist echt und erreicht das Team, und im Kalender und beim Wunschtermin zählt sie ebenso, unabhängig davon, ob
  * Magicline dort neu anlegt. Google Ads zählt ohnehin nur eine Conversion pro Klick. Sollen nur neu angelegte Leads zählen, hier
@@ -60,7 +60,8 @@ export default function ProbetrainingFallback() {
     oaiqMeasure("lead_created", { type: "customer_action" });
     trackEvent("probetraining_calendar_open", { content_name: "Probetraining" });
     const go = () => { window.location.href = GOOGLE_BOOKING; };
-    /* Google Ads nur mit Lead ok (auch 409, siehe oben), die Weiterleitung wartet aufs Senden (höchstens 1 s). Sonst sofort weiter wie bisher. */
+    /* Google Ads nur mit Lead ok (auch 409, siehe oben) und mit Zustimmung (gadsLead), die Weiterleitung wartet aufs Senden (höchstens 1 s).
+       Sonst sofort weiter wie bisher, ohne Zustimmung ruft gadsLead go gleich selbst auf. */
     if (res?.ok) gadsLead({ email: d.email, phone: d.phone }, { onSent: go, timeoutMs: 1000 });
     else go();
   }

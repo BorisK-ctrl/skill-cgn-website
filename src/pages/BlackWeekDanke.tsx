@@ -1,7 +1,8 @@
 /*
  * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout navigiert mit ?vertrag=<Vertragsnummer>).
- * Kauf-Event genau hier: Google Ads Conversion "Kauf" sofort (Consent Mode v2), Meta Purchase (value 29, EUR, content_name "ONLY GYM 29")
- * nur mit Zustimmung. Beide mit der Vertragsnummer als ID, je Vertrag nur einmal (sessionStorage), Dedup mit der Conversions API aus checkout-lead.
+ * Kauf-Event genau hier, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion "Kauf" (src/lib/gads.ts)
+ * und Meta Purchase (value 29, EUR, content_name "ONLY GYM 29"). Beide mit der Vertragsnummer als ID, je Vertrag nur einmal (sessionStorage),
+ * Dedup mit der Conversions API aus checkout-lead.
  * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
  * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
  */
@@ -11,7 +12,7 @@ import { Check } from "lucide-react";
 import OnboardingNext from "@/components/OnboardingNext";
 import { usePageMeta } from "@/lib/meta";
 import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { BLACK_WEEK } from "@/lib/blackweek";
@@ -36,7 +37,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
 
   useEffect(() => {
     if (!c) return;
-    gadsConversion({ value: c.price, currency: "EUR", transactionId: c.cid });
+    const stopGads = gadsPurchase({ value: c.price, currency: "EUR", transactionId: c.cid });
     let fired = false;
     const fire = () => {
       if (fired || !marketingAllowed()) return; fired = true;
@@ -53,7 +54,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
     if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [c, pixelName]);
 
   return (
