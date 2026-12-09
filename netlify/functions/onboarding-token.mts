@@ -5,7 +5,7 @@
    202 {pending:true} solange der Abschluss noch nicht am Lead steht (Browser fragt kurz erneut), sonst {available:true, t}. */
 import type { Config } from "@netlify/functions";
 import { json } from "./lib/util";
-import { getCheckoutLead, oldLink } from "./lib/store";
+import { getCheckoutLead, lockedKey } from "./lib/store";
 import { signToken } from "./lib/onboarding";
 import { gcalConfigured } from "./lib/gcal";
 
@@ -18,7 +18,8 @@ export default async (req: Request) => {
   const token = String(b.token || "");
   if (!TOKEN.test(token)) return json({ error: "Ungültige Anfrage" }, 400);
   const l = await getCheckoutLead(token);
-  if (!l || oldLink(l)) return json({ error: "Abschluss nicht gefunden" }, 404);
+  /* Gesperrter Schlüssel (lib/store.ts lockedKey): wie ein unbekannter, kein Buchungslink mit den Daten aus dem Kauf */
+  if (!l || lockedKey(l)) return json({ error: "Abschluss nicht gefunden" }, 404);
   if (!l.done || !l.contractId) return json({ pending: true }, 202);
   if (b.contractId && String(b.contractId) !== l.contractId) return json({ error: "Abschluss passt nicht" }, 403);
   const t = signToken({ n: `${l.firstName} ${l.lastName}`.trim(), e: l.email.trim().toLowerCase(), p: l.phone || undefined, o: l.campaign || undefined, r: "ml:" + l.contractId, k: "onboarding" });

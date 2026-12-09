@@ -1,6 +1,6 @@
 /*
  * /einloesen?code=…: Weihnachtsgutschein einlösen. Schritt 1 Code (aus dem QR-Link vorausgefüllt), Schritt 2 Widmung sehen und Daten eintragen,
- * Schritt 3 eingelöst: weiter zur Terminwahl für Scan und erste Class (/probetraining?gutschein=…). Prüfung und Mails: /api/gift/redeem.
+ * Schritt 3 eingelöst: weiter zur Terminwahl für Scan und erste Class (/probetraining). Prüfung und Mails: /api/gift/redeem.
  */
 import { useEffect, useState } from "react";
 import { ArrowRight, Calendar, MessageCircle } from "lucide-react";

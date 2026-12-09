@@ -81,6 +81,9 @@ export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign:
   stripe?: { sessionId?: string; subscriptionId?: string; customerId?: string; paidAt?: string; amount?: number };
   /* Express-Abschluss (Apple Pay, Google Pay, Link direkt auf der Seite): Kontaktdaten kamen aus der Wallet */
   express?: boolean; wallet?: string;
+  /* Version des Express-Abschlusses (stripe-express.mts subscribe): 2 = angelegt ab dieser Version. Fehlt bei Express-Abschlüssen älterer
+     Versionen (oldExpress). Ändert allein nichts, erlaubt aber, nur ältere Express-Schlüssel zu sperren. */
+  expressV?: number;
   /* Zahlungsstatus des Stripe-Abos aus dem Webhook: fehlgeschlagene Rechnung, beendetes Abo */
   payment?: { status: "failed" | "cancelled"; at: string; attempts?: number; amount?: number; note?: string };
   contractError?: string;
@@ -89,6 +92,13 @@ export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign:
   linkV?: number }
 /** Schlüssel aus einer Erinnerungsmail älterer Version (ohne linkV): stand offen in der Adresse, öffnet nichts mehr (nur zusammen mit der Sperre). */
 export const oldLink = (l: Pick<CheckoutLead, "mailedAt" | "linkV">) => !!l.mailedAt && l.linkV !== 2;
+/** Schlüssel eines Express-Abschlusses älterer Version (ohne expressV): src/components/ExpressCheckout.tsx führte bis 30.11.2026 nach der Zahlung
+ *  auf /danke?express=<Schlüssel>, er stand also in der Adresse. Öffnet nichts mehr. Erkennungszeichen ist express, gesetzt von jedem
+ *  Express-Abschluss (wallet und ein Stripe-Abo ohne Checkout-Sitzung gibt es nur zusammen damit). */
+export const oldExpress = (l: Pick<CheckoutLead, "express" | "expressV">) => l.express === true && l.expressV !== 2;
+/** Gesperrter Schlüssel (alter Erinnerungslink oder alter Express-Abschluss): öffnet nichts mehr, weder Schritt 1 noch Status, Onboarding-Link,
+ *  Terminanfrage oder Express. Stripe-Webhook, Erinnerung, Willkommensmail und Tagesbericht lesen den Datensatz direkt und laufen weiter. */
+export const lockedKey = (l: Pick<CheckoutLead, "mailedAt" | "linkV" | "express" | "expressV">) => oldLink(l) || oldExpress(l);
 export async function getCheckoutLead(token: string): Promise<CheckoutLead | null> { return getJSON<CheckoutLead>("checkout-leads", token); }
 export async function saveCheckoutLead(l: CheckoutLead) { await setJSON("checkout-leads", l.token, l); }
 export async function listCheckoutLeadTokens(): Promise<string[]> { return listKeys("checkout-leads", ""); }

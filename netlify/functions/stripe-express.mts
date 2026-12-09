@@ -2,10 +2,12 @@
    { action: "subscribe", token, offerName, rateBundleTermId, startDate, dob, signatureSvgBase64, name, email, phone, address, … }
      → Checkout-Datensatz + Magicline-Interessent + Stripe-Kunde + Abo (default_incomplete) → { clientSecret, subscriptionId }
    { action: "complete", token } → prüft bei Stripe, ob das Abo bezahlt ist, legt dann den Magicline-Vertrag an → { done, contractId, customerNumber }
-   Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht. */
+   Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht.
+   Gesperrte Schlüssel (lib/store.ts lockedKey: alter Erinnerungslink, Express-Abschluss älterer Version) bekommen 404 wie ein unbekannter.
+   Neue Abschlüsse tragen expressV 2. Express ist derzeit nicht im Angebot (src/lib/stripe.ts, nur START 39 und BACK 39, beide beendet). */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, validEmail } from "./lib/util";
-import { getCheckoutLead, saveCheckoutLead, oldLink, type CheckoutLead } from "./lib/store";
+import { getCheckoutLead, saveCheckoutLead, lockedKey, type CheckoutLead } from "./lib/store";
 import { createLeadServer } from "./lib/connect";
 import { stripe, stripeConfigured, priceFor } from "./lib/stripe";
 import { completeMembership } from "./lib/membership";
@@ -48,7 +50,7 @@ async function subscribe(b: any, token: string, req: Request) {
   const path = b.path === "/back39" ? "/back39" : b.path === "/checkout" ? "/checkout" : "/start39";
   const existing = await getCheckoutLead(token);
   if (existing?.done && existing.contractId) return json({ error: "Dieser Abschluss ist schon abgeschlossen", done: true, contractId: existing.contractId }, 409);
-  const l: CheckoutLead = { ...(existing || { token, campaign: offerName, path, createdAt: new Date().toISOString(), done: false }), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : existing?.months, utm: str(b.utm, 200) || existing?.utm, express: true, wallet: str(b.wallet, 20) || existing?.wallet };
+  const l: CheckoutLead = { ...(existing || { token, campaign: offerName, path, createdAt: new Date().toISOString(), done: false }), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : existing?.months, utm: str(b.utm, 200) || existing?.utm, express: true, expressV: 2, wallet: str(b.wallet, 20) || existing?.wallet };
   /* Interessent in Magicline, damit der Vertrag am selben Kunden hängt */
   if (!l.leadUuid) {
     try {
@@ -100,7 +102,7 @@ export default async (req: Request) => {
   if (!stripeConfigured()) return json({ error: "Express-Abschluss nicht konfiguriert" }, 503);
   let b: any; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
   const token = String(b.token || ""); if (!TOKEN.test(token)) return json({ error: "Ungültiges Token" }, 400);
-  const known = await getCheckoutLead(token); if (known && oldLink(known)) return json({ error: "Unbekanntes Token" }, 404);
+  const known = await getCheckoutLead(token); if (known && lockedKey(known)) return json({ error: "Unbekanntes Token" }, 404);
   if (b.action === "subscribe") return subscribe(b, token, req);
   if (b.action === "complete") return complete(token, req);
   return json({ error: "Unbekannte Aktion" }, 400);

@@ -4,7 +4,7 @@
    GET  ?token=…                                                              → Schritt-1-Daten für die Wiederherstellung aus der Mail */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, validEmail } from "./lib/util";
-import { getCheckoutLead, saveCheckoutLead, oldLink, type CheckoutLead } from "./lib/store";
+import { getCheckoutLead, saveCheckoutLead, lockedKey, oldExpress, type CheckoutLead } from "./lib/store";
 import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { sendContractMails } from "./lib/notify";
 import { deliverWelcome } from "./lib/welcome";
@@ -40,11 +40,13 @@ export default async (req: Request) => {
     /* Status für /danke nach Stripe-Zahlung: nur Vertragsnummer und Kunde, keine Kontaktdaten */
     if (new URL(req.url).searchParams.get("status") === "1") {
       if (!l) return json({ error: "Unbekannt" }, 404);
-      if (oldLink(l)) return json({ done: false, contractId: "", customerNumber: "", paid: false, error: "" });
+      /* Gesperrter Schlüssel (alter Erinnerungslink oder alter Express-Abschluss, lib/store.ts lockedKey): Status ohne Inhalt */
+      if (lockedKey(l)) return json({ done: false, contractId: "", customerNumber: "", paid: false, error: "" });
       return json({ done: !!l.done, contractId: l.contractId || "", customerNumber: l.customerNumber || "", paid: !!l.stripe, error: l.contractError || "" });
     }
-    /* Erinnerungslink aus einer Mail vor dieser Version (ohne linkV, lib/store.ts): füllt Schritt 1 nicht mehr vor, das Formular startet leer */
-    if (!l || l.done || oldLink(l)) return json({ error: "Link abgelaufen" }, 404);
+    /* Erinnerungslink aus einer Mail vor dieser Version (ohne linkV) oder Schlüssel eines älteren Express-Abschlusses (lib/store.ts lockedKey):
+       füllt Schritt 1 nicht mehr vor, das Formular startet leer */
+    if (!l || l.done || lockedKey(l)) return json({ error: "Link abgelaufen" }, 404);
     /* utm: Quelle aus Schritt 1, damit die Rückkehr über die Erinnerungsmail sie behält (StartCheckout) */
     return json({ campaign: l.campaign, firstName: l.firstName, lastName: l.lastName, email: l.email, phone: l.phone, months: l.months ?? null, leadUuid: l.leadUuid || "", customerNumber: l.customerNumber || "", utm: l.utm || "" });
   }
@@ -54,7 +56,9 @@ export default async (req: Request) => {
   if (!TOKEN.test(token)) return json({ error: "Ungültiges Token" }, 400);
   if (b.done === true) {
     const l = await getCheckoutLead(token);
-    if (!l) return json({ ok: true });
+    /* Express-Abschluss älterer Version (lib/store.ts oldExpress): Express meldet den Abschluss nie über diesen Weg. Sein Schlüssel ändert hier
+       nichts mehr und löst keine Mail aus. */
+    if (!l || oldExpress(l)) return json({ ok: true });
     const already = l.done && l.capi?.sent;
     const firstDone = !l.done && !!b.contractId;
     if (!l.done) l.doneAt = new Date().toISOString(); // Abschlusszeit für den Tagesbericht (sales-report)
@@ -112,7 +116,7 @@ export default async (req: Request) => {
   /* Kartenweg: Vertragsdaten vor der Weiterleitung zu Stripe sichern, der Webhook legt den Magicline-Vertrag nach der Zahlung an */
   if (b.card && typeof b.card === "object") {
     const l = await getCheckoutLead(token);
-    if (!l) return json({ error: "Unbekanntes Token" }, 404);
+    if (!l || oldExpress(l)) return json({ error: "Unbekanntes Token" }, 404);
     const c = b.card;
     if (!c.rateBundleTermId || !c.startDate || !c.dob || !c.signatureSvgBase64) return json({ error: "Vertragsdaten unvollständig" }, 400);
     /* Tarife (Kartenweg derzeit aus): Name aus der Konfiguration, Preis nur aus dem rate-bundle, 0 = unbekannt */
@@ -127,7 +131,7 @@ export default async (req: Request) => {
   if (b.abandonedStep) {
     const l = await getCheckoutLead(token);
     /* abandonedStep = letzter Stand (Text der Erinnerungsmail), maxStep = weitester Schritt (Tagesbericht "Bis zur Zahlung") */
-    if (l && !l.done) { l.abandonedStep = Number(b.abandonedStep) || undefined; if (l.abandonedStep) l.maxStep = Math.max(l.maxStep || 0, l.abandonedStep); await saveCheckoutLead(l); }
+    if (l && !l.done && !oldExpress(l)) { l.abandonedStep = Number(b.abandonedStep) || undefined; if (l.abandonedStep) l.maxStep = Math.max(l.maxStep || 0, l.abandonedStep); await saveCheckoutLead(l); }
     return json({ ok: true });
   }
   const email = normEmail(String(b.email || ""));
@@ -141,8 +145,10 @@ export default async (req: Request) => {
   if (tariff) checkName(token, b.offer, tariff);
   const existing = await getCheckoutLead(token);
   /* Abgeschlossener Kauf: Schritt 1 noch einmal (zweiter Tab mit demselben Link, alter Stand) ändert nichts, wie beim Abbruch-Merker oben.
-     Sonst stünde der Vertrag nicht mehr im Tagesbericht und die Person bekäme nach dem Kauf eine Erinnerung. */
-  if (existing?.done) return json({ ok: true });
+     Sonst stünde der Vertrag nicht mehr im Tagesbericht und die Person bekäme nach dem Kauf eine Erinnerung.
+     Ebenso der Schlüssel eines älteren Express-Abschlusses (lib/store.ts oldExpress): Schritt 1 legte sonst einen Datensatz ohne express an,
+     die Sperre fiele weg und Kundennummer und Interessent aus dem Abschluss wären wieder lesbar. */
+  if (existing?.done || (existing && oldExpress(existing))) return json({ ok: true });
   const page = pageOf(b.path) || existing?.page, offer = tariff ? tariff.name : offerOf(b.offer) || existing?.offer;
   /* Monatsbeitrag aus dem rate-bundle für die Erinnerung (Tarife), nie ein Ersatzpreis */
   const price = cleanPrice(b.value) ?? existing?.price;

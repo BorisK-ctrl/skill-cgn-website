@@ -75,7 +75,7 @@ export async function sendGiftRedeemed(g: GiftRecord): Promise<{ buyer: boolean;
   const t = GIFT_TIERS[g.tier]; const r = g.redeemer!;
   const recipient = await send(r.email, "Dein Gutschein ist eingelöst", wrap(`<h1 style="font-size:30px;margin:0 0 10px">Du bist drin, ${esc(r.firstName)}.</h1>
 <p>Dein Gutschein <strong>${esc(t.title)}</strong> ist eingelöst. Nächster Schritt ist dein Termin für den 3D Körperscan, 30 Minuten vor deiner ersten Class.</p>
-<p><a href="${SITE}/probetraining?gutschein=${encodeURIComponent(g.code)}" style="display:inline-block;background:#FBFF00;color:#000;padding:14px 22px;font-weight:700;text-decoration:none;text-transform:uppercase;letter-spacing:1px">Termin wählen</a></p>
+<p><a href="${SITE}/probetraining" style="display:inline-block;background:#FBFF00;color:#000;padding:14px 22px;font-weight:700;text-decoration:none;text-transform:uppercase;letter-spacing:1px">Termin wählen</a></p>
 <p>Lieber schreiben? <a href="${WA}" style="color:#FBFF00">WhatsApp +49 176 10877603</a></p>
 <p>Bring Sportkleidung und saubere Trainingsschuhe mit. Handtuch und Getränke bekommst du bei uns.</p>
 <p>Boris und das Team von SKILL CGN</p>`, "Dein Gutschein ist eingelöst."), STAFF_EMAIL);
