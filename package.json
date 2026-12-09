@@ -20,7 +20,8 @@
     "test:startmonat": "node --experimental-transform-types --no-warnings --test scripts/test-startmonat.mjs",
     "test:userdata": "node --experimental-transform-types --no-warnings --test scripts/test-userdata.mjs",
     "test:meta": "node --experimental-transform-types --no-warnings --test scripts/test-meta-zustimmung.mjs",
-    "test:adresse": "node --experimental-transform-types --no-warnings --test scripts/test-adresse.mjs"
+    "test:adresse": "node --experimental-transform-types --no-warnings --test scripts/test-adresse.mjs",
+    "test:messung": "node --no-warnings --test scripts/test-messung.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",

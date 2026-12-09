@@ -108,7 +108,18 @@ test("Codes im Pfad: /gutschein/<code> wird /gutschein, /s/<code> wird /startmon
   assert.deepEqual(parseCode(k.linkValue("code")), { code: "sanja-9193", name: "Sanja", num: "9193" }, "wie vorher codeFromPath");
   assert.equal(k.linkValue("code", "/s/Sanja%20Carina-1-9193"), k.linkValue("code"), "auch unter der alten Adresse dieselbe Seite");
   assert.deepEqual(k.pagePath("/s/"), { path: "/s" }, "ohne Code keine Änderung");
-  assert.deepEqual(k.pagePath("/gutschein/a/b"), { path: "/gutschein/a/b" });
+  /* Weitere Abschnitte hinter dem Code und andere Schreibweise: Code trotzdem aus der Adresse (sonst stünde er in der Adresse der Fehlerseite) */
+  assert.deepEqual(k.pagePath("/gutschein/a/b"), { path: "/gutschein", code: "a", title: undefined });
+  assert.deepEqual(k.pagePath("/GUTSCHEIN/a"), { path: "/gutschein", code: "a", title: undefined });
+  assert.deepEqual(k.pagePath("/s/sanja-9193/x/y"), { path: "/startmonat", code: "sanja-9193", title: "Dein Startmonat bei SKILL CGN" });
+  assert.deepEqual(k.pagePath("/S//sanja-9193"), { path: "/startmonat", code: "sanja-9193", title: "Dein Startmonat bei SKILL CGN" });
+  assert.deepEqual(k.pagePath("/shop/danke"), { path: "/shop/danke" });
+  const x = page(`https://skill-studios.com/gutschein/${CODE}/drucken?utm_source=mail`);
+  const k2 = await fresh();
+  k2.takeSecretsFromUrl();
+  assert.equal(x.loc.href, "https://skill-studios.com/gutschein?utm_source=mail");
+  assert.equal(k2.linkValue("code"), CODE);
+  assert.equal(k2.addressClean(), true);
 });
 
 test("Neuladen und Zurück: die Werte gelten weiter, ein neuer Aufruf ohne Code nicht mehr", async () => {
@@ -261,6 +272,10 @@ test("Meta Conversions API: event_id pseudonym, event_source_url ohne Query und 
     const all = JSON.stringify(sent);
     for (const secret of ["1234567", SESSION, TOK, CODE, "sanja"]) assert.equal(all.includes(secret), false, secret);
     assert.equal(pageUrl(`https://skill-studios.com/gutschein/${CODE}?x=1`), "https://skill-studios.com/gutschein");
+    assert.equal(pageUrl(`https://skill-studios.com/gutschein/${CODE}/x`), "https://skill-studios.com/gutschein");
+    assert.equal(pageUrl(`https://skill-studios.com/Gutschein/${CODE}`), "https://skill-studios.com/gutschein");
+    assert.equal(pageUrl("https://skill-studios.com/s/sanja-1234/x"), "https://skill-studios.com/startmonat");
+    assert.equal(pageUrl("https://skill-studios.com/S/sanja-1234"), "https://skill-studios.com/startmonat");
     assert.equal(pageUrl("https://skill-studios.com/s/"), "https://skill-studios.com/s/");
     assert.equal(pageUrl("https://skill-studios.com/mitgliedschaft/skill"), "https://skill-studios.com/mitgliedschaft/skill");
   } finally { globalThis.fetch = realFetch; }
@@ -446,14 +461,66 @@ test("Persönliche Seiten: Titel ohne Werte aus dem Link, Werbe-Kennungen nur ü
       const vars = [...m[1].matchAll(/\$\{([^}]*)\}/g)].map(x => x[1].trim());
       assert.ok(/^[`"]/.test(m[1]) && vars.every(v => v === "campaign"), `${f}: Titel ${m[1]}`);
     }
-    /* IDs an Meta (eventID), Google (transactionId) und OpenAI (event_id): nur über trackerId oder eine Variable daraus */
-    for (const m of t.matchAll(/(eventID|transactionId|event_id):\s*([^,}\n]+)/g)) {
-      const v = m[2].trim();
-      assert.ok(/^trackerId\(/.test(v) || /^eid\b/.test(v) || /^id\b/.test(v) && /const id = trackerId\(/.test(t), `${f}: ${m[1]} ${v}`);
-    }
   }
   const sm = await read("src/pages/Startmonat.tsx");
   assert.match(sm, /usePageMeta\("Dein Startmonat bei SKILL CGN",/);
+});
+
+/* Kennungen an Meta (eventID), Google (transactionId) und OpenAI (event_id) in allen Dateien unter src: nur pseudonym aus einem langen
+   Zufallswert, purchaseId(Checkout-Schlüssel) oder trackerId(Stripe-Sitzung aus linkValue("session_id")), direkt oder über genau eine
+   Konstante daraus, die nirgends neu gesetzt wird. Nie aus Vertragsnummer oder Gutscheincode (kurz, ließen sich zurückrechnen) und nie der
+   Rohwert. Auf dem Server: sendPurchase nur mit Checkout-Schlüssel (l.token) oder Stripe-Sitzung (g.sessionId). */
+const SESSION_ARG = /^(?:"shop_" \+ )?(session|sessionId|sid)(?: \|\| "blackmonth_" \+ new Date\(\)\.toISOString\(\)\.slice\(0, 10\))?$/;
+function idSourceOk(expr, t) {
+  if (/^purchaseId\([^()]*\)$/.test(expr)) return true;
+  const m = expr.match(/^trackerId\((.+)\)$/); if (!m) return false;
+  const a = m[1].trim().match(SESSION_ARG); if (!a) return false;
+  /* Die Sitzung kommt aus linkValue("session_id"), sid ist ein Stück davon */
+  const fromLink = (name) => new RegExp(`set${name[0].toUpperCase()}${name.slice(1)}\\(linkValue\\("session_id"\\)`).test(t);
+  return a[1] === "sid" ? /const sid = sessionId\.slice\(/.test(t) && fromLink("sessionId") : fromLink(a[1]);
+}
+function idOk(v, t) {
+  if (idSourceOk(v, t)) return true;
+  const name = v.match(/^[A-Za-z_$][\w$]*$/)?.[0]; if (!name) return false;
+  const defs = [...t.matchAll(new RegExp(`(?:const|let|var)\\s+${name}\\s*=\\s*([^;\\n]+)`, "g"))];
+  const writes = t.match(new RegExp(`(?<![\\w$.])${name}\\s*(?:=(?![=>])|\\+=)`, "g")) || [];
+  return defs.length === 1 && writes.length === 1 && idSourceOk(defs[0][1].trim(), t);
+}
+test("Werbe-Kennungen: nur purchaseId oder trackerId aus der Stripe-Sitzung, nie aus Vertragsnummer oder Gutscheincode", async () => {
+  let found = 0;
+  for (const f of await walk("src")) {
+    if (f === "src/lib/trackerId.ts") continue;
+    const t = await read(f);
+    for (const m of t.matchAll(/(eventID|transactionId|event_id):\s*([^,}\n]+)/g)) {
+      const v = m[2].trim();
+      if (/^string\b/.test(v)) continue; // Typangabe (src/lib/oaiq.ts)
+      found++;
+      assert.ok(idOk(v, t), `${f}: ${m[1]}: ${v}`);
+    }
+  }
+  assert.ok(found >= 12, `nur ${found} Kennungen gefunden`);
+  /* Gegenprobe: so geschriebene Kennungen fallen auf */
+  const T = 'const [sessionId, setSessionId] = useState(""); useEffect(() => { setSessionId(linkValue("session_id")); }, []);\n';
+  for (const bad of ["const eid = cid ? String(cid) : \"\";", "const eid = c.cid;", "const eid = \"shop_\" + sessionId;", "const eid = trackerId(gift.code);",
+    "const eid = trackerId(c.cid);", "let eid = purchaseId(c.t);\neid = c.cid;", "const eid = trackerId(code);"])
+    assert.equal(idOk("eid", T + bad), false, bad);
+  assert.equal(idOk("trackerId(cid)", T), false);
+  assert.equal(idOk("trackerId(session)", T), false, "session kommt hier nicht aus linkValue");
+  assert.equal(idOk("eid", T + "const eid = purchaseId(c.t);"), true);
+  assert.equal(idOk("eid", T + 'const eid = trackerId("shop_" + sessionId);'), true);
+  /* Server: Meldung an Meta nur mit Checkout-Schlüssel oder Stripe-Sitzung */
+  let k = 0;
+  for (const f of await walk("netlify")) {
+    const t = await read(f);
+    for (const m of t.matchAll(/sendPurchase\(\{\s*eventId:\s*([^,}\n]+)/g)) { k++; assert.match(m[1].trim(), /^(l\.token|g\.sessionId!?)$/, `${f}: eventId ${m[1]}`); }
+  }
+  assert.equal(k, 3, "sendPurchase in checkout-lead.mts, lib/membership.ts und gift.mts");
+});
+test("purchaseId: nur aus dem Checkout-Schlüssel, eine Vertragsnummer ergibt keine Kennung", async () => {
+  const { purchaseId, trackerId } = await import("../src/lib/trackerId.ts");
+  const KEY = "k7m2p9x4q8r3t6w5y2z8a4b3";
+  assert.equal(purchaseId(KEY), trackerId(KEY));
+  for (const bad of ["1234567", "1210006110", 1234567, "", null, undefined, "TEST", "abc", "a".repeat(49), "ABCDEFGHIJKLMNOPQRSTUVWX", "abcdefghijklmnop-q"]) assert.equal(purchaseId(bad), "", String(bad));
 });
 
 /* Nach npm run build: Reihenfolge im Bundle. Geteilte Teile lädt die Startdatei vor ihrem eigenen Code, deshalb steht die Räumung in einem

@@ -1,8 +1,10 @@
-/* Meta Conversions API nur mit Cookie-Zustimmung beim Absenden: SEPA (Abschluss-Aufruf in checkout-lead.mts, derzeit der einzige Live-Weg),
-   Karte und Express (netlify/functions/lib/membership.ts). Karte und Express sind derzeit aus (StartCheckout cardAvailable = false, Express
-   nur für die beendeten START 39 und BACK 39), der Test hält die Regel fest, falls einer wieder angeht: Die Wahl beim Absenden landet in
-   l.card.consent (checkout-lead.mts Kartenweg, stripe-express.mts), und completeMembership meldet den Kauf nur mit "accepted" an Meta. Bei SEPA
-   zählt consent im Abschluss-Aufruf, genau "accepted". Ohne Ausnahme, META_CAPI_ALWAYS wirkt nicht. Ältere Datensätze ohne Feld: keine Meldung.
+/* Meta Conversions API nur mit Cookie-Zustimmung beim Absenden und beim Abschluss: SEPA (Abschluss-Aufruf in checkout-lead.mts, derzeit der
+   einzige Live-Weg), Karte und Express (netlify/functions/lib/membership.ts). Karte und Express sind derzeit aus (StartCheckout cardAvailable =
+   false, Express nur für die beendeten START 39 und BACK 39), der Test hält die Regel fest, falls einer wieder angeht: Die Wahl beim Absenden
+   landet in l.card.consent (checkout-lead.mts Kartenweg, stripe-express.mts), die Wahl beim Abschluss schickt der Browser mit Express "complete",
+   und completeMembership meldet den Kauf nur, wenn beide "accepted" sind. Legt der Stripe-Webhook den Vertrag an (Karte), fehlt die Wahl beim
+   Abschluss: keine Meldung. Bei SEPA zählt consent im Abschluss-Aufruf, genau "accepted". Ohne Ausnahme, META_CAPI_ALWAYS wirkt nicht. Ältere
+   Datensätze ohne Feld: keine Meldung. event_id pseudonym aus dem Checkout-Schlüssel, nie aus der Vertragsnummer.
    Ohne Netz: fetch beantwortet Stripe, Meta und Resend mit Attrappen und schreibt mit, jede andere Adresse wirft. Magicline im Trockenlauf
    (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: Netlify Blobs im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz
    als JSON ablegt. Jedes Lesen liefert eine eigene Kopie, ein vergessenes Speichern der hier geprüften Felder (Vermerk capi, Vertrag,
@@ -14,7 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-/* event_id an Meta: pseudonyme Kennung aus der Vertragsnummer (eventIdFor in netlify/functions/lib/meta-capi.ts, im Browser trackerId) */
+/* event_id an Meta: pseudonyme Kennung aus dem Checkout-Schlüssel (eventIdFor in netlify/functions/lib/meta-capi.ts, im Browser purchaseId) */
 const kennung = (raw) => "e_" + createHash("sha256").update("skill-cgn:" + raw).digest("hex").slice(0, 32);
 import { register } from "node:module";
 
@@ -86,15 +88,17 @@ test("Selbstprüfung: der Blobs-Ersatz greift, jedes Lesen liefert eine eigene K
   assert.equal((await store.getCheckoutLead(t)).done, undefined, "Änderung ohne Speichern landet nicht im Speicher");
 });
 
-/* Express: subscribe (Datensatz, Stripe-Kunde, Abo) und complete (Abo bezahlt, Vertrag, Meta) wie im Browser */
-async function expressKauf(t, consent) {
+/* Express: subscribe (Datensatz, Stripe-Kunde, Abo) und complete (Abo bezahlt, Vertrag, Meta) wie im Browser. consent: Wahl beim Absenden,
+   abschluss: Wahl beim Abschluss (complete), ohne Angabe dieselbe. */
+async function expressKauf(t, consent, ...wahl) {
+  const abschluss = wahl.length ? wahl[0] : consent;
   const sub = { action: "subscribe", token: t, offerName: "START 39", months: 1, path: "/start39", ...person, street: "Teststraße", houseNumber: "1", zip: "50667", city: "Köln",
     dob: "1990-05-05", signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", rateBundleTermId: 4711, startDate: "2027-01-04", price: 39,
     sourceUrl: "https://skill-studios.com/start39", fbp: "fb.1.1700000000000.1111", fbc: "fb.1.1700000000000.ExpressKlick", ...(consent === undefined ? {} : { consent }) };
   let r = await express(req("/api/stripe/express", sub));
   assert.equal(r.status, 200, "subscribe");
   const l = await store.getCheckoutLead(t);
-  r = await express(req("/api/stripe/express", { action: "complete", token: t }));
+  r = await express(req("/api/stripe/express", { action: "complete", token: t, ...(abschluss === undefined ? {} : { consent: abschluss }) }));
   const j = await r.json();
   assert.equal(j.done, true, "complete legt den Vertrag an (Trockenlauf)");
   return { stored: l.card.consent, lead: await store.getCheckoutLead(t) };
@@ -124,20 +128,32 @@ test("Express mit fremdem Wert: gilt als keine Zustimmung", async () => {
   assert.equal(stored, "denied"); assert.equal(meta.length, 0);
 });
 
-test("Express mit Zustimmung: genau ein Purchase an Meta, event_id aus der Vertragsnummer (pseudonym), Wert 39", async () => {
+test("Express mit Zustimmung beim Absenden und beim Abschluss: genau ein Purchase an Meta, event_id aus dem Checkout-Schlüssel (pseudonym), Wert 39", async () => {
   reset();
   const { stored, lead } = await expressKauf(tok("e4"), "accepted");
   assert.equal(stored, "accepted");
   assert.equal(meta.length, 1);
   const ev = meta[0].data[0];
-  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, kennung("DRY-RUN")); assert.equal(ev.custom_data.value, 39);
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, kennung(tok("e4"))); assert.equal(ev.custom_data.value, 39);
+  assert.notEqual(ev.event_id, kennung("DRY-RUN"), "nie aus der Vertragsnummer");
   assert.ok(!JSON.stringify(meta[0]).includes("DRY-RUN"), "Vertragsnummer nicht im Klartext");
+  assert.ok(!JSON.stringify(meta[0]).includes(tok("e4")), "Checkout-Schlüssel nicht im Klartext");
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.1111");
   assert.equal(ev.user_data.fbc, "fb.1.1700000000000.ExpressKlick", "Klick-Kennung fbc gespeichert und gemeldet");
   assert.equal(lead.capi.sent, true);
   /* zweites complete: schon angelegt, keine zweite Meldung */
-  await express(req("/api/stripe/express", { action: "complete", token: tok("e4") }));
+  await express(req("/api/stripe/express", { action: "complete", token: tok("e4"), consent: "accepted" }));
   assert.equal(meta.length, 1);
+});
+
+test("Express: Zustimmung beim Absenden, beim Abschluss widerrufen oder ohne Angabe (älterer Browser-Stand): keine Meldung, Vermerk im Datensatz", async () => {
+  for (const [n, abschluss] of [["eb", "denied"], ["ec", undefined], ["ed", "yes"], ["ee", null]]) {
+    reset();
+    const { stored, lead } = await expressKauf(tok(n), "accepted", abschluss);
+    assert.equal(stored, "accepted");
+    assert.equal(meta.length, 0, "Meta darf nichts bekommen bei Abschluss " + JSON.stringify(abschluss));
+    assert.equal(lead.done, true); assert.equal(lead.capi.sent, false); assert.equal(lead.capi.note, "keine Zustimmung beim Abschluss");
+  }
 });
 
 test("Express ohne Zustimmung und mit META_CAPI_ALWAYS=true: trotzdem keine Meldung (die Einstellung wirkt nicht mehr)", async () => {
@@ -159,7 +175,7 @@ test("Express, zweiter Versuch mit anderer Wahl (Zahlung abgebrochen, Cookie-Wah
     assert.equal((await express(req("/api/stripe/express", sub(erst)))).status, 200, "erster Versuch");
     assert.equal((await express(req("/api/stripe/express", sub(dann)))).status, 200, "zweiter Versuch");
     assert.equal((await store.getCheckoutLead(t)).card.consent, dann);
-    await express(req("/api/stripe/express", { action: "complete", token: t }));
+    await express(req("/api/stripe/express", { action: "complete", token: t, consent: "accepted" }));
     assert.equal(meta.length, erwartet, `erst ${erst}, dann ${dann}`);
   }
 });
@@ -184,30 +200,40 @@ test("Karte: die Wahl beim Absenden wird gespeichert (card.consent oder consent 
   assert.equal(meta.length, 0, "vor der Zahlung meldet niemand etwas");
 });
 
-test("Karte nach der Zahlung (Webhook): Meta nur mit Zustimmung", async () => {
+test("Karte nach der Zahlung (Webhook, ohne Wahl beim Abschluss): nie eine Meldung an Meta, Vertrag und Willkommensmail ja", async () => {
   reset();
   let l = await kartenKauf(tok("k6"), { consent: "denied" });
-  let r = await completeMembership(l, { sessionId: "cs_attrappe_k6" });
+  let r = await completeMembership(l, { sessionId: "cs_attrappe_k6" }, { userAgent: "stripe-webhook" });
   assert.equal(r.ok, true); assert.equal(meta.length, 0);
   assert.equal((await store.getCheckoutLead(tok("k6"))).capi.note, "keine Cookie-Zustimmung");
 
   l = await kartenKauf(tok("k7"), { consent: "accepted", fbp: "fb.1.1700000000000.3333", fbc: "fb.1.1700000000000.KarteKlick" });
-  r = await completeMembership(l, { sessionId: "cs_attrappe_k7" });
-  assert.equal(r.ok, true); assert.equal(meta.length, 1);
-  assert.equal(meta[0].data[0].custom_data.value, 75); assert.equal(meta[0].data[0].custom_data.content_name, "SKILL");
-  assert.equal(meta[0].data[0].user_data.fbp, "fb.1.1700000000000.3333");
-  assert.equal(meta[0].data[0].user_data.fbc, "fb.1.1700000000000.KarteKlick", "Klick-Kennung fbc aus den Vertragsdaten");
+  r = await completeMembership(l, { sessionId: "cs_attrappe_k7" }, { userAgent: "stripe-webhook" });
+  assert.equal(r.ok, true); assert.equal(meta.length, 0, "Zustimmung beim Absenden reicht nicht, beim Abschluss fehlt die Wahl");
   const k7 = await store.getCheckoutLead(tok("k7"));
-  assert.equal(k7.capi.sent, true, "Vermerk gespeichert"); assert.equal(k7.done, true);
+  assert.equal(k7.capi.sent, false); assert.equal(k7.capi.note, "keine Zustimmung beim Abschluss", "Vermerk gespeichert"); assert.equal(k7.done, true);
   assert.ok(k7.welcome && k7.welcome.pendingSince, "Stand der Willkommensmail gespeichert (checkout-reminder holt sie sonst nie nach)");
   assert.ok(k7.welcome.skipped || k7.welcome.sentAt, "Ergebnis der Willkommensmail gespeichert (sonst schickte checkout-reminder sie noch einmal)");
+});
+
+test("Karte mit Zustimmung beim Absenden und beim Abschluss: genau ein Purchase, event_id aus dem Checkout-Schlüssel, fbp und fbc aus den Vertragsdaten", async () => {
+  reset();
+  const l = await kartenKauf(tok("k9"), { consent: "accepted", fbp: "fb.1.1700000000000.3333", fbc: "fb.1.1700000000000.KarteKlick" });
+  const r = await completeMembership(l, { sessionId: "cs_attrappe_k9" }, { consent: "accepted", userAgent: "node-test" });
+  assert.equal(r.ok, true); assert.equal(meta.length, 1);
+  const ev = meta[0].data[0];
+  assert.equal(ev.event_id, kennung(tok("k9"))); assert.notEqual(ev.event_id, kennung(r.contractId), "nie aus der Vertragsnummer");
+  assert.equal(ev.custom_data.value, 75); assert.equal(ev.custom_data.content_name, "SKILL");
+  assert.equal(ev.user_data.fbp, "fb.1.1700000000000.3333");
+  assert.equal(ev.user_data.fbc, "fb.1.1700000000000.KarteKlick", "Klick-Kennung fbc aus den Vertragsdaten");
+  assert.equal((await store.getCheckoutLead(tok("k9"))).capi.sent, true, "Vermerk gespeichert");
 });
 
 test("Alter Kartendatensatz ohne Feld consent (vor dieser Änderung gespeichert): keine Meldung an Meta", async () => {
   reset();
   const l = await kartenKauf(tok("k8"), { consent: "accepted" });
   delete l.card.consent; await store.saveCheckoutLead(l);
-  const r = await completeMembership(await store.getCheckoutLead(tok("k8")), { sessionId: "cs_attrappe_k8" });
+  const r = await completeMembership(await store.getCheckoutLead(tok("k8")), { sessionId: "cs_attrappe_k8" }, { consent: "accepted" });
   assert.equal(r.ok, true); assert.equal(meta.length, 0);
   assert.equal((await store.getCheckoutLead(tok("k8"))).capi.note, "keine Cookie-Zustimmung");
 });
@@ -228,14 +254,15 @@ const sha256 = (v) => createHash("sha256").update(v).digest("hex");
    der 0, Ort klein ohne Leerzeichen), dann SHA-256 */
 const ERWARTET = { em: "mara.beispiel@example.org", ph: "491701234567", fn: "mara", ln: "beispiel", zp: "50667", ct: "köln", country: "de" };
 
-test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id aus der Vertragsnummer (pseudonym), Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
+test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id aus dem Checkout-Schlüssel (pseudonym), Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
   reset();
   const { cid, res, lead } = await sepaKauf(tok("s1"), "accepted", { fbc: "fb.1.1700000000000.AbCdEfKlick" });
   assert.equal(res.capi, true);
   assert.equal(meta.length, 1);
   const ev = meta[0].data[0];
-  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, kennung(cid));
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, kennung(tok("s1"))); assert.notEqual(ev.event_id, kennung(cid), "nie aus der Vertragsnummer");
   assert.ok(!JSON.stringify(meta[0]).includes(cid), "Vertragsnummer nicht im Klartext");
+  assert.ok(!JSON.stringify(meta[0]).includes(tok("s1")), "Checkout-Schlüssel nicht im Klartext");
   assert.equal(ev.custom_data.value, 75); assert.equal(ev.custom_data.content_name, "SKILL");
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.2222");
   assert.equal(ev.user_data.fbc, "fb.1.1700000000000.AbCdEfKlick", "Klick-Kennung fbc wie im Abschluss-Aufruf");

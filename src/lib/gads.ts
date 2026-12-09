@@ -1,4 +1,7 @@
 /* Google Ads Conversion-Messung mit Consent Mode v2 im Basis-Modus: Das Google Tag lädt erst nach "Marketing akzeptieren".
+   DERZEIT AUS (GADS_BANNERSTAND unten leer): Eingeschaltet wird es zusammen mit einem Bannertext und einem Abschnitt in der
+   Datenschutzerklärung, die Google Ads nennen. Bis dahin lädt das Tag nie, auch nicht mit Zustimmung, und weder Conversion noch Ereignis geht
+   an Google. Alles Weitere beschreibt, wie es danach läuft.
    Ohne Zustimmung (keine Wahl oder "Nur notwendige") gibt es kein Skript von googletagmanager.com, keinen gtag-Befehl und keine Anfrage an
    Google, auf jeder Seite, auch beim Seitenwechsel in der App und im Testmodus. Mit Zustimmung (Klick im Banner, gespeichert beim Laden, aus
    einem anderen Tab oder nach der Rückkehr aus dem Zurück-Speicher, beides über CONSENT_EVENT aus src/lib/pixel.ts) lädt es genau einmal: erst
@@ -29,6 +32,7 @@
    es gibt keine Conversion. Wird ein Tab mit geladenem Tag zum Studio-Gerät (TRACKING_OFF_EVENT), stoppt es wie beim Widerruf. Ohne
    Zustimmung wird das Studio-Kennzeichen dafür nicht gelesen, das Tag lädt dann ohnehin nicht. */
 import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
+import { consentVersion } from "./oaiq";
 import { testModeActive, testModeSilent } from "./testmode";
 import { addressClean } from "./urlSecrets";
 import { normEmail, normPhone } from "./userdata";
@@ -59,7 +63,19 @@ export const GADS_LABEL_PROBETRAINING = cleanLabel(import.meta.env.VITE_GADS_LAB
    Die Einstellung in Google Ads (Conversions, erweiterte Conversions) erst dann ebenfalls einschalten. */
 export const ENHANCED_CONVERSIONS: boolean = false;
 
+/* Stand des Bannertextes (CONSENT_VERSION in src/lib/oaiq.ts), der Google Ads nennt. Leer: keiner, das Tag bleibt aus.
+   Einschalten nur zusammen mit dem freigegebenen Bannertext, der Google Ads nennt (src/components/CookieConsent.tsx), und dem Abschnitt in der
+   Datenschutzerklärung (src/pages/Datenschutz.tsx), alles im selben Commit: CONSENT_VERSION in src/lib/oaiq.ts eins höher setzen und denselben
+   Wert hier eintragen. Dann gilt nur eine Zustimmung zu genau diesem Text, ältere laden das Tag nicht, und der Banner kommt dafür einmal neu
+   (gadsNeedsConsent). npm run test:messung prüft beides: aus, solange der Banner Google nicht nennt, und mit Wert nur zu diesem Stand. */
+export const GADS_BANNERSTAND: string = "";
+
 export function gadsConfigured() { return /^AW-\d+$/.test(GADS_ID) && !PLACEHOLDER.test(GADS_ID); }
+/** Zustimmung, die für Google gilt: "Marketing akzeptieren" zum Bannertext GADS_BANNERSTAND, und sie gilt hier (marketingAllowed: nicht im
+ *  Kassen-Tab, nicht auf dem Studio-Gerät). Solange GADS_BANNERSTAND leer ist, nie. */
+function gadsConsent() { return GADS_BANNERSTAND !== "" && consentVersion() === GADS_BANNERSTAND && marketingAllowed(); }
+/** Gespeicherte Zustimmung zu einem älteren Bannertext, Google eingeschaltet und eingerichtet: Banner noch einmal zeigen (CookieConsent). */
+export function gadsNeedsConsent() { return typeof window !== "undefined" && GADS_BANNERSTAND !== "" && gadsConfigured() && consent() === "accepted" && consentVersion() !== GADS_BANNERSTAND; }
 function labelConfigured() { return GADS_LABEL.length > 0 && !PLACEHOLDER.test(GADS_LABEL); }
 
 /* loaded: Tag in diesem Dokument geladen. stopped: danach widerrufen oder Studio-Gerät geworden, bis zum nächsten Laden kommt nichts mehr. */
@@ -68,17 +84,27 @@ let stopped = false;
 const GRANTED = { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "denied" } as const;
 const DENIED = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" } as const;
 
-/** Tag geladen, nicht gestoppt und die Zustimmung gilt hier (marketingAllowed: nicht im Kassen-Tab, nicht auf dem Studio-Gerät). Nur dann
- *  bekommt Google eigene Befehle, auch Klick-Ereignisse (src/lib/events.ts) und den WhatsApp-Knopf. */
-export function gadsLive() { return typeof window !== "undefined" && loaded && !stopped && !!window.gtag && marketingAllowed(); }
+/** Tag geladen, nicht gestoppt und die Zustimmung gilt hier (gadsConsent: zum Bannertext GADS_BANNERSTAND, nicht im Kassen-Tab, nicht auf
+ *  dem Studio-Gerät). Nur dann bekommt Google eigene Befehle, auch Klick-Ereignisse (src/lib/events.ts) und den WhatsApp-Knopf. */
+export function gadsLive() { return typeof window !== "undefined" && loaded && !stopped && !!window.gtag && gadsConsent(); }
+
+/* Seitenadresse für Google ohne die Klick-Kennungen anderer Plattformen (fbclid für Meta, oppref für OpenAI, msclkid, ttclid). gclid, wbraid,
+   gbraid und utm_* bleiben, Schlüssel und Codes sind schon heraus (addressClean). Vor jedem Befehl, der einen Treffer auslöst (config, event),
+   neu gesetzt, denn die Adresse ändert sich beim Seitenwechsel in der App. */
+const FOREIGN_CLICK_IDS = ["fbclid", "oppref", "msclkid", "ttclid"];
+export function gadsPageLocation(href: string = window.location.href): string {
+  try { const u = new URL(href); for (const k of FOREIGN_CLICK_IDS) u.searchParams.delete(k); u.hash = ""; return u.toString(); }
+  catch { return window.location.origin + window.location.pathname; }
+}
 
 /* Nur mit Zustimmung, nur mit geräumter Adresse (siehe oben) und höchstens einmal je Dokument. Standard denied vor allem anderen, dann sofort
    update granted: Google wertet so nur ab der Zustimmung, die hier schon vorliegt. analytics_storage bleibt denied (kein Google Analytics). */
 function loadGads() {
-  if (loaded || stopped || typeof window === "undefined" || !gadsConfigured() || !marketingAllowed() || !addressClean()) return;
+  if (loaded || stopped || typeof window === "undefined" || !gadsConfigured() || !gadsConsent() || !addressClean()) return;
   loaded = true;
   window.dataLayer = window.dataLayer || [];
-  window.gtag = function () { window.dataLayer!.push(arguments); };
+  const push = function (..._args: unknown[]) { window.dataLayer!.push(arguments); };
+  window.gtag = function () { if (arguments[0] === "config" || arguments[0] === "event") push("set", { page_location: gadsPageLocation() }); window.dataLayer!.push(arguments); };
   window.gtag("consent", "default", DENIED);
   window.gtag("consent", "update", GRANTED);
   window.gtag("js", new Date());
@@ -128,7 +154,7 @@ function sendPurchase(key: string, p: Purchase): "sent" | "never" | "later" {
  *  Doppelzählung bei Reload (Sperre siehe convMemo). Nur mit Zustimmung: sofort, wenn sie schon gilt, sonst beim Erteilen auf dieser Seite
  *  (siehe oben), höchstens einmal je transaction_id. Rückgabe zum Aufräumen (useEffect): Danach wartet der Kauf nicht mehr. */
 export function gadsPurchase(p: Purchase = {}): () => void {
-  if (typeof window === "undefined" || !gadsConfigured() || !labelConfigured()) return () => {};
+  if (typeof window === "undefined" || !GADS_BANNERSTAND || !gadsConfigured() || !labelConfigured()) return () => {};
   const key = "skill-gads-conv-" + (p.transactionId || "last");
   if (sendPurchase(key, p) !== "later") return () => {};
   const id = ++pendingSeq;
@@ -136,6 +162,11 @@ export function gadsPurchase(p: Purchase = {}): () => void {
   return () => { pending.delete(id); };
 }
 function flushPending() { for (const [id, x] of pending) if (sendPurchase(x.key, x.p) !== "later") pending.delete(id); }
+
+/** Tag an die gespeicherte Wahl anpassen, wenn sie für Google gilt (gadsConsent): laden und wartende Käufe melden. Nach jedem Klick im Banner
+ *  (CookieConsent, nach markConsentVersion: Erst dann steht der neue Bannertext-Stand im Speicher) und bei einem neuen Stand aus einem anderen
+ *  Tab oder nach der Rückkehr aus dem Zurück-Speicher (initGads). Widerruf und Studio-Gerät laufen über die Ereignisse in initGads. */
+export function syncGads() { if (typeof window !== "undefined" && gadsConsent()) { loadGads(); flushPending(); } }
 
 /** Conversion "Probetraining Anfrage" melden, direkt nach einem erfolgreichen Probetraining-Lead und nur mit Zustimmung in diesem Moment
  *  (gadsLive, siehe oben). Jeder Aufruf bekommt eine eigene transaction_id. Eine eigene Sperre im Browser gibt es nicht und braucht es nicht:
@@ -171,9 +202,12 @@ export function initGads() {
     /* Nur laden, wenn die Zustimmung auch gespeichert ist (oder bei gesperrtem Speicher im Arbeitsspeicher steht) und hier gilt
        (marketingAllowed liest consent() selbst). Doppelte Absicherung zum storage-Zuhörer in src/lib/pixel.ts, der nach der Rückkehr aus dem
        Zurück-Speicher alte Werte nachgeliefert bekommt. Kassen-Tab und Studio-Gerät: nie. */
-    if ((e as CustomEvent).detail === "accepted" && marketingAllowed()) { loadGads(); flushPending(); }
+    if ((e as CustomEvent).detail === "accepted" && marketingAllowed()) syncGads();
     else stopGads();
   });
+  /* Neuer Bannertext-Stand aus einem anderen Tab (storage-Ereignis nach dem der Wahl) und Rückkehr aus dem Zurück-Speicher */
+  window.addEventListener("storage", () => syncGads());
+  window.addEventListener("pageshow", (e) => { if ((e as PageTransitionEvent).persisted) syncGads(); });
   /* Widerruf, auch ein nachgeholter (syncStored in src/lib/pixel.ts), selbst wenn schon wieder eine neue Zustimmung im Speicher steht */
   window.addEventListener(REVOKE_EVENT, stopGads);
   /* Browser ist eben Studio-Gerät geworden (/vor-ort in einem anderen Tab) oder kommt als solches aus dem Zurück-Speicher (src/lib/pixel.ts) */

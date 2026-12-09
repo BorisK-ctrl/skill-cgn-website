@@ -1,8 +1,9 @@
-/* Test Weihnachtsgutschein und Meta Conversions API: Der Webhook meldet einen bezahlten Gutschein nur dann an Meta, wenn beim Bestellen
-   "Marketing akzeptieren" gewählt war (gleiche Regel wie checkout-lead.mts, META_CAPI_ALWAYS wirkt nicht), nie bei einem Kauf am
-   Studio-iPad (src/lib/studio.ts). Black Month (Payment Link ohne Cookie-Wahl) nie. Eine Einlösung während der
-   Mails oder während der Meldung an Meta bleibt erhalten, der Webhook schreibt nur ohne Zwischenänderung (patchGift) und wartet höchstens
-   etwa 2,5 s auf eine laufende Einlösung. Ohne Netz: graph.facebook.com, Stripe und Resend nachgebildet, Magicline im
+/* Test Weihnachtsgutschein und Meta Conversions API: Der Webhook meldet nichts an Meta. Einen bezahlten Gutschein meldet erst die Bestätigung
+   der Dankeseite (POST /api/gift/purchase, gift.mts), und nur, wenn die Cookie-Wahl beim Bestellen und auf der Dankeseite "Marketing
+   akzeptieren" ist (META_CAPI_ALWAYS wirkt nicht), nur mit der Stripe-Sitzung des Gutscheins, nie bei einem Kauf am Studio-iPad
+   (src/lib/studio.ts), höchstens einmal. Black Month (Payment Link ohne Cookie-Wahl) nie. Eine Einlösung während der Mails oder während der
+   Meldung an Meta bleibt erhalten, Webhook und Bestätigung schreiben nur ohne Zwischenänderung (patchGift) und warten höchstens etwa 2,5 s
+   auf eine laufende Einlösung. Ohne Netz: graph.facebook.com, Stripe und Resend nachgebildet, Magicline im
    Trockenlauf. Netlify Blobs als Speicher im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz als JSON ablegt: Jedes Lesen liefert
    eine eigene Kopie, ein vergessenes Speichern fällt also auf. Token erfunden, erfundene Testpersonen. Eigener Prozess, weil
    lib/meta-capi.ts das Token beim Import liest. Aufruf: npm run test:gutschein */
@@ -72,11 +73,18 @@ async function buy(n, cookies, extra = {}) {
   return { code, before, after: await store.getGift(code) };
 }
 const redeem = (code, who, ip) => post("/api/gift/redeem", { code, firstName: who, lastName: "Test", email: `${who.toLowerCase()}@example.com`, phone: "0151 12345678", consent: true }, ip);
+/** Dankeseite bestätigt den Kauf mit ihrer Cookie-Wahl in diesem Moment (src/pages/WeihnachtenDanke.tsx). */
+const confirm = (n, code, consent, session = `cs_test_meta_${n}`) => post("/api/gift/purchase", { code, session, ...(consent === undefined ? {} : { consent }) }, `8.8.${n}.1`);
+const WAIT = "wartet auf die Dankeseite";
 
-test("Mit Zustimmung: Kauf geht genau einmal an Meta, Kontaktdaten nur gehasht, Ergebnis im gespeicherten Datensatz", async () => {
+test("Mit Zustimmung beim Bestellen und auf der Dankeseite: Kauf geht genau einmal an Meta, Kontaktdaten nur gehasht, Ergebnis im Datensatz", async () => {
   const n0 = meta.length;
-  const { code, before, after } = await buy(1, "accepted");
+  const { code, before, after: paid } = await buy(1, "accepted");
   assert.equal(before.cookieConsent, "accepted"); assert.equal(before.studio, undefined);
+  assert.equal(meta.length, n0, "der Webhook meldet nichts");
+  assert.equal(paid.capi?.sent, false); assert.equal(paid.capi?.note, WAIT);
+  const r = await confirm(1, code, "accepted");
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { ok: true }, "Antwort ohne Angaben zum Gutschein");
   assert.equal(meta.length, n0 + 1);
   const ev = meta.at(-1).body.data[0];
   /* event_id: pseudonyme Kennung aus der Stripe-Sitzung (eventIdFor, im Browser trackerId auf /weihnachten/danke), nicht die Sitzung selbst */
@@ -89,12 +97,42 @@ test("Mit Zustimmung: Kauf geht genau einmal an Meta, Kontaktdaten nur gehasht, 
   for (const plain of ["kaeufer1@example.com", "kaeufer1", "151 00000000", "15100000000", "tom test", "\"tom\"", "\"test\""]) assert.ok(!raw.includes(plain), "Klartext in der Meldung: " + plain);
   assert.equal(ev.event_source_url, "https://skill-studios.com/weihnachten/danke", "Adresse ohne Gutscheincode und Sitzung");
   assert.ok(!raw.includes(code.toLowerCase()), "Gutscheincode in der Meldung an Meta");
+  assert.equal((await confirm(1, code, "accepted")).status, 200);
+  assert.equal(meta.length, n0 + 1, "zweite Bestätigung meldet nicht noch einmal");
+  const after = await store.getGift(code);
   assert.equal(after.status, "paid"); assert.equal(after.capi?.sent, true); assert.ok(after.mails?.buyer && after.mails.buyer !== "failed", "Mail an den Käufer nicht vermerkt");
+});
+test("Widerruf zwischen Bestellen und Dankeseite: nichts an Meta", async () => {
+  const n0 = meta.length;
+  const { code, after } = await buy(12, "accepted");
+  assert.equal(after.capi?.note, WAIT);
+  for (const c of ["denied", undefined, null, "ja", true]) { const r = await confirm(12, code, c); assert.equal(r.status, 200, String(c)); assert.deepEqual(await r.json(), { ok: true }); }
+  assert.equal(meta.length, n0, "Meta darf nichts bekommen");
+  assert.equal((await store.getGift(code)).capi?.note, WAIT, "Vermerk unverändert");
+});
+test("Bestätigung nur mit der Stripe-Sitzung des Gutscheins, nur bezahlt, nur bis 24 Stunden nach der Zahlung", async () => {
+  const n0 = meta.length;
+  const code = await order(13, "accepted");
+  assert.equal((await confirm(13, code, "accepted")).status, 200, "unbezahlt");
+  assert.equal(meta.length, n0, "unbezahlt: nichts an Meta");
+  await stripeEvent(paidSession(13, code), "evt_meta_13");
+  const other = (await buy(14, "accepted")).code;
+  assert.equal((await confirm(13, code, "accepted", "cs_test_meta_14")).status, 200, "Sitzung eines anderen Gutscheins");
+  assert.equal((await confirm(13, other, "accepted", "cs_test_meta_13")).status, 200, "Code eines anderen Gutscheins");
+  assert.equal(meta.length, n0, "fremde Sitzung: nichts an Meta");
+  for (const session of ["", "kaputt", "cs_", "cs_test_meta_13?x=1"]) assert.equal((await confirm(13, code, "accepted", session)).status, 400, session);
+  assert.equal((await post("/api/gift/purchase", { code: "", session: "cs_test_meta_13", consent: "accepted" }, "8.8.13.2")).status, 400);
+  await store.patchGift(other, g => { g.paidAt = new Date(Date.now() - 25 * 3600000).toISOString(); });
+  assert.equal((await confirm(14, other, "accepted")).status, 200);
+  assert.equal(meta.length, n0, "zu spät: nichts an Meta");
+  assert.equal((await confirm(13, code, "accepted")).status, 200);
+  assert.equal(meta.length, n0 + 1, "eigene Sitzung, bezahlt: gemeldet");
 });
 test("Nur notwendige: nichts an Meta, Grund im gespeicherten Datensatz, Mails wie immer", async () => {
   const n0 = meta.length; mails.length = 0;
-  const { before, after } = await buy(2, "denied");
+  const { code, before, after } = await buy(2, "denied");
   assert.equal(before.cookieConsent, "denied");
+  assert.equal((await confirm(2, code, "accepted")).status, 200, "Zustimmung erst auf der Dankeseite");
   assert.equal(meta.length, n0, "Meta darf nichts bekommen");
   assert.equal(after.status, "paid"); assert.equal(after.capi?.sent, false); assert.equal(after.capi?.note, "keine Cookie-Zustimmung");
   assert.ok(mails.some(m => [].concat(m.to).includes("kaeufer2@example.com")), "Mail an den Käufer fehlt");
@@ -104,6 +142,7 @@ test("Ohne Angabe (Seite noch im alten Stand geladen) oder unbekannter Wert: nic
   const n0 = meta.length;
   const a = await buy(3, undefined); const b = await buy(4, "ja");
   assert.equal(a.before.cookieConsent, undefined); assert.equal(b.before.cookieConsent, undefined);
+  await confirm(3, a.code, "accepted"); await confirm(4, b.code, "accepted");
   assert.equal(meta.length, n0);
   assert.equal(a.after.capi?.sent, false); assert.equal(b.after.capi?.sent, false);
 });
@@ -112,30 +151,65 @@ test("Studio-iPad: gespeicherte Zustimmung des Geräts zählt nicht, nichts an M
   const a = await buy(5, "accepted", { studio: true });
   assert.equal(a.before.studio, true); assert.equal(a.before.cookieConsent, "denied");
   assert.equal(a.after.capi?.sent, false); assert.equal(a.after.capi?.note, "Kauf am Studio-iPad");
+  await confirm(5, a.code, "accepted");
   process.env.META_CAPI_ALWAYS = "true";
-  try { await buy(6, "accepted", { studio: true }); } finally { delete process.env.META_CAPI_ALWAYS; }
+  try { const b = await buy(6, "accepted", { studio: true }); await confirm(6, b.code, "accepted"); } finally { delete process.env.META_CAPI_ALWAYS; }
   assert.equal(meta.length, n0, "Meta darf nichts bekommen");
   const c = await buy(7, "accepted", { studio: "ja" });
   assert.equal(c.before.studio, undefined, "nur true zählt als Studio-iPad");
+  await confirm(7, c.code, "accepted");
   assert.equal(meta.length, n0 + 1);
 });
 test("META_CAPI_ALWAYS=true wirkt nicht: ohne Zustimmung nichts an Meta", async () => {
   const n0 = meta.length;
   process.env.META_CAPI_ALWAYS = "true";
   let a;
-  try { a = await buy(8, "denied"); } finally { delete process.env.META_CAPI_ALWAYS; }
+  try { a = await buy(8, "denied"); await confirm(8, a.code, "accepted"); await confirm(8, a.code, "denied"); } finally { delete process.env.META_CAPI_ALWAYS; }
   assert.equal(meta.length, n0, "Meta darf nichts bekommen");
   assert.equal(a.after.capi?.sent, false); assert.equal(a.after.capi?.note, "keine Cookie-Zustimmung");
 });
 test("Doppelter Webhook: kein zweites Ereignis an Meta", async () => {
-  const { code } = await buy(9, "accepted"); const n0 = meta.length;
+  const { code } = await buy(9, "accepted"); await confirm(9, code, "accepted"); const n0 = meta.length;
   const again = await (await stripeEvent({ id: "cs_test_meta_9", mode: "payment", payment_status: "paid", amount_total: 3900, metadata: { purchase_type: "gift", gift_code: code } }, "evt_meta_9b")).json();
   assert.equal(again.gift?.note, "schon verarbeitet"); assert.equal(meta.length, n0);
+  assert.equal((await store.getGift(code)).capi?.sent, true, "Ergebnis der Meldung bleibt");
+});
+test("Zwei Bestätigungen gleichzeitig (zweiter Tab, Wiederholung): genau eine Meldung", async () => {
+  const { code } = await buy(16, "accepted"); const n0 = meta.length;
+  const rs = await Promise.all([confirm(16, code, "accepted"), confirm(16, code, "accepted"), confirm(16, code, "accepted")]);
+  assert.ok(rs.every(r => r.status === 200 || r.status === 409), rs.map(r => r.status).join(","));
+  assert.equal(meta.length, n0 + 1);
+  assert.equal((await store.getGift(code)).capi?.sent, true);
+});
+test("Zweite Bestätigung, während die erste Meldung an Meta noch läuft: keine zweite Meldung (Vormerkung im Datensatz)", async () => {
+  const { code } = await buy(18, "accepted"); const n0 = meta.length; let second = null;
+  ctl.onMeta = async () => { ctl.onMeta = null; second = (await confirm(18, code, "accepted")).status; };
+  try { assert.equal((await confirm(18, code, "accepted")).status, 200); } finally { ctl.onMeta = null; }
+  assert.equal(second, 200, "zweite Bestätigung antwortet, meldet aber nichts");
+  assert.equal(meta.length, n0 + 1);
+  assert.equal((await store.getGift(code)).capi?.sent, true);
+});
+test("Bestätigung während der Mails nach der Zahlung: gemeldet, der Webhook überschreibt das Ergebnis nicht", async () => {
+  const code = await order(17, "accepted"); const n0 = meta.length; let status = null;
+  ctl.onMail = async () => { ctl.onMail = null; status = (await confirm(17, code, "accepted")).status; };
+  try { assert.equal((await stripeEvent(paidSession(17, code), "evt_meta_17")).status, 200); } finally { ctl.onMail = null; }
+  assert.equal(status, 200); assert.equal(meta.length, n0 + 1);
+  const g = await store.getGift(code);
+  assert.equal(g.capi?.sent, true, "Vermerk des Webhooks über dem Ergebnis"); assert.ok(g.mails?.buyer && g.mails?.staff, "Mail-Vermerke fehlen");
+});
+test("Einlösung hält die Sperre: Bestätigung wartet höchstens etwa 2,5 s, meldet dann nichts (409), danach genau einmal", async () => {
+  const { code } = await buy(15, "accepted"); const n0 = meta.length;
+  const key = "gift-redeem/" + code; const lock = await store.acquireLock(key, 60000); assert.ok(lock);
+  const t0 = Date.now(); let r;
+  try { r = await confirm(15, code, "accepted"); } finally { await store.releaseLock(key, lock); }
+  const ms = Date.now() - t0;
+  assert.equal(r.status, 409); assert.ok(ms >= 2000 && ms < 3500, `${ms} ms`); assert.equal(meta.length, n0);
+  assert.equal((await confirm(15, code, "accepted")).status, 200); assert.equal(meta.length, n0 + 1);
 });
 test("Einlösung, während die Meldung an Meta läuft: bleibt eingelöst, keine zweite Einlösung", async () => {
-  const code = await order(10, "accepted"); let first = null;
+  const { code } = await buy(10, "accepted"); let first = null;
   ctl.onMeta = async () => { ctl.onMeta = null; first = (await redeem(code, "Lena", "9.9.9.1")).status; };
-  const w = await stripeEvent(paidSession(10, code), "evt_meta_10"); assert.equal(w.status, 200);
+  try { assert.equal((await confirm(10, code, "accepted")).status, 200); } finally { ctl.onMeta = null; }
   assert.equal(first, 200, "erste Einlösung");
   const g = await store.getGift(code);
   assert.equal(g.status, "redeemed"); assert.equal(g.redeemer?.firstName, "Lena"); assert.ok(g.redeemedAt);
@@ -178,8 +252,12 @@ test("Einlösung hält die Sperre länger: Webhook wartet höchstens etwa 2,5 s 
   assert.ok(ms >= 2000 && ms < 3500, `Webhook ${ms} ms: wartet auf die Einlösung, beide Speicherungen teilen die Frist`);
   const g = await store.getGift(code);
   assert.equal(g.status, "redeemed"); assert.equal(g.redeemer?.firstName, "Lena");
-  assert.ok(g.mails?.buyer && g.mails?.staff, "Mail-Vermerke fehlen"); assert.equal(g.capi?.sent, true, "Ergebnis der Meldung fehlt");
+  assert.ok(g.mails?.buyer && g.mails?.staff, "Mail-Vermerke fehlen"); assert.equal(g.capi?.note, WAIT, "Vermerk des Webhooks fehlt");
   await store.releaseLock(key, lock);
+  const n0 = meta.length;
+  assert.equal((await confirm(21, code, "accepted")).status, 200); assert.equal(meta.length, n0 + 1);
+  const h = await store.getGift(code);
+  assert.equal(h.status, "redeemed", "Einlösung überschrieben"); assert.equal(h.redeemer?.firstName, "Lena"); assert.equal(h.capi?.sent, true);
 });
 test("Webhook nach Ablauf der Frist ohne Sperre: eine Einlösung genau zwischen seinem Lesen und Schreiben bleibt erhalten", async () => {
   const code = await order(22, "accepted");
@@ -199,7 +277,7 @@ test("Webhook nach Ablauf der Frist ohne Sperre: eine Einlösung genau zwischen 
   assert.ok(injected, "Einlösung wurde nicht zwischen Lesen und Schreiben eingeschoben");
   const g = await store.getGift(code);
   assert.equal(g.status, "redeemed", "Einlösung überschrieben, der Gutschein wäre ein zweites Mal einlösbar"); assert.equal(g.redeemer?.firstName, "Lena"); assert.equal(g.magicline, "DRY-RUN");
-  assert.ok(g.mails?.buyer && g.mails?.staff, "Mail-Vermerke des Webhooks fehlen"); assert.equal(g.capi?.sent, true, "Ergebnis der Meldung fehlt");
+  assert.ok(g.mails?.buyer && g.mails?.staff, "Mail-Vermerke des Webhooks fehlen"); assert.equal(g.capi?.note, WAIT, "Vermerk des Webhooks fehlt");
   assert.equal((await redeem(code, "Mallory", "9.9.9.5")).status, 409, "zweite Einlösung muss scheitern");
 });
 test("Black Month (Payment Link ohne Cookie-Wahl, Aktion beendet): nichts an Meta, auch nicht mit META_CAPI_ALWAYS=true", async () => {

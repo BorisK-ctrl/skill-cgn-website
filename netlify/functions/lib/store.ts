@@ -217,8 +217,9 @@ export interface GiftRecord {
   code: string; tier: "39" | "75"; amount: number; recipientName: string; dedication: string; fromName: string;
   delivery: "self" | "recipient" | "theke"; recipientEmail?: string; sendDate?: string; // sendDate JJJJ-MM-TT, Versand 8 Uhr Berliner Zeit
   status: "pending" | "paid" | "redeemed"; createdAt: string; utm?: string;
-  /* Cookie-Wahl beim Bestellen (Seite /weihnachten). Nur mit "accepted" meldet der Webhook den Kauf an Meta (wie checkout-lead.mts), nie bei
-     studio (Kauf am Studio-iPad, src/lib/studio.ts). capi: Ergebnis der Meldung oder der Grund, warum nichts gemeldet wurde. */
+  /* Cookie-Wahl beim Bestellen (Seite /weihnachten). Nur mit "accepted" hier und auf der Dankeseite meldet gift.mts (/api/gift/purchase) den
+     Kauf an Meta, nie bei studio (Kauf am Studio-iPad, src/lib/studio.ts). capi: Ergebnis der Meldung oder der Grund, warum (noch) nichts
+     gemeldet wurde ("wird gemeldet": vorgemerkt, gift.mts). */
   cookieConsent?: "accepted" | "denied"; studio?: boolean; capi?: { at: string; sent: boolean; note?: string };
   sessionId?: string; paidAt?: string; buyerEmail?: string; buyerName?: string; buyerPhone?: string;
   mails?: { buyer?: string; recipient?: string; staff?: string; redeemedBuyer?: string; redeemedStaff?: string; redeemedRecipient?: string };

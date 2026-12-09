@@ -2,8 +2,9 @@
  * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout gibt die Vertragsnummer mit handOver weiter, linkValue("vertrag"),
  * src/lib/urlSecrets.ts, nicht über die Adresse).
  * Kauf-Event genau hier, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion "Kauf" (src/lib/gads.ts)
- * und Meta Purchase (value 29, EUR, content_name "ONLY GYM 29"). Beide mit der pseudonymen Kennung aus der Vertragsnummer (trackerId,
- * src/lib/trackerId.ts), je Vertrag nur einmal (sessionStorage), Dedup mit der Conversions API aus checkout-lead.
+ * und Meta Purchase (value 29, EUR, content_name "ONLY GYM 29"). Beide mit der pseudonymen Kennung aus dem Checkout-Schlüssel des
+ * Abschlusses (purchaseId, src/lib/trackerId.ts, nie aus der Vertragsnummer), je Vertrag nur einmal (sessionStorage), Dedup mit der
+ * Conversions API aus checkout-lead. Ohne Schlüssel (Vertragsnummer nur aus dem Link) keine Kennung: Meta ohne eventID, Google ohne Conversion.
  * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
  * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
  */
@@ -18,7 +19,7 @@ import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { BLACK_WEEK } from "@/lib/blackweek";
 import { linkValue } from "@/lib/urlSecrets";
-import { trackerId } from "@/lib/trackerId";
+import { purchaseId } from "@/lib/trackerId";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
@@ -40,8 +41,8 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
 
   useEffect(() => {
     if (!c) return;
-    const eid = trackerId(c.cid);
-    const stopGads = gadsPurchase({ value: c.price, currency: "EUR", transactionId: eid });
+    const eid = purchaseId(c.t);
+    const stopGads = eid ? gadsPurchase({ value: c.price, currency: "EUR", transactionId: eid }) : () => {};
     let fired = false;
     const fire = () => {
       if (fired || !marketingAllowed()) return; fired = true;
@@ -49,7 +50,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
       try { if (sessionStorage.getItem(key)) return; } catch {}
       let tries = 0;
       const send = () => {
-        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, { eventID: eid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
         else if (++tries < 20) setTimeout(send, 300);
       };
       send();

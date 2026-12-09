@@ -1,6 +1,7 @@
 /* Meta Conversions API: Purchase serverseitig an den Datensatz melden, sobald Magicline den Vertrag bestätigt hat.
-   Dedupliziert mit dem Browser-Event über dieselbe event_id: pseudonyme Kennung aus Vertragsnummer oder Stripe-Sitzung (eventIdFor, im Browser
-   trackerId in src/lib/trackerId.ts), nie die Nummer selbst. Kontaktdaten werden SHA-256-gehasht.
+   Dedupliziert mit dem Browser-Event über dieselbe event_id: pseudonyme Kennung aus einem langen Zufallswert, dem Checkout-Schlüssel des
+   Abschlusses oder der Stripe-Sitzung (eventIdFor, im Browser purchaseId und trackerId in src/lib/trackerId.ts), nie aus Vertragsnummer oder
+   Gutscheincode (kurz, ließen sich zurückrechnen) und nie der Wert selbst. Kontaktdaten werden SHA-256-gehasht.
    Sendet nur, wenn META_CAPI_TOKEN gesetzt ist (Netlify-Umgebungsvariable). META_CAPI_TEST_CODE → Test-Ereignisse im Events Manager. */
 import { createHash } from "node:crypto";
 
@@ -17,18 +18,18 @@ function normPhone(p: string) {
 }
 
 /* Nur Herkunft und Pfad der Seite an Meta: Die Adresse kann einen Schlüssel enthalten (?resume= aus der Erinnerungsmail öffnet die Angaben aus
-   Schritt 1), für die Zuordnung braucht Meta nur die Seite. Codes im Pfad (Startmonat-Link /s/<vorname-nummer>, Gutschein /gutschein/<code>)
-   ebenso wenig: dafür die Seite ohne Code wie im Browser (src/lib/urlSecrets.ts). */
+   Schritt 1), für die Zuordnung braucht Meta nur die Seite. Codes im Pfad (Startmonat-Link /s/<vorname-nummer>, Gutschein /gutschein/<code>,
+   auch mit weiteren Abschnitten dahinter und in jeder Schreibweise) ebenso wenig: dafür die Seite ohne Code wie im Browser (src/lib/urlSecrets.ts). */
 export function pageUrl(u: string): string {
   try {
     const x = new URL(u);
     if (x.protocol !== "https:" && x.protocol !== "http:") return "https://skill-studios.com/";
-    return x.origin + x.pathname.replace(/^\/s\/[^/]+\/?$/, "/startmonat").replace(/^\/gutschein\/[^/]+\/?$/, "/gutschein");
+    return x.origin + x.pathname.replace(/^\/s\/+[^/]+(?:\/.*)?$/i, "/startmonat").replace(/^\/gutschein\/+[^/]+(?:\/.*)?$/i, "/gutschein");
   } catch { return "https://skill-studios.com/"; }
 }
 
-/** event_id für Meta aus Vertragsnummer oder Stripe-Sitzung: pseudonym, gleiche Formel wie trackerId in src/lib/trackerId.ts (Browser), damit
- *  Meta Browser- und Server-Event desselben Kaufs weiter zusammenführt. npm run test:adresse vergleicht beide. */
+/** event_id für Meta aus Checkout-Schlüssel oder Stripe-Sitzung: pseudonym, gleiche Formel wie trackerId in src/lib/trackerId.ts (Browser),
+ *  damit Meta Browser- und Server-Event desselben Kaufs weiter zusammenführt. npm run test:adresse vergleicht beide. */
 export const eventIdFor = (raw: string): string => (raw ? "e_" + sha("skill-cgn:" + raw).slice(0, 32) : raw);
 
 export interface CapiPurchase {

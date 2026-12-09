@@ -148,6 +148,7 @@ if (typeof window !== "undefined") {
  *  hat, gehört zum Kunden in diesem Tab (seine Anfrage behält ihre Quelle), gespeichert wird davon nichts mehr (marketingAllowed). */
 export function studioStop() {
   if (typeof window === "undefined" || consent() !== "accepted" || !trackingOff()) return;
+  dropQueuedEvents();
   try { window.fbq?.("consent", "revoke"); } catch {}
   try { localStorage.removeItem("skill-click-ids"); } catch {}
   try { for (const k of SESSION_KEYS) sessionStorage.removeItem(k); } catch {}
@@ -166,11 +167,23 @@ export function studioStop() {
  *  (skill-click-ids), bleiben deshalb liegen, bis der Besucher zustimmt oder seine Browserdaten löscht. Gelesen werden sie nur mit Zustimmung. */
 function revokeMarketing() {
   revokeSeen = Date.now();
+  dropQueuedEvents();
   try { window.fbq?.("consent", "revoke"); } catch {}
   try { localStorage.removeItem("skill-click-ids"); } catch {}
   try { for (const k of SESSION_KEYS) sessionStorage.removeItem(k); } catch {}
   try { dropCookies(adCookie); } catch {}
   window.dispatchEvent(new Event(REVOKE_EVENT));
+}
+/* Widerruf oder Studio-Gerät, bevor fbevents.js geladen ist: Bis dahin sammelt das Snippet jeden Befehl in fbq.queue, das Skript arbeitet sie
+   beim Laden der Reihe nach ab, also den PageView noch vor dem consent revoke. Deshalb Ereignisse (track, trackCustom, trackSingle...) aus
+   der Warteschlange nehmen. set und init bleiben, damit eine erneute Zustimmung im selben Tab (consent grant in loadPixel) wieder messen kann. */
+function dropQueuedEvents() {
+  try {
+    const f = window.fbq as unknown as { callMethod?: unknown; queue?: ArrayLike<unknown>[] } | undefined;
+    if (!f || f.callMethod || !Array.isArray(f.queue)) return;
+    const keep = f.queue.filter(a => !/^track/.test(String(a[0])));
+    f.queue.splice(0, f.queue.length, ...keep);
+  } catch {}
 }
 /* Werbe-Cookies können auf der Hauptdomain (.skill-studios.com, so setzen es Google und Meta) oder nur auf dem Host stehen, deshalb mit und
    ohne domain löschen */

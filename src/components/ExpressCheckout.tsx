@@ -22,7 +22,7 @@ import { contractStart, startsAtConclusion, utmSource, MINOR_TEXT, MinorNotice }
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
 /* Meta-Kennungen für die Conversions API nur mit Cookie-Zustimmung lesen und mitschicken (§ 25 TDDDG), auf Studio-Geräten nie (marketingAllowed,
    consentForServer in src/lib/pixel.ts). Auch der Server meldet den Kauf nur mit Zustimmung an Meta (netlify/functions/checkout-lead.mts beim
-   SEPA-Abschluss, lib/membership.ts bei Karte und Express), ohne Ausnahme. */
+   SEPA-Abschluss, lib/membership.ts bei Express mit der Wahl beim Bestellen und beim Abschluss), ohne Ausnahme. */
 const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 const newToken = () => { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(24))) s += a[x % a.length]; return s; };
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
@@ -151,8 +151,9 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           confirmed = true;
           const { error } = await stripe.confirmPayment({ elements, clientSecret: j.clientSecret, confirmParams: { return_url: `${location.origin}/danke?express=${tok}` }, redirect: "if_required" });
           if (error) throw new Error(error.message || "Zahlung nicht bestätigt");
-          /* Bezahlt: Vertrag anlegen. Dauert es länger, wartet /danke weiter (fragt dieselbe Aktion erneut ab). */
-          const cr = await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", token: tok }) });
+          /* Bezahlt: Vertrag anlegen. Dauert es länger, wartet /danke weiter (fragt dieselbe Aktion erneut ab). Mit der Cookie-Wahl in diesem
+             Moment: Der Server meldet den Kauf nur an Meta, wenn sie wie beim Bestellen "accepted" ist (lib/membership.ts). */
+          const cr = await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", token: tok, consent: consentForServer() }) });
           const cj = await cr.json().catch(() => ({}));
           if (cj.done && cj.contractId) {
             try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: cj.contractId, customer: cj.customerNumber, name: person.firstName, start, price: t.price, payment: "express", t: tok })); sessionStorage.removeItem("skill-contract-pending"); } catch {}

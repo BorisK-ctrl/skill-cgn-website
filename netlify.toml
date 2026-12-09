@@ -278,3 +278,5 @@
   for = "/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+    # Mails laden die Schriften von hier (netlify/functions/lib/notify.ts), Mailprogramme fragen dafür von einer anderen Herkunft an
+    Access-Control-Allow-Origin = "*"

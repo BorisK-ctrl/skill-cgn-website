@@ -1,7 +1,10 @@
-/* Kennung eines Kaufs für Meta (eventID), Google Ads (transaction_id) und das OpenAI-Pixel (event_id): pseudonym statt Vertragsnummer,
-   Stripe-Sitzung oder Gutscheincode selbst. Die Werbedienste brauchen nur eine feste Kennung je Kauf gegen Doppelzählung, nicht die Nummer.
+/* Kennung eines Kaufs für Meta (eventID), Google Ads (transaction_id) und das OpenAI-Pixel (event_id): pseudonym statt Stripe-Sitzung oder
+   Checkout-Schlüssel selbst. Die Werbedienste brauchen nur eine feste Kennung je Kauf gegen Doppelzählung, nicht die Nummer.
+   Nur aus langen Zufallswerten: Stripe-Sitzung (Gutschein, Shop) oder Checkout-Schlüssel (Mitgliedschaft, purchaseId unten). Nie aus der
+   Vertragsnummer oder dem Gutscheincode: Die Formel steht hier im Code, eine kurze, fortlaufende Nummer ließe sich aus der Kennung durch
+   Durchprobieren zurückrechnen.
    Gleiche Formel wie eventIdFor in netlify/functions/lib/meta-capi.ts: Meta führt Browser- und Server-Event weiter zusammen, wenn beide aus
-   demselben Rohwert entstehen (Browser trackerId(cid), Server eventIdFor(contractId)). npm run test:adresse vergleicht beide.
+   demselben Rohwert entstehen (Browser purchaseId(Schlüssel), Server eventIdFor(l.token)). npm run test:adresse vergleicht beide.
    Synchron, damit die Dankeseiten wie bisher sofort senden (crypto.subtle rechnet nur asynchron). SHA-256 nach FIPS 180-4. */
 const K = [
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
@@ -42,5 +45,11 @@ export function sha256hex(text: string): string {
   return Array.from(h, x => x.toString(16).padStart(8, "0")).join("");
 }
 
-/** Pseudonyme Kennung für Werbe-Ereignisse aus einer Vertragsnummer, Stripe-Sitzung oder einem Gutscheincode. Leer bleibt leer. */
+/** Pseudonyme Kennung für Werbe-Ereignisse aus einem langen Zufallswert (Stripe-Sitzung). Leer bleibt leer. */
 export const trackerId = (raw: string): string => (raw ? "e_" + sha256hex("skill-cgn:" + raw).slice(0, 32) : "");
+
+/** Kennung eines Mitgliedschafts-Kaufs (Dankeseiten /danke, /mitgliedschaft/danke, /blackweek/danke): aus dem Checkout-Schlüssel des
+ *  Abschlusses (24 Zufallszeichen, newToken in src/components/StartCheckout.tsx, im sessionStorage skill-contract als t), wie das
+ *  Server-Event (checkout-lead.mts, lib/membership.ts). Alles andere, etwa eine Vertragsnummer (nur Ziffern), ergibt "": dann ohne Kennung. */
+export const purchaseId = (checkoutToken: unknown): string =>
+  typeof checkoutToken === "string" && /^(?=.*[a-z])[a-z0-9]{16,48}$/.test(checkoutToken) ? trackerId(checkoutToken) : "";

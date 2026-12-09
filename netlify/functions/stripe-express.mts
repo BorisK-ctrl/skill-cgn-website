@@ -1,7 +1,8 @@
 /* POST /api/stripe/express: Express-Abschluss mit Apple Pay, Google Pay oder Link direkt auf /start39.
    { action: "subscribe", token, offerName, rateBundleTermId, startDate, dob, signatureSvgBase64, name, email, phone, address, … }
      → Checkout-Datensatz + Magicline-Interessent + Stripe-Kunde + Abo (default_incomplete) → { clientSecret, subscriptionId }
-   { action: "complete", token } → prüft bei Stripe, ob das Abo bezahlt ist, legt dann den Magicline-Vertrag an → { done, contractId, customerNumber }
+   { action: "complete", token, consent } → prüft bei Stripe, ob das Abo bezahlt ist, legt dann den Magicline-Vertrag an → { done, contractId, customerNumber }.
+     consent: Cookie-Wahl des Browsers jetzt. Meta bekommt den Kauf nur, wenn sie wie beim Absenden "accepted" ist (lib/membership.ts).
    Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht.
    Gesperrte Schlüssel (lib/store.ts lockedKey: alter Erinnerungslink, Express-Abschluss älterer Version) bekommen 404 wie ein unbekannter.
    Neue Abschlüsse tragen expressV 2. Express ist derzeit nicht im Angebot (src/lib/stripe.ts, nur START 39 und BACK 39, beide beendet). */
@@ -82,7 +83,7 @@ async function subscribe(b: any, token: string, req: Request) {
   return json({ ok: true, clientSecret, subscriptionId: subId, customerNumber: l.customerNumber || "" });
 }
 
-async function complete(token: string, req: Request) {
+async function complete(token: string, req: Request, consent: unknown) {
   const l = await getCheckoutLead(token);
   if (!l) return json({ error: "Unbekanntes Token" }, 404);
   if (l.done && l.contractId) return json({ done: true, contractId: l.contractId, customerNumber: l.customerNumber || "" });
@@ -93,7 +94,8 @@ async function complete(token: string, req: Request) {
   const paid = ["active", "trialing"].includes(s.data.status) || pi?.status === "succeeded" || s.data.latest_invoice?.paid === true;
   if (!paid) return json({ done: false, paid: false, status: s.data.status, payment: pi?.status || "" });
   const r = await completeMembership(l, { subscriptionId: subId, customerId: typeof s.data.customer === "string" ? s.data.customer : undefined, amount: pi?.amount != null ? pi.amount / 100 : undefined },
-    { ip: req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: req.headers.get("user-agent") || undefined });
+    { ip: req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: req.headers.get("user-agent") || undefined,
+      consent: consent === "accepted" ? "accepted" : "denied" });
   return json({ done: r.ok, paid: true, contractId: r.contractId || "", customerNumber: r.customerNumber || "", error: r.ok ? "" : r.note || "" });
 }
 
@@ -104,7 +106,7 @@ export default async (req: Request) => {
   const token = String(b.token || ""); if (!TOKEN.test(token)) return json({ error: "Ungültiges Token" }, 400);
   const known = await getCheckoutLead(token); if (known && lockedKey(known)) return json({ error: "Unbekanntes Token" }, 404);
   if (b.action === "subscribe") return subscribe(b, token, req);
-  if (b.action === "complete") return complete(token, req);
+  if (b.action === "complete") return complete(token, req, b.consent);
   return json({ error: "Unbekannte Aktion" }, 400);
 };
 export const config: Config = { path: "/api/stripe/express" };

@@ -1,8 +1,9 @@
 /* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.
    1. Shop (metadata.purchase_type = shop): Ticket-Guthaben je E-Mail anlegen oder aufstocken.
    2. Membership per Karte (mode = subscription, client_reference_id = Checkout-Token): Magicline-Vertrag für den Interessenten
-      anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein), Purchase serverseitig an Meta.
-   3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, Meta CAPI.
+      anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein). Keine Meldung an Meta von hier: Dafür fehlt die Cookie-Wahl beim Abschluss
+      (lib/membership.ts). Ebenso beim Gutschein (handleGift), den meldet die Dankeseite mit ihrer Wahl (gift.mts, /api/gift/purchase).
+   3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, keine Meldung an Meta.
    Signaturprüfung mit STRIPE_WEBHOOK_SECRET (Netlify-Umgebungsvariable). Lokaler Test: scripts/test-blackmonth-webhook.mjs. */
 import type { Config } from "@netlify/functions";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -13,8 +14,7 @@ import { getCheckoutLead, saveCheckoutLead, saveAlert, getBlackMonth, saveBlackM
 import type { BlackMonthRecord, GiftRecord } from "./lib/store";
 import { sendStaffAlert, sendShopMails, sendBlackMonthWelcome, sendBlackMonthStaff } from "./lib/notify";
 import { createLeadServer } from "./lib/connect";
-import { sendPurchase, capiConfigured } from "./lib/meta-capi";
-import { SITE } from "./lib/util";
+import { capiConfigured } from "./lib/meta-capi";
 import { completeMembership } from "./lib/membership";
 import { stripe, stripeConfigured } from "./lib/stripe";
 import { getGift, saveGift, patchGift, addGiftDue, acquireLock, releaseLock } from "./lib/store";
@@ -139,23 +139,18 @@ async function handleGift(s: any) {
     else mails.recipient = (await sendGiftRecipient(g).catch(() => false)) ? now : "failed";
   }
   mails.staff = (await sendGiftStaff(g).catch(() => false)) ? now : "failed";
-  /* Purchase serverseitig an Meta nur mit Cookie-Zustimmung beim Bestellen, gleiche Regel wie checkout-lead.mts, ohne Ausnahme
-     (META_CAPI_ALWAYS wirkt nicht mehr). Nie bei einem Kauf am Studio-iPad (studio): Dort gilt die Cookie-Wahl des Geräts,
-     nicht die des Käufers. Ohne Meldung zählt nur das Browser-Ereignis nach Zustimmung auf der Dankeseite. */
+  /* Purchase serverseitig an Meta nie von hier: Zwischen Bestellen und Zahlung kann die Cookie-Zustimmung widerrufen sein (die Sitzung bei
+     Stripe bleibt bis zu 24 Stunden offen). Den Kauf meldet die Dankeseite mit der Wahl in diesem Moment (gift.mts, /api/gift/purchase), nur
+     wenn sie wie beim Bestellen "accepted" ist, nie bei einem Kauf am Studio-iPad (studio), ohne Ausnahme (META_CAPI_ALWAYS wirkt nicht mehr).
+     Hier nur der Vermerk, warum (noch) nichts gemeldet ist, und nur ohne vorhandenen: Eine Meldung der Dankeseite in der Zwischenzeit (oder
+     ihre Vormerkung) bleibt stehen. */
   const capiOn = capiConfigured() && !!g.buyerEmail;
   const consentOk = !g.studio && g.cookieConsent === "accepted";
-  let capi: GiftRecord["capi"] = capiOn && !consentOk ? { at: now, sent: false, note: g.studio ? "Kauf am Studio-iPad" : "keine Cookie-Zustimmung" } : undefined;
-  /* Nach den Mails und nach Meta nie den ganzen Datensatz von oben schreiben: Eine Einlösung in der Zwischenzeit bliebe sonst nicht erhalten. */
-  const skipped = capi; const until = Date.now() + 2500;
-  await updateGift(g.code, until, cur => { cur.mails = { ...(cur.mails || {}), ...mails }; if (skipped) cur.capi = skipped; });
-  if (capiOn && consentOk) {
-    const [firstName, ...rest] = (g.buyerName || "").split(/\s+/);
-    try { const res = await sendPurchase({ eventId: s.id, value: g.amount, contentName: "Weihnachtsgutschein", sourceUrl: `${SITE}/weihnachten/danke`, email: g.buyerEmail || "", phone: g.buyerPhone || "", firstName: firstName || "", lastName: rest.join(" "), userAgent: "stripe-server" }); capi = { at: new Date().toISOString(), sent: res.sent, note: res.skipped || res.body?.slice(0, 120) }; }
-    catch (e) { capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; console.log("gift capi", String(e)); }
-    const result = capi;
-    await updateGift(g.code, until, cur => { cur.capi = result; }).catch(e => console.log("gift capi save", String(e)));
-  }
-  console.log(`stripe-webhook gift ${g.code} ${g.tier} ${g.delivery} mails=${JSON.stringify(mails)} capi=${capi ? (capi.sent ? "gesendet" : capi.note || "nicht gesendet") : "aus"}`);
+  const capi: GiftRecord["capi"] = capiOn ? { at: now, sent: false, note: g.studio ? "Kauf am Studio-iPad" : !consentOk ? "keine Cookie-Zustimmung" : "wartet auf die Dankeseite" } : undefined;
+  /* Nach den Mails nie den ganzen Datensatz von oben schreiben: Eine Einlösung in der Zwischenzeit bliebe sonst nicht erhalten. */
+  const until = Date.now() + 2500;
+  await updateGift(g.code, until, cur => { cur.mails = { ...(cur.mails || {}), ...mails }; if (capi && !cur.capi) cur.capi = capi; });
+  console.log(`stripe-webhook gift ${g.code} ${g.tier} ${g.delivery} mails=${JSON.stringify(mails)} capi=${capi ? capi.note : "aus"}`);
   return { ok: true, code: g.code, mails };
 }
 /* Produkt zur Checkout-Sitzung: Metadaten des Payment Links, sonst Betrag (die Beträge sind eindeutig). */

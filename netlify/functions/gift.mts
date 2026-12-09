@@ -2,11 +2,14 @@
    POST /api/gift/checkout { tier, recipientName, dedication, fromName, delivery, recipientEmail?, sendDate?, utm? } → { url } (Stripe Checkout)
    GET  /api/gift/voucher?code=SKILL-XXXX-XXXX → Gutscheindaten, nur bezahlte oder eingelöste Gutscheine (eingelöst: ohne Namen und Widmung)
    POST /api/gift/redeem { code, firstName, lastName, email, phone } → Gutschein eingelöst, Interessent in Magicline, Mails, weiter auf /probetraining
+   POST /api/gift/purchase { code, session, consent } → { ok }: Dankeseite bestätigt den bezahlten Kauf mit der Cookie-Wahl in diesem Moment,
+     erst dann geht er serverseitig an Meta (purchase unten)
    Verkauf nur 7.12.2026 bis 24.12.2026, 12 Uhr. GIFT_OPEN=1 (Netlify, nur Deploy-Vorschau) öffnet den Verkauf zum Testen.
    Zahlung und Gutscheinversand: stripe-webhook.mts (metadata.purchase_type = gift). Bremse gegen Durchprobieren von Codes. */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, strictEmail, clientKey, SITE, berlinDate, addDays } from "./lib/util";
-import { allowHit, getGift, saveGift, acquireLock, releaseLock, type GiftRecord } from "./lib/store";
+import { allowHit, getGift, saveGift, patchGift, acquireLock, releaseLock, type GiftRecord } from "./lib/store";
+import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { stripe, stripeConfigured } from "./lib/stripe";
 import { createLeadServer } from "./lib/connect";
 import { newGiftCode, sendGiftRedeemed } from "./lib/gift";
@@ -103,11 +106,59 @@ async function redeemLocked(code: string, firstName: string, lastName: string, e
   return json({ ok: true, ...pub(g), next: "/probetraining" });
 }
 
+/* Kauf an Meta (Conversions API), höchstens einmal je Gutschein. Der Webhook meldet nichts (stripe-webhook.mts handleGift): Zwischen Bestellen
+   und Zahlung kann die Zustimmung widerrufen sein. Gemeldet wird nur auf diese Bestätigung der Dankeseite (src/pages/WeihnachtenDanke.tsx) hin,
+   wenn die Cookie-Wahl jetzt (consent) und beim Bestellen (cookieConsent) "accepted" ist, nie bei einem Kauf am Studio-iPad, nur mit der
+   Stripe-Sitzung des Gutscheins (steht nur in der Rückkehr-Adresse von Stripe) und nur bis 24 Stunden nach der Zahlung. Antwort ohne Angaben
+   zum Gutschein. Unter der Sperre der Einlösung prüfen und vormerken ("wird gemeldet"), gemeldet wird danach ohne Sperre: Nur wer vormerkt,
+   meldet, ein zweiter Aufruf findet die Vormerkung. Ist die Sperre nach etwa 2,5 s nicht frei oder der Sperren-Speicher gestört: nichts, 409. */
+const GIFT_CAPI_CLAIM = "wird gemeldet";
+const reportable = (g: GiftRecord, session: string) => !!g.sessionId && g.sessionId === session && g.status !== "pending" && !!g.paidAt
+  && Date.now() - Date.parse(g.paidAt) < 24 * 3600000 && !g.studio && g.cookieConsent === "accepted" && !!g.buyerEmail
+  && !g.capi?.sent && g.capi?.note !== GIFT_CAPI_CLAIM;
+async function purchase(req: Request) {
+  if (!(await allowHit("gift-purchase/" + clientKey(req), 20, 3600000).catch(() => true))) return json({ error: "Zu viele Versuche. Bitte später noch einmal." }, 429);
+  let b: any; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
+  const code = normGiftCode(b.code), session = String(b.session || "");
+  if (!code || !/^cs_[A-Za-z0-9_]{8,200}$/.test(session)) return json({ error: "Ungültige Anfrage" }, 400);
+  /* Ohne Zustimmung jetzt: nichts nachsehen, nichts vermerken */
+  if (b.consent !== "accepted" || !capiConfigured()) return json({ ok: true });
+  const key = "gift-redeem/" + code, until = Date.now() + 2500; let lock: string | null = null;
+  for (;;) {
+    lock = await acquireLock(key, 60000).catch(() => null);
+    if (lock || Date.now() + 400 > until) break;
+    await new Promise(r => setTimeout(r, 400));
+  }
+  if (!lock) return json({ ok: false, retry: true }, 409);
+  let g: GiftRecord | null = null;
+  try {
+    const cur = await getGift(code);
+    if (cur && reportable(cur, session)) {
+      let claimed = false;
+      const saved = await patchGift(code, x => { claimed = reportable(x, session); if (claimed) x.capi = { at: new Date().toISOString(), sent: false, note: GIFT_CAPI_CLAIM }; });
+      if (saved && claimed) g = cur;
+    }
+  } finally { await releaseLock(key, lock).catch(() => {}); }
+  if (!g) return json({ ok: true });
+  const [firstName, ...rest] = (g.buyerName || "").split(/\s+/);
+  let capi: NonNullable<GiftRecord["capi"]>;
+  try {
+    const res = await sendPurchase({ eventId: g.sessionId!, value: g.amount, contentName: "Weihnachtsgutschein", sourceUrl: `${SITE}/weihnachten/danke`, email: g.buyerEmail || "", phone: g.buyerPhone || "", firstName: firstName || "", lastName: rest.join(" "), userAgent: "stripe-server" });
+    capi = { at: new Date().toISOString(), sent: res.sent, note: res.skipped || res.body?.slice(0, 120) };
+  } catch (e) { capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; }
+  /* Ergebnis ohne Sperre, aber nie über eine Änderung hinweg (patchGift). Eine Einlösung in diesen Sekunden speichert am Ende ihren ganzen
+     Datensatz: Dann bleibt die Vormerkung stehen, gemeldet wird trotzdem nie ein zweites Mal. */
+  if (!await patchGift(g.code, x => { x.capi = capi; })) console.log("gift purchase nicht gespeichert", g.code);
+  console.log(`gift purchase ${g.code} capi=${capi.sent ? "gesendet" : capi.note || "nicht gesendet"}`);
+  return json({ ok: true });
+}
+
 export default async (req: Request) => {
   const p = new URL(req.url).pathname;
   if (p.endsWith("/checkout") && req.method === "POST") return checkout(req);
   if (p.endsWith("/redeem") && req.method === "POST") return redeem(req);
+  if (p.endsWith("/purchase") && req.method === "POST") return purchase(req);
   if (p.endsWith("/voucher") && req.method === "GET") return voucher(req);
   return json({ error: "Not found" }, 404);
 };
-export const config: Config = { path: ["/api/gift/checkout", "/api/gift/voucher", "/api/gift/redeem"] };
+export const config: Config = { path: ["/api/gift/checkout", "/api/gift/voucher", "/api/gift/redeem", "/api/gift/purchase"] };

@@ -46,11 +46,14 @@ export function oaiqConfigured() { return OAIQ_PIXEL_ID.length > 0 && !/^[x-]+$/
    "2": Text nennt die ChatGPT-Ads-Messung (ab diesem Release). Bis dahin nannte er nur Meta-Pixel und Werbemessung, eine Zustimmung von damals
    nennt OpenAI also nicht. Ob sie trotzdem reicht, entscheidet der Anwalt. Wenn ja: oaiqConsent nur noch consent() === "accepted" prüfen lassen
    und oaiqNeedsConsent false liefern lassen, dann gilt die alte Zustimmung auch für OpenAI und der Banner kommt nicht neu. */
-const CONSENT_VERSION_KEY = "skill-cgn-consent-version";
-const CONSENT_VERSION = "2";
+export const CONSENT_VERSION_KEY = "skill-cgn-consent-version";
+/* Google Ads (src/lib/gads.ts GADS_BANNERSTAND) hängt am selben Stand: Nennt ein neuer Bannertext Google, hier eins höher und dort derselbe Wert. */
+export const CONSENT_VERSION = "2";
 /** Wahl im Banner mit dem aktuellen Text merken. CookieConsent ruft es bei jedem Klick nach setConsent auf (Grund steht dort). */
 export function markConsentVersion() { try { localStorage.setItem(CONSENT_VERSION_KEY, CONSENT_VERSION); } catch { /* Speicher gesperrt: dann auch keine Zustimmung für OpenAI */ } }
-function consentVersionCurrent() { try { return localStorage.getItem(CONSENT_VERSION_KEY) === CONSENT_VERSION; } catch { return false; } }
+/** Stand des Bannertextes zur gespeicherten Wahl, leer ohne oder bei gesperrtem Speicher. */
+export function consentVersion() { try { return localStorage.getItem(CONSENT_VERSION_KEY) || ""; } catch { return ""; } }
+function consentVersionCurrent() { return consentVersion() === CONSENT_VERSION; }
 /** Zustimmung, die für OpenAI gilt: "Marketing akzeptieren" zum aktuellen Bannertext. */
 function oaiqConsent() { return consent() === "accepted" && consentVersionCurrent(); }
 /** Gespeicherte Zustimmung von vor der ChatGPT-Ads-Messung und eine Pixel-ID ist gesetzt: Banner noch einmal zeigen. */
@@ -88,6 +91,13 @@ let granted = false; // zuletzt consent true an das Pixel gegeben
 const READY_EVENT = "skill:oaiq-ready";
 
 function call(...args: unknown[]) { window.oaiq?.(...args); }
+/* Widerruf an das Pixel. Ist das SDK noch nicht geladen, stehen die Befehle noch in der Warteschlange des Snippets (window.oaiq.q), und das SDK
+   arbeitet sie beim Laden der Reihe nach ab: page_viewed und andere Ereignisse gingen dann noch vor consent false raus. Deshalb die Ereignisse
+   (measure) vorher aus der Warteschlange nehmen. consent und init bleiben, eine erneute Zustimmung gibt consent true. */
+function revokeOaiq() {
+  try { const q = window.oaiq?.q; if (Array.isArray(q)) { const keep = q.filter(a => (a as ArrayLike<unknown>)[0] !== "measure"); q.splice(0, q.length, ...keep); } } catch {}
+  call("consent", false); granted = false;
+}
 
 /** Pixel an die gespeicherte Wahl anpassen. Zustimmung zum aktuellen Bannertext: laden (beim ersten Mal mit page_viewed) oder nach einem
  *  Widerruf wieder freigeben. Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl), nach jedem Klick im Banner und bei einer
@@ -100,7 +110,7 @@ export function syncOaiq() {
     else if (!granted) { call("consent", true); granted = true; }
     else return;
     window.dispatchEvent(new Event(READY_EVENT));
-  } else if (loaded && granted) { call("consent", false); granted = false; }
+  } else if (loaded && granted) revokeOaiq();
 }
 
 function load() {
@@ -128,7 +138,7 @@ function load() {
 if (typeof window !== "undefined") {
   /* Widerruf, auch ein nachgeholter (syncStored in src/lib/pixel.ts): dem Pixel consent false geben wie in einem offenen Tab, auch wenn schon
      wieder eine neue Zustimmung im Speicher steht. Die gibt syncOaiq gleich danach mit consent true weiter (CONSENT_EVENT). */
-  window.addEventListener(REVOKE_EVENT, () => { landingOppref = ""; if (loaded && granted) { call("consent", false); granted = false; } });
+  window.addEventListener(REVOKE_EVENT, () => { landingOppref = ""; if (loaded && granted) revokeOaiq(); });
   window.addEventListener(CONSENT_EVENT, () => syncOaiq());
   window.addEventListener(TRACKING_OFF_EVENT, () => syncOaiq());
   window.addEventListener("storage", () => syncOaiq());

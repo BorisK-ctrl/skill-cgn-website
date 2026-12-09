@@ -61,11 +61,13 @@ export const API_PARAMS = {
   days: { secret: false, why: "/api/schedule: Anzahl Tage" },
 } as const;
 
+/* Auch mit weiteren Abschnitten hinter dem Code (/s/<code>/x, abgeschnittene oder ergänzte Links) und in jeder Schreibweise (/S/<code>, der
+   Router unterscheidet sie nicht): Sonst bliebe der Code in der Adresse einer Fehlerseite, die ein Pixel mitschickt. */
 const PATH_RULES: { re: RegExp; to: string; title?: string }[] = [
-  { re: /^\/gutschein\/([^/]+)$/, to: "/gutschein" },
+  { re: /^\/gutschein\/+([^/]+)(?:\/.*)?$/i, to: "/gutschein" },
   /* Titel wie in src/routes.ts für /startmonat. Die Edge Function startmonat-vorschau setzt Namen in Titel und Vorschau-Angaben (für WhatsApp
      und Co.), im Browser kommen sie hier wieder heraus, bevor ein Pixel den Titel lesen kann. */
-  { re: /^\/s\/([^/]+)$/, to: "/startmonat", title: "Dein Startmonat bei SKILL CGN" },
+  { re: /^\/s\/+([^/]+)(?:\/.*)?$/i, to: "/startmonat", title: "Dein Startmonat bei SKILL CGN" },
 ];
 const NAMED_META = ['meta[name="description"]', 'meta[property="og:title"]', 'meta[property="og:description"]', 'meta[property="og:url"]', 'meta[property="og:image:alt"]'];
 

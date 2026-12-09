@@ -95,12 +95,14 @@ export default async (req: Request) => {
       console.log(`checkout-lead done ${l.token} Vertrag ${l.contractId}: mail staff=${mails.staff} willkommen=${welcome}`);
     }
     /* Meta Conversions API: nur mit bestätigter Vertragsnummer, nur einmal, nur mit Cookie-Zustimmung beim Absenden.
-       Ohne Zustimmung nie, keine Netlify-Einstellung schaltet das frei (META_CAPI_ALWAYS wirkt seit 9.12.2026 nicht mehr). */
+       Ohne Zustimmung nie, keine Netlify-Einstellung schaltet das frei (META_CAPI_ALWAYS wirkt seit 9.12.2026 nicht mehr).
+       event_id aus dem Checkout-Schlüssel (eventIdFor in lib/meta-capi.ts, im Browser purchaseId in src/lib/trackerId.ts), nie aus der
+       Vertragsnummer: Die ist kurz und fortlaufend, ihre Kennung ließe sich zurückrechnen. */
     const consentOk = b.consent === "accepted";
     /* Tarife: value = Monatsbeitrag aus dem rate-bundle, content_name = Tarifname (wie der Browser auf /mitgliedschaft/danke). Ohne Preis kein Purchase. */
     if (l.contractId && !already && capiConfigured() && consentOk && price) {
       try {
-        const res = await sendPurchase({ eventId: l.contractId, value: price, contentName: l.campaign, sourceUrl: String(b.sourceUrl || "https://skill-studios.com" + l.path).slice(0, 300),
+        const res = await sendPurchase({ eventId: l.token, value: price, contentName: l.campaign, sourceUrl: String(b.sourceUrl || "https://skill-studios.com" + l.path).slice(0, 300),
           email: l.email, phone: l.phone, firstName: l.firstName, lastName: l.lastName, zip: b.zip ? String(b.zip) : undefined, city: b.city ? String(b.city) : undefined,
           clientIp: req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: req.headers.get("user-agent") || undefined,
           fbp: b.fbp ? String(b.fbp).slice(0, 100) : undefined, fbc: b.fbc ? String(b.fbc).slice(0, 200) : undefined });

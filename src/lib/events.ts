@@ -11,23 +11,45 @@ import { gadsLive } from "./gads";
  *  dann weder gelesen noch beschrieben (§ 25 TDDDG). Ebenso im Kassen-Tab und auf dem Studio-Gerät (marketingAllowed in src/lib/pixel.ts):
  *  Eine dort gespeicherte Zustimmung stammt nicht vom jeweiligen Kunden, sonst landeten Kennungen eines Kunden in der Anfrage des nächsten.
  *  Mit Zustimmung wie bisher: in der Sitzung (sessionStorage), Klick-IDs auch darüber hinaus (localStorage), damit ein späterer Abschluss
- *  der Anzeige zugeordnet werden kann. */
+ *  der Anzeige zugeordnet werden kann, aber höchstens 90 Tage ab dem Klick (wie die Cookies _fbc und _gcl_aw). Ein neuer Klick ersetzt den
+ *  gemerkten ganz, Lesen verlängert ihn nicht.
+ *  Jede Klick-ID nur an ihre Plattform: utmParams("meta") (Standard, für Meta-Ereignisse) mit fbclid, utmParams("google") mit gclid, wbraid
+ *  und gbraid, beide mit den UTM-Parametern, nie mit der Kennung der anderen Plattform. */
 let utmMemo: Record<string, string> = {};
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+const CLICK_IDS = { meta: ["fbclid"], google: ["gclid", "wbraid", "gbraid"] } as const;
+const ALL_CLICK_IDS: string[] = [...CLICK_IDS.meta, ...CLICK_IDS.google];
+const CLICK_KEY = "skill-click-ids";
+export const CLICK_TTL_MS = 90 * 24 * 3600 * 1000;
 /* Widerruf (src/lib/pixel.ts): auch die Kopie im Arbeitsspeicher vergessen, sonst schriebe eine erneute Zustimmung im selben Tab alte Kennungen zurück */
 if (typeof window !== "undefined") window.addEventListener(REVOKE_EVENT, () => { utmMemo = {}; });
-export function utmParams(): Record<string, string> {
+export function utmParams(platform: keyof typeof CLICK_IDS = "meta"): Record<string, string> {
+  const keep = [...UTM_KEYS, ...CLICK_IDS[platform]];
+  return Object.fromEntries(Object.entries(collectParams()).filter(([k]) => keep.includes(k)));
+}
+function collectParams(): Record<string, string> {
   try {
     const allowed = marketingAllowed();
     /* Jeder Zugriff auf den Browser-Speicher einzeln abgesichert: Ist er gesperrt, gilt der Arbeitsspeicher weiter (sonst fehlten gclid und UTM) */
     if (allowed) { try { const stored = sessionStorage.getItem("skill-utm-params"); if (stored) return (utmMemo = JSON.parse(stored)); } catch {} }
     if (!Object.keys(utmMemo).length) {
       const p = new URLSearchParams(window.location.search); const fresh: Record<string, string> = {};
-      for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid"]) { const v = p.get(k); if (v) fresh[k] = v.slice(0, 200); }
+      for (const k of [...UTM_KEYS, ...ALL_CLICK_IDS]) { const v = p.get(k); if (v) fresh[k] = v.slice(0, 200); }
       utmMemo = fresh;
     }
     const out = { ...utmMemo };
     if (!allowed) return out;
-    try { const old = JSON.parse(localStorage.getItem("skill-click-ids") || "{}"); for (const k of ["fbclid", "gclid", "utm_source", "utm_campaign"]) if (!out[k] && old[k]) out[k] = old[k]; if (out.fbclid || out.gclid) localStorage.setItem("skill-click-ids", JSON.stringify({ fbclid: out.fbclid, gclid: out.gclid, utm_source: out.utm_source, utm_campaign: out.utm_campaign, at: Date.now() })); } catch {}
+    try {
+      /* Gemerkter Klick: abgelaufen (älter als 90 Tage, ohne Zeitpunkt oder mit einem in der Zukunft) weg. Neuer Klick in dieser Sitzung (eine
+         Klick-ID, die nicht schon gemerkt ist): ersetzt den Eintrag mit neuem Zeitpunkt. Sonst fehlende Werte aus dem gemerkten Klick ergänzen,
+         ohne ihn zu verlängern. */
+      const now = Date.now(), saved = JSON.parse(localStorage.getItem(CLICK_KEY) || "null"), at = Number(saved?.at);
+      const old = saved && at > 0 && at <= now + 86400000 && now - at < CLICK_TTL_MS ? saved : null;
+      if (saved && !old) localStorage.removeItem(CLICK_KEY);
+      const keys = [...ALL_CLICK_IDS, "utm_source", "utm_campaign"];
+      if (ALL_CLICK_IDS.some(k => out[k] && out[k] !== old?.[k])) localStorage.setItem(CLICK_KEY, JSON.stringify({ ...Object.fromEntries(keys.filter(k => out[k]).map(k => [k, out[k]])), at: now }));
+      else if (old) for (const k of keys) if (!out[k] && typeof old[k] === "string" && old[k]) out[k] = old[k];
+    } catch {}
     try { if (Object.keys(out).length) sessionStorage.setItem("skill-utm-params", JSON.stringify(out)); } catch {}
     return (utmMemo = out);
   } catch { return { ...utmMemo }; }
@@ -122,9 +144,8 @@ export function trackEvent(name: string, params: Record<string, unknown> = {}) {
   /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): weder Meta noch Google. Ohne Zustimmung ebenso nichts
      (siehe oben), das gilt auch für onceKey im sessionStorage. Kassen-Tab und Studio-Gerät (trackingOff in src/lib/pixel.ts): auch nichts. */
   if (typeof window === "undefined" || testModeSilent() || !marketingAllowed()) return;
-  const data = { ...utmParams(), ...params };
-  trackCustomOnce(name, name, data);
-  if (gadsLive() && onceKey("g-" + name)) window.gtag!("event", name, data);
+  trackCustomOnce(name, name, { ...utmParams("meta"), ...params });
+  if (gadsLive() && onceKey("g-" + name)) window.gtag!("event", name, { ...utmParams("google"), ...params });
 }
 /** Klick auf einen Knopf: cta_<ziel>_<ort> */
 export const trackCta = (name: string) => trackEvent(name, { event_category: "cta" });
