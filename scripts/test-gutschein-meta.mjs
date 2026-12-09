@@ -1,6 +1,6 @@
 /* Test Weihnachtsgutschein und Meta Conversions API: Der Webhook meldet einen bezahlten Gutschein nur dann an Meta, wenn beim Bestellen
-   "Marketing akzeptieren" gewählt war (gleiche Regel wie checkout-lead.mts, META_CAPI_ALWAYS=true sendet auch ohne), nie bei einem Kauf am
-   Studio-iPad (src/lib/studio.ts). Black Month (Payment Link ohne Cookie-Wahl) nur mit META_CAPI_ALWAYS=true. Eine Einlösung während der
+   "Marketing akzeptieren" gewählt war (gleiche Regel wie checkout-lead.mts, META_CAPI_ALWAYS wirkt nicht), nie bei einem Kauf am
+   Studio-iPad (src/lib/studio.ts). Black Month (Payment Link ohne Cookie-Wahl) nie. Eine Einlösung während der
    Mails oder während der Meldung an Meta bleibt erhalten, der Webhook schreibt nur ohne Zwischenänderung (patchGift) und wartet höchstens
    etwa 2,5 s auf eine laufende Einlösung. Ohne Netz: graph.facebook.com, Stripe und Resend nachgebildet, Magicline im
    Trockenlauf. Netlify Blobs als Speicher im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz als JSON ablegt: Jedes Lesen liefert
@@ -118,11 +118,13 @@ test("Studio-iPad: gespeicherte Zustimmung des Geräts zählt nicht, nichts an M
   assert.equal(c.before.studio, undefined, "nur true zählt als Studio-iPad");
   assert.equal(meta.length, n0 + 1);
 });
-test("META_CAPI_ALWAYS=true: sendet auch ohne Zustimmung (wie bei Mitgliedschaften, nur nach Freigabe der Datenschutzerklärung setzen)", async () => {
+test("META_CAPI_ALWAYS=true wirkt nicht: ohne Zustimmung nichts an Meta", async () => {
   const n0 = meta.length;
   process.env.META_CAPI_ALWAYS = "true";
-  try { await buy(8, "denied"); } finally { delete process.env.META_CAPI_ALWAYS; }
-  assert.equal(meta.length, n0 + 1);
+  let a;
+  try { a = await buy(8, "denied"); } finally { delete process.env.META_CAPI_ALWAYS; }
+  assert.equal(meta.length, n0, "Meta darf nichts bekommen");
+  assert.equal(a.after.capi?.sent, false); assert.equal(a.after.capi?.note, "keine Cookie-Zustimmung");
 });
 test("Doppelter Webhook: kein zweites Ereignis an Meta", async () => {
   const { code } = await buy(9, "accepted"); const n0 = meta.length;
@@ -199,7 +201,7 @@ test("Webhook nach Ablauf der Frist ohne Sperre: eine Einlösung genau zwischen 
   assert.ok(g.mails?.buyer && g.mails?.staff, "Mail-Vermerke des Webhooks fehlen"); assert.equal(g.capi?.sent, true, "Ergebnis der Meldung fehlt");
   assert.equal((await redeem(code, "Mallory", "9.9.9.5")).status, 409, "zweite Einlösung muss scheitern");
 });
-test("Black Month (Payment Link ohne Cookie-Wahl, Aktion beendet): nichts an Meta, außer mit META_CAPI_ALWAYS=true", async () => {
+test("Black Month (Payment Link ohne Cookie-Wahl, Aktion beendet): nichts an Meta, auch nicht mit META_CAPI_ALWAYS=true", async () => {
   const { BLACK_MONTH } = await import("../src/lib/blackmonth.ts");
   const session = (n) => ({ id: `cs_test_bm_${n}`, mode: "payment", payment_status: "paid", amount_total: 14900, metadata: { campaign: BLACK_MONTH.campaign },
     customer_details: { email: `bm${n}@example.com`, name: "Bea Test", phone: "+49 151 00000001" } });
@@ -207,6 +209,6 @@ test("Black Month (Payment Link ohne Cookie-Wahl, Aktion beendet): nichts an Met
   const d = await (await stripeEvent(session(1), "evt_bm_1")).json();
   assert.equal(d.blackMonth, true, JSON.stringify(d)); assert.equal(d.capi, null); assert.equal(meta.length, n0, "Meta darf nichts bekommen");
   process.env.META_CAPI_ALWAYS = "true";
-  try { const d2 = await (await stripeEvent(session(2), "evt_bm_2")).json(); assert.equal(d2.capi, true, JSON.stringify(d2)); } finally { delete process.env.META_CAPI_ALWAYS; }
-  assert.equal(meta.length, n0 + 1);
+  try { const d2 = await (await stripeEvent(session(2), "evt_bm_2")).json(); assert.equal(d2.blackMonth, true, JSON.stringify(d2)); assert.equal(d2.capi, null, JSON.stringify(d2)); } finally { delete process.env.META_CAPI_ALWAYS; }
+  assert.equal(meta.length, n0, "Meta darf nichts bekommen");
 });

@@ -102,12 +102,8 @@ async function handleBlackMonth(s: any, eventId: string) {
   /* Mail 1 an den Käufer, Info an Boris */
   if (email) rec.mails.welcome = (await sendBlackMonthWelcome(rec).catch(e => { console.log("black-month welcome error", String(e)); return false; })) ? new Date().toISOString() : "failed";
   rec.mails.staff = (await sendBlackMonthStaff({ ...rec, duplicate: !!rec.duplicateOf, leadStatus: rec.magiclineStatus }).catch(e => { console.log("black-month staff error", String(e)); return false; })) ? new Date().toISOString() : "failed";
-  /* Purchase serverseitig an Meta, event_id = Stripe-Sitzung, dedupliziert mit dem Browser-Event auf /blackmonth/danke. Der Kauf lief über einen
-     Payment Link ohne Cookie-Wahl, deshalb nur mit META_CAPI_ALWAYS=true (Regel wie checkout-lead.mts). Die Aktion ist seit 30.11.2026 beendet. */
-  if (capiConfigured() && email && process.env.META_CAPI_ALWAYS === "true") {
-    try { const r = await sendPurchase({ eventId: s.id, value: amount, contentName: BLACK_MONTH.name, sourceUrl: `${SITE}/blackmonth/danke`, email, phone, firstName, lastName: rest.join(" "), userAgent: "stripe-server" }); rec.capi = { at: new Date().toISOString(), sent: r.sent, note: r.skipped || r.body?.slice(0, 120) }; }
-    catch (e) { rec.capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; }
-  }
+  /* Keine Meldung an Meta vom Server: Der Kauf lief über einen Payment Link ohne Cookie-Wahl, also ohne Zustimmung. Das gilt ohne Ausnahme,
+     auch META_CAPI_ALWAYS wirkt nicht mehr. Die Aktion ist seit 30.11.2026 beendet. */
   await saveBlackMonth(rec); await markEvent(eventId);
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
@@ -143,11 +139,11 @@ async function handleGift(s: any) {
     else mails.recipient = (await sendGiftRecipient(g).catch(() => false)) ? now : "failed";
   }
   mails.staff = (await sendGiftStaff(g).catch(() => false)) ? now : "failed";
-  /* Purchase serverseitig an Meta nur mit Cookie-Zustimmung beim Bestellen, gleiche Regel wie checkout-lead.mts (META_CAPI_ALWAYS=true sendet
-     auch ohne, erst wenn die Datenschutzerklärung das abdeckt). Nie bei einem Kauf am Studio-iPad (studio): Dort gilt die Cookie-Wahl des Geräts,
+  /* Purchase serverseitig an Meta nur mit Cookie-Zustimmung beim Bestellen, gleiche Regel wie checkout-lead.mts, ohne Ausnahme
+     (META_CAPI_ALWAYS wirkt nicht mehr). Nie bei einem Kauf am Studio-iPad (studio): Dort gilt die Cookie-Wahl des Geräts,
      nicht die des Käufers. Ohne Meldung zählt nur das Browser-Ereignis nach Zustimmung auf der Dankeseite. */
   const capiOn = capiConfigured() && !!g.buyerEmail;
-  const consentOk = !g.studio && (g.cookieConsent === "accepted" || process.env.META_CAPI_ALWAYS === "true");
+  const consentOk = !g.studio && g.cookieConsent === "accepted";
   let capi: GiftRecord["capi"] = capiOn && !consentOk ? { at: now, sent: false, note: g.studio ? "Kauf am Studio-iPad" : "keine Cookie-Zustimmung" } : undefined;
   /* Nach den Mails und nach Meta nie den ganzen Datensatz von oben schreiben: Eine Einlösung in der Zwischenzeit bliebe sonst nicht erhalten. */
   const skipped = capi; const until = Date.now() + 2500;

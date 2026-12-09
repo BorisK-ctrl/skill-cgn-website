@@ -187,8 +187,8 @@ export async function sendContractMails(c: ContractMail) {
   const start = c.startDate ? new Date(c.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
   const src = (c.source || "").trim() || "unbekannt";
   const source = esc(src) + (c.reminded && !/Erinnerungsmail/.test(src) ? " · nach Erinnerungsmail" : "");
-  /* Ohne Zustimmung meldet checkout-lead den Kauf nicht an Meta (außer META_CAPI_ALWAYS=true) */
-  const blind = process.env.META_CAPI_ALWAYS === "true" ? "" : " (Server meldet den Kauf nicht an Meta)";
+  /* Ohne Zustimmung meldet der Server den Kauf nie an Meta (checkout-lead.mts, lib/membership.ts) */
+  const blind = " (Server meldet den Kauf nicht an Meta)";
   const cookies = c.consent === undefined ? "" : c.consent === "accepted" ? "zugestimmt" : (c.consent === "denied" ? "abgelehnt" : "nicht gewählt") + blind;
   const offerName = knownTariff(c.offerName)?.name ?? c.offerName;
   const staff = await send(STAFF_EMAIL, `Neuer Vertrag: ${c.firstName} ${c.lastName} — ${offerName}`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer Vertrag</h1>

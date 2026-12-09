@@ -29,8 +29,8 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
   l.done = true; l.contractId = r.contractId; l.customerNumber = r.customerNumber || l.customerNumber; l.contractError = undefined;
   delete (l.card as any).signatureSvgBase64;
   /* Purchase serverseitig, event_id = Vertragsnummer (der Browser feuert auf /danke mit derselben ID). Nur mit Cookie-Zustimmung beim Absenden
-     (c.consent), wie beim SEPA-Abschluss in checkout-lead.mts, außer META_CAPI_ALWAYS=true. */
-  const consentOk = c.consent === "accepted" || process.env.META_CAPI_ALWAYS === "true";
+     (c.consent), wie beim SEPA-Abschluss in checkout-lead.mts. Ohne Zustimmung nie, META_CAPI_ALWAYS wirkt nicht mehr. */
+  const consentOk = c.consent === "accepted";
   if (capiConfigured() && !l.capi?.sent && price > 0 && !consentOk) l.capi = { at: new Date().toISOString(), sent: false, note: "keine Cookie-Zustimmung" };
   else if (capiConfigured() && !l.capi?.sent && price > 0) {
     try {

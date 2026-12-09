@@ -90,9 +90,9 @@ export default async (req: Request) => {
       (l as any).mails = { at: new Date().toISOString(), ...mails, welcome };
       console.log(`checkout-lead done ${l.token} Vertrag ${l.contractId}: mail staff=${mails.staff} willkommen=${welcome}`);
     }
-    /* Meta Conversions API: nur mit bestätigter Vertragsnummer, nur einmal, nur mit Cookie-Zustimmung
-       (META_CAPI_ALWAYS=true sendet auch ohne, nachdem die Datenschutzerklärung den Hinweis enthält). */
-    const consentOk = b.consent === "accepted" || process.env.META_CAPI_ALWAYS === "true";
+    /* Meta Conversions API: nur mit bestätigter Vertragsnummer, nur einmal, nur mit Cookie-Zustimmung beim Absenden.
+       Ohne Zustimmung nie, keine Netlify-Einstellung schaltet das frei (META_CAPI_ALWAYS wirkt seit 9.12.2026 nicht mehr). */
+    const consentOk = b.consent === "accepted";
     /* Tarife: value = Monatsbeitrag aus dem rate-bundle, content_name = Tarifname (wie der Browser auf /mitgliedschaft/danke). Ohne Preis kein Purchase. */
     if (l.contractId && !already && capiConfigured() && consentOk && price) {
       try {

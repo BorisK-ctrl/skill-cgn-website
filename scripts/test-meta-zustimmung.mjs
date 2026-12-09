@@ -2,7 +2,7 @@
    Karte und Express (netlify/functions/lib/membership.ts). Karte und Express sind derzeit aus (StartCheckout cardAvailable = false, Express
    nur für die beendeten START 39 und BACK 39), der Test hält die Regel fest, falls einer wieder angeht: Die Wahl beim Absenden landet in
    l.card.consent (checkout-lead.mts Kartenweg, stripe-express.mts), und completeMembership meldet den Kauf nur mit "accepted" an Meta. Bei SEPA
-   zählt consent im Abschluss-Aufruf, genau "accepted". Überall außer META_CAPI_ALWAYS=true. Ältere Datensätze ohne Feld: keine Meldung.
+   zählt consent im Abschluss-Aufruf, genau "accepted". Ohne Ausnahme, META_CAPI_ALWAYS wirkt nicht. Ältere Datensätze ohne Feld: keine Meldung.
    Ohne Netz: fetch beantwortet Stripe, Meta und Resend mit Attrappen und schreibt mit, jede andere Adresse wirft. Magicline im Trockenlauf
    (MAGICLINE_DRY_RUN=1, kein Vertrag im echten System). Speicher: Netlify Blobs im Arbeitsspeicher, der wie der echte Dienst jeden Datensatz
    als JSON ablegt. Jedes Lesen liefert eine eigene Kopie, ein vergessenes Speichern der hier geprüften Felder (Vermerk capi, Vertrag,
@@ -137,13 +137,14 @@ test("Express mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnum
   assert.equal(meta.length, 1);
 });
 
-test("Express ohne Zustimmung, aber META_CAPI_ALWAYS=true: Meldung wie bisher (bewusste Einstellung in Netlify)", async () => {
+test("Express ohne Zustimmung und mit META_CAPI_ALWAYS=true: trotzdem keine Meldung (die Einstellung wirkt nicht mehr)", async () => {
   reset();
   process.env.META_CAPI_ALWAYS = "true";
-  const { stored, lead } = await expressKauf(tok("e5"), "denied");
-  assert.equal(stored, "denied");
-  assert.equal(meta.length, 1); assert.equal(lead.capi.sent, true);
-  delete process.env.META_CAPI_ALWAYS;
+  try {
+    const { stored, lead } = await expressKauf(tok("e5"), "denied");
+    assert.equal(stored, "denied");
+    assert.equal(meta.length, 0, "Meta darf nichts bekommen"); assert.equal(lead.capi.sent, false); assert.equal(lead.capi.note, "keine Cookie-Zustimmung");
+  } finally { delete process.env.META_CAPI_ALWAYS; }
 });
 
 test("Express, zweiter Versuch mit anderer Wahl (Zahlung abgebrochen, Cookie-Wahl geändert): es gilt die Wahl beim letzten Absenden", async () => {
@@ -265,15 +266,15 @@ test("SEPA ohne Angabe, mit fremdem Wert, anderer Schreibweise oder true: gilt a
   }
 });
 
-test("SEPA ohne Zustimmung, aber META_CAPI_ALWAYS=true: Meldung wie bisher (bewusste Einstellung in Netlify)", async () => {
-  reset();
-  process.env.META_CAPI_ALWAYS = "true";
-  const { lead } = await sepaKauf(tok("s9"), "denied");
-  assert.equal(meta.length, 1); assert.equal(lead.capi.sent, true);
-  delete process.env.META_CAPI_ALWAYS;
-  /* nur genau "true" */
-  process.env.META_CAPI_ALWAYS = "1";
-  await sepaKauf(tok("sa"), "denied");
-  assert.equal(meta.length, 1, "META_CAPI_ALWAYS=1 zählt nicht");
-  delete process.env.META_CAPI_ALWAYS;
+test("SEPA ohne Zustimmung und mit META_CAPI_ALWAYS=true oder 1: trotzdem keine Meldung (die Einstellung wirkt nicht mehr)", async () => {
+  for (const [n, v] of [["s9", "true"], ["sa", "1"]]) {
+    reset();
+    process.env.META_CAPI_ALWAYS = v;
+    try {
+      const { lead } = await sepaKauf(tok(n), "denied");
+      assert.equal(meta.length, 0, "Meta darf nichts bekommen bei META_CAPI_ALWAYS=" + v);
+      assert.equal(lead.capi.sent, false); assert.equal(lead.capi.note, "keine Cookie-Zustimmung");
+      assert.ok(mails.some(m => /Server meldet den Kauf nicht an Meta/.test(JSON.stringify(m))), "Teammail nennt, dass nichts an Meta ging");
+    } finally { delete process.env.META_CAPI_ALWAYS; }
+  }
 });
