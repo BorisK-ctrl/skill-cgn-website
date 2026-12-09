@@ -21,6 +21,7 @@ import { utmParams, landingSource, setSessionSource } from "@/lib/events";
 import { membershipPaymentLink } from "@/lib/stripe";
 import { consentForServer, marketingAllowed } from "@/lib/pixel";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
+import { forgetResume, saveThenForget, keepOwnEntry } from "@/lib/resumeKey";
 import type { TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
@@ -248,19 +249,28 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (!p?.uuid || lead.uuid !== p.uuid) return undefined;
     return !p.customerNumber || !r.customerNumber ? "unbekannt" : r.customerNumber === p.customerNumber ? "gleich" : "neu";
   };
+  /* Schlüssel der übernommenen Daten aus der Erinnerungsmail, bis sie im eigenen Stand gespeichert sind (Effekt unten) */
+  const resumeKeyRef = useRef("");
   useEffect(() => {
     if (!resume) return;
+    resumeKeyRef.current = resume.token;
     setForm(f => ({ ...f, firstName: resume.firstName || f.firstName, lastName: resume.lastName || f.lastName, email: resume.email || f.email, phone: resume.phone || f.phone }));
     setToken(resume.token); setStepRaw(s => Math.max(s, 2));
     if (resume.leadUuid) setLead({ uuid: resume.leadUuid, customerNumber: resume.customerNumber || "" });
     /* Rückkehr über die Erinnerungsmail (nur dort steht ?resume=): Quelle aus Schritt 1 behalten und markieren */
     const orig = (resume.utm || "").trim().slice(0, 170) || "unbekannt";
     setSessionSource(/Erinnerungsmail/.test(orig) ? orig : `${orig} · über Erinnerungsmail`);
+    /* Gleich im Tab sichern wie beim Absenden: Der Schlüssel wird vergessen, sobald das Formular gespeichert hat, und nach einem Neuladen
+       holt niemand die Daten noch einmal vom Server. Sonst stünde im Vertrag dann die Quelle des neuen Besuchs statt der aus Schritt 1. */
+    landingSource(false, true); landingSource(true, true);
   }, [resume]);
   useEffect(() => {
     if (!restored) return;
     const keep: Partial<Form> = {}; for (const k of PERSIST) (keep as any)[k] = form[k];
-    try { sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })); } catch {}
+    /* Stehen die Daten aus der Erinnerungsmail jetzt im gespeicherten Stand, wird der Schlüssel vergessen (src/lib/resumeKey.ts). Neuladen
+       und Rückkehr zeigen diesen Stand mit allen Änderungen, Schritt 1 kommt nicht noch einmal vom Server. Ist der sessionStorage gesperrt,
+       wirft das Speichern, der Schlüssel bleibt bis zum Neuladen im Arbeitsspeicher und die nächste Rückkehr holt die Daten noch einmal. */
+    try { saveThenForget(() => sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })), token, resumeKeyRef); } catch {}
   }, [form, step, token, lead, restored, KEY]);
   /* Abbruch in Schritt 2 oder 3 merken (Seite verlassen, Tab zu). Der Interessent aus Schritt 1 bleibt bestehen. */
   const stepRef2 = useRef(step); stepRef2.current = step;
@@ -347,6 +357,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (blockIfEnded()) return;
     const e = validate(1); setErrors(e); if (Object.keys(e).length) return;
     const tok = token || newToken(); setToken(tok);
+    /* Eigene Eingaben: Ein noch offener Link aus der Erinnerungsmail (etwa nach gescheiterter erster Abfrage) ersetzt sie nicht mehr */
+    if (!isPos) keepOwnEntry(window.location.pathname, tok);
     /* Am Tresen ebenfalls als Interessent anlegen: so taucht jeder Abschluss in Magicline unter Interessenten → Eingang auf und wird mit dem Vertrag "Gewonnen". */
     if (isPos) {
       /* Übernommener Interessent, aber jetzt steht eine andere Person in Schritt 1 (anderer Name, oder E-Mail und Handy beide anders, etwa nach
@@ -424,6 +436,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (dry()) {
       const startTest = later ? form.startDate : today();
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: TEST_CONTRACT, name: form.firstName.trim(), start: startTest, price: term.price, months, path, test: true })); sessionStorage.removeItem(KEY); } catch {}
+      forgetResume();
       navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${TEST_CONTRACT}`);
       return;
     }
@@ -464,6 +477,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       if (token) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, done: true, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, startDate, value: term.price, path, offer: offerName, months, consent: consentForServer(), sourceUrl: location.href, zip: form.zipCode.trim(), city: form.city.trim(), ...metaIds() }), keepalive: true }).catch(() => {});
       /* months und path für die Dankeseite der Tarife (/mitgliedschaft/danke: Laufzeit, Purchase), die anderen Dankeseiten lesen sie nicht */
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: r.contractId, customer: r.customerNumber, name: form.firstName.trim(), start: startDate, price: term.price, months, path, t: token || undefined })); sessionStorage.removeItem(KEY); } catch {}
+      /* Schlüssel aus der Erinnerungsmail gleich mit vergessen (src/lib/resumeKey.ts), nicht erst, wenn der Server den Kauf als abgeschlossen führt */
+      forgetResume();
       /* Verlangt Magicline noch einen Zahlungsschritt, dorthin statt auf /danke. */
       if (r.paymentUrl) { window.location.href = r.paymentUrl; return; }
       /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. */

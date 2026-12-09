@@ -10,6 +10,7 @@
     "deploy": "node scripts/check-deploy-env.mjs && npm run build && netlify deploy --prod --dir=dist && node scripts/indexnow.mjs",
     "indexnow": "node scripts/indexnow.mjs",
     "test:redirects": "node --test scripts/test-redirects.mjs",
+    "test:resume": "node --experimental-transform-types --no-warnings --test scripts/test-resume-link.mjs",
     "test:tarife": "node --test scripts/test-tariffs.mjs",
     "test:formular": "node --test scripts/test-tariff-checkout.mjs",
     "test:server": "node --experimental-transform-types --no-warnings --test scripts/test-server-tarife.mjs",

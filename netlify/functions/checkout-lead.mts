@@ -138,10 +138,13 @@ export default async (req: Request) => {
   if (!firstName || !validEmail(email)) return json({ error: "Bitte Vorname und E-Mail angeben" }, 400);
   if (tariff) checkName(token, b.offer, tariff);
   const existing = await getCheckoutLead(token);
+  /* Abgeschlossener Kauf: Schritt 1 noch einmal (zweiter Tab mit demselben Link, alter Stand) ändert nichts, wie beim Abbruch-Merker oben.
+     Sonst stünde der Vertrag nicht mehr im Tagesbericht und die Person bekäme nach dem Kauf eine Erinnerung. */
+  if (existing?.done) return json({ ok: true });
   const page = pageOf(b.path) || existing?.page, offer = tariff ? tariff.name : offerOf(b.offer) || existing?.offer;
   /* Monatsbeitrag aus dem rate-bundle für die Erinnerung (Tarife), nie ein Ersatzpreis */
   const price = cleanPrice(b.value) ?? existing?.price;
-  const lead: CheckoutLead = { token, campaign, path, ...(page ? { page } : {}), ...(offer ? { offer } : {}), ...(price ? { price } : {}), ...(existing?.maxStep ? { maxStep: existing.maxStep } : {}), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : undefined, createdAt: existing?.createdAt || new Date().toISOString(), done: false, mailedAt: existing?.mailedAt,
+  const lead: CheckoutLead = { token, campaign, path, ...(page ? { page } : {}), ...(offer ? { offer } : {}), ...(price ? { price } : {}), ...(existing?.maxStep ? { maxStep: existing.maxStep } : {}), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : undefined, createdAt: existing?.createdAt || new Date().toISOString(), done: false, mailedAt: existing?.mailedAt, linkV: existing?.linkV,
     leadUuid: /^[0-9a-f-]{36}$/i.test(String(b.leadUuid || "")) ? String(b.leadUuid) : existing?.leadUuid, customerNumber: String(b.customerNumber || existing?.customerNumber || "").slice(0, 20), utm: String(b.utm || existing?.utm || "").slice(0, 200) };
   await saveCheckoutLead(lead);
   return json({ ok: true });

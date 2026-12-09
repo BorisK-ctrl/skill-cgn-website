@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./styles/index.css";
 import { initGads } from "./lib/gads";
+import { takeResumeFromUrl } from "./lib/resumeKey";
 
 /* /onboarding?t=…: Buchungslink aus der Mail. Token sofort aus der Adresse in sessionStorage verschieben, bevor Google Ads oder Meta Pixel die URL sehen. */
 try {
@@ -14,6 +15,8 @@ try {
     window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
   }
 } catch { /* sessionStorage gesperrt: Token bleibt in der Adresse, die Seite liest ihn dort */ }
+/* ?resume=…: Link aus der Erinnerungsmail, ebenso sofort aus der Adresse (src/lib/resumeKey.ts) */
+takeResumeFromUrl();
 
 initGads();
 

@@ -15,19 +15,22 @@ export function safeKey(key: string): string {
 export const hashKey = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 32);
 
 const mem: Record<string, Map<string, unknown>> = {};
+/* Wie Blobs: gespeichert wird eine Kopie zum Zeitpunkt des Speicherns, gelesen eine neue Kopie. Spätere Änderungen am Objekt landen so auch
+   lokal und in den Tests nicht unbemerkt im Speicher. */
+const copy = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 function store(name: string) {
   try { return getStore({ name, consistency: "strong" }); } catch { return null; }
 }
 async function getJSON<T>(name: string, key: string): Promise<T | null> {
   safeKey(key);
   const s = store(name);
-  if (!s) return ((mem[name] ||= new Map()).get(key) as T) ?? null;
+  if (!s) return copy((mem[name] ||= new Map()).get(key) as T) ?? null;
   return ((await s.get(key, { type: "json" })) as T) ?? null;
 }
 async function setJSON(name: string, key: string, value: unknown) {
   safeKey(key);
   const s = store(name);
-  if (!s) { (mem[name] ||= new Map()).set(key, value); return; }
+  if (!s) { (mem[name] ||= new Map()).set(key, copy(value)); return; }
   await s.setJSON(key, value);
 }
 async function listKeys(name: string, prefix: string): Promise<string[]> {
@@ -80,7 +83,10 @@ export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign:
   express?: boolean; wallet?: string;
   /* Zahlungsstatus des Stripe-Abos aus dem Webhook: fehlgeschlagene Rechnung, beendetes Abo */
   payment?: { status: "failed" | "cancelled"; at: string; attempts?: number; amount?: number; note?: string };
-  contractError?: string }
+  contractError?: string;
+  /* Version des Erinnerungslinks (checkout-reminder.mts): 2 = Mail ab der Version, die den Schlüssel beim Laden sofort aus der Adresse nimmt
+     (src/lib/resumeKey.ts). Fehlt bei Mails älterer Versionen. Ändert allein nichts, erlaubt aber, nur ältere Links zu sperren. */
+  linkV?: number }
 export async function getCheckoutLead(token: string): Promise<CheckoutLead | null> { return getJSON<CheckoutLead>("checkout-leads", token); }
 export async function saveCheckoutLead(l: CheckoutLead) { await setJSON("checkout-leads", l.token, l); }
 export async function listCheckoutLeadTokens(): Promise<string[]> { return listKeys("checkout-leads", ""); }

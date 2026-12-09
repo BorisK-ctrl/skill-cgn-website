@@ -15,6 +15,12 @@ function normPhone(p: string) {
   let d = p.replace(/\D/g, ""); if (d.startsWith("00")) d = d.slice(2); else if (d.startsWith("0")) d = "49" + d.slice(1); return d;
 }
 
+/* Nur Herkunft und Pfad der Seite an Meta: Die Adresse kann einen Schlüssel enthalten (?resume= aus der Erinnerungsmail öffnet die Angaben aus
+   Schritt 1), für die Zuordnung braucht Meta nur die Seite. */
+export function pageUrl(u: string): string {
+  try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.origin + x.pathname : "https://skill-studios.com/"; } catch { return "https://skill-studios.com/"; }
+}
+
 export interface CapiPurchase {
   eventId: string; value: number; currency?: string; contentName: string; sourceUrl: string; eventTime?: number;
   email: string; phone: string; firstName?: string; lastName?: string; zip?: string; city?: string;
@@ -29,7 +35,7 @@ export async function sendPurchase(p: CapiPurchase): Promise<{ sent: boolean; st
     client_ip_address: p.clientIp || undefined, client_user_agent: p.userAgent || undefined, fbp: p.fbp || undefined, fbc: p.fbc || undefined,
   };
   const body = {
-    data: [{ event_name: "Purchase", event_time: p.eventTime || Math.floor(Date.now() / 1000), event_id: p.eventId, event_source_url: p.sourceUrl, action_source: "website",
+    data: [{ event_name: "Purchase", event_time: p.eventTime || Math.floor(Date.now() / 1000), event_id: p.eventId, event_source_url: pageUrl(p.sourceUrl), action_source: "website",
       user_data, custom_data: { value: p.value, currency: p.currency || "EUR", content_name: p.contentName, content_type: "product" } }],
     ...(TEST_CODE ? { test_event_code: TEST_CODE } : {}),
   };

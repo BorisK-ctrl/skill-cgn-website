@@ -1,17 +1,23 @@
-/* Wiederherstellung aus der Erinnerungsmail (?resume=TOKEN): holt die Daten aus Schritt 1 (GET /api/checkout-lead), das Formular
+/* Wiederherstellung aus der Erinnerungsmail (?resume=TOKEN, beim Laden aus der Adresse genommen, src/lib/resumeKey.ts): holt die Daten aus Schritt 1 (GET /api/checkout-lead), das Formular
    (src/components/StartCheckout.tsx) macht dann in Schritt 2 weiter. Genutzt von /start39, /back39, /blackweek und den Tarif-Formularen
    /mitgliedschaft/<tarif>. skip: true = nichts laden (Testmodus der Tarif-Formulare, src/lib/testmode.ts), geprüft erst im Browser. */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ResumeData } from "@/components/StartCheckout";
+import { loadResume } from "./resumeKey";
 
 export function useResume(skip?: () => boolean): ResumeData | null {
   const [params] = useSearchParams();
-  const token = params.get("resume") || "";
+  /* In der Adresse steht er nur noch, wenn src/main.tsx sie nicht ändern konnte (src/lib/resumeKey.ts) */
+  const fromUrl = params.get("resume") || "";
   const [data, setData] = useState<ResumeData | null>(null);
   useEffect(() => {
-    if (!/^[a-z0-9]{16,48}$/.test(token) || skip?.()) return;
-    fetch(`/api/checkout-lead?token=${encodeURIComponent(token)}`).then(r => (r.ok ? r.json() : null)).then(j => { if (j?.email) setData({ token, ...j }); }).catch(() => {});
-  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (skip?.()) return;
+    let on = true;
+    /* Den Schlüssel vergisst erst das Formular, wenn es die Daten in seinem eigenen Stand gespeichert hat (src/components/StartCheckout.tsx).
+       Wird die Seite vorher verlassen, etwa solange die Preise noch laden, holt das nächste Öffnen die Daten noch einmal. */
+    loadResume(fromUrl, window.location.pathname).then(d => { if (d && on) setData(d as ResumeData); });
+    return () => { on = false; };
+  }, [fromUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   return data;
 }
