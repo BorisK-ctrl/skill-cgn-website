@@ -197,12 +197,29 @@ export interface GiftRecord {
   code: string; tier: "39" | "75"; amount: number; recipientName: string; dedication: string; fromName: string;
   delivery: "self" | "recipient" | "theke"; recipientEmail?: string; sendDate?: string; // sendDate JJJJ-MM-TT, Versand 8 Uhr Berliner Zeit
   status: "pending" | "paid" | "redeemed"; createdAt: string; utm?: string;
+  /* Cookie-Wahl beim Bestellen (Seite /weihnachten). Nur mit "accepted" meldet der Webhook den Kauf an Meta (wie checkout-lead.mts), nie bei
+     studio (Kauf am Studio-iPad, src/lib/studio.ts). capi: Ergebnis der Meldung oder der Grund, warum nichts gemeldet wurde. */
+  cookieConsent?: "accepted" | "denied"; studio?: boolean; capi?: { at: string; sent: boolean; note?: string };
   sessionId?: string; paidAt?: string; buyerEmail?: string; buyerName?: string; buyerPhone?: string;
   mails?: { buyer?: string; recipient?: string; staff?: string; redeemedBuyer?: string; redeemedStaff?: string; redeemedRecipient?: string };
   redeemedAt?: string; redeemer?: { firstName: string; lastName: string; email: string; phone: string }; magicline?: string | null;
 }
 export async function getGift(code: string) { return getJSON<GiftRecord>("gifts", code); }
 export async function saveGift(g: GiftRecord) { await setJSON("gifts", g.code, g); }
+/** Gutschein ändern, ohne eine gleichzeitige Änderung zu überschreiben: frisch lesen, patch anwenden und nur schreiben, wenn der Datensatz
+ *  seitdem unverändert ist (etag, onlyIfMatch), sonst neu lesen. Höchstens 5 Versuche, Rückgabe: geschrieben. Lokal ohne Blobs direkt. */
+export async function patchGift(code: string, patch: (g: GiftRecord) => void): Promise<boolean> {
+  safeKey(code); const s = store("gifts");
+  if (!s) { const g = (mem["gifts"] ||= new Map()).get(code) as GiftRecord | undefined; if (!g) return false; patch(g); return true; }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(code, { type: "json" }) as { data: GiftRecord | null; etag?: string } | null;
+    if (!got?.data) return false;
+    patch(got.data);
+    if (!got.etag) { await s.setJSON(code, got.data); return true; }
+    if ((await s.setJSON(code, got.data, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
+}
 /* Versand an den Beschenkten zum Wunschtag: Merker "due/<JJJJ-MM-TT>_<Code>", gift-deliver.mts arbeitet sie ab */
 export async function addGiftDue(code: string, date: string) { await setJSON("gifts", `due/${date}_${code}`, { code, date }); }
 export async function listGiftDue(): Promise<string[]> { return listKeys("gifts", "due/"); }

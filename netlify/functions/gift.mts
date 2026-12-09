@@ -38,7 +38,9 @@ async function checkout(req: Request) {
   }
   let code = newGiftCode(); for (let i = 0; i < 3 && await getGift(code); i++) code = newGiftCode();
   const t = GIFT_TIERS[tier];
-  const g: GiftRecord = { code, tier, amount: t.price, recipientName, dedication, fromName, delivery, recipientEmail, sendDate, status: "pending", createdAt: new Date().toISOString(), utm: String(b.utm || "").slice(0, 200) || undefined };
+  const g: GiftRecord = { code, tier, amount: t.price, recipientName, dedication, fromName, delivery, recipientEmail, sendDate, status: "pending", createdAt: new Date().toISOString(), utm: String(b.utm || "").slice(0, 200) || undefined,
+    /* Kauf am Studio-iPad (src/lib/studio.ts): Die gespeicherte Cookie-Wahl des Geräts gilt nicht für den Käufer, also wie abgelehnt */
+    studio: b.studio === true || undefined, cookieConsent: b.studio === true ? "denied" : b.cookies === "accepted" || b.cookies === "denied" ? b.cookies : undefined };
   const s = await stripe("POST", "/checkout/sessions", {
     mode: "payment", locale: "de", "payment_method_types": ["card"], phone_number_collection: { enabled: true }, invoice_creation: { enabled: true },
     line_items: [{ quantity: 1, price_data: { currency: "eur", unit_amount: t.cents, product_data: { name: `Weihnachtsgutschein SKILL CGN: ${t.title}`, description: `Gutschein ${code} für ${recipientName}. Gültig ${GIFT.validity}.` } } }],

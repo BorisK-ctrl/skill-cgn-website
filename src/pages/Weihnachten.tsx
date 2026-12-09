@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Gift, Mail, Printer, Store } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
-import { track, trackOnce } from "@/lib/pixel";
+import { afterConsent, consent, track, trackOnce } from "@/lib/pixel";
+import { studioDevice } from "@/lib/studio";
 import { utmParams } from "@/lib/events";
 import { berlinToday } from "@/lib/datum";
 import { GIFT, GIFT_TIERS, GIFT_ON_SALE, cleanGiftText, giftSaleState, thekeOpen, type GiftTier } from "@/lib/weihnachten";
@@ -42,7 +43,9 @@ export default function Weihnachten() {
   const [theke, setTheke] = useState(true); useEffect(() => { setTheke(thekeOpen()); }, []);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [cancelled, setCancelled] = useState(false);
   useEffect(() => { setCancelled(new URLSearchParams(location.search).has("abbruch")); }, []);
-  useEffect(() => { setTimeout(() => trackOnce("vc-weihnachten", "ViewContent", { content_name: GIFT.pixelName, content_category: "Gutschein", ...utmParams() }), 300); }, []);
+  /* ViewContent nur mit Zustimmung, auch wenn sie erst auf dieser Seite oder in einem anderen Tab kommt (afterConsent). Nie nach einem Widerruf
+     (track prüft die Zustimmung hier nicht selbst) und nie am Studio-iPad (src/lib/studio.ts, Kennzeichen erst nach der Zustimmung gelesen). */
+  useEffect(() => afterConsent(() => { if (consent() !== "accepted" || studioDevice()) return; trackOnce("vc-weihnachten", "ViewContent", { content_name: GIFT.pixelName, content_category: "Gutschein", ...utmParams() }); }), []);
   const t = GIFT_TIERS[tier];
   const preview = useMemo(() => ({ tier, recipientName: cleanGiftText(recipientName, GIFT.nameMax), fromName: cleanGiftText(fromName, GIFT.nameMax), dedication: cleanGiftText(dedication, GIFT.dedicationMax) }), [tier, recipientName, fromName, dedication]);
   const today = berlinToday();
@@ -53,10 +56,13 @@ export default function Weihnachten() {
     if (!preview.fromName) return setErr("Von wem ist der Gutschein?");
     if (delivery === "recipient" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipientEmail.trim())) return setErr("E-Mail-Adresse des Beschenkten prüfen.");
     setBusy(true);
-    track("InitiateCheckout", { content_name: GIFT.pixelName, content_category: "Gutschein", value: t.price, currency: "EUR", ...utmParams() });
+    /* Nur mit Zustimmung, auch nach einem Widerruf im selben Tab. Studio-iPad (src/lib/studio.ts, Kennzeichen nur nach einer Zustimmung gelesen):
+       kein Tracking, Kauf wie ohne Zustimmung. */
+    const accepted = consent() === "accepted"; const studio = accepted && studioDevice();
+    if (accepted && !studio) track("InitiateCheckout", { content_name: GIFT.pixelName, content_category: "Gutschein", value: t.price, currency: "EUR", ...utmParams() });
     const u = utmParams(); const utm = ["utm_source", "utm_medium", "utm_campaign", "utm_content"].map(k => u[k]).filter(Boolean).join("__");
     try {
-      const r = await fetch("/api/gift/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...preview, delivery, recipientEmail: recipientEmail.trim(), sendDate: delivery === "recipient" && sendDate > today ? sendDate : "", utm }) });
+      const r = await fetch("/api/gift/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...preview, delivery, recipientEmail: recipientEmail.trim(), sendDate: delivery === "recipient" && sendDate > today ? sendDate : "", utm, cookies: studio ? "denied" : consent(), studio: studio || undefined }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.url) { setErr(d.error || "Das hat nicht geklappt. Bitte noch einmal."); setBusy(false); return; }
       location.href = d.url;
