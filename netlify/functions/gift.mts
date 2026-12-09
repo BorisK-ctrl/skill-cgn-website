@@ -1,7 +1,7 @@
 /* Weihnachtsgutschein (src/lib/weihnachten.ts)
    POST /api/gift/checkout { tier, recipientName, dedication, fromName, delivery, recipientEmail?, sendDate?, utm? } → { url } (Stripe Checkout)
-   GET  /api/gift/voucher?code=SKILL-XXXX-XXXX → Gutscheindaten, nur bezahlte oder eingelöste Gutscheine
-   POST /api/gift/redeem { code, firstName, lastName, email, phone } → Gutschein eingelöst, Interessent in Magicline, Mails
+   GET  /api/gift/voucher?code=SKILL-XXXX-XXXX → Gutscheindaten, nur bezahlte oder eingelöste Gutscheine (eingelöst: ohne Namen und Widmung)
+   POST /api/gift/redeem { code, firstName, lastName, email, phone } → Gutschein eingelöst, Interessent in Magicline, Mails, weiter auf /probetraining
    Verkauf nur 7.12.2026 bis 24.12.2026, 12 Uhr. GIFT_OPEN=1 (Netlify, nur Deploy-Vorschau) öffnet den Verkauf zum Testen.
    Zahlung und Gutscheinversand: stripe-webhook.mts (metadata.purchase_type = gift). Bremse gegen Durchprobieren von Codes. */
 import type { Config } from "@netlify/functions";
@@ -12,7 +12,14 @@ import { createLeadServer } from "./lib/connect";
 import { newGiftCode, sendGiftRedeemed } from "./lib/gift";
 import { GIFT, GIFT_TIERS, GIFT_ON_SALE, cleanGiftText, giftSaleState, normGiftCode, thekeOpen, type GiftTier } from "../../src/lib/weihnachten";
 
-const pub = (g: GiftRecord) => ({ code: g.code, tier: g.tier, price: GIFT_TIERS[g.tier].price, title: GIFT_TIERS[g.tier].title, recipientName: g.recipientName, dedication: g.dedication, fromName: g.fromName, status: g.status, delivery: g.delivery, sendDate: g.sendDate || null });
+/* Gutscheindaten für /weihnachten/danke, /gutschein/:code und /einloesen. Der Code öffnet sie und stand auf diesen Seiten in der Adresse.
+   Bis zum Einlösen brauchen Käufer und Beschenkte Namen und Widmung (Dankeseite, Druck, Einlöseseite), danach keine Seite mehr: ein
+   eingelöster Gutschein nennt nur noch Angebot und Stand, ohne Namen, Widmung und Versandtag. Einlösbar bleibt jeder bezahlte Code wie bisher. */
+const pub = (g: GiftRecord) => {
+  const base = { code: g.code, tier: g.tier, price: GIFT_TIERS[g.tier].price, title: GIFT_TIERS[g.tier].title, status: g.status, delivery: g.delivery };
+  return g.status === "redeemed" ? { ...base, recipientName: "", dedication: "", fromName: "", sendDate: null }
+    : { ...base, recipientName: g.recipientName, dedication: g.dedication, fromName: g.fromName, sendDate: g.sendDate || null };
+};
 
 async function checkout(req: Request) {
   if (giftSaleState() !== "open" && process.env.GIFT_OPEN !== "1") return json({ error: giftSaleState() === "before" ? "Der Verkauf startet am 7.12." : "Der Verkauf ist beendet." }, 409);
@@ -92,7 +99,8 @@ async function redeemLocked(code: string, firstName: string, lastName: string, e
   g.mails = { ...(g.mails || {}), redeemedBuyer: m.buyer ? now : "failed", redeemedStaff: m.staff ? now : "failed", redeemedRecipient: m.recipient ? now : "failed" };
   await saveGift(g);
   console.log(`gift redeemed ${g.code} magicline=${g.magicline || "-"} mails=${JSON.stringify(m)}`);
-  return json({ ok: true, ...pub(g), next: `/probetraining?gutschein=${g.code}` });
+  /* Weiter zur Terminwahl ohne Code in der Adresse (die Seite liest ihn nicht) */
+  return json({ ok: true, ...pub(g), next: "/probetraining" });
 }
 
 export default async (req: Request) => {

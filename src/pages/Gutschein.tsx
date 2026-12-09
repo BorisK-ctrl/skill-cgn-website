@@ -28,13 +28,15 @@ function Voucher({ code }: { code: string }) {
   return (
     <main className="campaign-page min-h-screen bg-black text-white">
       <div className="mx-auto max-w-[900px] px-5 py-12 md:px-8 md:py-16">
-        {!gift ? <p className="text-lg text-white/80">{state === "error" ? error : "Gutschein wird geladen."}</p> : <>
+        {!gift ? <p className="text-lg text-white/80">{state === "error" ? error : "Gutschein wird geladen."}</p>
+        /* Eingelöst: /api/gift/voucher nennt dann keine Namen und keine Widmung mehr (netlify/functions/gift.mts), zu drucken gibt es nichts */
+        : gift.status === "redeemed" ? <p className="text-lg text-white/80">Dieser Gutschein ist schon eingelöst. Wenn das nicht stimmt, schreib uns kurz per WhatsApp an 0176 10877603.</p> : <>
           <div className="gift-print-area"><GiftVoucherCard v={gift} size="lg" /></div>
           <div className="no-print mt-8 grid gap-6 md:grid-cols-[1fr_auto] md:items-start">
             <div className="text-white/80">
               <p className="font-bold text-white">So wird er eingelöst</p>
               <p className="mt-2">Code auf skill-studios.com/einloesen eingeben, Termin für den 3D Körperscan wählen, danach geht es in die erste Class.</p>
-              <p className="mt-2 text-sm text-white/60">Drin ist: {GIFT_TIERS[gift.tier].afterRedeem}.{gift.status === "redeemed" ? " Dieser Gutschein ist schon eingelöst." : ""}</p>
+              <p className="mt-2 text-sm text-white/60">Drin ist: {GIFT_TIERS[gift.tier].afterRedeem}.</p>
             </div>
             <button type="button" onClick={() => window.print()} className="campaign-button inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><Printer className="h-5 w-5" /> Drucken oder PDF</button>
           </div>
