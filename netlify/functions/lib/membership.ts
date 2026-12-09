@@ -28,8 +28,11 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
   l.doneAt ||= new Date().toISOString(); // Abschlusszeit für den Tagesbericht (sales-report)
   l.done = true; l.contractId = r.contractId; l.customerNumber = r.customerNumber || l.customerNumber; l.contractError = undefined;
   delete (l.card as any).signatureSvgBase64;
-  /* Purchase serverseitig, event_id = Vertragsnummer (der Browser feuert auf /danke mit derselben ID) */
-  if (capiConfigured() && !l.capi?.sent && price > 0) {
+  /* Purchase serverseitig, event_id = Vertragsnummer (der Browser feuert auf /danke mit derselben ID). Nur mit Cookie-Zustimmung beim Absenden
+     (c.consent), wie beim SEPA-Abschluss in checkout-lead.mts, außer META_CAPI_ALWAYS=true. */
+  const consentOk = c.consent === "accepted" || process.env.META_CAPI_ALWAYS === "true";
+  if (capiConfigured() && !l.capi?.sent && price > 0 && !consentOk) l.capi = { at: new Date().toISOString(), sent: false, note: "keine Cookie-Zustimmung" };
+  else if (capiConfigured() && !l.capi?.sent && price > 0) {
     try {
       const res = await sendPurchase({ eventId: r.contractId, value: price, contentName: c.offerName, sourceUrl: c.sourceUrl || "https://skill-studios.com" + l.path, email: l.email, phone: l.phone, firstName: l.firstName, lastName: l.lastName, zip: c.zip, city: c.city, fbp: c.fbp, fbc: c.fbc, clientIp: client.ip, userAgent: client.userAgent || "stripe-server" });
       l.capi = { at: new Date().toISOString(), sent: res.sent, status: res.status, note: res.skipped || res.body?.slice(0, 120) };

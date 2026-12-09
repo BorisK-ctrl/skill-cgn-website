@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 interface ImportMetaEnv {
   readonly VITE_GADS_ID?: string; readonly VITE_GADS_LABEL?: string;
+  /* Google Ads, Label der Aktion "Probetraining Anfrage" (src/lib/gads.ts, gadsLead). Leer oder Platzhalter = feuert nicht. */
+  readonly VITE_GADS_LABEL_PROBETRAINING?: string;
   /* OpenAI Measurement Pixel (ChatGPT Ads, src/lib/oaiq.ts). Leer = lädt nicht. DEBUG "1" nur zum Testen. */
   readonly VITE_OPENAI_PIXEL_ID?: string; readonly VITE_OPENAI_PIXEL_DEBUG?: string;
   /* Magicline-IDs der Tarife GYM, SKILL, PERFORMANCE je Laufzeit, "Angebot" oder "Angebot:Term" (src/config/offers.ts) */

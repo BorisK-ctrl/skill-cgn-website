@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock, Loader2, MessageCircle, Users, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
-import { track } from "@/lib/pixel";
+import { afterConsent, track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
 
 interface Slot { id: string; name: string; description?: string; start: string; end: string; trainer: string; max: number; booked: number; free: number; bookable: boolean; source: "magicline" | "mock" }
@@ -30,7 +30,9 @@ export default function Kursplan() {
   const [result, setResult] = useState<BookResult | null>(null);
 
   const load = () => fetch("/api/schedule?days=7").then(r => r.json()).then((d: Schedule) => { if ((d as any).error) throw new Error((d as any).error); setData(d); setDay(cur => cur && d.byDay[cur] ? cur : Object.keys(d.byDay)[0] || d.from); }).catch(e => setError(String(e.message || e)));
-  useEffect(() => { load(); track("ViewContent", { content_name: "Kursplan" }); }, []);
+  useEffect(() => { load(); }, []);
+  /* ViewContent über afterConsent, sonst fehlte es beim direkten Aufruf (Pixel lädt erst nach dem Einhängen, wie src/pages/Probetraining.tsx) */
+  useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Kursplan" })), []);
 
   const days = useMemo(() => data ? Object.keys(data.byDay).sort() : [], [data]);
   const slots = data && day ? data.byDay[day] || [] : [];

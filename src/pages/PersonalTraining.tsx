@@ -10,7 +10,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, ClipboardCheck, FileText, ListChecks, MessageCircle, ShieldCheck, Target } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
-import { track, trackOnce } from "@/lib/pixel";
+import { afterConsent, track, trackOnce } from "@/lib/pixel";
 import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
 import { trackCta, utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
@@ -57,7 +57,8 @@ export default function PersonalTraining() {
   const faq = neu ? FAQ.map(([q, a]) => [q, FAQ_TARIFE[q] ?? a] as const) : FAQ;
   usePageMeta("Personal Training in Köln mit Boris — SKILL CGN", "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.");
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
-  useEffect(() => { setTimeout(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() }), 300); }, []);
+  /* ViewContent über afterConsent wie auf /probetraining: auch wenn die Zustimmung erst auf dieser Seite oder in einem anderen Tab kommt */
+  useEffect(() => afterConsent(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() })), []);
   const contact = (where: string) => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta(`cta_pt_whatsapp_${where}`); };
   const buy = (p: ShopProduct) => {
     track("InitiateCheckout", { content_name: p.name, content_category: "PT", value: p.price / 100, currency: "EUR" });

@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Check, MessageCircle } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
-import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { gadsConversion } from "@/lib/gads";
 import { BLACK_MONTH } from "@/lib/blackmonth";
 
@@ -29,7 +29,7 @@ export default function BlackMonthDanke() {
     gadsConversion({ value: BLACK_MONTH.price, currency: "EUR", transactionId: id });
     let fired = false;
     const fire = () => {
-      if (fired) return; fired = true;
+      if (fired || !marketingAllowed()) return; fired = true;
       const key = "skill-bm-purchase-" + id;
       try { if (sessionStorage.getItem(key)) return; } catch {}
       let tries = 0;
@@ -39,7 +39,8 @@ export default function BlackMonthDanke() {
       };
       send();
     };
-    if (consent() === "accepted") setTimeout(fire, 300);
+    /* Nur mit Zustimmung, im Kassen-Tab und auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);

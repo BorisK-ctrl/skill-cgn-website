@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Gift, ShoppingBag, Zap, Shield, Clock, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
-import { track } from "@/lib/pixel";
+import { afterConsent, track } from "@/lib/pixel";
 import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
 import { WHATSAPP } from "@/lib/magicline";
 import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
@@ -45,7 +45,8 @@ export default function Shop() {
   const neu = useTarifeActive();
   usePageMeta("Tickets und Pässe fürs Gym in Köln — SKILL CGN", "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.");
   const [selected, setSelected] = useState<string | null>(null);
-  useEffect(() => { track("ViewContent", { content_name: "Shop", content_category: "Tickets" }); }, []);
+  /* ViewContent über afterConsent, sonst fehlte es beim direkten Aufruf (Pixel lädt erst nach dem Einhängen, wie src/pages/Probetraining.tsx) */
+  useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Shop", content_category: "Tickets" })), []);
 
   const tickets = SHOP_PRODUCTS.filter(p => p.category !== "pt" && p.category !== "aktion");
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
