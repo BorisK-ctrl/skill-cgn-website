@@ -5,7 +5,7 @@
    Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht. */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, validEmail } from "./lib/util";
-import { getCheckoutLead, saveCheckoutLead, type CheckoutLead } from "./lib/store";
+import { getCheckoutLead, saveCheckoutLead, oldLink, type CheckoutLead } from "./lib/store";
 import { createLeadServer } from "./lib/connect";
 import { stripe, stripeConfigured, priceFor } from "./lib/stripe";
 import { completeMembership } from "./lib/membership";
@@ -100,6 +100,7 @@ export default async (req: Request) => {
   if (!stripeConfigured()) return json({ error: "Express-Abschluss nicht konfiguriert" }, 503);
   let b: any; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
   const token = String(b.token || ""); if (!TOKEN.test(token)) return json({ error: "Ungültiges Token" }, 400);
+  const known = await getCheckoutLead(token); if (known && oldLink(known)) return json({ error: "Unbekanntes Token" }, 404);
   if (b.action === "subscribe") return subscribe(b, token, req);
   if (b.action === "complete") return complete(token, req);
   return json({ error: "Unbekannte Aktion" }, 400);

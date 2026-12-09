@@ -9,7 +9,7 @@
    (sonst könnte jemand fremde Adressen mit Mails von info@ fluten). */
 import type { Config } from "@netlify/functions";
 import { json, strictEmail, clientKey } from "./lib/util";
-import { getCheckoutLead, allowHit, getAnfrage, saveAnfrage, hashKey } from "./lib/store";
+import { getCheckoutLead, oldLink, allowHit, getAnfrage, saveAnfrage, hashKey } from "./lib/store";
 import { parseCode, giverNote } from "../../src/lib/startmonat";
 import { anfrageStart, anfrageMinutes, sendAnfrageTeam, sendAnfrageKunde, type Anfrage, type AnfrageKind } from "./lib/anfrage";
 
@@ -42,7 +42,7 @@ export default async (req: Request) => {
   if (kind === "onboarding" && TOKEN.test(ct)) {
     const l = await getCheckoutLead(ct).catch(() => null);
     const email = (l?.email || "").trim().toLowerCase(), cid = clean(b.cid, 40);
-    if (l && strictEmail(email) && (!cid || !l.contractId || cid === l.contractId))
+    if (l && !oldLink(l) && strictEmail(email) && (!cid || !l.contractId || cid === l.contractId))
       person = { kind, name: cleanName(`${l.firstName} ${l.lastName}`) || "Neues Mitglied", email, phone: clean(l.phone, 40), contract: l.contractId || undefined, offer: clean(l.campaign, 60) || undefined, verified: !!(l.done && l.contractId) };
   }
   if (!person) {

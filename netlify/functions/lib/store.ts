@@ -87,6 +87,8 @@ export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign:
   /* Version des Erinnerungslinks (checkout-reminder.mts): 2 = Mail ab der Version, die den Schlüssel beim Laden sofort aus der Adresse nimmt
      (src/lib/resumeKey.ts). Fehlt bei Mails älterer Versionen. Ändert allein nichts, erlaubt aber, nur ältere Links zu sperren. */
   linkV?: number }
+/** Schlüssel aus einer Erinnerungsmail älterer Version (ohne linkV): stand offen in der Adresse, öffnet nichts mehr (nur zusammen mit der Sperre). */
+export const oldLink = (l: Pick<CheckoutLead, "mailedAt" | "linkV">) => !!l.mailedAt && l.linkV !== 2;
 export async function getCheckoutLead(token: string): Promise<CheckoutLead | null> { return getJSON<CheckoutLead>("checkout-leads", token); }
 export async function saveCheckoutLead(l: CheckoutLead) { await setJSON("checkout-leads", l.token, l); }
 export async function listCheckoutLeadTokens(): Promise<string[]> { return listKeys("checkout-leads", ""); }

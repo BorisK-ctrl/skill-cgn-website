@@ -4,7 +4,7 @@
    GET  ?token=…                                                              → Schritt-1-Daten für die Wiederherstellung aus der Mail */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, validEmail } from "./lib/util";
-import { getCheckoutLead, saveCheckoutLead, type CheckoutLead } from "./lib/store";
+import { getCheckoutLead, saveCheckoutLead, oldLink, type CheckoutLead } from "./lib/store";
 import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { sendContractMails } from "./lib/notify";
 import { deliverWelcome } from "./lib/welcome";
@@ -40,9 +40,11 @@ export default async (req: Request) => {
     /* Status für /danke nach Stripe-Zahlung: nur Vertragsnummer und Kunde, keine Kontaktdaten */
     if (new URL(req.url).searchParams.get("status") === "1") {
       if (!l) return json({ error: "Unbekannt" }, 404);
+      if (oldLink(l)) return json({ done: false, contractId: "", customerNumber: "", paid: false, error: "" });
       return json({ done: !!l.done, contractId: l.contractId || "", customerNumber: l.customerNumber || "", paid: !!l.stripe, error: l.contractError || "" });
     }
-    if (!l || l.done) return json({ error: "Link abgelaufen" }, 404);
+    /* Erinnerungslink aus einer Mail vor dieser Version (ohne linkV, lib/store.ts): füllt Schritt 1 nicht mehr vor, das Formular startet leer */
+    if (!l || l.done || oldLink(l)) return json({ error: "Link abgelaufen" }, 404);
     /* utm: Quelle aus Schritt 1, damit die Rückkehr über die Erinnerungsmail sie behält (StartCheckout) */
     return json({ campaign: l.campaign, firstName: l.firstName, lastName: l.lastName, email: l.email, phone: l.phone, months: l.months ?? null, leadUuid: l.leadUuid || "", customerNumber: l.customerNumber || "", utm: l.utm || "" });
   }
