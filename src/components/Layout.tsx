@@ -13,12 +13,11 @@ import { useBlackMonthActive } from "@/lib/blackmonth";
    Keiner der drei lädt etwas nach, der Fallback null erscheint also nie. */
 const Own = ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense>;
 
-/* Wie in manus-src/client/src/App.tsx: auf /start39 ohne Navbar, Footer und Mobile-Leiste. Ebenso die Anzeigen-Landingpage /hyrox
-   (eigene schlanke Kopf- und Fußzeile in src/pages/Hyrox.tsx, Cookie-Banner bleibt).
+/* Wie in manus-src/client/src/App.tsx: auf /start39 ohne Navbar, Footer und Mobile-Leiste.
    Black-Month-Banner auf allen Seiten mit Navbar (bis 30.11.2026); er sitzt unter der festen Navbar und ersetzt so lange das pt-20 der Seite. */
 export default function Layout() {
   const pathname = useLocation().pathname.replace(/\/+$/, "") || "/";
-  const hideChrome = pathname === "/start39" || pathname === "/back39" || pathname === "/blackmonth" || pathname === "/blackmonth/danke" || pathname === "/blackweek" || pathname === "/blackweek/danke" || pathname === "/cyberweek" || pathname === "/cyberweek/danke" || pathname === "/vor-ort" || pathname === "/scan" || pathname === "/scan/danke" || pathname === "/onboarding" || pathname === "/hyrox";
+  const hideChrome = pathname === "/start39" || pathname === "/back39" || pathname === "/blackmonth" || pathname === "/blackmonth/danke" || pathname === "/blackweek" || pathname === "/blackweek/danke" || pathname === "/cyberweek" || pathname === "/cyberweek/danke" || pathname === "/vor-ort" || pathname === "/scan" || pathname === "/scan/danke" || pathname === "/onboarding";
   const blackMonth = useBlackMonthActive();
   const ownTopPadding = pathname === "/" || hideChrome || blackMonth;
   return (

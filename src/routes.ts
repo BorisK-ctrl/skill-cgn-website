@@ -40,9 +40,6 @@ export const ROUTES: RouteMeta[] = [
   ...TARIFFS.map(t => ({ path: `/mitgliedschaft/${t.key}`, title: `${t.name} abschließen, SKILL CGN`, description: `Mitgliedschaft ${t.name} online abschließen. Drei Schritte, alle Bedingungen vorher sichtbar.`, robots: "noindex,nofollow" })),
   { path: "/mitgliedschaft/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/probetraining", title: "Kostenloses Probetraining in Köln mit 3D Scan — SKILL CGN", description: "Probetraining im Fitnessstudio Köln Neumarkt: 30 Minuten mit Coach, 3D Körperscan inklusive. Kostenlos, unverbindlich. Jetzt Termin wählen.", priority: 0.8 },
-  /* Landingpage für Google-Anzeigen "hyrox training köln" (8.12.2026), indexierbar und in der Sitemap wie /probetraining. Titel mit Kommas
-     wie die neueren Titel (ohne Gedankenstrich). src/pages/Hyrox.tsx liest Titel und Description von hier. */
-  { path: "/hyrox", title: "HYROX Training in Köln, kostenloses Probetraining, SKILL CGN", description: "HYROX Training in Köln mit Coach in jeder Class. Running und alle acht Stationen, zwei Minuten vom Neumarkt. Probetraining kostenlos mit 3D Körperscan.", priority: 0.8 },
   { path: "/personal-training", title: "Personal Training in Köln mit Boris — SKILL CGN", description: "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.", priority: 0.8 },
   /* Ungelistet: nicht in der Sitemap (kein priority), noindex. Nur über den direkten Link. */
   { path: "/personal-training-buchen", title: "Personal Training mit Boris buchen — SKILL CGN", description: "45 Minuten Personal Training mit Boris. Termin wählen, Bestätigung per E-Mail.", robots: "noindex,nofollow" },
