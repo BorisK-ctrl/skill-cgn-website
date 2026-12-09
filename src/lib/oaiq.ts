@@ -28,6 +28,7 @@
  */
 import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, trackingOff, revokedSince } from "./pixel";
 import { testModeSilent } from "./testmode";
+import { addressClean } from "./urlSecrets";
 
 type OaiqFn = ((...args: unknown[]) => void) & { q?: unknown[] };
 declare global { interface Window { oaiq?: OaiqFn } }
@@ -58,7 +59,7 @@ export function oaiqNeedsConsent() { return typeof window !== "undefined" && oai
 /* oppref (Klick-Kennung einer ChatGPT-Anzeige) liest das SDK beim Start aus der Adresse. Es startet erst nach der Zustimmung. Wer vorher in
    der App die Seite wechselt, hat ihn dann nicht mehr in der Adresse, weil die Links der App die Query nicht mitnehmen. Deshalb beim Laden der
    Seite nur im Arbeitsspeicher merken (nichts im Browser speichern, nichts senden) und direkt vor dem Einfügen des SDK wieder an die Adresse
-   hängen, wie src/main.tsx die Adresse mit replaceState ändert. Ein Wechsel mit ganzem Neuladen der Seite verliert ihn weiterhin. Ein Widerruf
+   hängen, wie src/lib/cleanAddress.ts die Adresse mit replaceState ändert. Ein Wechsel mit ganzem Neuladen der Seite verliert ihn weiterhin. Ein Widerruf
    vergisst ihn (REVOKE_EVENT unten), wie src/lib/events.ts Klick-IDs und Quelle, danach zählt nur noch die aktuelle Adresse. Einen Widerruf,
    den diese Seite verpasst hat (Zurück-Speicher, angehaltener Tab), holt src/lib/pixel.ts beim storage-Ereignis der Wahl nach. Das Ereignis
    eines anderen Schlüssels (unten), etwa des Widerrufs-Merkers selbst, kann aber vorher kommen und das SDK laden: restoreOppref prüft deshalb
@@ -93,7 +94,8 @@ function call(...args: unknown[]) { window.oaiq?.(...args); }
  *  Wahl in einem anderen Tab (unten). Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): wie ohne Zustimmung. */
 export function syncOaiq() {
   if (typeof window === "undefined" || !oaiqConfigured()) return;
-  if (oaiqConsent() && !trackingOff()) {
+  /* Steht noch ein Schlüssel oder Code in der Adresse (nicht änderbar, src/lib/urlSecrets.ts), startet das Pixel nicht */
+  if (oaiqConsent() && !trackingOff() && addressClean()) {
     if (!loaded) load();
     else if (!granted) { call("consent", true); granted = true; }
     else return;

@@ -73,6 +73,8 @@ export default function App() {
           <Route path="/cyberweek/danke" element={<CyberWeekDanke />} />
           <Route path="/weihnachten" element={<Weihnachten />} />
           <Route path="/weihnachten/danke" element={<WeihnachtenDanke />} />
+          {/* /gutschein/<code> heißt nach dem Laden /gutschein, der Code steht in src/lib/urlSecrets.ts */}
+          <Route path="/gutschein" element={<Gutschein />} />
           <Route path="/gutschein/:code" element={<Gutschein />} />
           <Route path="/einloesen" element={<Einloesen />} />
           <Route path="/onboarding" element={<Onboarding />} />

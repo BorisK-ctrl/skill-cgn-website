@@ -8,6 +8,7 @@ import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP } from "@/lib/magicline";
 import { GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
 import { useGift } from "@/lib/useGift";
+import { linkValue } from "@/lib/urlSecrets";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
@@ -16,7 +17,8 @@ const label = "campaign-mono mb-2 block text-[10px] uppercase tracking-[0.2em] t
 export default function Einloesen() {
   usePageMeta("Gutschein einlösen, SKILL CGN", "Weihnachtsgutschein von SKILL CGN einlösen und Termin für Scan und erste Class wählen.", "noindex,nofollow");
   const [input, setInput] = useState(""); const [code, setCode] = useState("");
-  useEffect(() => { const c = new URLSearchParams(location.search).get("code") || ""; setInput(c); setCode(normGiftCode(c)); }, []);
+  /* Code aus dem QR-Link, beim Laden aus der Adresse genommen (src/lib/urlSecrets.ts) */
+  useEffect(() => { const c = linkValue("code"); setInput(c); setCode(normGiftCode(c)); }, []);
   const { gift, state, error } = useGift(code);
   const [f, setF] = useState({ firstName: "", lastName: "", email: "", phone: "" }); const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [done, setDone] = useState<{ next: string; title: string } | null>(null);

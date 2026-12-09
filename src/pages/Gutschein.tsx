@@ -1,18 +1,28 @@
 /*
  * /gutschein/:code: der Gutschein zum Drucken oder als PDF (Browser-Druck, A5 quer). Nur bezahlte oder eingelöste Gutscheine.
+ * Den Code nimmt src/lib/cleanAddress.ts beim Laden aus dem Pfad, die Adresse heißt dann /gutschein (src/lib/urlSecrets.ts, linkValue).
+ * Ohne Code die 404-Seite wie zuvor unter /gutschein.
  * Beim Drucken verschwinden Navigation, Fußzeile und Knöpfe (CSS body.gift-print in src/styles/index.css).
  */
-import { useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
 import { useGift } from "@/lib/useGift";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
+import { linkValue } from "@/lib/urlSecrets";
+import NotFound from "@/pages/NotFound";
+
+/* Wie useParams: Teil des Pfads dekodiert */
+const fromPath = (raw: string) => { try { return decodeURIComponent(raw); } catch { return raw; } };
 
 export default function Gutschein() {
+  const [code] = useState(() => normGiftCode(fromPath(linkValue("code"))));
+  return code ? <Voucher code={code} /> : <NotFound />;
+}
+
+function Voucher({ code }: { code: string }) {
   usePageMeta("Dein Gutschein, SKILL CGN", "Weihnachtsgutschein SKILL CGN.", "noindex,nofollow");
-  const { code: raw = "" } = useParams(); const code = normGiftCode(raw);
   const { gift, state, error } = useGift(code);
   useEffect(() => { document.body.classList.add("gift-print"); return () => document.body.classList.remove("gift-print"); }, []);
   return (

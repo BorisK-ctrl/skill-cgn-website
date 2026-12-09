@@ -1,12 +1,14 @@
 /*
- * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout navigiert mit ?vertrag=<Vertragsnummer>).
+ * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout gibt die Vertragsnummer mit handOver weiter, linkValue("vertrag"),
+ * src/lib/urlSecrets.ts, nicht über die Adresse).
  * Kauf-Event genau hier: Google Ads Conversion "Kauf" sofort (Consent Mode v2), Meta Purchase (value 29, EUR, content_name "ONLY GYM 29")
- * nur mit Zustimmung. Beide mit der Vertragsnummer als ID, je Vertrag nur einmal (sessionStorage), Dedup mit der Conversions API aus checkout-lead.
+ * nur mit Zustimmung. Beide mit der pseudonymen Kennung aus der Vertragsnummer (trackerId, src/lib/trackerId.ts), je Vertrag nur einmal
+ * (sessionStorage), Dedup mit der Conversions API aus checkout-lead.
  * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
  * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
  */
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Check } from "lucide-react";
 import OnboardingNext from "@/components/OnboardingNext";
 import { usePageMeta } from "@/lib/meta";
@@ -15,6 +17,8 @@ import { gadsConversion } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { BLACK_WEEK } from "@/lib/blackweek";
+import { linkValue } from "@/lib/urlSecrets";
+import { trackerId } from "@/lib/trackerId";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
@@ -25,18 +29,19 @@ export default function BlackWeekDanke() {
 
 export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDankeProps) {
   usePageMeta(`Du bist drin, ${campaign} bei SKILL CGN`, "Dein Vertrag ist angelegt.", "noindex,nofollow");
-  const [params] = useSearchParams();
-  /* Vertrag aus dem Abschluss (sessionStorage), sonst aus der URL */
+  const { key: entry } = useLocation();
+  /* Vertrag aus dem Abschluss (sessionStorage), sonst aus dem Link (linkValue) */
   const [c, setC] = useState<{ cid: string; name: string; price: number; t?: string } | null>(null);
   useEffect(() => {
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    const cid = String(s?.cid || params.get("vertrag") || "").slice(0, 40);
+    const cid = String(s?.cid || linkValue("vertrag") || "").slice(0, 40);
     if (cid) setC({ cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined });
-  }, [params]);
+  }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!c) return;
-    gadsConversion({ value: c.price, currency: "EUR", transactionId: c.cid });
+    const eid = trackerId(c.cid);
+    gadsConversion({ value: c.price, currency: "EUR", transactionId: eid });
     let fired = false;
     const fire = () => {
       if (fired || !marketingAllowed()) return; fired = true;
@@ -44,7 +49,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
       try { if (sessionStorage.getItem(key)) return; } catch {}
       let tries = 0;
       const send = () => {
-        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, { eventID: c.cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, { eventID: eid }); try { sessionStorage.setItem(key, "1"); } catch {} }
         else if (++tries < 20) setTimeout(send, 300);
       };
       send();

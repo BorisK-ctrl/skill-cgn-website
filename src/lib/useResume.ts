@@ -2,14 +2,15 @@
    (src/components/StartCheckout.tsx) macht dann in Schritt 2 weiter. Genutzt von /start39, /back39, /blackweek und den Tarif-Formularen
    /mitgliedschaft/<tarif>. skip: true = nichts laden (Testmodus der Tarif-Formulare, src/lib/testmode.ts), geprüft erst im Browser. */
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import type { ResumeData } from "@/components/StartCheckout";
 import { loadResume } from "./resumeKey";
+import { stillInAddress } from "./urlSecrets";
 
 export function useResume(skip?: () => boolean): ResumeData | null {
-  const [params] = useSearchParams();
-  /* In der Adresse steht er nur noch, wenn src/main.tsx sie nicht ändern konnte (src/lib/resumeKey.ts) */
-  const fromUrl = params.get("resume") || "";
+  useLocation(); // neu lesen, wenn sich die Adresse ändert
+  /* In der Adresse steht er nur noch, wenn src/lib/cleanAddress.ts sie nicht ändern konnte (src/lib/resumeKey.ts) */
+  const fromUrl = stillInAddress("resume");
   const [data, setData] = useState<ResumeData | null>(null);
   useEffect(() => {
     if (skip?.()) return;

@@ -79,7 +79,8 @@ test("Mit Zustimmung: Kauf geht genau einmal an Meta, Kontaktdaten nur gehasht, 
   assert.equal(before.cookieConsent, "accepted"); assert.equal(before.studio, undefined);
   assert.equal(meta.length, n0 + 1);
   const ev = meta.at(-1).body.data[0];
-  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, "cs_test_meta_1"); assert.equal(ev.custom_data.value, 39); assert.equal(ev.custom_data.content_name, "Weihnachtsgutschein");
+  /* event_id: pseudonyme Kennung aus der Stripe-Sitzung (eventIdFor, im Browser trackerId auf /weihnachten/danke), nicht die Sitzung selbst */
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, "e_" + createHash("sha256").update("skill-cgn:cs_test_meta_1").digest("hex").slice(0, 32)); assert.equal(ev.custom_data.value, 39); assert.equal(ev.custom_data.content_name, "Weihnachtsgutschein");
   /* Kontaktdaten: E-Mail, Telefon, Vor- und Nachname nur als SHA-256 (64 Hex-Zeichen), nichts davon im Klartext irgendwo in der Meldung */
   for (const k of ["em", "ph", "fn", "ln"]) { assert.equal(ev.user_data[k]?.length, 1, k + " fehlt"); assert.match(ev.user_data[k][0], /^[0-9a-f]{64}$/, k + " nicht gehasht"); }
   const sha = (v) => createHash("sha256").update(v).digest("hex");

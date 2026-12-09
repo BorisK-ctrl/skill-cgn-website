@@ -3,13 +3,17 @@
  * Der Freund kommt über den weitergeleiteten WhatsApp-Link, sieht "<Name> schenkt dir einen Monat bei SKILL" und bucht seinen Start selbst
  * im Kalender (ProbetrainingBooking mit referral: Vorname, Nachname, E-Mail, Handy, ohne PLZ und Urban-Sports-Frage).
  * Netlify schreibt /s/* auf die vorgerenderte /startmonat um (netlify.toml), die Edge Function startmonat-vorschau setzt die WhatsApp-Vorschau.
- * Der Name kommt erst nach dem Laden aus dem Pfad, damit das vorgerenderte HTML zum ersten Bild passt.
+ * Im Browser nimmt src/lib/cleanAddress.ts den Code beim Laden aus dem Pfad (die Adresse heißt dann /startmonat) und setzt Titel und Vorschau
+ * zurück: Name und Mitgliedsnummer gehen so weder mit der Adresse noch mit dem Seitentitel an Google, Meta oder OpenAI. Der Titel bleibt
+ * deshalb auch hier ohne Namen. Der Name kommt erst nach dem Laden aus linkValue (src/lib/urlSecrets.ts), damit das vorgerenderte HTML
+ * zum ersten Bild passt.
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, MessageCircle } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP, GOOGLE_BOOKING } from "@/lib/magicline";
-import { codeFromPath, giverNote, STARTMONAT, type Giver } from "@/lib/startmonat";
+import { parseCode, giverNote, STARTMONAT, type Giver } from "@/lib/startmonat";
+import { linkValue } from "@/lib/urlSecrets";
 import ProbetrainingBooking from "@/components/ProbetrainingBooking";
 
 const LOGO = "/img/logo-white.svg";
@@ -66,9 +70,9 @@ function Gift({ name }: { name: string }) {
 
 export default function Startmonat() {
   const [giver, setGiver] = useState<Giver | null>(null);
-  useEffect(() => { setGiver(codeFromPath(window.location.pathname)); }, []);
+  useEffect(() => { setGiver(parseCode(linkValue("code"))); }, []);
   const name = giver?.name || "";
-  usePageMeta(name ? `${name} schenkt dir einen Monat bei SKILL CGN` : "Dein Startmonat bei SKILL CGN", "Ein Monat Training mit Coach, 3D-Körperscan und Plan nach Maß. Schon im Dezember zusammen starten.", "noindex,nofollow");
+  usePageMeta("Dein Startmonat bei SKILL CGN", "Ein Monat Training mit Coach, 3D-Körperscan und Plan nach Maß. Schon im Dezember zusammen starten.", "noindex,nofollow");
   const bookRef = useRef<HTMLElement>(null);
   const toBook = () => bookRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   const wa = `${WHATSAPP}?text=${encodeURIComponent(`Hi, ich möchte meinen Startmonat${name ? ` von ${name}` : ""} einlösen${giver ? `. Code ${giver.code}` : ""}.`)}`;

@@ -1,6 +1,7 @@
 import { PIXEL_ID } from "./magicline";
 import { testModeSilent } from "./testmode";
 import { studioDevice, STUDIO_KEY } from "./studio";
+import { addressClean } from "./urlSecrets";
 declare global { interface Window { fbq?: any; _fbq?: any } }
 const KEY = "skill-cgn-cookie-consent";
 /* Wahl auch im Arbeitsspeicher, falls der Browser-Speicher gesperrt ist (Cookies und Website-Daten blockiert): sonst stünde die Zustimmung
@@ -183,10 +184,17 @@ export function openCookieSettings() { window.dispatchEvent(new Event(OPEN_COOKI
 export function loadPixel() {
   /* Kassen-Tab /vor-ort und Studio-Geräte: nie, auch nicht mit gespeicherter Zustimmung (trackingOff, nur nach Zustimmung aufgerufen) */
   if (trackingOff()) return;
+  /* Steht noch ein Schlüssel oder Code in der Adresse (nicht änderbar, src/lib/urlSecrets.ts), lädt das Pixel nicht: Es schickt die Adresse mit */
+  if (!addressClean()) return;
   /* Schon geladen (Zustimmung nach einem Widerruf im selben Tab): wieder freigeben statt neu laden */
   if (window.fbq) { try { window.fbq("consent", "grant"); } catch {} return; }
   /* eslint-disable */
   (function(f: any,b: any,e: any,v: any,n?: any,t?: any,s?: any){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)})(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+  /* Nur unsere eigenen Ereignisse (PageView, ViewContent, InitiateCheckout, Lead, Purchase ...): Vor init schaltet autoConfig das automatische
+     Erfassen von Knopf-Klicks samt Knopftexten und von Seiten-Angaben (Titel, Meta-Tags, strukturierte Daten) ab, disablePushState die
+     automatischen PageViews bei Seitenwechseln in der App (die sendet src/App.tsx selbst, einmal je Seite). */
+  window.fbq.disablePushState = true;
+  window.fbq("set", "autoConfig", false, PIXEL_ID);
   /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): Pixel bereit, aber kein PageView */
   window.fbq("init", PIXEL_ID); if (!testModeSilent()) window.fbq("track", "PageView");
 }

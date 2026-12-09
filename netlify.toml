@@ -251,6 +251,9 @@
   status = 404
 
 # ── Header ─────────────────────────────────────────────────────────────────
+# Referrer-Policy für alle Pfade: strict-origin. Anfragen nennen nur die Domain, nach außen und auch intern (strenger als
+# strict-origin-when-cross-origin, das intern die ganze Adresse weitergäbe). Dieselbe Regel steht als <meta name="referrer"> in index.html,
+# für Seiten aus Edge Functions; Seiten aus Functions setzen no-referrer (netlify/functions/lib/util.ts).
 [[headers]]
   for = "/*"
   [headers.values]

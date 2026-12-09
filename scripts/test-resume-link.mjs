@@ -139,7 +139,8 @@ test("sendPurchase: event_source_url ohne Schlüssel, Rest unverändert", async 
   const ev = sent[0].data[0];
   assert.equal(ev.event_source_url, "https://skill-studios.com/mitgliedschaft/skill");
   assert.equal(JSON.stringify(sent[0]).includes(TOK), false, "Schlüssel nirgends in der Meldung");
-  assert.equal(ev.event_id, "c-1");
+  const { trackerId } = await import("../src/lib/trackerId.ts");
+  assert.equal(ev.event_id, trackerId("c-1"), "pseudonyme Kennung wie im Browser (src/lib/trackerId.ts)");
   assert.equal(ev.custom_data.value, 59);
 });
 
@@ -273,11 +274,13 @@ test("loadResume: erste Abfrage gescheitert, dann Schritt 1 selbst abgeschickt: 
 test("Verdrahtung: Adresse zuerst geräumt, Formular nutzt loadResume, Kauf vergisst den Schlüssel, Referrer nur mit Domain", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = (f) => readFile(new URL(`../${f}`, import.meta.url), "utf8");
+  /* Räumung im ersten Import von src/main.tsx (src/lib/cleanAddress.ts): läuft vor allen anderen Modulen, vor initGads() und vor dem Rendern */
   const main = (await src("src/main.tsx")).split("\n");
   const at = (re) => main.findIndex(l => re.test(l));
-  const take = at(/^takeResumeFromUrl\(\);/), gads = at(/^initGads\(\);/), render = at(/(hydrateRoot|createRoot)\(/);
-  assert.ok(take >= 0, "src/main.tsx ruft takeResumeFromUrl() auf oberster Ebene auf");
-  assert.ok(gads > take && render > take, "takeResumeFromUrl() vor initGads() und vor dem Rendern");
+  const take = at(/^import "\.\/lib\/cleanAddress";/), gads = at(/initGads\(\);/), render = at(/(hydrateRoot|createRoot)\(/);
+  assert.equal(take, at(/^import /), "src/main.tsx importiert src/lib/cleanAddress.ts als Erstes");
+  assert.ok(gads > take && render > take, "Räumung vor initGads() und vor dem Rendern");
+  assert.match(await src("src/lib/cleanAddress.ts"), /^\s*takeResumeFromUrl\(\);$/m, "src/lib/cleanAddress.ts ruft takeResumeFromUrl() auf");
   const hook = await src("src/lib/useResume.ts");
   assert.match(hook, /loadResume\(fromUrl, window\.location\.pathname\)/);
   assert.doesNotMatch(hook, /forgetResume|markResumeUsed/, "der Hook vergisst nichts, das macht das Formular nach dem Speichern");

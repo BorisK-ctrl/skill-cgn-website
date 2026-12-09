@@ -14,6 +14,7 @@ import { AlertCircle, Check, Eraser, Loader2, Zap } from "lucide-react";
 import { WHATSAPP, type RateBundleTerm } from "@/lib/magicline";
 import { consentForServer, marketingAllowed, trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams } from "@/lib/events";
+import { handOver } from "@/lib/urlSecrets";
 import { expressAvailable, loadStripe } from "@/lib/stripe";
 import { useSignaturePad } from "@/lib/signature";
 import { contractStart, startsAtConclusion, utmSource, MINOR_TEXT, MinorNotice } from "@/components/StartCheckout";
@@ -155,8 +156,11 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           const cj = await cr.json().catch(() => ({}));
           if (cj.done && cj.contractId) {
             try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: cj.contractId, customer: cj.customerNumber, name: person.firstName, start, price: t.price, payment: "express", t: tok })); sessionStorage.removeItem("skill-contract-pending"); } catch {}
-            navigate(`/danke?offer=${encodeURIComponent(offerName)}&vertrag=${encodeURIComponent(cj.contractId)}`);
-          } else navigate(`/danke?express=${tok}`);
+            /* /danke liest den Vertrag aus skill-contract, die Vertragsnummer gehört nicht in die Adresse (Pixel und Google-Tag schicken sie mit).
+               handOver ohne Werte: kein Schlüssel eines früheren Abschlusses in diesem Tab gilt für /danke. */
+            handOver("/danke", {});
+            navigate(`/danke?offer=${encodeURIComponent(offerName)}`);
+          } else { handOver("/danke", { express: tok }); navigate("/danke"); }
         } catch (ex: any) {
           if (!confirmed) { try { event.paymentFailed({ reason: "fail" }); } catch {} }
           setErrMsg(String(ex?.message || ex)); setStatus("error"); trackCustom("CheckoutError", { content_name: offerName, payment: "express" });

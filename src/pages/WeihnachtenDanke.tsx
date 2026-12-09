@@ -1,8 +1,10 @@
 /*
- * /weihnachten/danke?code=…&session_id=…: Ziel nach der Stripe-Zahlung. Wartet, bis der Webhook den Gutschein auf bezahlt gesetzt hat,
- * zeigt ihn und den Weg zum Drucken. Kauf-Event: Google Ads "Kauf" (transactionId = Code) und Meta Purchase (nur mit Zustimmung,
- * eventID = Stripe-Sitzung wie beim Server-Event in stripe-webhook.mts), je Gutschein einmal.
- * ChatGPT Ads (src/lib/oaiq.ts): order_created wie im Shop, nur mit Zustimmung, einmal je Stripe-Sitzung, event_id = Stripe-Sitzung wie bei
+ * /weihnachten/danke?code=…&session_id=…: Ziel nach der Stripe-Zahlung. Code und Sitzung nimmt src/lib/cleanAddress.ts beim Laden aus der
+ * Adresse (linkValue, src/lib/urlSecrets.ts). Wartet, bis der Webhook den Gutschein auf bezahlt gesetzt hat,
+ * zeigt ihn und den Weg zum Drucken. Kauf-Event: Google Ads "Kauf" (transactionId aus der Stripe-Sitzung) und Meta Purchase (nur mit Zustimmung,
+ * eventID aus der Stripe-Sitzung wie beim Server-Event in stripe-webhook.mts), je Gutschein einmal. Beide Kennungen pseudonym (trackerId,
+ * src/lib/trackerId.ts), nie der Gutscheincode oder die Sitzung selbst.
+ * ChatGPT Ads (src/lib/oaiq.ts): order_created wie im Shop, nur mit Zustimmung, einmal je Stripe-Sitzung, event_id wie bei
  * Meta. Betrag in Cent aus GIFT_TIERS. Ohne Gutscheincode und ohne Namen oder Widmung.
  * Am Studio-iPad (src/lib/studio.ts) keines dieser Ereignisse: Die Cookie-Wahl des Geräts gilt nicht für den Käufer. Das Kennzeichen wird nur
  * nach einer Zustimmung gelesen (auch wenn sie erst auf dieser Seite kommt). Ohne Zustimmung zählt Google den Kauf wie bei jedem Gerät ohne Cookies.
@@ -17,6 +19,8 @@ import { gadsConversion } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { GIFT, GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
 import { useGift } from "@/lib/useGift";
+import { linkValue } from "@/lib/urlSecrets";
+import { trackerId } from "@/lib/trackerId";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
@@ -25,12 +29,12 @@ const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 export default function WeihnachtenDanke() {
   usePageMeta("Danke für deinen Gutschein, SKILL CGN", "Dein Weihnachtsgutschein ist fertig.", "noindex,nofollow");
   const [code, setCode] = useState(""); const [session, setSession] = useState("");
-  useEffect(() => { const q = new URLSearchParams(location.search); setCode(normGiftCode(q.get("code") || "")); setSession((q.get("session_id") || "").slice(0, 120)); }, []);
+  useEffect(() => { setCode(normGiftCode(linkValue("code"))); setSession(linkValue("session_id").slice(0, 120)); }, []);
   const { gift, state, error } = useGift(code, true);
 
   useEffect(() => {
     if (!gift || (consent() === "accepted" && studioDevice())) return;
-    gadsConversion({ value: gift.price, currency: "EUR", transactionId: gift.code });
+    gadsConversion({ value: gift.price, currency: "EUR", transactionId: trackerId(session || gift.code) });
     let fired = false;
     const fire = () => {
       if (fired || studioDevice()) return; fired = true;
@@ -38,7 +42,7 @@ export default function WeihnachtenDanke() {
       try { if (sessionStorage.getItem(key)) return; } catch {}
       let tries = 0;
       const send = () => {
-        if (window.fbq) { track("Purchase", { value: gift.price, currency: "EUR", content_name: GIFT.pixelName, content_type: "product", ...utmParams() }, session ? { eventID: session } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
+        if (window.fbq) { track("Purchase", { value: gift.price, currency: "EUR", content_name: GIFT.pixelName, content_type: "product", ...utmParams() }, session ? { eventID: trackerId(session) } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
         else if (++tries < 20) setTimeout(send, 300);
       };
       send();
@@ -53,7 +57,7 @@ export default function WeihnachtenDanke() {
   useEffect(() => {
     const tier = gift ? GIFT_TIERS[gift.tier] : undefined;
     if (!gift || !tier || !session || (consent() === "accepted" && studioDevice())) return;
-    return oaiqAfterConsent(() => { if (studioDevice()) return; oaiqMeasureOnce("order-" + session, "order_created", oaiqProduct(`weihnachtsgutschein-${tier.id}`, GIFT.pixelName, tier.cents), { event_id: session }); });
+    return oaiqAfterConsent(() => { if (studioDevice()) return; oaiqMeasureOnce("order-" + session, "order_created", oaiqProduct(`weihnachtsgutschein-${tier.id}`, GIFT.pixelName, tier.cents), { event_id: trackerId(session) }); });
   }, [gift, session]);
 
   return (
