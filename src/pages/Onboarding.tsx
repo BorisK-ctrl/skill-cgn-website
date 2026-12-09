@@ -1,7 +1,8 @@
 /*
  * /onboarding: Onboarding-Termin wählen (90 Minuten).
- * - Mit persönlichem Link (/onboarding?t=…, Mail nach dem Kauf): main.tsx verschiebt den Token sofort nach sessionStorage (skill-onboarding-t),
- *   damit er nicht bei Google Ads oder Meta landet. Buchung: OnboardingNext/OnboardingBooking.
+ * - Mit persönlichem Link (/onboarding?t=…, Mail nach dem Kauf): src/lib/cleanAddress.ts nimmt den Token beim Laden aus der Adresse,
+ *   damit er nicht bei Google Ads oder Meta landet, die Seite liest ihn mit linkValue (src/lib/urlSecrets.ts). Er gilt wie bisher für den ganzen Tab,
+ *   auch bei einem späteren Aufruf von /onboarding ohne Link. Buchung: OnboardingNext/OnboardingBooking.
  * - Ohne Link: offene Seite für den festen Link in der Magicline-Mail "Neues Mitglied". Kalender zuerst, dann Daten (ProbetrainingBooking kind=onboarding),
  *   Teammail "Mitgliedschaft prüfen".
  */
@@ -11,16 +12,13 @@ import OnboardingNext from "@/components/OnboardingNext";
 import ProbetrainingBooking from "@/components/ProbetrainingBooking";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP } from "@/lib/magicline";
+import { linkValue } from "@/lib/urlSecrets";
 
 export default function Onboarding() {
   usePageMeta("Onboarding-Termin wählen — SKILL CGN", "Such dir deinen Termin für 3D-Scan, Einweisung und Trainingsplan aus.", "noindex,nofollow");
   /* undefined = noch nicht gelesen (Vorrendern), "" = kein Token */
   const [token, setToken] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    let t = ""; try { t = sessionStorage.getItem("skill-onboarding-t") || ""; } catch {}
-    if (!t) t = new URLSearchParams(window.location.search).get("t") || "";
-    setToken(t);
-  }, []);
+  useEffect(() => { setToken(linkValue("t")); }, []);
   const waText = "Hi Boris, ich möchte meinen Onboarding-Termin ausmachen.";
 
   return (

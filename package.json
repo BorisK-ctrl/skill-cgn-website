@@ -19,7 +19,8 @@
     "test:pt": "node --experimental-transform-types --no-warnings --test scripts/test-personaltraining-slots.mjs",
     "test:startmonat": "node --experimental-transform-types --no-warnings --test scripts/test-startmonat.mjs",
     "test:userdata": "node --experimental-transform-types --no-warnings --test scripts/test-userdata.mjs",
-    "test:meta": "node --experimental-transform-types --no-warnings --test scripts/test-meta-zustimmung.mjs"
+    "test:meta": "node --experimental-transform-types --no-warnings --test scripts/test-meta-zustimmung.mjs",
+    "test:adresse": "node --experimental-transform-types --no-warnings --test scripts/test-adresse.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",

@@ -14,6 +14,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+/* event_id an Meta: pseudonyme Kennung aus der Vertragsnummer (eventIdFor in netlify/functions/lib/meta-capi.ts, im Browser trackerId) */
+const kennung = (raw) => "e_" + createHash("sha256").update("skill-cgn:" + raw).digest("hex").slice(0, 32);
 import { register } from "node:module";
 
 const BLOBS = `const stores = new Map(); let n = 0;
@@ -122,13 +124,14 @@ test("Express mit fremdem Wert: gilt als keine Zustimmung", async () => {
   assert.equal(stored, "denied"); assert.equal(meta.length, 0);
 });
 
-test("Express mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer, Wert 39", async () => {
+test("Express mit Zustimmung: genau ein Purchase an Meta, event_id aus der Vertragsnummer (pseudonym), Wert 39", async () => {
   reset();
   const { stored, lead } = await expressKauf(tok("e4"), "accepted");
   assert.equal(stored, "accepted");
   assert.equal(meta.length, 1);
   const ev = meta[0].data[0];
-  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, "DRY-RUN"); assert.equal(ev.custom_data.value, 39);
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, kennung("DRY-RUN")); assert.equal(ev.custom_data.value, 39);
+  assert.ok(!JSON.stringify(meta[0]).includes("DRY-RUN"), "Vertragsnummer nicht im Klartext");
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.1111");
   assert.equal(ev.user_data.fbc, "fb.1.1700000000000.ExpressKlick", "Klick-Kennung fbc gespeichert und gemeldet");
   assert.equal(lead.capi.sent, true);
@@ -225,13 +228,14 @@ const sha256 = (v) => createHash("sha256").update(v).digest("hex");
    der 0, Ort klein ohne Leerzeichen), dann SHA-256 */
 const ERWARTET = { em: "mara.beispiel@example.org", ph: "491701234567", fn: "mara", ln: "beispiel", zp: "50667", ct: "köln", country: "de" };
 
-test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id = Vertragsnummer, Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
+test("SEPA mit Zustimmung: genau ein Purchase an Meta, event_id aus der Vertragsnummer (pseudonym), Kontaktdaten nur gehasht, Vermerk gespeichert", async () => {
   reset();
   const { cid, res, lead } = await sepaKauf(tok("s1"), "accepted", { fbc: "fb.1.1700000000000.AbCdEfKlick" });
   assert.equal(res.capi, true);
   assert.equal(meta.length, 1);
   const ev = meta[0].data[0];
-  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, cid);
+  assert.equal(ev.event_name, "Purchase"); assert.equal(ev.event_id, kennung(cid));
+  assert.ok(!JSON.stringify(meta[0]).includes(cid), "Vertragsnummer nicht im Klartext");
   assert.equal(ev.custom_data.value, 75); assert.equal(ev.custom_data.content_name, "SKILL");
   assert.equal(ev.user_data.fbp, "fb.1.1700000000000.2222");
   assert.equal(ev.user_data.fbc, "fb.1.1700000000000.AbCdEfKlick", "Klick-Kennung fbc wie im Abschluss-Aufruf");

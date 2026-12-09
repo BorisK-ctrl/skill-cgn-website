@@ -1,24 +1,17 @@
+/* Zuerst Schlüssel und Codes aus der Seitenadresse nehmen (?resume=, ?t=, ?code=, ?express=, /s/<code>, src/lib/urlSecrets.ts), bevor
+   ein anderes Modul läuft, bevor Google Ads, Meta Pixel oder das OpenAI-Pixel die Adresse sehen und bevor React rendert. Muss der erste
+   Import bleiben (npm run test:adresse). */
+import "./lib/cleanAddress";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import "./styles/index.css";
 import { initGads } from "./lib/gads";
-import { takeResumeFromUrl } from "./lib/resumeKey";
+import { addressClean } from "./lib/urlSecrets";
 
-/* /onboarding?t=…: Buchungslink aus der Mail. Token sofort aus der Adresse in sessionStorage verschieben, bevor Google Ads oder Meta Pixel die URL sehen. */
-try {
-  const u = new URL(window.location.href);
-  if (u.pathname.replace(/\/+$/, "") === "/onboarding" && u.searchParams.get("t")) {
-    sessionStorage.setItem("skill-onboarding-t", u.searchParams.get("t")!);
-    u.searchParams.delete("t");
-    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
-  }
-} catch { /* sessionStorage gesperrt: Token bleibt in der Adresse, die Seite liest ihn dort */ }
-/* ?resume=…: Link aus der Erinnerungsmail, ebenso sofort aus der Adresse (src/lib/resumeKey.ts) */
-takeResumeFromUrl();
-
-initGads();
+/* Google-Tag nur mit geräumter Adresse, er schickt sie mit jedem Seitenaufruf mit. Bleibt sie stehen (Adresse nicht änderbar), lädt er nicht. */
+if (addressClean()) initGads();
 
 const root = document.getElementById("root")!;
 const tree = <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>;

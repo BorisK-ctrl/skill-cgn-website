@@ -22,6 +22,7 @@ import { membershipPaymentLink } from "@/lib/stripe";
 import { consentForServer, marketingAllowed } from "@/lib/pixel";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
 import { forgetResume, saveThenForget, keepOwnEntry } from "@/lib/resumeKey";
+import { handOver } from "@/lib/urlSecrets";
 import type { TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
@@ -437,7 +438,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       const startTest = later ? form.startDate : today();
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: TEST_CONTRACT, name: form.firstName.trim(), start: startTest, price: term.price, months, path, test: true })); sessionStorage.removeItem(KEY); } catch {}
       forgetResume();
-      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${TEST_CONTRACT}`);
+      /* Vertragsnummer nicht in die Adresse (Pixel und Google-Tag schicken sie mit), sondern direkt an die Dankeseite (src/lib/urlSecrets.ts) */
+      handOver(successPath, { vertrag: TEST_CONTRACT });
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
       return;
     }
     /* Zahlungsdaten abgeschickt: AddPaymentInfo, einmal je Sitzung */
@@ -481,8 +484,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       forgetResume();
       /* Verlangt Magicline noch einen Zahlungsschritt, dorthin statt auf /danke. */
       if (r.paymentUrl) { window.location.href = r.paymentUrl; return; }
-      /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. */
-      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${encodeURIComponent(r.contractId)}`);
+      /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. Vertragsnummer wie im Testmodus über handOver, nicht über die Adresse. */
+      handOver(successPath, { vertrag: String(r.contractId) });
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
     } catch (ex: any) {
       const res: ContractResult | undefined = ex?.result;
       const msg = String(ex?.message || ex);

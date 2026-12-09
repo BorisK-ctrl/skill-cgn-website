@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP, OFFERS } from "@/lib/magicline";
@@ -7,6 +7,8 @@ import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import OnboardingNext from "@/components/OnboardingNext";
+import { linkValue } from "@/lib/urlSecrets";
+import { trackerId } from "@/lib/trackerId";
 
 const DEFAULT = "Dein Vertrag ist angelegt. Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.";
 
@@ -17,10 +19,12 @@ export default function Danke() {
   const [text, setText] = useState(DEFAULT);
   /* WhatsApp-Knopf: Vorname und Angebot aus dem Vertrag (sessionStorage), Text je nach START 39 / BACK 39 */
   const [wa, setWa] = useState<{ name: string; offer: string; t?: string; cid?: string }>({ name: "", offer: "" });
-  const [params] = useSearchParams();
-  const stripeSession = params.get("stripe") || "";
+  /* ?stripe= und ?express= nimmt src/lib/cleanAddress.ts beim Laden aus der Adresse, hier aus linkValue (src/lib/urlSecrets.ts). Express ohne
+     Weiterleitung übergibt den Schlüssel mit handOver (src/components/ExpressCheckout.tsx). */
+  const stripeSession = linkValue("stripe");
   /* Express-Abschluss: nach einer Weiterleitung (3-D Secure) kommt ?express=TOKEN zurück; der Vertrag entsteht über "complete" der Express-Function. */
-  const expressToken = /^[a-z0-9]{16,48}$/.test(params.get("express") || "") ? params.get("express")! : "";
+  const expressRaw = linkValue("express");
+  const expressToken = /^[a-z0-9]{16,48}$/.test(expressRaw) ? expressRaw : "";
   const pendingKey = stripeSession || expressToken;
   /* Kartenweg: Stripe leitet mit ?stripe=SESSION zurück. Der Vertrag entsteht im Webhook; hier bis zu 40 s auf die Vertragsnummer warten, dann wie gewohnt messen. */
   const [ready, setReady] = useState(!pendingKey);
@@ -59,7 +63,8 @@ export default function Danke() {
   }, [ready]);
 
   /* Kauf messen am echten Erfolgspunkt (Vertragsnummer liegt vor). Google Ads Conversion (src/lib/gads.ts) und Meta Purchase nur mit
-     Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit derselben ID (Vertragsnummer), je Vertrag nur einmal. */
+     Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit derselben Kennung aus der Vertragsnummer (pseudonym, trackerId in
+     src/lib/trackerId.ts, wie das Server-Event in netlify/functions/lib/meta-capi.ts), je Vertrag nur einmal. */
   useEffect(() => {
     if (!ready) return;
     let c: any = null; try { c = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
@@ -67,7 +72,8 @@ export default function Danke() {
     const listPrice = Object.values(OFFERS).find(o => o.title === c?.offer)?.value ?? 39;
     const value = typeof c?.price === "number" && c.price > 0 ? c.price : listPrice;
     const cid: string | undefined = c?.cid || undefined;
-    const stopGads = cid ? gadsPurchase({ value, currency: "EUR", transactionId: cid }) : undefined;
+    const eid = cid ? trackerId(String(cid)) : "";
+    const stopGads = eid ? gadsPurchase({ value, currency: "EUR", transactionId: eid }) : undefined;
     let fired = false;
     const fire = () => {
       if (fired || !cid || !marketingAllowed()) return; fired = true;
@@ -77,8 +83,8 @@ export default function Danke() {
       if (!done) {
         let tries = 0;
         const send = () => {
-          /* event_id = Vertragsnummer (Dublettenschutz bei Meta, gleiche ID wie transaction_id bei Google) */
-          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, { eventID: cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+          /* event_id aus der Vertragsnummer (Dublettenschutz bei Meta, gleiche Kennung wie transaction_id bei Google) */
+          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, { eventID: eid }); try { sessionStorage.setItem(key, "1"); } catch {} }
           else if (++tries < 20) setTimeout(send, 300);
         };
         send();

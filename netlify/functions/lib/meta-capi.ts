@@ -1,5 +1,6 @@
 /* Meta Conversions API: Purchase serverseitig an den Datensatz melden, sobald Magicline den Vertrag bestätigt hat.
-   Dedupliziert mit dem Browser-Event über dieselbe event_id (Vertragsnummer). Kontaktdaten werden SHA-256-gehasht.
+   Dedupliziert mit dem Browser-Event über dieselbe event_id: pseudonyme Kennung aus Vertragsnummer oder Stripe-Sitzung (eventIdFor, im Browser
+   trackerId in src/lib/trackerId.ts), nie die Nummer selbst. Kontaktdaten werden SHA-256-gehasht.
    Sendet nur, wenn META_CAPI_TOKEN gesetzt ist (Netlify-Umgebungsvariable). META_CAPI_TEST_CODE → Test-Ereignisse im Events Manager. */
 import { createHash } from "node:crypto";
 
@@ -16,10 +17,19 @@ function normPhone(p: string) {
 }
 
 /* Nur Herkunft und Pfad der Seite an Meta: Die Adresse kann einen Schlüssel enthalten (?resume= aus der Erinnerungsmail öffnet die Angaben aus
-   Schritt 1), für die Zuordnung braucht Meta nur die Seite. */
+   Schritt 1), für die Zuordnung braucht Meta nur die Seite. Codes im Pfad (Startmonat-Link /s/<vorname-nummer>, Gutschein /gutschein/<code>)
+   ebenso wenig: dafür die Seite ohne Code wie im Browser (src/lib/urlSecrets.ts). */
 export function pageUrl(u: string): string {
-  try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:" ? x.origin + x.pathname : "https://skill-studios.com/"; } catch { return "https://skill-studios.com/"; }
+  try {
+    const x = new URL(u);
+    if (x.protocol !== "https:" && x.protocol !== "http:") return "https://skill-studios.com/";
+    return x.origin + x.pathname.replace(/^\/s\/[^/]+\/?$/, "/startmonat").replace(/^\/gutschein\/[^/]+\/?$/, "/gutschein");
+  } catch { return "https://skill-studios.com/"; }
 }
+
+/** event_id für Meta aus Vertragsnummer oder Stripe-Sitzung: pseudonym, gleiche Formel wie trackerId in src/lib/trackerId.ts (Browser), damit
+ *  Meta Browser- und Server-Event desselben Kaufs weiter zusammenführt. npm run test:adresse vergleicht beide. */
+export const eventIdFor = (raw: string): string => (raw ? "e_" + sha("skill-cgn:" + raw).slice(0, 32) : raw);
 
 export interface CapiPurchase {
   eventId: string; value: number; currency?: string; contentName: string; sourceUrl: string; eventTime?: number;
@@ -35,7 +45,7 @@ export async function sendPurchase(p: CapiPurchase): Promise<{ sent: boolean; st
     client_ip_address: p.clientIp || undefined, client_user_agent: p.userAgent || undefined, fbp: p.fbp || undefined, fbc: p.fbc || undefined,
   };
   const body = {
-    data: [{ event_name: "Purchase", event_time: p.eventTime || Math.floor(Date.now() / 1000), event_id: p.eventId, event_source_url: pageUrl(p.sourceUrl), action_source: "website",
+    data: [{ event_name: "Purchase", event_time: p.eventTime || Math.floor(Date.now() / 1000), event_id: p.eventId ? eventIdFor(String(p.eventId)) : p.eventId, event_source_url: pageUrl(p.sourceUrl), action_source: "website",
       user_data, custom_data: { value: p.value, currency: p.currency || "EUR", content_name: p.contentName, content_type: "product" } }],
     ...(TEST_CODE ? { test_event_code: TEST_CODE } : {}),
   };

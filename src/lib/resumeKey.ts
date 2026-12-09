@@ -1,5 +1,5 @@
 /* Schlüssel aus dem Link der Erinnerungsmail (?resume=…, netlify/functions/lib/notify.ts). Er öffnet die Angaben aus Schritt 1 des Kaufs
-   (GET /api/checkout-lead), deshalb nimmt src/main.tsx ihn beim Laden sofort aus der Adresse, bevor Google Ads, Meta Pixel oder das
+   (GET /api/checkout-lead), deshalb nimmt src/lib/cleanAddress.ts (erster Import in src/main.tsx) ihn beim Laden sofort aus der Adresse, bevor Google Ads, Meta Pixel oder das
    OpenAI-Pixel sie sehen. Abgelegt für diesen Tab im sessionStorage, zusammen mit der Seite aus dem Link, und nur dort gültig
    (src/lib/useResume.ts). Technisch notwendig für den Link, keine Werbe-Kennung. Sobald das Formular die Daten übernommen und in seinem
    eigenen Stand gespeichert hat (src/components/StartCheckout.tsx), wird er vergessen: Neuladen und Rückkehr ins Formular zeigen dann
@@ -59,7 +59,7 @@ export function keepOwnEntry(pathname: string, token: string): void {
 
 type Get = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>;
 /** Angaben aus Schritt 1 für das Formular auf pathname holen (src/lib/useResume.ts). fromUrl: Schlüssel, der noch in der Adresse steht,
-    weil src/main.tsx sie nicht ändern konnte. Antwort 404 (Kauf abgeschlossen, Link unbekannt oder abgelaufen): Schlüssel vergessen. Andere
+    weil src/lib/cleanAddress.ts sie nicht ändern konnte. Antwort 404 (Kauf abgeschlossen, Link unbekannt oder abgelaufen): Schlüssel vergessen. Andere
     Fehler: behalten, das nächste Öffnen des Formulars versucht es noch einmal. */
 export async function loadResume(fromUrl: string, pathname: string, get: Get = (u) => fetch(u)): Promise<({ token: string } & Record<string, any>) | null> {
   const token = fromUrl || resumeFor(pathname);

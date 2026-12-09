@@ -1,17 +1,21 @@
 /*
  * /blackmonth/danke: Ziel des Stripe Payment Links (…/blackmonth/danke?session_id={CHECKOUT_SESSION_ID}).
  * Kauf-Event genau hier, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion (Wert 149,
- * transaction_id = Stripe-Sitzung, src/lib/gads.ts) und Meta Purchase (Pixel 577923356905873), event_id = Stripe-Sitzung (Dedup mit der
- * Conversions API aus dem Webhook). Je Sitzung nur einmal.
+ * transaction_id aus der Stripe-Sitzung, src/lib/gads.ts) und Meta Purchase (Pixel 577923356905873), event_id aus der Stripe-Sitzung (Dedup
+ * mit der Conversions API aus dem Webhook). Je Sitzung nur einmal.
+ * Die Sitzung nimmt src/lib/cleanAddress.ts beim Laden aus der Adresse (linkValue, src/lib/urlSecrets.ts), an Google und Meta geht nur die
+ * pseudonyme Kennung (trackerId, src/lib/trackerId.ts).
  * Buchungslink aus VITE_BOOKING_URL, solange leer der WhatsApp-Hinweis an Boris.
  */
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { CalendarDays, Check, MessageCircle } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { BLACK_MONTH } from "@/lib/blackmonth";
+import { linkValue } from "@/lib/urlSecrets";
+import { trackerId } from "@/lib/trackerId";
 
 const BOOKING_URL = (import.meta.env.VITE_BOOKING_URL || "").trim();
 const WA_BORIS = "https://wa.me/4917610877603";
@@ -19,14 +23,13 @@ const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBF
 
 export default function BlackMonthDanke() {
   usePageMeta("Du bist dabei — Black Month bei SKILL CGN", "Deine Zahlung ist angekommen.", "noindex,nofollow");
-  const [params] = useSearchParams();
-  const sessionId = (params.get("session_id") || "").slice(0, 80);
-  // Referenz erst nach dem Mount zeigen: der Prerender kennt keine Query, sonst Hydration-Fehler.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
+  // Sitzung erst nach dem Mount lesen und zeigen: der Prerender kennt sie nicht, sonst Hydration-Fehler.
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  useEffect(() => { setSessionId(linkValue("session_id").slice(0, 80)); }, []);
 
   useEffect(() => {
-    const id = sessionId || "blackmonth_" + new Date().toISOString().slice(0, 10);
+    if (sessionId === null) return;
+    const id = trackerId(sessionId || "blackmonth_" + new Date().toISOString().slice(0, 10));
     const stopGads = gadsPurchase({ value: BLACK_MONTH.price, currency: "EUR", transactionId: id });
     let fired = false;
     const fire = () => {
@@ -54,7 +57,7 @@ export default function BlackMonthDanke() {
         <p className={`${kicker} mt-8`}>Black Month</p>
         <h1 className="campaign-display mt-3 text-6xl uppercase leading-[0.85] md:text-8xl">Du bist<br /><span className="text-[#FBFF00]">dabei.</span></h1>
         <p className="mt-6 text-lg leading-relaxed text-white/80">Deine Zahlung über 149 € ist angekommen. Sechs Monate Gym bei SKILL CGN, ab deinem ersten Trainingstag. Start bis spätestens 15.12.2026. Die Bestätigung mit allen Details ist auf dem Weg in dein Postfach.</p>
-        {mounted && sessionId && <p className="campaign-mono mt-3 text-[10px] uppercase tracking-[0.16em] text-white/40">Zahlungsreferenz {sessionId.slice(-12)}</p>}
+        {sessionId && <p className="campaign-mono mt-3 text-[10px] uppercase tracking-[0.16em] text-white/40">Zahlungsreferenz {sessionId.slice(-12)}</p>}
         <div className="mt-10 border-2 border-[#FBFF00] bg-[#1a2224] p-6">
           <p className="text-sm font-bold uppercase tracking-[0.12em]">Nächster Schritt: dein Starttermin</p>
           {BOOKING_URL ? (
