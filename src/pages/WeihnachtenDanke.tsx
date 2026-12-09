@@ -1,11 +1,12 @@
 /*
  * /weihnachten/danke?code=…&session_id=…: Ziel nach der Stripe-Zahlung. Wartet, bis der Webhook den Gutschein auf bezahlt gesetzt hat,
- * zeigt ihn und den Weg zum Drucken. Kauf-Event: Google Ads "Kauf" (transactionId = Code) und Meta Purchase (nur mit Zustimmung,
- * eventID = Stripe-Sitzung wie beim Server-Event in stripe-webhook.mts), je Gutschein einmal.
+ * zeigt ihn und den Weg zum Drucken. Kauf-Event, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads "Kauf"
+ * (transactionId = Code, src/lib/gads.ts) und Meta Purchase (eventID = Stripe-Sitzung wie beim Server-Event in stripe-webhook.mts), je
+ * Gutschein einmal.
  * ChatGPT Ads (src/lib/oaiq.ts): order_created wie im Shop, nur mit Zustimmung, einmal je Stripe-Sitzung, event_id = Stripe-Sitzung wie bei
  * Meta. Betrag in Cent aus GIFT_TIERS. Ohne Gutscheincode und ohne Namen oder Widmung.
  * Am Studio-iPad (src/lib/studio.ts) keines dieser Ereignisse: Die Cookie-Wahl des Geräts gilt nicht für den Käufer. Das Kennzeichen wird nur
- * nach einer Zustimmung gelesen (auch wenn sie erst auf dieser Seite kommt). Ohne Zustimmung zählt Google den Kauf wie bei jedem Gerät ohne Cookies.
+ * nach einer Zustimmung gelesen (auch wenn sie erst auf dieser Seite kommt). Ohne Zustimmung geht auch an Google nichts.
  */
 import { useEffect, useState } from "react";
 import { ArrowRight, Printer } from "lucide-react";
@@ -13,7 +14,7 @@ import { usePageMeta } from "@/lib/meta";
 import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
 import { studioDevice } from "@/lib/studio";
 import { oaiqAfterConsent, oaiqMeasureOnce, oaiqProduct } from "@/lib/oaiq";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { GIFT, GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
 import { useGift } from "@/lib/useGift";
@@ -30,7 +31,7 @@ export default function WeihnachtenDanke() {
 
   useEffect(() => {
     if (!gift || (consent() === "accepted" && studioDevice())) return;
-    gadsConversion({ value: gift.price, currency: "EUR", transactionId: gift.code });
+    const stopGads = gadsPurchase({ value: gift.price, currency: "EUR", transactionId: gift.code });
     let fired = false;
     const fire = () => {
       if (fired || studioDevice()) return; fired = true;
@@ -46,7 +47,7 @@ export default function WeihnachtenDanke() {
     if (consent() === "accepted") setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [gift, session]);
 
   /* OpenAI order_created: erst wenn /api/gift/voucher den Gutschein als bezahlt liefert, nur mit Stripe-Sitzung (steht immer in der Rückkehr-URL) */

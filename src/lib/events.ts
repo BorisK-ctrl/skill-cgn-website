@@ -1,9 +1,10 @@
 /* Klick-Ereignisse für Meta und Google, benannt nach Ziel (cta_probetraining_hero …). Einmal je Sitzung, mit UTM-Parametern der Sitzung.
-   Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel lädt erst dann. Das Google-Tag lädt dagegen auf jeder Seite
-   (Consent Mode v2, src/lib/gads.ts), deshalb prüft trackEvent die Zustimmung selbst: ohne sie keine eigenen Ereignisse an Google, auch
-   keine Klick-IDs (gclid) als Parameter, die ads_data_redaction umgehen würden. */
+   Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel und das Google-Tag (src/lib/gads.ts) laden erst dann. trackEvent
+   prüft die Zustimmung trotzdem selbst, und an Google geht ein Ereignis nur, solange das Tag läuft (gadsLive): Nach einem Widerruf bleibt es
+   im selben Dokument gestoppt, auch bei erneuter Zustimmung, und die Einmal-Sperre für Google wird dann nicht verbraucht. */
 import { marketingAllowed, trackCustomOnce, REVOKE_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
+import { gadsLive } from "./gads";
 
 /** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
  *  Ohne Cookie-Zustimmung nur im Arbeitsspeicher (übersteht den Seitenwechsel im selben Tab, nicht das Neuladen), der Browser-Speicher wird
@@ -123,7 +124,7 @@ export function trackEvent(name: string, params: Record<string, unknown> = {}) {
   if (typeof window === "undefined" || testModeSilent() || !marketingAllowed()) return;
   const data = { ...utmParams(), ...params };
   trackCustomOnce(name, name, data);
-  if (window.gtag && onceKey("g-" + name)) window.gtag("event", name, data);
+  if (gadsLive() && onceKey("g-" + name)) window.gtag!("event", name, data);
 }
 /** Klick auf einen Knopf: cta_<ziel>_<ort> */
 export const trackCta = (name: string) => trackEvent(name, { event_category: "cta" });

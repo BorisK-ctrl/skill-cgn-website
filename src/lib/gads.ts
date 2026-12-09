@@ -1,20 +1,31 @@
-/* Google Ads Conversion-Messung mit Consent Mode v2.
-   Das Google Tag lädt immer, aber mit Standard "denied" für alle vier Zustimmungsarten. Nach Cookie-Zustimmung "accepted" wird auf "granted"
-   aktualisiert. Ohne Zustimmung schickt Google nur cookielose Pings (keine Cookies, keine Personalisierung), die Conversion wird modelliert.
+/* Google Ads Conversion-Messung mit Consent Mode v2 im Basis-Modus: Das Google Tag lädt erst nach "Marketing akzeptieren".
+   Ohne Zustimmung (keine Wahl oder "Nur notwendige") gibt es kein Skript von googletagmanager.com, keinen gtag-Befehl und keine Anfrage an
+   Google, auf jeder Seite, auch beim Seitenwechsel in der App und im Testmodus. Mit Zustimmung (Klick im Banner, gespeichert beim Laden, aus
+   einem anderen Tab oder nach der Rückkehr aus dem Zurück-Speicher, beides über CONSENT_EVENT aus src/lib/pixel.ts) lädt es genau einmal: erst
+   consent default denied, gleich danach consent update granted für ad_storage, ad_user_data und ad_personalization (analytics_storage bleibt
+   denied), dann js und config. Kein url_passthrough.
+   Widerruf (in diesem oder einem anderen Tab, auch nachgeholt nach der Rückkehr aus dem Zurück-Speicher, REVOKE_EVENT): consent update denied,
+   die Werbe-Cookies löscht src/lib/pixel.ts. Danach erreicht in diesem Dokument kein gtag-Befehl mehr Google (stopGads): window.gtag verwirft
+   alles, window.dataLayer ist neu und leer, die eigenen Aufrufe hier, in src/lib/events.ts und im WhatsApp-Knopf prüfen gadsLive. Eine erneute
+   Zustimmung im selben Dokument lädt das Tag deshalb erst beim nächsten Laden wieder. Nach dem Neuladen ohne Zustimmung lädt es nicht.
    IDs aus .env: VITE_GADS_ID (AW-XXXXXXXXX), VITE_GADS_LABEL (Aktion "Kauf") und VITE_GADS_LABEL_PROBETRAINING (Aktion "Probetraining
    Anfrage", steht in Netlify bzw. für den Deploy von Hand in .env.production.local, siehe .env.example). Solange Platzhalter oder leer,
    passiert nichts, für jede Aktion einzeln.
-   Zwei Aktionen: "Kauf" (gadsConversion) am echten Erfolgspunkt mit Wert. "Probetraining Anfrage" (gadsLead, Kategorie Lead-Formular, eine
-   Conversion pro Klick) nach einem erfolgreichen Probetraining-Lead: Kalender-Buchung und Wunschtermin (src/components/ProbetrainingBooking.tsx,
-   auch Startmonat), Rückfall-Formular nur, wenn Magicline rechtzeitig mit ok antwortet (src/components/ProbetrainingFallback.tsx). ok heißt
-   dort wie in createLead auch 409 (Person schon in Magicline), das zählt bewusst, Begründung in ProbetrainingFallback. Die Weiterleitung zu
-   Google wartet dann aufs Senden, höchstens etwa 1 s. Nie bei Onboarding und Personal Training, nie im Testmodus (Netlify-Vorschauen, lokal
-   mit Flag, siehe gadsLead). Ohne Wert im Code, siehe gadsLead.
+   Zwei Aktionen, beide nur mit Zustimmung: "Kauf" (gadsPurchase) am echten Erfolgspunkt mit Wert. "Probetraining Anfrage" (gadsLead,
+   Kategorie Lead-Formular, eine Conversion pro Klick) nach einem erfolgreichen Probetraining-Lead: Kalender-Buchung und Wunschtermin
+   (src/components/ProbetrainingBooking.tsx, auch Startmonat), Rückfall-Formular nur, wenn Magicline rechtzeitig mit ok antwortet
+   (src/components/ProbetrainingFallback.tsx). ok heißt dort wie in createLead auch 409 (Person schon in Magicline), das zählt bewusst,
+   Begründung in ProbetrainingFallback. Die Weiterleitung zu Google wartet dann aufs Senden, höchstens etwa 1 s. Nie bei Onboarding und
+   Personal Training, nie im Testmodus (Netlify-Vorschauen, lokal mit Flag, siehe gadsLead). Ohne Wert im Code, siehe gadsLead.
+   Zustimmung erst nach dem Erfolgspunkt: "Kauf" wartet darauf, solange die Dankeseite offen ist (wie afterConsent für Meta Purchase und
+   oaiqAfterConsent für OpenAI order_created), und geht beim Erteilen auf dieser Seite einmal raus. Nach dem Verlassen der Seite (Aufräumen im
+   useEffect) nicht mehr. "Probetraining Anfrage" zählt dagegen nur im Moment der Anfrage, wie Meta Lead und OpenAI lead_created: Ohne
+   Zustimmung in dem Moment geht nichts raus, auch nicht nachträglich.
    Erweiterte Conversions (E-Mail und Telefon, normalisiert in src/lib/userdata.ts) sind vorbereitet, aber aus: ENHANCED_CONVERSIONS.
-   Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): Google bleibt auf abgelehnt, auch mit gespeicherter Zustimmung, und
-   bekommt dort nach einer Zustimmung keine Conversion. Ohne Zustimmung gilt das Gerät wie jedes andere (Ping ohne Cookies), das
-   Studio-Kennzeichen wird dafür nicht gelesen. */
-import { consent, CONSENT_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
+   Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): Das Tag lädt dort nie, auch nicht mit gespeicherter Zustimmung, und
+   es gibt keine Conversion. Wird ein Tab mit geladenem Tag zum Studio-Gerät (TRACKING_OFF_EVENT), stoppt es wie beim Widerruf. Ohne
+   Zustimmung wird das Studio-Kennzeichen dafür nicht gelesen, das Tag lädt dann ohnehin nicht. */
+import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
 import { testModeActive, testModeSilent } from "./testmode";
 import { normEmail, normPhone } from "./userdata";
 
@@ -47,19 +58,25 @@ export const ENHANCED_CONVERSIONS: boolean = false;
 export function gadsConfigured() { return /^AW-\d+$/.test(GADS_ID) && !PLACEHOLDER.test(GADS_ID); }
 function labelConfigured() { return GADS_LABEL.length > 0 && !PLACEHOLDER.test(GADS_LABEL); }
 
+/* loaded: Tag in diesem Dokument geladen. stopped: danach widerrufen oder Studio-Gerät geworden, bis zum nächsten Laden kommt nichts mehr. */
 let loaded = false;
+let stopped = false;
 const GRANTED = { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "denied" } as const;
 const DENIED = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" } as const;
 
-export function loadGads() {
-  if (loaded || typeof window === "undefined" || !gadsConfigured()) return;
+/** Tag geladen, nicht gestoppt und die Zustimmung gilt hier (marketingAllowed: nicht im Kassen-Tab, nicht auf dem Studio-Gerät). Nur dann
+ *  bekommt Google eigene Befehle, auch Klick-Ereignisse (src/lib/events.ts) und den WhatsApp-Knopf. */
+export function gadsLive() { return typeof window !== "undefined" && loaded && !stopped && !!window.gtag && marketingAllowed(); }
+
+/* Nur mit Zustimmung und höchstens einmal je Dokument. Standard denied vor allem anderen, dann sofort update granted: Google wertet so nur
+   ab der Zustimmung, die hier schon vorliegt. analytics_storage bleibt denied (kein Google Analytics). */
+function loadGads() {
+  if (loaded || stopped || typeof window === "undefined" || !gadsConfigured() || !marketingAllowed()) return;
   loaded = true;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer!.push(arguments); };
-  /* Consent Mode v2: Standard vor dem Laden setzen; bei bereits erteilter Zustimmung direkt granted */
-  window.gtag("consent", "default", { ...(marketingAllowed() ? GRANTED : DENIED), wait_for_update: 500 });
-  window.gtag("set", "ads_data_redaction", true);
-  window.gtag("set", "url_passthrough", true);
+  window.gtag("consent", "default", DENIED);
+  window.gtag("consent", "update", GRANTED);
   window.gtag("js", new Date());
   /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): ohne den automatischen Seitenaufruf, in Produktion wie bisher */
   window.gtag("config", GADS_ID, { allow_enhanced_conversions: ENHANCED_CONVERSIONS, ...(testModeSilent() ? { send_page_view: false } : {}) });
@@ -67,63 +84,94 @@ export function loadGads() {
   s.async = true; s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GADS_ID)}`;
   document.head.appendChild(s);
 }
-function updateConsent(v: "accepted" | "denied") { if (window.gtag) window.gtag("consent", "update", v === "accepted" && !trackingOff() ? GRANTED : DENIED); }
+
+/* Widerruf oder Studio-Gerät: Google auf denied, danach verwirft window.gtag jeden Befehl. Die Warteschlange wird ersetzt, nicht geleert: Lädt
+   gtag.js erst danach, findet es nichts mehr vor, und nichts aus der Zeit vor dem Widerruf geht noch raus. ads_data_redaction zur Sicherheit
+   für Treffer, die gtag.js schon unterwegs hat. Wartende Käufe (gadsPurchase) verfallen. */
+function stopGads() {
+  if (!loaded || stopped) return;
+  stopped = true;
+  pending.clear();
+  try { window.gtag?.("set", "ads_data_redaction", true); window.gtag?.("consent", "update", DENIED); } catch {}
+  window.gtag = () => {};
+  window.dataLayer = [];
+}
+
+type Purchase = { value?: number; currency?: string; transactionId?: string };
+/* Gemeldete Käufe dieses Dokuments. Mit Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät) steht die Sperre zusätzlich im
+   sessionStorage (§ 25 TDDDG), damit ein Neuladen nichts doppelt zählt. Google zählt dieselbe transaction_id je Aktion ohnehin nur einmal. */
+const convMemo = new Set<string>();
+/* Käufe, die auf die Zustimmung warten, solange ihre Dankeseite offen ist */
+const pending = new Map<number, { key: string; p: Purchase }>();
+let pendingSeq = 0;
 /* Zustimmung auf einem Studio-Gerät oder im Kassen-Tab: keine Conversion (siehe oben) */
 const studioWithConsent = () => consent() === "accepted" && trackingOff();
 
-/** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung). transaction_id sperrt Doppelzählung bei Reload.
- *  Die Sperre steht nur mit Cookie-Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät) im sessionStorage (§ 25 TDDDG), sonst nur im
- *  Arbeitsspeicher. Kommt die Zustimmung erst danach, sichert initGads sie nach. Google zählt dieselbe transaction_id je Aktion ohnehin nur einmal. */
-const convMemo = new Set<string>();
-export function gadsConversion(p: { value?: number; currency?: string; transactionId?: string } = {}) {
-  if (!loaded || !window.gtag || !labelConfigured() || testModeSilent() || studioWithConsent()) return false;
-  const key = "skill-gads-conv-" + (p.transactionId || "last");
-  if (convMemo.has(key)) return false;
-  if (marketingAllowed()) { try { if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, "1"); } catch {} }
+/* "sent": eben gemeldet. "never": nie mehr in diesem Dokument (schon gemeldet, Sperre, Testmodus, Studio-Gerät, gestoppt). "later": wartet auf
+   die Zustimmung. Ohne Zustimmung wird weder das Studio-Kennzeichen (trackingOff) noch der sessionStorage gelesen. */
+function sendPurchase(key: string, p: Purchase): "sent" | "never" | "later" {
+  if (stopped || convMemo.has(key) || testModeSilent()) return "never";
+  if (consent() !== "accepted") return "later";
+  if (studioWithConsent()) return "never";
+  if (!gadsLive()) return "later";
+  try { if (sessionStorage.getItem(key)) { convMemo.add(key); return "never"; } sessionStorage.setItem(key, "1"); } catch {}
   convMemo.add(key);
-  window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });
-  return true;
+  window.gtag!("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });
+  return "sent";
 }
 
-/** Conversion "Probetraining Anfrage" melden, direkt nach einem erfolgreichen Probetraining-Lead. Jeder Aufruf bekommt eine eigene
- *  transaction_id. Eine eigene Sperre im Browser gibt es nicht und braucht es nicht: Die Formulare melden je Absenden höchstens einmal
- *  (ProbetrainingBooking über leadRef und phase, ProbetrainingFallback über den gesperrten Knopf), und die Aktion zählt in Google Ads
- *  ohnehin nur eine Conversion pro Klick.
+/** Conversion "Kauf" melden: am echten Erfolgspunkt (/danke mit Vertragsnummer, /shop/danke mit Stripe-Sitzung …). transaction_id sperrt
+ *  Doppelzählung bei Reload (Sperre siehe convMemo). Nur mit Zustimmung: sofort, wenn sie schon gilt, sonst beim Erteilen auf dieser Seite
+ *  (siehe oben), höchstens einmal je transaction_id. Rückgabe zum Aufräumen (useEffect): Danach wartet der Kauf nicht mehr. */
+export function gadsPurchase(p: Purchase = {}): () => void {
+  if (typeof window === "undefined" || !gadsConfigured() || !labelConfigured()) return () => {};
+  const key = "skill-gads-conv-" + (p.transactionId || "last");
+  if (sendPurchase(key, p) !== "later") return () => {};
+  const id = ++pendingSeq;
+  pending.set(id, { key, p });
+  return () => { pending.delete(id); };
+}
+function flushPending() { for (const [id, x] of pending) if (sendPurchase(x.key, x.p) !== "later") pending.delete(id); }
+
+/** Conversion "Probetraining Anfrage" melden, direkt nach einem erfolgreichen Probetraining-Lead und nur mit Zustimmung in diesem Moment
+ *  (gadsLive, siehe oben). Jeder Aufruf bekommt eine eigene transaction_id. Eine eigene Sperre im Browser gibt es nicht und braucht es nicht:
+ *  Die Formulare melden je Absenden höchstens einmal (ProbetrainingBooking über leadRef und phase, ProbetrainingFallback über den gesperrten
+ *  Knopf), und die Aktion zählt in Google Ads ohnehin nur eine Conversion pro Klick.
  *  Kein value und keine currency: die Aktion nutzt in Google Ads immer ihren festen Standardwert (40 EUR), so steht der Wert an einer Stelle.
  *  Testmodus (testModeActive in src/lib/testmode.ts, nicht nur testModeSilent): in Netlify-Vorschauen und lokal mit Flag nie, auf jeder Seite.
  *  Sonst ginge ein Durchklicken von /probetraining oder /hyrox in einer Vorschau als echte Conversion an das Konto. Produktion bleibt unberührt.
  *  email und phone gehen nur mit ENHANCED_CONVERSIONS und Marketing-Zustimmung mit, als normalisierter Klartext (Google hasht selbst).
  *  opts.onSent läuft genau einmal: wenn Google den Treffer bestätigt (event_callback), spätestens nach timeoutMs (Standard 1000), sofort,
- *  wenn nichts gesendet wird (Rückgabe false). Wirft selbst nicht, auch wenn gtag scheitert (dann false). */
+ *  wenn nichts gesendet wird (Rückgabe false, etwa ohne Zustimmung). Wirft selbst nicht, auch wenn gtag scheitert (dann false). */
 export function gadsLead(p: { email?: string; phone?: string }, opts?: { onSent?: () => void; timeoutMs?: number }): boolean {
   let done = false;
   const finish = () => { if (done) return; done = true; opts?.onSent?.(); };
-  if (!loaded || !window.gtag || !gadsConfigured() || !GADS_LABEL_PROBETRAINING || testModeActive() || studioWithConsent()) { finish(); return false; }
+  if (!gadsLive() || !GADS_LABEL_PROBETRAINING || testModeActive()) { finish(); return false; }
   const id = "pt-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   try {
-    if (ENHANCED_CONVERSIONS && marketingAllowed()) {
+    if (ENHANCED_CONVERSIONS) {
       const email = normEmail(p.email), phone = normPhone(p.phone);
-      if (email) window.gtag("set", "user_data", { email, ...(phone ? { phone_number: phone } : {}) });
+      if (email) window.gtag!("set", "user_data", { email, ...(phone ? { phone_number: phone } : {}) });
     }
-    window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL_PROBETRAINING}`, transaction_id: id, ...(opts?.onSent ? { event_callback: finish } : {}) });
+    window.gtag!("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL_PROBETRAINING}`, transaction_id: id, ...(opts?.onSent ? { event_callback: finish } : {}) });
   } catch { finish(); return false; }
   if (opts?.onSent) window.setTimeout(finish, opts.timeoutMs ?? 1000);
   return true;
 }
 
-/** Einmal beim Start aufrufen. */
+/** Einmal beim Start aufrufen (src/main.tsx). */
 export function initGads() {
   if (typeof window === "undefined") return;
   loadGads();
   window.addEventListener(CONSENT_EVENT, (e) => {
-    /* Nur granted, wenn die Zustimmung auch gespeichert ist (oder bei gesperrtem Speicher im Arbeitsspeicher steht, consent()). Doppelte
-       Absicherung zum storage-Zuhörer in src/lib/pixel.ts, der nach der Rückkehr aus dem Zurück-Speicher alte Werte nachgeliefert bekommt. */
-    const ok = (e as CustomEvent).detail === "accepted" && consent() === "accepted";
-    updateConsent(ok ? "accepted" : "denied");
-    /* Zustimmung erst nach dem Kauf (Dankeseite): Sperren aus dem Arbeitsspeicher sichern, sonst zählte ein Neuladen doppelt. Nicht im
-       Kassen-Tab und nicht auf dem Studio-Gerät: Dort gilt die Zustimmung nicht für den Kunden, Google bleibt denied (updateConsent). */
-    if (ok && marketingAllowed()) for (const k of convMemo) { try { sessionStorage.setItem(k, "1"); } catch {} }
+    /* Nur laden, wenn die Zustimmung auch gespeichert ist (oder bei gesperrtem Speicher im Arbeitsspeicher steht) und hier gilt
+       (marketingAllowed liest consent() selbst). Doppelte Absicherung zum storage-Zuhörer in src/lib/pixel.ts, der nach der Rückkehr aus dem
+       Zurück-Speicher alte Werte nachgeliefert bekommt. Kassen-Tab und Studio-Gerät: nie. */
+    if ((e as CustomEvent).detail === "accepted" && marketingAllowed()) { loadGads(); flushPending(); }
+    else stopGads();
   });
+  /* Widerruf, auch ein nachgeholter (syncStored in src/lib/pixel.ts), selbst wenn schon wieder eine neue Zustimmung im Speicher steht */
+  window.addEventListener(REVOKE_EVENT, stopGads);
   /* Browser ist eben Studio-Gerät geworden (/vor-ort in einem anderen Tab) oder kommt als solches aus dem Zurück-Speicher (src/lib/pixel.ts) */
-  window.addEventListener(TRACKING_OFF_EVENT, () => updateConsent("denied"));
+  window.addEventListener(TRACKING_OFF_EVENT, stopGads);
 }

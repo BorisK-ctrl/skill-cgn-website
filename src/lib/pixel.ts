@@ -14,14 +14,14 @@ export const CONSENT_EVENT = "skill:consent-changed";
 export const REVOKE_EVENT = "skill:marketing-revoked";
 export const OPEN_COOKIE_SETTINGS_EVENT = "skill:open-cookie-settings";
 /** Mit gespeicherter Zustimmung ist dieser Browser eben Studio-Gerät geworden oder kommt als solches aus dem Zurück-Speicher (studioStop
- *  unten): src/lib/gads.ts stellt Google auf abgelehnt, src/lib/oaiq.ts gleicht OpenAI ab. */
+ *  unten): src/lib/gads.ts stoppt ein geladenes Google-Tag, src/lib/oaiq.ts gleicht OpenAI ab. */
 export const TRACKING_OFF_EVENT = "skill:tracking-off";
 
 /** Keine Messung im Kassen-Tab /vor-ort und auf Studio-Geräten (src/lib/studio.ts), auch nicht mit gespeicherter Zustimmung: Dort kaufen und
- *  buchen nacheinander verschiedene Kunden, eine gespeicherte Zustimmung stammt also nicht vom jeweiligen Kunden. Gilt für Meta, Google (bleibt
- *  auf abgelehnt, keine Conversion), OpenAI, die eigenen Klick-Ereignisse und den Werbe-Speicher im Browser (Klick-IDs, UTM, Quelle, Sperren,
- *  siehe studioStop). Nur nach einer Zustimmung abfragen (wie marketingAllowed): Ohne Zustimmung misst die Website ohnehin nicht mit Cookies
- *  und liest dafür auch das Studio-Kennzeichen nicht. */
+ *  buchen nacheinander verschiedene Kunden, eine gespeicherte Zustimmung stammt also nicht vom jeweiligen Kunden. Gilt für Meta, Google (das
+ *  Tag lädt nicht, keine Conversion), OpenAI, die eigenen Klick-Ereignisse und den Werbe-Speicher im Browser (Klick-IDs, UTM, Quelle, Sperren,
+ *  siehe studioStop). Nur nach einer Zustimmung abfragen (wie marketingAllowed): Ohne Zustimmung misst die Website ohnehin nicht und liest
+ *  dafür auch das Studio-Kennzeichen nicht. */
 export function trackingOff(): boolean {
   if (typeof window === "undefined") return false;
   try { if ((window.location.pathname.replace(/\/+$/, "") || "/") === "/vor-ort") return true; } catch {}
@@ -33,7 +33,7 @@ export function marketingAllowed(): boolean { return consent() === "accepted" &&
  *  Kassen-Tab gilt eine gespeicherte Zustimmung nicht, dort "denied". */
 export function consentForServer(): Choice | null { const c = consent(); return c === "accepted" && trackingOff() ? "denied" : c; }
 
-/* Zuletzt in diesem Tab angewendete Wahl. Beim Laden die gespeicherte: CookieConsent lädt dann das Pixel, src/lib/gads.ts setzt Google. */
+/* Zuletzt in diesem Tab angewendete Wahl. Beim Laden die gespeicherte: CookieConsent lädt dann das Pixel, src/lib/gads.ts das Google-Tag. */
 let applied: Choice | null = typeof window !== "undefined" ? consent() : null;
 /* Widerruf auch in Tabs umsetzen, die dabei nicht auf der Website waren (Zahlung bei Stripe, Kalender bei Google, ein vom Handy verworfener Tab,
    Seiten im Zurück-Speicher des Browsers): Deren sessionStorage erreicht der Widerruf nicht, und die storage-Ereignisse aus der Zeit kommen
@@ -138,7 +138,7 @@ if (typeof window !== "undefined") {
   studioStop();
 }
 /** Studio-Gerät oder Kassen-Tab mit gespeicherter Zustimmung (trackingOff): Meta stoppen (fbq consent revoke, falls in diesem Tab schon
- *  geladen), Google auf abgelehnt und OpenAI abgleichen (TRACKING_OFF_EVENT, src/lib/gads.ts und src/lib/oaiq.ts), und den Werbe-Speicher
+ *  geladen), ein geladenes Google-Tag stoppen und OpenAI abgleichen (TRACKING_OFF_EVENT, src/lib/gads.ts und src/lib/oaiq.ts), und den Werbe-Speicher
  *  früherer Kunden auf diesem Gerät löschen:
  *  Klick-IDs, UTM, die gesicherte Quelle und die Werbe-Cookies (adCookie). Beim Laden, wenn ein anderer Tab /vor-ort öffnet
  *  (storage-Ereignis für skill-pos-staff), bei der Rückkehr aus dem Zurück-Speicher und beim Öffnen von /vor-ort (src/pages/VorOrt.tsx).
@@ -157,8 +157,8 @@ export function studioStop() {
  *  track und trackCustom die Zustimmung). Gespeicherte Klick-IDs und UTM (src/lib/events.ts, auch die Kopie im Arbeitsspeicher) und die daraus
  *  abgeleitete Quelle des Besuchs (skill-src) werden gelöscht,
  *  ebenso die Werbe-Cookies von Google (_gcl_*), Meta (_fbp, _fbc) und OpenAI (__oppref, __obref) auf dieser Domain. Die Einmal-Sperren skill-ev-* (ohne Kennung, nur bis zum
- *  Schließen des Tabs) bleiben, damit eine erneute Zustimmung nichts doppelt zählt. Google (src/lib/gads.ts) und OpenAI (src/lib/oaiq.ts) reagieren
- *  selbst auf CONSENT_EVENT. Tabs, die dabei nicht auf der Website waren, räumen beim nächsten Laden nach (cleanAfterRevoke), Dokumente, die
+ *  Schließen des Tabs) bleiben, damit eine erneute Zustimmung nichts doppelt zählt. Google (src/lib/gads.ts, stoppt das Tag bis zum nächsten
+ *  Laden) und OpenAI (src/lib/oaiq.ts) reagieren selbst auf REVOKE_EVENT und CONSENT_EVENT. Tabs, die dabei nicht auf der Website waren, räumen beim nächsten Laden nach (cleanAfterRevoke), Dokumente, die
  *  ihn verpasst haben, sobald sie wieder laufen (syncStored).
  *  Bei "Nur notwendige" ohne vorherige Zustimmung läuft das nicht: Diese Version speichert ohne Zustimmung nichts davon und greift dann auch zum
  *  Löschen nicht auf den Browser-Speicher zu (§ 25 TDDDG). Klick-IDs, die die frühere Version der Website ohne Zustimmung gespeichert hat

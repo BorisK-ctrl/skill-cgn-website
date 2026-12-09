@@ -4,7 +4,7 @@ import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP, OFFERS } from "@/lib/magicline";
 import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import OnboardingNext from "@/components/OnboardingNext";
 
@@ -58,8 +58,8 @@ export default function Danke() {
     } catch {}
   }, [ready]);
 
-  /* Kauf messen am echten Erfolgspunkt (Vertragsnummer liegt vor). Google Ads Conversion sofort (Consent Mode v2, ohne Zustimmung cookielos),
-     Meta Purchase nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit derselben ID (Vertragsnummer), je Vertrag nur einmal. */
+  /* Kauf messen am echten Erfolgspunkt (Vertragsnummer liegt vor). Google Ads Conversion (src/lib/gads.ts) und Meta Purchase nur mit
+     Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit derselben ID (Vertragsnummer), je Vertrag nur einmal. */
   useEffect(() => {
     if (!ready) return;
     let c: any = null; try { c = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
@@ -67,7 +67,7 @@ export default function Danke() {
     const listPrice = Object.values(OFFERS).find(o => o.title === c?.offer)?.value ?? 39;
     const value = typeof c?.price === "number" && c.price > 0 ? c.price : listPrice;
     const cid: string | undefined = c?.cid || undefined;
-    if (cid) gadsConversion({ value, currency: "EUR", transactionId: cid });
+    const stopGads = cid ? gadsPurchase({ value, currency: "EUR", transactionId: cid }) : undefined;
     let fired = false;
     const fire = () => {
       if (fired || !cid || !marketingAllowed()) return; fired = true;
@@ -88,7 +88,7 @@ export default function Danke() {
     if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads?.(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [ready]);
   return (
     <Hero kick={waiting ? "Zahlung eingegangen" : "Willkommen im Team"} title={<>Du bist<br />dabei.</>} titleClass="!text-[clamp(2.6rem,9vw,5.5rem)]" lead={waiting ? "Einen Moment, dein Vertrag wird gerade in unserem Mitgliedersystem angelegt …" : text}>

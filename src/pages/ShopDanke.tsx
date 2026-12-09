@@ -9,7 +9,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { oaiqAfterConsent, oaiqMeasureOnce, oaiqProduct } from "@/lib/oaiq";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { WHATSAPP } from "@/lib/magicline";
 import { findProduct, shopPrice } from "@/lib/shop";
 
@@ -22,8 +22,8 @@ export default function ShopDanke() {
   useEffect(() => {
     if (!product || !sessionId) return;
     const value = product.price / 100;
-    /* Google Ads sofort (Consent Mode v2), Stripe-Sitzung als transaction_id gegen Doppelzählung */
-    gadsConversion({ value, currency: "EUR", transactionId: sessionId });
+    /* Google Ads nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite (src/lib/gads.ts), Stripe-Sitzung als transaction_id gegen Doppelzählung */
+    const stopGads = gadsPurchase({ value, currency: "EUR", transactionId: sessionId });
     let fired = false;
     const fire = () => {
       if (fired || !marketingAllowed()) return; fired = true;
@@ -40,7 +40,7 @@ export default function ShopDanke() {
     if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [product, sessionId]);
 
   /* OpenAI order_created: eigener Schlüssel skill-oaiq-order-<session_id> (nicht der von Meta), gesetzt erst beim Senden. Betrag in Cent. */
