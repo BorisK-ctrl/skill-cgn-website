@@ -10,7 +10,8 @@ import "./styles/index.css";
 import { initGads } from "./lib/gads";
 import { addressClean } from "./lib/urlSecrets";
 
-/* Google-Tag nur mit geräumter Adresse, er schickt sie mit jedem Seitenaufruf mit. Bleibt sie stehen (Adresse nicht änderbar), lädt er nicht. */
+/* Google-Tag: lädt erst nach Zustimmung (src/lib/gads.ts) und nur mit geräumter Adresse, er schickt sie mit jedem Seitenaufruf mit. Bleibt
+   sie stehen (Adresse nicht änderbar), lädt er in diesem Dokument nicht, auch nicht nach einer Zustimmung (loadGads prüft das ebenso). */
 if (addressClean()) initGads();
 
 const root = document.getElementById("root")!;

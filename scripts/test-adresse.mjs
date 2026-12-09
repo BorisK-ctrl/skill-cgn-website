@@ -423,6 +423,10 @@ test("Verdrahtung: Räumung als erster Import, Pixel und Google-Tag nur mit ger�
   assert.ok(at('window.fbq("set", "autoConfig", false, PIXEL_ID);') < at('window.fbq("init", PIXEL_ID)'), "autoConfig vor init");
   const oaiq = await read("src/lib/oaiq.ts");
   assert.match(oaiq, /if \(oaiqConsent\(\) && !trackingOff\(\) && addressClean\(\)\) \{/);
+  /* Das Google-Tag lädt erst nach der Zustimmung, also oft lange nach dem Start: loadGads prüft die Adresse dann selbst noch einmal */
+  const gads = await read("src/lib/gads.ts");
+  const loadG = gads.slice(gads.indexOf("function loadGads"), gads.indexOf("\n}\n", gads.indexOf("function loadGads")));
+  assert.ok(loadG.indexOf("!addressClean()") > 0 && loadG.indexOf("!addressClean()") < loadG.indexOf("googletagmanager.com"), "loadGads nur mit geräumter Adresse");
 
   const html = await read("index.html");
   const meta = html.indexOf('<meta name="referrer" content="strict-origin">');

@@ -4,6 +4,9 @@
    einem anderen Tab oder nach der Rückkehr aus dem Zurück-Speicher, beides über CONSENT_EVENT aus src/lib/pixel.ts) lädt es genau einmal: erst
    consent default denied, gleich danach consent update granted für ad_storage, ad_user_data und ad_personalization (analytics_storage bleibt
    denied), dann js und config. Kein url_passthrough.
+   Nur mit geräumter Seitenadresse (addressClean, src/lib/urlSecrets.ts), wie Meta-Pixel und OpenAI-Pixel: Schlüssel und Codes nimmt
+   src/lib/cleanAddress.ts beim Laden heraus. Steht noch einer drin (Adresse nicht änderbar), lädt das Tag in diesem Dokument nicht, auch nicht
+   nach einer Zustimmung. Kaufkennungen (transaction_id) bekommt Google nur pseudonym (trackerId, src/lib/trackerId.ts).
    Widerruf (in diesem oder einem anderen Tab, auch nachgeholt nach der Rückkehr aus dem Zurück-Speicher, REVOKE_EVENT): consent update denied,
    die Werbe-Cookies löscht src/lib/pixel.ts. Danach erreicht in diesem Dokument kein gtag-Befehl mehr Google (stopGads): window.gtag verwirft
    alles, window.dataLayer ist neu und leer, die eigenen Aufrufe hier, in src/lib/events.ts und im WhatsApp-Knopf prüfen gadsLive. Eine erneute
@@ -27,6 +30,7 @@
    Zustimmung wird das Studio-Kennzeichen dafür nicht gelesen, das Tag lädt dann ohnehin nicht. */
 import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
 import { testModeActive, testModeSilent } from "./testmode";
+import { addressClean } from "./urlSecrets";
 import { normEmail, normPhone } from "./userdata";
 
 declare global { interface Window { dataLayer?: any[]; gtag?: (...args: any[]) => void } }
@@ -68,10 +72,10 @@ const DENIED = { ad_storage: "denied", ad_user_data: "denied", ad_personalizatio
  *  bekommt Google eigene Befehle, auch Klick-Ereignisse (src/lib/events.ts) und den WhatsApp-Knopf. */
 export function gadsLive() { return typeof window !== "undefined" && loaded && !stopped && !!window.gtag && marketingAllowed(); }
 
-/* Nur mit Zustimmung und höchstens einmal je Dokument. Standard denied vor allem anderen, dann sofort update granted: Google wertet so nur
-   ab der Zustimmung, die hier schon vorliegt. analytics_storage bleibt denied (kein Google Analytics). */
+/* Nur mit Zustimmung, nur mit geräumter Adresse (siehe oben) und höchstens einmal je Dokument. Standard denied vor allem anderen, dann sofort
+   update granted: Google wertet so nur ab der Zustimmung, die hier schon vorliegt. analytics_storage bleibt denied (kein Google Analytics). */
 function loadGads() {
-  if (loaded || stopped || typeof window === "undefined" || !gadsConfigured() || !marketingAllowed()) return;
+  if (loaded || stopped || typeof window === "undefined" || !gadsConfigured() || !marketingAllowed() || !addressClean()) return;
   loaded = true;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer!.push(arguments); };

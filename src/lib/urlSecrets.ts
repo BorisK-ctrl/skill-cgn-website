@@ -12,13 +12,13 @@
 /** Geheim: werden aus jeder Seitenadresse genommen. Geprüft an den Functions (Stand 9.12.2026). */
 export const SECRET_PARAMS = {
   resume: "Schlüssel aus der Erinnerungsmail. GET /api/checkout-lead?token= liefert damit Name, E-Mail und Telefon (netlify/functions/checkout-lead.mts). Nimmt src/lib/resumeKey.ts aus der Adresse.",
-  express: "Derselbe Schlüssel nach der Rückleitung von Stripe auf /danke. /api/stripe/express (complete) legt damit den Vertrag an, GET /api/checkout-lead?token=&status=1 nennt Vertrags- und Kundennummer.",
+  express: "Derselbe Schlüssel nach der Rückleitung von Stripe auf /danke. /api/stripe/express (complete) legt damit den Vertrag an, GET /api/checkout-lead?token=&status=1 nennt Vertrags- und Kundennummer. Schlüssel älterer Express-Abschlüsse (ohne expressV) öffnen nichts mehr (netlify/functions/lib/store.ts lockedKey).",
   stripe: "Stripe-Sitzung nach der Kartenzahlung (/danke). Kennung eines Kaufs, keine Function nimmt sie an.",
   session_id: "Stripe-Sitzung nach Gutschein, Shop und Black Month. Kennung eines Kaufs, keine Function nimmt sie an. An Pixel nur pseudonym (src/lib/trackerId.ts).",
   vertrag: "Magicline-Vertragsnummer auf den Dankeseiten. Kennung einer Person. /api/onboarding/token prüft sie nur zusätzlich zum Schlüssel. An Pixel nur pseudonym.",
   t: "Persönlicher Buchungslink /onboarding, verschlüsselt Name, E-Mail und Telefon (lib/onboarding.ts signToken). /api/onboarding/slots nennt damit Vorname und Termin, /api/onboarding/book bucht.",
-  code: "Gutscheincode (/einloesen, /weihnachten/danke). /api/gift/voucher liefert damit Namen und Widmung, /api/gift/redeem löst ihn ein (netlify/functions/gift.mts).",
-  gutschein: "Derselbe Gutscheincode auf /probetraining (Mail nach dem Einlösen und Antwort von /api/gift/redeem). Die Seite liest ihn nicht.",
+  code: "Gutscheincode (/einloesen, /weihnachten/danke). /api/gift/voucher liefert damit Namen und Widmung (eingelöst ohne), /api/gift/redeem löst ihn ein (netlify/functions/gift.mts).",
+  gutschein: "Derselbe Gutscheincode auf /probetraining, aus der Mail nach dem Einlösen und der Antwort von /api/gift/redeem älterer Versionen (seit 9.12.2026 ohne Code). Die Seite liest ihn nicht.",
   payment_intent: "Hängt Stripe bei der Rückleitung nach 3-D Secure an (Express). Kennung der Zahlung.",
   payment_intent_client_secret: "Hängt Stripe ebenso an. Öffnet die Zahlung mit dem öffentlichen Stripe-Schlüssel.",
   setup_intent: "Wie payment_intent, wenn Stripe statt einer Zahlung ein Mandat bestätigt.",
