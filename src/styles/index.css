@@ -17,6 +17,8 @@
     --accent: #fbff00; --destructive: #ff4444; --border: #3a4547; --input: #3a4547; --ring: #fbff00; --radius: 0;
   }
   html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
+  html:has([data-no-fixed-header]) { scroll-padding-top: 0; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   * { @apply border-border; }
   /* Look der Landingpage auf der ganzen Seite: keine Rundungen, keine Schatten */

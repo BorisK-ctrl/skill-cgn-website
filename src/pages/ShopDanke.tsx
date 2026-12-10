@@ -1,52 +1,61 @@
 /*
  * SKILL CGN — Shop Danke-Seite (manus-src/client/src/pages/ShopSuccess.tsx). Ziel des Stripe Payment Links:
  * /shop/danke?p=<produkt-id>&session_id={CHECKOUT_SESSION_ID}. Kaufmessung für Meta und Google nur mit Consent, einmal je Sitzung.
- * ChatGPT Ads (src/lib/oaiq.ts): order_created nur mit Consent, einmal je Stripe-Sitzung, event_id shop_<session_id> wie bei Meta.
+ * Die Sitzung nimmt src/lib/cleanAddress.ts beim Laden aus der Adresse (linkValue, src/lib/urlSecrets.ts), an Meta, Google und OpenAI geht nur
+ * die pseudonyme Kennung trackerId("shop_" + Sitzung) (src/lib/trackerId.ts).
+ * ChatGPT Ads (src/lib/oaiq.ts): order_created nur mit Consent, einmal je Stripe-Sitzung, event_id wie bei Meta.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ArrowRight, Calendar, MessageCircle } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
-import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
+import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
 import { oaiqAfterConsent, oaiqMeasureOnce, oaiqProduct } from "@/lib/oaiq";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { WHATSAPP } from "@/lib/magicline";
 import { findProduct, shopPrice } from "@/lib/shop";
+import { linkValue } from "@/lib/urlSecrets";
+import { trackerId } from "@/lib/trackerId";
 
 export default function ShopDanke() {
   usePageMeta("Danke für deinen Kauf — SKILL CGN", "Dein Ticket ist bestätigt.", "noindex,nofollow");
   const [params] = useSearchParams();
   const product = useMemo(() => findProduct(params.get("p")), [params]);
-  const sessionId = params.get("session_id") || "";
+  /* Erst nach dem Mount lesen: Der Prerender kennt die Sitzung nicht, sonst Hydration-Fehler */
+  const [sessionId, setSessionId] = useState("");
+  useEffect(() => { setSessionId(linkValue("session_id")); }, []);
 
   useEffect(() => {
     if (!product || !sessionId) return;
     const value = product.price / 100;
-    /* Google Ads sofort (Consent Mode v2), Stripe-Sitzung als transaction_id gegen Doppelzählung */
-    gadsConversion({ value, currency: "EUR", transactionId: sessionId });
+    /* Google Ads nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite (src/lib/gads.ts), Kennung aus der Stripe-Sitzung als
+       transaction_id gegen Doppelzählung */
+    const eid = trackerId("shop_" + sessionId);
+    const stopGads = gadsPurchase({ value, currency: "EUR", transactionId: eid });
     let fired = false;
     const fire = () => {
-      if (fired) return; fired = true;
+      if (fired || !marketingAllowed()) return; fired = true;
       const key = "skill-shop-purchase-" + sessionId;
       try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch {}
       let tries = 0;
       const send = () => {
-        if (window.fbq) track("Purchase", { value, currency: "EUR", content_name: product.name, content_type: "product" }, { eventID: "shop_" + sessionId });
+        if (window.fbq) track("Purchase", { value, currency: "EUR", content_name: product.name, content_type: "product" }, { eventID: eid });
         else if (++tries < 20) setTimeout(send, 300);
       };
       send();
     };
-    if (consent() === "accepted") setTimeout(fire, 300);
+    /* Nur mit Zustimmung, im Kassen-Tab und auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [product, sessionId]);
 
   /* OpenAI order_created: eigener Schlüssel skill-oaiq-order-<session_id> (nicht der von Meta), gesetzt erst beim Senden. Betrag in Cent. */
   useEffect(() => {
     if (!product || !sessionId) return;
     const sid = sessionId.slice(0, 200);
-    return oaiqAfterConsent(() => { oaiqMeasureOnce("order-" + sid, "order_created", oaiqProduct(product.id, product.name, product.price), { event_id: "shop_" + sid }); });
+    return oaiqAfterConsent(() => { oaiqMeasureOnce("order-" + sid, "order_created", oaiqProduct(product.id, product.name, product.price), { event_id: trackerId("shop_" + sid) }); });
   }, [product, sessionId]);
 
   return (

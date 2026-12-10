@@ -1,20 +1,25 @@
 /*
- * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout navigiert mit ?vertrag=<Vertragsnummer>).
- * Kauf-Event genau hier: Google Ads Conversion "Kauf" sofort (Consent Mode v2), Meta Purchase (value 29, EUR, content_name "ONLY GYM 29")
- * nur mit Zustimmung. Beide mit der Vertragsnummer als ID, je Vertrag nur einmal (sessionStorage), Dedup mit der Conversions API aus checkout-lead.
+ * /blackweek/danke: Ziel nach dem Black-Week-Abschluss (StartCheckout gibt die Vertragsnummer mit handOver weiter, linkValue("vertrag"),
+ * src/lib/urlSecrets.ts, nicht über die Adresse).
+ * Kauf-Event genau hier, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion "Kauf" (src/lib/gads.ts)
+ * und Meta Purchase (value 29, EUR, content_name "ONLY GYM 29"). Beide mit der pseudonymen Kennung aus dem Checkout-Schlüssel des
+ * Abschlusses (purchaseId, src/lib/trackerId.ts, nie aus der Vertragsnummer), je Vertrag nur einmal (sessionStorage), Dedup mit der
+ * Conversions API aus checkout-lead. Ohne Schlüssel (Vertragsnummer nur aus dem Link) keine Kennung: Meta ohne eventID, Google ohne Conversion.
  * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
  * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
  */
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Check } from "lucide-react";
 import OnboardingNext from "@/components/OnboardingNext";
 import { usePageMeta } from "@/lib/meta";
-import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
-import { gadsConversion } from "@/lib/gads";
+import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
+import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { BLACK_WEEK } from "@/lib/blackweek";
+import { linkValue } from "@/lib/urlSecrets";
+import { purchaseId } from "@/lib/trackerId";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
@@ -25,34 +30,36 @@ export default function BlackWeekDanke() {
 
 export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDankeProps) {
   usePageMeta(`Du bist drin, ${campaign} bei SKILL CGN`, "Dein Vertrag ist angelegt.", "noindex,nofollow");
-  const [params] = useSearchParams();
-  /* Vertrag aus dem Abschluss (sessionStorage), sonst aus der URL */
+  const { key: entry } = useLocation();
+  /* Vertrag aus dem Abschluss (sessionStorage), sonst aus dem Link (linkValue) */
   const [c, setC] = useState<{ cid: string; name: string; price: number; t?: string } | null>(null);
   useEffect(() => {
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    const cid = String(s?.cid || params.get("vertrag") || "").slice(0, 40);
+    const cid = String(s?.cid || linkValue("vertrag") || "").slice(0, 40);
     if (cid) setC({ cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined });
-  }, [params]);
+  }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!c) return;
-    gadsConversion({ value: c.price, currency: "EUR", transactionId: c.cid });
+    const eid = purchaseId(c.t);
+    const stopGads = eid ? gadsPurchase({ value: c.price, currency: "EUR", transactionId: eid }) : () => {};
     let fired = false;
     const fire = () => {
-      if (fired) return; fired = true;
+      if (fired || !marketingAllowed()) return; fired = true;
       const key = "skill-meta-purchase-" + c.cid;
       try { if (sessionStorage.getItem(key)) return; } catch {}
       let tries = 0;
       const send = () => {
-        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, { eventID: c.cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+        if (window.fbq) { track("Purchase", { value: c.price, currency: "EUR", content_name: pixelName, content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
         else if (++tries < 20) setTimeout(send, 300);
       };
       send();
     };
-    if (consent() === "accepted") setTimeout(fire, 300);
+    /* Nur mit Zustimmung, im Kassen-Tab und auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [c, pixelName]);
 
   return (

@@ -42,7 +42,7 @@ export default async () => {
     }
     if (l.done || l.mailedAt || age < WAIT_MS || !mailConfigured()) continue;
     if (reminderEnded(l, today)) { ended++; continue; } // Angebot beendet: keine Erinnerung, der Datensatz bleibt für den Tagesbericht
-    if (await sendCheckoutReminder(l)) { l.mailedAt = new Date().toISOString(); await saveCheckoutLead(l); sent++; }
+    if (await sendCheckoutReminder(l)) { l.mailedAt = new Date().toISOString(); l.linkV = 2; await saveCheckoutLead(l); sent++; }
   }
   console.log(`checkout-reminder: ${sent} Mails, ${welcomes} Willkommensmails, ${removed} gelöscht${ended ? `, ${ended} ohne Erinnerung (Angebot beendet)` : ""}`);
   return new Response(JSON.stringify({ sent, welcomes, removed, ended }), { headers: { "Content-Type": "application/json" } });

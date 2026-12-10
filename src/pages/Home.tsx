@@ -35,17 +35,13 @@ import { useTariffs } from "@/lib/useTariffs";
 import TariffCards, { TariffNotes, tariffHeadline } from "@/components/TariffCards";
 import { Start39Hint } from "@/components/Start39Notice";
 import { PARKING_FAQ } from "@/config/offers";
+import { GOOGLE_REVIEWS_URL, GOOGLE_RATING_TEXT, REVIEWS } from "@/lib/reviews";
 
 // ─── Daten ────────────────────────────────────────────────────────────────────
 
-const GOOGLE_REVIEWS_URL = "https://www.google.com/maps/place/Skill+Cologne/@50.9371,6.9497,17z/data=!4m8!3m7!1s0x47bf259a5f555b25:0xa5bcfa4e61b6fe6!8m2!3d50.9371!4d6.9497!9m1!1b1!16s%2Fg%2F11j2y0ggb8";
+/* Bewertungen, Link und Sternezeile seit 8.12.2026 in src/lib/reviews.ts, gemeinsam mit /hyrox. Inhalt unverändert. */
 const BORIS_PHOTO = "/img/manus/coach-boris-v2.webp";
-
-const reviews = [
-  { name: "Javier R.", text: "Skill ist für mich die beste Trainingsstätte in Köln. Alles ist tadellos, sauber und mit modernsten Geräten." },
-  { name: "Natascha T.", text: "Mein absolutes Lieblingsstudio. Alle Trainer machen einen tollen Job." },
-  { name: "Jakob M.", text: "Absolut Premium. Kompetenz steht hier an erster Stelle!" },
-];
+const reviews = REVIEWS;
 
 const trialSteps = [
   { icon: CalendarDays, n: "01", title: "Termin wählen.", text: "Online in einer Minute. Bestätigung sofort per E-Mail." },
@@ -171,7 +167,7 @@ export default function Home() {
       <section className="relative overflow-hidden border-b-4 border-primary">
         <div className="campaign-grid absolute inset-0 opacity-70" />
         <div className="container relative z-10 py-10 md:py-16">
-          <a href={GOOGLE_REVIEWS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-foreground/70 hover:text-primary"><Stars /> 4,9 Sterne bei 167 Google Bewertungen</a>
+          <a href={GOOGLE_REVIEWS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-foreground/70 hover:text-primary"><Stars /> {GOOGLE_RATING_TEXT}</a>
           <div className="mt-8 grid gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
             <div className={`max-w-3xl ${bwHero ? "flex flex-col" : ""}`}>
               {bwHero ? (

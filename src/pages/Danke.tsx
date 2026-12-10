@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP, OFFERS } from "@/lib/magicline";
-import { consent, CONSENT_EVENT, track } from "@/lib/pixel";
-import { gadsConversion } from "@/lib/gads";
+import { CONSENT_EVENT, consentForServer, marketingAllowed, track } from "@/lib/pixel";
+import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import OnboardingNext from "@/components/OnboardingNext";
+import { linkValue } from "@/lib/urlSecrets";
+import { purchaseId } from "@/lib/trackerId";
 
 const DEFAULT = "Dein Vertrag ist angelegt. Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.";
 
@@ -17,10 +19,13 @@ export default function Danke() {
   const [text, setText] = useState(DEFAULT);
   /* WhatsApp-Knopf: Vorname und Angebot aus dem Vertrag (sessionStorage), Text je nach START 39 / BACK 39 */
   const [wa, setWa] = useState<{ name: string; offer: string; t?: string; cid?: string }>({ name: "", offer: "" });
-  const [params] = useSearchParams();
-  const stripeSession = params.get("stripe") || "";
-  /* Express-Abschluss: nach einer Weiterleitung (3-D Secure) kommt ?express=TOKEN zurück; der Vertrag entsteht über "complete" der Express-Function. */
-  const expressToken = /^[a-z0-9]{16,48}$/.test(params.get("express") || "") ? params.get("express")! : "";
+  /* ?stripe= und ?express= nimmt src/lib/cleanAddress.ts beim Laden aus der Adresse, hier aus linkValue (src/lib/urlSecrets.ts). Express ohne
+     Weiterleitung übergibt den Schlüssel mit handOver (src/components/ExpressCheckout.tsx). */
+  const stripeSession = linkValue("stripe");
+  /* Express-Abschluss: nach einer Weiterleitung (3-D Secure) kommt ?express=TOKEN zurück; der Vertrag entsteht über "complete" der Express-Function,
+     mit der Cookie-Wahl in diesem Moment (an Meta meldet der Server nur, wenn sie wie beim Bestellen "accepted" ist, lib/membership.ts). */
+  const expressRaw = linkValue("express");
+  const expressToken = /^[a-z0-9]{16,48}$/.test(expressRaw) ? expressRaw : "";
   const pendingKey = stripeSession || expressToken;
   /* Kartenweg: Stripe leitet mit ?stripe=SESSION zurück. Der Vertrag entsteht im Webhook; hier bis zu 40 s auf die Vertragsnummer warten, dann wie gewohnt messen. */
   const [ready, setReady] = useState(!pendingKey);
@@ -34,7 +39,7 @@ export default function Danke() {
     const poll = async () => {
       try {
         const r = expressToken
-          ? await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", token: p.token }) })
+          ? await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", token: p.token, consent: consentForServer() }) })
           : await fetch(`/api/checkout-lead?token=${encodeURIComponent(p.token)}&status=1`);
         const j = r.ok ? await r.json() : null;
         if (j?.done && j.contractId) {
@@ -58,36 +63,40 @@ export default function Danke() {
     } catch {}
   }, [ready]);
 
-  /* Kauf messen am echten Erfolgspunkt (Vertragsnummer liegt vor). Google Ads Conversion sofort (Consent Mode v2, ohne Zustimmung cookielos),
-     Meta Purchase nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit derselben ID (Vertragsnummer), je Vertrag nur einmal. */
+  /* Kauf messen am echten Erfolgspunkt (Vertragsnummer liegt vor). Google Ads Conversion (src/lib/gads.ts) und Meta Purchase nur mit
+     Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit derselben Kennung aus dem Checkout-Schlüssel des Abschlusses (pseudonym,
+     purchaseId in src/lib/trackerId.ts, wie das Server-Event in netlify/functions/checkout-lead.mts), nie aus der Vertragsnummer, je Vertrag
+     nur einmal. Ohne Schlüssel (älterer Stand im Tab) keine Kennung: Meta Purchase dann ohne eventID, Google ohne Conversion. */
   useEffect(() => {
     if (!ready) return;
     let c: any = null; try { c = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    /* Echter Vertragswert aus dem Abschluss (39, 89, 109, 129 oder 149); fehlt er, Listenpreis des Tarifs aus OFFERS. Vertragsnummer als transaction_id. */
+    /* Echter Vertragswert aus dem Abschluss (39, 89, 109, 129 oder 149); fehlt er, Listenpreis des Tarifs aus OFFERS. */
     const listPrice = Object.values(OFFERS).find(o => o.title === c?.offer)?.value ?? 39;
     const value = typeof c?.price === "number" && c.price > 0 ? c.price : listPrice;
     const cid: string | undefined = c?.cid || undefined;
-    if (cid) gadsConversion({ value, currency: "EUR", transactionId: cid });
+    const eid = purchaseId(c?.t);
+    const stopGads = eid ? gadsPurchase({ value, currency: "EUR", transactionId: eid }) : undefined;
     let fired = false;
     const fire = () => {
-      if (fired || !cid) return; fired = true;
+      if (fired || !cid || !marketingAllowed()) return; fired = true;
       /* Meta Purchase: Pixel lädt nach Consent asynchron, daher kurz warten, bis fbq da ist. Sperre je Vertrag gegen Doppelzählung. */
       const key = "skill-meta-purchase-" + cid;
       let done = false; try { done = !!sessionStorage.getItem(key); } catch {}
       if (!done) {
         let tries = 0;
         const send = () => {
-          /* event_id = Vertragsnummer (Dublettenschutz bei Meta, gleiche ID wie transaction_id bei Google) */
-          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, { eventID: cid }); try { sessionStorage.setItem(key, "1"); } catch {} }
+          /* eventID aus dem Checkout-Schlüssel (Dublettenschutz bei Meta, gleiche Kennung wie transaction_id bei Google) */
+          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
           else if (++tries < 20) setTimeout(send, 300);
         };
         send();
       }
     };
-    if (consent() === "accepted") setTimeout(fire, 300);
+    /* Nur mit Zustimmung, im Kassen-Tab und auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
     const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads?.(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [ready]);
   return (
     <Hero kick={waiting ? "Zahlung eingegangen" : "Willkommen im Team"} title={<>Du bist<br />dabei.</>} titleClass="!text-[clamp(2.6rem,9vw,5.5rem)]" lead={waiting ? "Einen Moment, dein Vertrag wird gerade in unserem Mitgliedersystem angelegt …" : text}>

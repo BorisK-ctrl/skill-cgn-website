@@ -236,13 +236,16 @@
   status = 404
 
 # ── Header ─────────────────────────────────────────────────────────────────
+# Referrer-Policy für alle Pfade: strict-origin. Anfragen nennen nur die Domain, nach außen und auch intern (strenger als
+# strict-origin-when-cross-origin, das intern die ganze Adresse weitergäbe). Dieselbe Regel steht als <meta name="referrer"> in index.html,
+# für Seiten aus Edge Functions; Seiten aus Functions setzen no-referrer (netlify/functions/lib/util.ts).
 [[headers]]
   for = "/*"
   [headers.values]
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
+    Referrer-Policy = "strict-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
     Content-Security-Policy = "default-src 'self'; script-src 'self' https://js.stripe.com https://connect.facebook.net https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://bzrcdn.openai.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.stripe.com https://www.facebook.com https://www.google.com https://www.google.de https://*.doubleclick.net https://*.google.com https://*.google.de https://www.googleadservices.com https://www.googletagmanager.com https://bzr.openai.com; media-src 'self'; connect-src 'self' https://api.stripe.com https://m.stripe.network https://r.stripe.com https://skillathletic.api.magicline.com https://connect.facebook.net https://www.facebook.com https://www.google.com https://www.google.de https://www.googleadservices.com https://*.doubleclick.net https://*.google.com https://*.google.de https://www.googletagmanager.com https://pagead2.googlesyndication.com https://bzr.openai.com https://bzrcdn.openai.com; frame-src https://calendar.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://widgets.mywellness.com https://td.doubleclick.net https://www.googletagmanager.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
 
@@ -260,3 +263,5 @@
   for = "/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+    # Mails laden die Schriften von hier (netlify/functions/lib/notify.ts), Mailprogramme fragen dafür von einer anderen Herkunft an
+    Access-Control-Allow-Origin = "*"

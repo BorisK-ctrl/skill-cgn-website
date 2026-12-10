@@ -6,7 +6,7 @@ dist-ssr
 dist-debug
 .env
 .env.local
-# Deploy von Hand: OpenAI-Pixel-ID nur hier, nie im Repo (scripts/check-deploy-env.mjs)
+# Deploy von Hand: OpenAI-Pixel-ID und Google-Ads-Label Probetraining nur hier, nie im Repo (scripts/check-deploy-env.mjs)
 .env.production.local
 
 # Große oder fremde Dateien, nicht ins Repository

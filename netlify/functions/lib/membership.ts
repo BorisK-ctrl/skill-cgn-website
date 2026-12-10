@@ -8,7 +8,8 @@ import { deliverWelcome } from "./welcome";
 import { knownTariff } from "./tarife";
 
 export interface StripeRef { sessionId?: string; subscriptionId?: string; customerId?: string; amount?: number }
-export async function completeMembership(l: CheckoutLead, ref: StripeRef, client: { ip?: string; userAgent?: string } = {}): Promise<{ ok: boolean; note?: string; contractId?: string; customerNumber?: string }> {
+/** client.consent: Cookie-Wahl des Browsers in dem Moment, in dem er den Abschluss auslöst (Express "complete"). Der Stripe-Webhook hat keine. */
+export async function completeMembership(l: CheckoutLead, ref: StripeRef, client: { ip?: string; userAgent?: string; consent?: unknown } = {}): Promise<{ ok: boolean; note?: string; contractId?: string; customerNumber?: string }> {
   if (l.done && l.contractId) return { ok: true, note: "schon angelegt", contractId: l.contractId, customerNumber: l.customerNumber };
   l.stripe = { ...(l.stripe || {}), ...ref, paidAt: l.stripe?.paidAt || new Date().toISOString() };
   if (!l.card) { l.contractError = "Vertragsdaten fehlen (Kartendaten nicht gespeichert)"; await saveCheckoutLead(l); return { ok: false, note: l.contractError }; }
@@ -28,10 +29,17 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
   l.doneAt ||= new Date().toISOString(); // Abschlusszeit für den Tagesbericht (sales-report)
   l.done = true; l.contractId = r.contractId; l.customerNumber = r.customerNumber || l.customerNumber; l.contractError = undefined;
   delete (l.card as any).signatureSvgBase64;
-  /* Purchase serverseitig, event_id = Vertragsnummer (der Browser feuert auf /danke mit derselben ID) */
-  if (capiConfigured() && !l.capi?.sent && price > 0) {
+  /* Purchase serverseitig, event_id aus dem Checkout-Schlüssel (pseudonym, eventIdFor in lib/meta-capi.ts, nie aus der Vertragsnummer; der
+     Browser feuert auf /danke mit derselben Kennung, purchaseId in src/lib/trackerId.ts). Nur mit Cookie-Zustimmung beim Absenden (c.consent)
+     und beim Abschluss (client.consent): Wer dazwischen widerruft (bei der Karte kann ein Tag dazwischen liegen, bei einem fehlgeschlagenen
+     ersten Versuch bis zur nächsten Rechnung), wird nicht gemeldet. Die Wahl beim Abschluss schickt nur der Browser mit (Express "complete").
+     Legt der Stripe-Webhook den Vertrag an (Payment Link, invoice.paid), fehlt sie: dann keine Meldung, es zählt nur das Browser-Ereignis
+     nach Zustimmung auf der Dankeseite. Ohne Zustimmung nie, META_CAPI_ALWAYS wirkt nicht mehr. */
+  const why = c.consent !== "accepted" ? "keine Cookie-Zustimmung" : client.consent !== "accepted" ? "keine Zustimmung beim Abschluss" : "";
+  if (capiConfigured() && !l.capi?.sent && price > 0 && why) l.capi = { at: new Date().toISOString(), sent: false, note: why };
+  else if (capiConfigured() && !l.capi?.sent && price > 0) {
     try {
-      const res = await sendPurchase({ eventId: r.contractId, value: price, contentName: c.offerName, sourceUrl: c.sourceUrl || "https://skill-studios.com" + l.path, email: l.email, phone: l.phone, firstName: l.firstName, lastName: l.lastName, zip: c.zip, city: c.city, fbp: c.fbp, fbc: c.fbc, clientIp: client.ip, userAgent: client.userAgent || "stripe-server" });
+      const res = await sendPurchase({ eventId: l.token, value: price, contentName: c.offerName, sourceUrl: c.sourceUrl || "https://skill-studios.com" + l.path, email: l.email, phone: l.phone, firstName: l.firstName, lastName: l.lastName, zip: c.zip, city: c.city, fbp: c.fbp, fbc: c.fbc, clientIp: client.ip, userAgent: client.userAgent || "stripe-server" });
       l.capi = { at: new Date().toISOString(), sent: res.sent, status: res.status, note: res.skipped || res.body?.slice(0, 120) };
     } catch (e) { l.capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; }
   }

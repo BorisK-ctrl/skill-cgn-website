@@ -32,6 +32,7 @@ import { START39, isStart39Offer, isBack39Offer, start39Active, back39Active } f
 import { berlinToday } from "@/lib/blackmonth";
 import { campaignToday } from "@/lib/datum";
 import { tarifeActive, TARIFF_TEXT } from "@/config/offers";
+import { studioStop } from "@/lib/pixel";
 import { ladderBundleIds, resolveTariffs, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
 import { BUNDLE_ENV } from "@/lib/useTariffs";
 import { cancelText, closingNote, euroText, freeMonth, laterHint, priceLine as tariffPriceLine, termName, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
@@ -117,7 +118,9 @@ export default function VorOrt() {
   const [custStart, setCustStart] = useState<string | null>(null);
   const [count, setCount] = useState(0);
   const backTimer = useRef<number>(0);
-  useEffect(() => { try { localStorage.setItem("skill-pos-staff", staff); } catch {} }, [staff]);
+  /* Kennzeichen Studio-Gerät (src/lib/studio.ts). Danach misst dieser Browser nichts mehr: studioStop räumt mit gespeicherter Zustimmung den
+     Werbe-Speicher früherer Kunden weg und stoppt, was in diesem Tab schon lief, andere offene Tabs folgen über das storage-Ereignis. */
+  useEffect(() => { try { localStorage.setItem("skill-pos-staff", staff); } catch {} studioStop(); }, [staff]);
   /* Vorauswahl: in der Tarifleiter SKILL (Haupttarif), sonst das erste Angebot der Liste, auch wenn das gewählte nicht mehr angeboten wird */
   useEffect(() => { if (list.length && !list.some(o => o.id === offerId)) setOfferId((list.find(o => o.tariff?.highlight) ?? list[0]).id); }, [list, offerId]);
   const offer = list.find(o => o.id === offerId) || null;

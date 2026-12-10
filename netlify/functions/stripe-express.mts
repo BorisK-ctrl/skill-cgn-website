@@ -1,11 +1,14 @@
 /* POST /api/stripe/express: Express-Abschluss mit Apple Pay, Google Pay oder Link direkt auf /start39.
    { action: "subscribe", token, offerName, rateBundleTermId, startDate, dob, signatureSvgBase64, name, email, phone, address, … }
      → Checkout-Datensatz + Magicline-Interessent + Stripe-Kunde + Abo (default_incomplete) → { clientSecret, subscriptionId }
-   { action: "complete", token } → prüft bei Stripe, ob das Abo bezahlt ist, legt dann den Magicline-Vertrag an → { done, contractId, customerNumber }
-   Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht. */
+   { action: "complete", token, consent } → prüft bei Stripe, ob das Abo bezahlt ist, legt dann den Magicline-Vertrag an → { done, contractId, customerNumber }.
+     consent: Cookie-Wahl des Browsers jetzt. Meta bekommt den Kauf nur, wenn sie wie beim Absenden "accepted" ist (lib/membership.ts).
+   Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht.
+   Gesperrte Schlüssel (lib/store.ts lockedKey: alter Erinnerungslink, Express-Abschluss älterer Version) bekommen 404 wie ein unbekannter.
+   Neue Abschlüsse tragen expressV 2. Express ist derzeit nicht im Angebot (src/lib/stripe.ts, nur START 39 und BACK 39, beide beendet). */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, validEmail } from "./lib/util";
-import { getCheckoutLead, saveCheckoutLead, type CheckoutLead } from "./lib/store";
+import { getCheckoutLead, saveCheckoutLead, lockedKey, type CheckoutLead } from "./lib/store";
 import { createLeadServer } from "./lib/connect";
 import { stripe, stripeConfigured, priceFor } from "./lib/stripe";
 import { completeMembership } from "./lib/membership";
@@ -48,7 +51,7 @@ async function subscribe(b: any, token: string, req: Request) {
   const path = b.path === "/back39" ? "/back39" : b.path === "/checkout" ? "/checkout" : "/start39";
   const existing = await getCheckoutLead(token);
   if (existing?.done && existing.contractId) return json({ error: "Dieser Abschluss ist schon abgeschlossen", done: true, contractId: existing.contractId }, 409);
-  const l: CheckoutLead = { ...(existing || { token, campaign: offerName, path, createdAt: new Date().toISOString(), done: false }), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : existing?.months, utm: str(b.utm, 200) || existing?.utm, express: true, wallet: str(b.wallet, 20) || existing?.wallet };
+  const l: CheckoutLead = { ...(existing || { token, campaign: offerName, path, createdAt: new Date().toISOString(), done: false }), firstName, lastName, email, phone, months: b.months === 12 ? 12 : b.months === 1 ? 1 : existing?.months, utm: str(b.utm, 200) || existing?.utm, express: true, expressV: 2, wallet: str(b.wallet, 20) || existing?.wallet };
   /* Interessent in Magicline, damit der Vertrag am selben Kunden hängt */
   if (!l.leadUuid) {
     try {
@@ -57,7 +60,8 @@ async function subscribe(b: any, token: string, req: Request) {
       console.log(`stripe-express lead ${token}: Magicline ${lead.status} ${lead.customerNumber || "-"}`);
     } catch (e) { console.log("stripe-express lead error", String(e)); }
   }
-  l.card = { rateBundleTermId: termId, startDate, dob, street, houseNumber, zip, city, signatureSvgBase64: sig, price: Number(b.price) || 39, offerName, sourceUrl: str(b.sourceUrl, 300), fbp: b.fbp ? str(b.fbp, 100) : undefined, fbc: b.fbc ? str(b.fbc, 200) : undefined, savedAt: new Date().toISOString() };
+  l.card = { rateBundleTermId: termId, startDate, dob, street, houseNumber, zip, city, signatureSvgBase64: sig, price: Number(b.price) || 39, offerName, sourceUrl: str(b.sourceUrl, 300), fbp: b.fbp ? str(b.fbp, 100) : undefined, fbc: b.fbc ? str(b.fbc, 200) : undefined, savedAt: new Date().toISOString(),
+    consent: b.consent === "accepted" ? "accepted" : "denied" };
   /* Bestehendes, noch unbezahltes Abo weiterverwenden (zweiter Versuch), sonst Kunde + Abo anlegen */
   let subId = l.stripe?.subscriptionId || "", customerId = l.stripe?.customerId || "", clientSecret = "";
   if (subId) {
@@ -79,7 +83,7 @@ async function subscribe(b: any, token: string, req: Request) {
   return json({ ok: true, clientSecret, subscriptionId: subId, customerNumber: l.customerNumber || "" });
 }
 
-async function complete(token: string, req: Request) {
+async function complete(token: string, req: Request, consent: unknown) {
   const l = await getCheckoutLead(token);
   if (!l) return json({ error: "Unbekanntes Token" }, 404);
   if (l.done && l.contractId) return json({ done: true, contractId: l.contractId, customerNumber: l.customerNumber || "" });
@@ -90,7 +94,8 @@ async function complete(token: string, req: Request) {
   const paid = ["active", "trialing"].includes(s.data.status) || pi?.status === "succeeded" || s.data.latest_invoice?.paid === true;
   if (!paid) return json({ done: false, paid: false, status: s.data.status, payment: pi?.status || "" });
   const r = await completeMembership(l, { subscriptionId: subId, customerId: typeof s.data.customer === "string" ? s.data.customer : undefined, amount: pi?.amount != null ? pi.amount / 100 : undefined },
-    { ip: req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: req.headers.get("user-agent") || undefined });
+    { ip: req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || undefined, userAgent: req.headers.get("user-agent") || undefined,
+      consent: consent === "accepted" ? "accepted" : "denied" });
   return json({ done: r.ok, paid: true, contractId: r.contractId || "", customerNumber: r.customerNumber || "", error: r.ok ? "" : r.note || "" });
 }
 
@@ -99,8 +104,9 @@ export default async (req: Request) => {
   if (!stripeConfigured()) return json({ error: "Express-Abschluss nicht konfiguriert" }, 503);
   let b: any; try { b = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
   const token = String(b.token || ""); if (!TOKEN.test(token)) return json({ error: "Ungültiges Token" }, 400);
+  const known = await getCheckoutLead(token); if (known && lockedKey(known)) return json({ error: "Unbekanntes Token" }, 404);
   if (b.action === "subscribe") return subscribe(b, token, req);
-  if (b.action === "complete") return complete(token, req);
+  if (b.action === "complete") return complete(token, req, b.consent);
   return json({ error: "Unbekannte Aktion" }, 400);
 };
 export const config: Config = { path: "/api/stripe/express" };

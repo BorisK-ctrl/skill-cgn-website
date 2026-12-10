@@ -19,11 +19,17 @@ import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39O
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams, landingSource, setSessionSource } from "@/lib/events";
 import { membershipPaymentLink } from "@/lib/stripe";
-import { consent } from "@/lib/pixel";
+import { consentForServer, marketingAllowed } from "@/lib/pixel";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
+import { forgetResume, saveThenForget, keepOwnEntry } from "@/lib/resumeKey";
+import { handOver } from "@/lib/urlSecrets";
 import type { TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
+/* Meta-Kennungen für die Conversions API nur mit Cookie-Zustimmung lesen und mitschicken (§ 25 TDDDG), auf Studio-Geräten nie (marketingAllowed,
+   consentForServer in src/lib/pixel.ts). Auch der Server meldet den Kauf nur mit Zustimmung an Meta (netlify/functions/checkout-lead.mts beim
+   SEPA-Abschluss, lib/membership.ts bei Karte und Express), ohne Ausnahme. */
+const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 
 /** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). */
 export const MINOR_TEXT = "Onlineabschluss nur ab 18 Jahren";
@@ -244,19 +250,28 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (!p?.uuid || lead.uuid !== p.uuid) return undefined;
     return !p.customerNumber || !r.customerNumber ? "unbekannt" : r.customerNumber === p.customerNumber ? "gleich" : "neu";
   };
+  /* Schlüssel der übernommenen Daten aus der Erinnerungsmail, bis sie im eigenen Stand gespeichert sind (Effekt unten) */
+  const resumeKeyRef = useRef("");
   useEffect(() => {
     if (!resume) return;
+    resumeKeyRef.current = resume.token;
     setForm(f => ({ ...f, firstName: resume.firstName || f.firstName, lastName: resume.lastName || f.lastName, email: resume.email || f.email, phone: resume.phone || f.phone }));
     setToken(resume.token); setStepRaw(s => Math.max(s, 2));
     if (resume.leadUuid) setLead({ uuid: resume.leadUuid, customerNumber: resume.customerNumber || "" });
     /* Rückkehr über die Erinnerungsmail (nur dort steht ?resume=): Quelle aus Schritt 1 behalten und markieren */
     const orig = (resume.utm || "").trim().slice(0, 170) || "unbekannt";
     setSessionSource(/Erinnerungsmail/.test(orig) ? orig : `${orig} · über Erinnerungsmail`);
+    /* Gleich im Tab sichern wie beim Absenden: Der Schlüssel wird vergessen, sobald das Formular gespeichert hat, und nach einem Neuladen
+       holt niemand die Daten noch einmal vom Server. Sonst stünde im Vertrag dann die Quelle des neuen Besuchs statt der aus Schritt 1. */
+    landingSource(false, true); landingSource(true, true);
   }, [resume]);
   useEffect(() => {
     if (!restored) return;
     const keep: Partial<Form> = {}; for (const k of PERSIST) (keep as any)[k] = form[k];
-    try { sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })); } catch {}
+    /* Stehen die Daten aus der Erinnerungsmail jetzt im gespeicherten Stand, wird der Schlüssel vergessen (src/lib/resumeKey.ts). Neuladen
+       und Rückkehr zeigen diesen Stand mit allen Änderungen, Schritt 1 kommt nicht noch einmal vom Server. Ist der sessionStorage gesperrt,
+       wirft das Speichern, der Schlüssel bleibt bis zum Neuladen im Arbeitsspeicher und die nächste Rückkehr holt die Daten noch einmal. */
+    try { saveThenForget(() => sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })), token, resumeKeyRef); } catch {}
   }, [form, step, token, lead, restored, KEY]);
   /* Abbruch in Schritt 2 oder 3 merken (Seite verlassen, Tab zu). Der Interessent aus Schritt 1 bleibt bestehen. */
   const stepRef2 = useRef(step); stepRef2.current = step;
@@ -343,6 +358,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (blockIfEnded()) return;
     const e = validate(1); setErrors(e); if (Object.keys(e).length) return;
     const tok = token || newToken(); setToken(tok);
+    /* Eigene Eingaben: Ein noch offener Link aus der Erinnerungsmail (etwa nach gescheiterter erster Abfrage) ersetzt sie nicht mehr */
+    if (!isPos) keepOwnEntry(window.location.pathname, tok);
     /* Am Tresen ebenfalls als Interessent anlegen: so taucht jeder Abschluss in Magicline unter Interessenten → Eingang auf und wird mit dem Vertrag "Gewonnen". */
     if (isPos) {
       /* Übernommener Interessent, aber jetzt steht eine andere Person in Schritt 1 (anderer Name, oder E-Mail und Handy beide anders, etwa nach
@@ -420,7 +437,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (dry()) {
       const startTest = later ? form.startDate : today();
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: TEST_CONTRACT, name: form.firstName.trim(), start: startTest, price: term.price, months, path, test: true })); sessionStorage.removeItem(KEY); } catch {}
-      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${TEST_CONTRACT}`);
+      forgetResume();
+      /* Vertragsnummer nicht in die Adresse (Pixel und Google-Tag schicken sie mit), sondern direkt an die Dankeseite (src/lib/urlSecrets.ts) */
+      handOver(successPath, { vertrag: TEST_CONTRACT });
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
       return;
     }
     /* Zahlungsdaten abgeschickt: AddPaymentInfo, einmal je Sitzung */
@@ -435,10 +455,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       try {
         const r = await fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, utm: utmSource(true), offer: offerName, leadUuid: lead.uuid || undefined, customerNumber: lead.customerNumber || undefined }) });
         if (!r.ok) throw new Error("Sitzung konnte nicht gespeichert werden");
-        const r2 = await fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, card: { rateBundleTermId: term.id, startDate, dob: form.birthDate, street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), signatureSvgBase64: sig, price: term.price, offerName, sourceUrl: location.href, fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } }) });
+        const r2 = await fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, card: { rateBundleTermId: term.id, startDate, dob: form.birthDate, street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), signatureSvgBase64: sig, price: term.price, offerName, sourceUrl: location.href, consent: consentForServer(), ...metaIds() } }) });
         if (!r2.ok) throw new Error("Vertragsdaten konnten nicht gespeichert werden");
         try { sessionStorage.setItem("skill-contract-pending", JSON.stringify({ token: tok, offer: offerName, name: form.firstName.trim(), start: startDate, price: term.price })); } catch {}
-        log("card-redirect", { request: { rateBundleTermId: term.id, startDate, price: term.price, payment: "card", identityToken: lead.uuid || null, consent: consent() } });
+        log("card-redirect", { request: { rateBundleTermId: term.id, startDate, price: term.price, payment: "card", identityToken: lead.uuid || null, consent: consentForServer() } });
         window.location.href = membershipPaymentLink(offerName, tok, form.email.trim())!;
       } catch (ex: any) { setApiError(String(ex?.message || ex)); setPending(false); }
       return;
@@ -454,16 +474,19 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), iban: form.iban,
       });
       /* Nur mit Vertrags-ID von Magicline geht es weiter. createContract wirft sonst. */
-      log("contract-ok", { request: { ...request, prospect: prospectMatch(r), consent: consent(), fbp: !!cookie("_fbp"), fbc: !!cookie("_fbc") }, response: { status: r.status, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, paymentUrl: r.paymentUrl, followUpActionToken: r.followUpActionToken, raw: r.raw } });
+      log("contract-ok", { request: { ...request, prospect: prospectMatch(r), consent: consentForServer(), fbp: !!metaIds().fbp, fbc: !!metaIds().fbc }, response: { status: r.status, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, paymentUrl: r.paymentUrl, followUpActionToken: r.followUpActionToken, raw: r.raw } });
       if (isPos) { const info = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }; try { sessionStorage.removeItem(KEY); } catch {} setForm(emptyForm()); setStepRaw(1); setToken(""); clearSig(); onSuccess?.(r, info); return; }
       /* Vertrag bestätigt: Abbrecher-Token schließen und Purchase serverseitig (Conversions API) mit derselben event_id anstoßen */
-      if (token) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, done: true, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, startDate, value: term.price, path, offer: offerName, months, consent: consent(), sourceUrl: location.href, zip: form.zipCode.trim(), city: form.city.trim(), fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") }), keepalive: true }).catch(() => {});
+      if (token) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, done: true, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, startDate, value: term.price, path, offer: offerName, months, consent: consentForServer(), sourceUrl: location.href, zip: form.zipCode.trim(), city: form.city.trim(), ...metaIds() }), keepalive: true }).catch(() => {});
       /* months und path für die Dankeseite der Tarife (/mitgliedschaft/danke: Laufzeit, Purchase), die anderen Dankeseiten lesen sie nicht */
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: r.contractId, customer: r.customerNumber, name: form.firstName.trim(), start: startDate, price: term.price, months, path, t: token || undefined })); sessionStorage.removeItem(KEY); } catch {}
+      /* Schlüssel aus der Erinnerungsmail gleich mit vergessen (src/lib/resumeKey.ts), nicht erst, wenn der Server den Kauf als abgeschlossen führt */
+      forgetResume();
       /* Verlangt Magicline noch einen Zahlungsschritt, dorthin statt auf /danke. */
       if (r.paymentUrl) { window.location.href = r.paymentUrl; return; }
-      /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. */
-      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${encodeURIComponent(r.contractId)}`);
+      /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. Vertragsnummer wie im Testmodus über handOver, nicht über die Adresse. */
+      handOver(successPath, { vertrag: String(r.contractId) });
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
     } catch (ex: any) {
       const res: ContractResult | undefined = ex?.result;
       const msg = String(ex?.message || ex);

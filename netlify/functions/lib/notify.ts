@@ -35,11 +35,14 @@ export async function sendFrom(from: string, to: string | string[], subject: str
 }
 export const send = (to: string, subject: string, htmlBody: string, replyTo?: string) => sendFrom(FROM, to, subject, htmlBody, { replyTo });
 /* Mail-Rahmen in der SKILL CI: Logo (PNG aus /public/img, Gmail zeigt kein SVG), Schwarz, Gelb #FBFF00, Grau #2A3133, keine runden Ecken.
-   Schriften: Bebas Neue (Überschriften), Space Grotesk (Text), IBM Plex Mono (Preise, Labels). Apple Mail lädt sie, Gmail nutzt die Ersatzschriften. */
+   Schriften: Bebas Neue (Überschriften), Space Grotesk (Text), IBM Plex Mono (Preise, Labels). Apple Mail lädt sie, Gmail nutzt die Ersatzschriften.
+   Die Schriften kommen von unserem Server (public/fonts, wie auf der Website), nie von Google: Beim Öffnen der Mail ginge sonst die Adresse des
+   Geräts an Google. */
 export const F_DISPLAY = "'Bebas Neue',Impact,'Arial Narrow Bold',sans-serif";
 export const F_TEXT = "'Space Grotesk',Helvetica,Arial,sans-serif";
 export const F_MONO = "'IBM Plex Mono','Courier New',monospace";
-const FONTS = `<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">`;
+const face = (family: string, file: string, weight: number) => `@font-face{font-family:'${family}';src:url(${SITE}/fonts/${file}.woff2) format('woff2');font-weight:${weight};font-style:normal}`;
+const FONTS = `<style>${face("Bebas Neue", "BebasNeue-Regular", 400)}${face("Space Grotesk", "SpaceGrotesk-Regular", 400)}${face("Space Grotesk", "SpaceGrotesk-Bold", 700)}${face("IBM Plex Mono", "IBMPlexMono-Regular", 400)}</style>`;
 export const wrap = (inner: string, preheader = "") => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">${FONTS}<style>h1{font-family:${F_DISPLAY};font-weight:400;text-transform:uppercase;letter-spacing:0.5px;line-height:1}a{color:#FBFF00}</style></head>
 <body style="margin:0;padding:0;background:#111516">${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preheader}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#111516"><tr><td align="center" style="padding:24px 12px">
@@ -187,8 +190,8 @@ export async function sendContractMails(c: ContractMail) {
   const start = c.startDate ? new Date(c.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
   const src = (c.source || "").trim() || "unbekannt";
   const source = esc(src) + (c.reminded && !/Erinnerungsmail/.test(src) ? " · nach Erinnerungsmail" : "");
-  /* Ohne Zustimmung meldet checkout-lead den Kauf nicht an Meta (außer META_CAPI_ALWAYS=true) */
-  const blind = process.env.META_CAPI_ALWAYS === "true" ? "" : " (Server meldet den Kauf nicht an Meta)";
+  /* Ohne Zustimmung meldet der Server den Kauf nie an Meta (checkout-lead.mts, lib/membership.ts) */
+  const blind = " (Server meldet den Kauf nicht an Meta)";
   const cookies = c.consent === undefined ? "" : c.consent === "accepted" ? "zugestimmt" : (c.consent === "denied" ? "abgelehnt" : "nicht gewählt") + blind;
   const offerName = knownTariff(c.offerName)?.name ?? c.offerName;
   const staff = await send(STAFF_EMAIL, `Neuer Vertrag: ${c.firstName} ${c.lastName} — ${offerName}`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer Vertrag</h1>

@@ -1,0 +1,181 @@
+/* Geheime Werte in der Seitenadresse: Schlüssel und Codes aus Mails, Rückleitungen von Stripe, Vertrags- und Sitzungsnummern. src/lib/cleanAddress.ts
+   (erster Import in src/main.tsx) nimmt sie beim Laden aus der Adresse, bevor Zustimmung, Meta-Pixel, Google-Tag oder OpenAI-Pixel starten und
+   bevor React rendert. Sonst stünden sie in jeder Adresse, die ein Pixel von selbst mitschickt, und im Referrer der nächsten Seite.
+   Die Seiten bekommen die Werte hier (linkValue), abgelegt je Seite im Arbeitsspeicher und im sessionStorage dieses Tabs wie der Schlüssel aus der
+   Erinnerungsmail (src/lib/resumeKey.ts, ?resume= bleibt dort). Neuladen und Zurück zeigen die Seite wie vorher, ein Link aus der Mail öffnet auch
+   in einem neuen Tab wie vorher (der neue Tab räumt selbst). Wer dieselbe Seite neu und ohne Code aufruft, sieht sie ohne Werte, wie vorher
+   (nur /onboarding behält den Buchungslink für den ganzen Tab, wie bisher).
+   Seitenwechsel in der App geben Werte mit handOver an die Zielseite weiter statt über die Adresse.
+   Jeder Parameter, den die App aus einer Seitenadresse liest, steht unten als geheim oder harmlos. npm run test:adresse sucht alle Lesestellen
+   in src und netlify und schlägt fehl, wenn einer in keiner Liste steht. Geheime Parameter liest nur dieses Modul (und src/lib/resumeKey.ts). */
+
+/** Geheim: werden aus jeder Seitenadresse genommen. Geprüft an den Functions (Stand 9.12.2026). */
+export const SECRET_PARAMS = {
+  resume: "Schlüssel aus der Erinnerungsmail. GET /api/checkout-lead?token= liefert damit Name, E-Mail und Telefon (netlify/functions/checkout-lead.mts). Nimmt src/lib/resumeKey.ts aus der Adresse.",
+  express: "Derselbe Schlüssel nach der Rückleitung von Stripe auf /danke. /api/stripe/express (complete) legt damit den Vertrag an, GET /api/checkout-lead?token=&status=1 nennt Vertrags- und Kundennummer. Schlüssel älterer Express-Abschlüsse (ohne expressV) öffnen nichts mehr (netlify/functions/lib/store.ts lockedKey).",
+  stripe: "Stripe-Sitzung nach der Kartenzahlung (/danke). Kennung eines Kaufs, keine Function nimmt sie an.",
+  session_id: "Stripe-Sitzung nach Gutschein, Shop und Black Month. Kennung eines Kaufs, keine Function nimmt sie an. An Pixel nur pseudonym (src/lib/trackerId.ts).",
+  vertrag: "Magicline-Vertragsnummer auf den Dankeseiten. Kennung einer Person. /api/onboarding/token prüft sie nur zusätzlich zum Schlüssel. An Pixel nur pseudonym.",
+  t: "Persönlicher Buchungslink /onboarding, verschlüsselt Name, E-Mail und Telefon (lib/onboarding.ts signToken). /api/onboarding/slots nennt damit Vorname und Termin, /api/onboarding/book bucht.",
+  code: "Gutscheincode (/einloesen, /weihnachten/danke). /api/gift/voucher liefert damit Namen und Widmung (eingelöst ohne), /api/gift/redeem löst ihn ein (netlify/functions/gift.mts).",
+  gutschein: "Derselbe Gutscheincode auf /probetraining, aus der Mail nach dem Einlösen und der Antwort von /api/gift/redeem älterer Versionen (seit 9.12.2026 ohne Code). Die Seite liest ihn nicht.",
+  payment_intent: "Hängt Stripe bei der Rückleitung nach 3-D Secure an (Express). Kennung der Zahlung.",
+  payment_intent_client_secret: "Hängt Stripe ebenso an. Öffnet die Zahlung mit dem öffentlichen Stripe-Schlüssel.",
+  setup_intent: "Wie payment_intent, wenn Stripe statt einer Zahlung ein Mandat bestätigt.",
+  setup_intent_client_secret: "Wie payment_intent_client_secret.",
+} as const;
+export type SecretName = keyof typeof SECRET_PARAMS;
+
+/** Harmlos: bleiben in der Adresse. */
+export const HARMLESS_PARAMS = {
+  offer: "Angebots- oder Tarifname (Dankeseiten, /checkout)",
+  laufzeit: "Laufzeit im Tarif-Formular und auf /checkout",
+  p: "Produkt im Shop (/shop/danke)",
+  datum: "Datum für Vorschauen, nur auf Vorschau-Adressen (src/lib/datum.ts, Edge Function datum-weiterleitungen)",
+  test: "Vorschau des Gutscheinverkaufs (/weihnachten)",
+  abbruch: "Zahlung abgebrochen (/weihnachten)",
+  redirect_status: "Stripe: succeeded oder failed, ohne Kennung",
+  utm_source: "Kampagne", utm_medium: "Kampagne", utm_campaign: "Kampagne", utm_content: "Kampagne, auch Variante der Black-Month-Seite", utm_term: "Kampagne",
+  gclid: "Klick-Kennung der Anzeige, für Google bestimmt", wbraid: "wie gclid", gbraid: "wie gclid", fbclid: "Klick-Kennung, für Meta bestimmt",
+  msclkid: "Klick-Kennung Microsoft", ttclid: "Klick-Kennung TikTok", oppref: "Klick-Kennung einer ChatGPT-Anzeige, für OpenAI bestimmt (src/lib/oaiq.ts)",
+} as const;
+
+/** Codes im Pfad: geheim. Die Adresse wechselt auf die Seite ohne Code, die Netlify ebenso ausliefert, der Code steht dann als "code" bereit. */
+export const SECRET_PATHS = {
+  "/gutschein/:code": "Gutscheincode wie ?code=, Seite /gutschein",
+  "/s/:code": "Vorname und Mitgliedsnummer des Mitglieds, das den Startmonat verschenkt (src/lib/startmonat.ts). Seite /startmonat",
+} as const;
+export const HARMLESS_PATHS = { "/mitgliedschaft/:tarif": "Tarifname" } as const;
+export const HARMLESS_HASHES = { formular: "Sprungmarke zum Formular" } as const;
+
+/** Parameter, die Functions annehmen (keine Seitenadressen). Geheim heißt: Zugang zu Daten oder Handlung einer Person. */
+export const API_PARAMS = {
+  token: { secret: true, why: "/api/checkout-lead: Angaben aus Schritt 1, Status mit Vertragsnummer" },
+  status: { secret: false, why: "/api/checkout-lead: nur Status statt Angaben" },
+  t: { secret: true, why: "/api/onboarding/slots und /api/cancel: Buchungslink bzw. Storno-Schlüssel" },
+  id: { secret: true, why: "/api/cancel: Buchung, nur zusammen mit t" },
+  code: { secret: true, why: "/api/gift/voucher: Namen und Widmung des Gutscheins" },
+  email: { secret: true, why: "/api/ticket: E-Mail eines Ticketkäufers (Personenbezug, nur an den eigenen Server)" },
+  d: { secret: false, why: "/api/termin.ics: signiert, nur Art und Zeit des Termins (lib/onboarding.ts signData)" },
+  from: { secret: false, why: "/api/schedule: Datum" },
+  days: { secret: false, why: "/api/schedule: Anzahl Tage" },
+} as const;
+
+/* Auch mit weiteren Abschnitten hinter dem Code (/s/<code>/x, abgeschnittene oder ergänzte Links) und in jeder Schreibweise (/S/<code>, der
+   Router unterscheidet sie nicht): Sonst bliebe der Code in der Adresse einer Fehlerseite, die ein Pixel mitschickt. */
+const PATH_RULES: { re: RegExp; to: string; title?: string }[] = [
+  { re: /^\/gutschein\/+([^/]+)(?:\/.*)?$/i, to: "/gutschein" },
+  /* Titel wie in src/routes.ts für /startmonat. Die Edge Function startmonat-vorschau setzt Namen in Titel und Vorschau-Angaben (für WhatsApp
+     und Co.), im Browser kommen sie hier wieder heraus, bevor ein Pixel den Titel lesen kann. */
+  { re: /^\/s\/+([^/]+)(?:\/.*)?$/i, to: "/startmonat", title: "Dein Startmonat bei SKILL CGN" },
+];
+const NAMED_META = ['meta[name="description"]', 'meta[property="og:title"]', 'meta[property="og:description"]', 'meta[property="og:url"]', 'meta[property="og:image:alt"]'];
+
+const KEY = "skill-link";
+const MAX_PAGES = 12;
+const MAX_LEN = 2048;
+type Values = Partial<Record<SecretName, string>>;
+const norm = (p: string) => p.replace(/\/+$/, "") || "/";
+/** Seite ohne Code im Pfad: /gutschein/ABC wird /gutschein, /s/name-12 wird /startmonat. code: der Teil aus dem Pfad, wie er dort steht. */
+export function pagePath(pathname: string): { path: string; code?: string; title?: string } {
+  const p = norm(pathname);
+  for (const r of PATH_RULES) { const m = p.match(r.re); if (m) return { path: r.to, code: m[1], title: r.title }; }
+  return { path: p };
+}
+
+/* Frühere Version: Buchungslink von /onboarding unter skill-onboarding-t im sessionStorage. Tabs von damals finden ihn noch. */
+const LEGACY: Record<string, [SecretName, string]> = { "/onboarding": ["t", "skill-onboarding-t"] };
+/* Seiten, deren Werte auch ein neuer Aufruf ohne Link im selben Tab weiter nutzt, wie bisher: /onboarding hielt den Buchungslink für den
+   ganzen Tab (skill-onboarding-t), ein Aufruf von /onboarding danach zeigte weiter die persönliche Buchung. Ein neuer Link ersetzt ihn. */
+const KEEP_ON_VISIT = new Set(["/onboarding"]);
+function dropLegacy(path: string) {
+  const l = LEGACY[path]; if (!l) return;
+  try { sessionStorage.removeItem(l[1]); } catch { /* gesperrt */ }
+}
+
+let memo: Record<string, Values> = {};
+function stored(): Record<string, Values> {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+    if (s && typeof s === "object" && !Array.isArray(s)) return s;
+  } catch { /* gesperrt oder kaputt */ }
+  return {};
+}
+/* Werte einer Seite festhalten (ersetzt die alten Werte dieser Seite). Im sessionStorage höchstens MAX_PAGES Seiten, die zuletzt gesetzte zuletzt. */
+function remember(path: string, v: Values, persist: boolean) {
+  memo[path] = v;
+  dropLegacy(path);
+  if (!persist) return;
+  try {
+    const all = stored(); delete all[path]; all[path] = v;
+    const keys = Object.keys(all); for (const k of keys.slice(0, Math.max(0, keys.length - MAX_PAGES))) delete all[k];
+    sessionStorage.setItem(KEY, JSON.stringify(all));
+  } catch { /* gesperrt oder voll: gilt bis zum nächsten Laden (Arbeitsspeicher) */ }
+}
+function forget(path: string) {
+  delete memo[path];
+  dropLegacy(path);
+  try { const all = stored(); if (path in all) { delete all[path]; sessionStorage.setItem(KEY, JSON.stringify(all)); } } catch { /* gesperrt */ }
+}
+/* Art des Ladens: "navigate" (Link oder Adresse neu), "reload", "back_forward". Unbekannt: wie Neuladen, also nichts vergessen. */
+function navType(): string {
+  try { const e = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined; return e?.type || ""; } catch { return ""; }
+}
+
+/** Beim Laden der Seite, vor allem anderen (src/lib/cleanAddress.ts): geheime Parameter und Codes im Pfad aus der Adresse nehmen und für diese
+ *  Seite merken. ?resume= bleibt src/lib/resumeKey.ts. Steht nichts Geheimes in der Adresse und ist es ein neuer Aufruf (kein Neuladen, kein
+ *  Zurück), gelten die gemerkten Werte dieser Seite nicht mehr (außer KEEP_ON_VISIT). Ist die Adresse nicht änderbar, gelten die Werte nur bis zum nächsten Laden,
+ *  und addressClean() bleibt false: Dann laden Meta-Pixel, Google-Tag und OpenAI-Pixel auf dieser Seite nicht. */
+export function takeSecretsFromUrl(): void {
+  let u: URL;
+  try { u = new URL(window.location.href); } catch { return; }
+  const { path, code, title } = pagePath(u.pathname);
+  const v: Values = {};
+  let changed = code !== undefined;
+  if (code && code.length <= MAX_LEN) v.code = code;
+  for (const name of Object.keys(SECRET_PARAMS) as SecretName[]) {
+    if (name === "resume" || !u.searchParams.has(name)) continue;
+    const val = u.searchParams.get(name) || "";
+    u.searchParams.delete(name); changed = true;
+    if (val && val.length <= MAX_LEN && v[name] === undefined) v[name] = val;
+  }
+  if (!changed) { if (navType() === "navigate" && !KEEP_ON_VISIT.has(path)) forget(path); return; }
+  if (title && typeof document !== "undefined") {
+    document.title = title;
+    for (const sel of NAMED_META) document.head?.querySelector(sel)?.remove();
+  }
+  let replaced = false;
+  try { window.history.replaceState(window.history.state, "", (code !== undefined ? path : u.pathname) + u.search + u.hash); replaced = true; } catch { /* nicht änderbar */ }
+  remember(path, v, replaced);
+}
+
+/** Wert aus dem Link dieser Seite (oder von handOver), sonst "". Liest nur, wer ihn vorher selbst aus der Adresse gelesen hat. */
+export function linkValue(name: SecretName, pathname?: string): string {
+  if (typeof window === "undefined") return "";
+  const path = pagePath(pathname ?? window.location.pathname).path;
+  const v = memo[path] ?? stored()[path];
+  if (v && typeof v === "object") return typeof v[name] === "string" ? String(v[name]) : "";
+  const l = LEGACY[path];
+  if (l && l[0] === name) { try { return sessionStorage.getItem(l[1]) || ""; } catch { /* gesperrt */ } }
+  return "";
+}
+
+/** Seitenwechsel in der App: Werte für die Zielseite ablegen, dann ohne sie navigieren (navigate(path)). */
+export function handOver(pathname: string, v: Values): void {
+  if (typeof window === "undefined") return;
+  remember(pagePath(pathname).path, v, true);
+}
+
+/** Geheimer Wert, der noch in der Adresse steht, weil sie beim Laden nicht änderbar war, sonst "". */
+export function stillInAddress(name: SecretName): string {
+  try { return new URLSearchParams(window.location.search).get(name) || ""; } catch { return ""; }
+}
+
+/** Steht in der aktuellen Adresse nichts Geheimes mehr? Pixel und Google-Tag laden nur dann. */
+export function addressClean(): boolean {
+  try {
+    const u = new URL(window.location.href);
+    if (pagePath(u.pathname).code !== undefined) return false;
+    return !(Object.keys(SECRET_PARAMS) as SecretName[]).some(n => u.searchParams.has(n));
+  } catch { return true; }
+}

@@ -1,8 +1,9 @@
 /* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.
    1. Shop (metadata.purchase_type = shop): Ticket-Guthaben je E-Mail anlegen oder aufstocken.
    2. Membership per Karte (mode = subscription, client_reference_id = Checkout-Token): Magicline-Vertrag für den Interessenten
-      anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein), Purchase serverseitig an Meta.
-   3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, Meta CAPI.
+      anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein). Keine Meldung an Meta von hier: Dafür fehlt die Cookie-Wahl beim Abschluss
+      (lib/membership.ts). Ebenso beim Gutschein (handleGift), den meldet die Dankeseite mit ihrer Wahl (gift.mts, /api/gift/purchase).
+   3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, keine Meldung an Meta.
    Signaturprüfung mit STRIPE_WEBHOOK_SECRET (Netlify-Umgebungsvariable). Lokaler Test: scripts/test-blackmonth-webhook.mjs. */
 import type { Config } from "@netlify/functions";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -10,14 +11,13 @@ import { json, normEmail, addDays, berlinDate } from "./lib/util";
 import { getTicket, saveTicket, seenEvent, markEvent } from "./lib/store";
 import type { TicketAccount } from "./lib/types";
 import { getCheckoutLead, saveCheckoutLead, saveAlert, getBlackMonth, saveBlackMonth, findBlackMonthByContact } from "./lib/store";
-import type { BlackMonthRecord } from "./lib/store";
+import type { BlackMonthRecord, GiftRecord } from "./lib/store";
 import { sendStaffAlert, sendShopMails, sendBlackMonthWelcome, sendBlackMonthStaff } from "./lib/notify";
 import { createLeadServer } from "./lib/connect";
-import { sendPurchase, capiConfigured } from "./lib/meta-capi";
-import { SITE } from "./lib/util";
+import { capiConfigured } from "./lib/meta-capi";
 import { completeMembership } from "./lib/membership";
 import { stripe, stripeConfigured } from "./lib/stripe";
-import { getGift, saveGift, addGiftDue } from "./lib/store";
+import { getGift, saveGift, patchGift, addGiftDue, acquireLock, releaseLock } from "./lib/store";
 import { sendGiftBuyer, sendGiftRecipient, sendGiftStaff } from "./lib/gift";
 
 /* Kartenweg über Payment Link: Vertrag nach bezahlter Checkout-Sitzung anlegen. */
@@ -102,14 +102,26 @@ async function handleBlackMonth(s: any, eventId: string) {
   /* Mail 1 an den Käufer, Info an Boris */
   if (email) rec.mails.welcome = (await sendBlackMonthWelcome(rec).catch(e => { console.log("black-month welcome error", String(e)); return false; })) ? new Date().toISOString() : "failed";
   rec.mails.staff = (await sendBlackMonthStaff({ ...rec, duplicate: !!rec.duplicateOf, leadStatus: rec.magiclineStatus }).catch(e => { console.log("black-month staff error", String(e)); return false; })) ? new Date().toISOString() : "failed";
-  /* Purchase serverseitig an Meta, event_id = Stripe-Sitzung, dedupliziert mit dem Browser-Event auf /blackmonth/danke */
-  if (capiConfigured() && email) {
-    try { const r = await sendPurchase({ eventId: s.id, value: amount, contentName: BLACK_MONTH.name, sourceUrl: `${SITE}/blackmonth/danke`, email, phone, firstName, lastName: rest.join(" "), userAgent: "stripe-server" }); rec.capi = { at: new Date().toISOString(), sent: r.sent, note: r.skipped || r.body?.slice(0, 120) }; }
-    catch (e) { rec.capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; }
-  }
+  /* Keine Meldung an Meta vom Server: Der Kauf lief über einen Payment Link ohne Cookie-Wahl, also ohne Zustimmung. Das gilt ohne Ausnahme,
+     auch META_CAPI_ALWAYS wirkt nicht mehr. Die Aktion ist seit 30.11.2026 beendet. */
   await saveBlackMonth(rec); await markEvent(eventId);
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
+}
+/* Gutschein ändern, ohne eine gleichzeitige Einlösung (gift.mts) zu überschreiben: gleiche Sperre wie die Einlösung, dann patchGift
+   (lib/store.ts: frisch lesen, nur die eigenen Felder setzen, nur schreiben, wenn sich der Datensatz seit dem Lesen nicht geändert hat). Hält
+   eine Einlösung die Sperre, wartet der Webhook bis zur Frist until, die beide Aufrufe teilen (zusammen höchstens etwa 2,5 s). Danach oder bei
+   gestörtem Sperren-Speicher schreibt er ohne Sperre, aber nie über eine Änderung hinweg. Rest: Die Einlösung speichert am Ende ihren ganzen
+   Datensatz, eine Meldung in diesen Sekunden kann dann im Vermerk fehlen (wie die Mail-Vermerke schon vorher). Doppelt gemeldet wird nie. */
+async function updateGift(code: string, until: number, patch: (g: GiftRecord) => void) {
+  const key = "gift-redeem/" + code; let lock: string | null = null;
+  for (;;) {
+    try { lock = await acquireLock(key, 60000); } catch { break; }
+    if (lock || Date.now() + 400 > until) break;
+    await new Promise(r => setTimeout(r, 400));
+  }
+  try { if (!await patchGift(code, patch)) console.log("gift update nicht gespeichert", code); }
+  finally { if (lock) await releaseLock(key, lock).catch(() => {}); }
 }
 async function handleGift(s: any) {
   const code = String(s.metadata?.gift_code || s.client_reference_id || "");
@@ -127,12 +139,18 @@ async function handleGift(s: any) {
     else mails.recipient = (await sendGiftRecipient(g).catch(() => false)) ? now : "failed";
   }
   mails.staff = (await sendGiftStaff(g).catch(() => false)) ? now : "failed";
-  g.mails = { ...(g.mails || {}), ...mails }; await saveGift(g);
-  if (capiConfigured() && g.buyerEmail) {
-    const [firstName, ...rest] = (g.buyerName || "").split(/\s+/);
-    try { await sendPurchase({ eventId: s.id, value: g.amount, contentName: "Weihnachtsgutschein", sourceUrl: `${SITE}/weihnachten/danke`, email: g.buyerEmail, phone: g.buyerPhone || "", firstName: firstName || "", lastName: rest.join(" "), userAgent: "stripe-server" }); } catch (e) { console.log("gift capi", String(e)); }
-  }
-  console.log(`stripe-webhook gift ${g.code} ${g.tier} ${g.delivery} mails=${JSON.stringify(mails)}`);
+  /* Purchase serverseitig an Meta nie von hier: Zwischen Bestellen und Zahlung kann die Cookie-Zustimmung widerrufen sein (die Sitzung bei
+     Stripe bleibt bis zu 24 Stunden offen). Den Kauf meldet die Dankeseite mit der Wahl in diesem Moment (gift.mts, /api/gift/purchase), nur
+     wenn sie wie beim Bestellen "accepted" ist, nie bei einem Kauf am Studio-iPad (studio), ohne Ausnahme (META_CAPI_ALWAYS wirkt nicht mehr).
+     Hier nur der Vermerk, warum (noch) nichts gemeldet ist, und nur ohne vorhandenen: Eine Meldung der Dankeseite in der Zwischenzeit (oder
+     ihre Vormerkung) bleibt stehen. */
+  const capiOn = capiConfigured() && !!g.buyerEmail;
+  const consentOk = !g.studio && g.cookieConsent === "accepted";
+  const capi: GiftRecord["capi"] = capiOn ? { at: now, sent: false, note: g.studio ? "Kauf am Studio-iPad" : !consentOk ? "keine Cookie-Zustimmung" : "wartet auf die Dankeseite" } : undefined;
+  /* Nach den Mails nie den ganzen Datensatz von oben schreiben: Eine Einlösung in der Zwischenzeit bliebe sonst nicht erhalten. */
+  const until = Date.now() + 2500;
+  await updateGift(g.code, until, cur => { cur.mails = { ...(cur.mails || {}), ...mails }; if (capi && !cur.capi) cur.capi = capi; });
+  console.log(`stripe-webhook gift ${g.code} ${g.tier} ${g.delivery} mails=${JSON.stringify(mails)} capi=${capi ? capi.note : "aus"}`);
   return { ok: true, code: g.code, mails };
 }
 /* Produkt zur Checkout-Sitzung: Metadaten des Payment Links, sonst Betrag (die Beträge sind eindeutig). */

@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Wie Referrer-Policy in netlify.toml, auch für Seiten, die eine Edge Function ausliefert: Anfragen nach außen nennen nur die Domain -->
+<meta name="referrer" content="strict-origin">
 <title>SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt</title>
 <meta name="description" content="Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt, Parken inklusive. Probetraining kostenlos.">
 <meta property="og:title" content="SKILL CGN, Dein Coach. Dein Plan.">
@@ -11,8 +13,11 @@
 <meta property="og:url" content="https://skill-studios.com/">
 <meta name="theme-color" content="#000000">
 <!-- Google Tag (Google Ads %VITE_GADS_ID%): wird nicht inline geladen, weil die CSP keine Inline-Skripte erlaubt.
-     src/lib/gads.ts lädt https://www.googletagmanager.com/gtag/js erst nach Cookie-Consent "accepted".
-     Werte aus .env: VITE_GADS_ID und VITE_GADS_LABEL. -->
+     Derzeit aus (GADS_BANNERSTAND in src/lib/gads.ts leer): Das Tag lädt nie, auch nicht mit Zustimmung. Eingeschaltet gilt:
+     src/lib/gads.ts lädt https://www.googletagmanager.com/gtag/js erst nach Cookie-Consent "accepted" (Consent Mode v2 im Basis-Modus),
+     nie im Kassen-Tab /vor-ort und nie auf dem Studio-Gerät. Ohne Zustimmung kein Skript, kein gtag-Befehl und keine Anfrage an Google.
+     Nach einem Widerruf geht bis zum nächsten Laden nichts mehr an Google.
+     Werte aus .env: VITE_GADS_ID, VITE_GADS_LABEL und VITE_GADS_LABEL_PROBETRAINING. -->
 <meta name="google-ads-id" content="%VITE_GADS_ID%">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://skill-studios.com/#org","name":"SKILL CGN","legalName":"Impetus Kraftkonzept UG (haftungsbeschränkt)","url":"https://skill-studios.com/","logo":"https://skill-studios.com/img/logo-white.svg","image":"https://skill-studios.com/img/og.jpg","telephone":"+49 221 70093636","email":"info@skill-studios.com","sameAs":["https://www.instagram.com/skill.cgn/","https://www.facebook.com/skillcgn/"]},{"@type":["SportsActivityLocation","LocalBusiness","HealthClub"],"@id":"https://skill-studios.com/#gym","name":"SKILL CGN","alternateName":"SKILL Cologne","description":"Fitnessstudio und HYROX Official Gym in der Kölner Innenstadt: Technogym, gecoachte Classes, 3D Körperscan, Trainingsplan. Zwei Minuten vom Neumarkt.","url":"https://skill-studios.com/","image":"https://skill-studios.com/img/og.jpg","telephone":"+49 221 70093636","email":"info@skill-studios.com","priceRange":"€€","currenciesAccepted":"EUR","paymentAccepted":"SEPA-Lastschrift, Kreditkarte, Apple Pay, Google Pay, Klarna","parentOrganization":{"@id":"https://skill-studios.com/#org"},"address":{"@type":"PostalAddress","streetAddress":"Herzogstraße 16-20","postalCode":"50667","addressLocality":"Köln","addressRegion":"NRW","addressCountry":"DE"},"geo":{"@type":"GeoCoordinates","latitude":50.93726,"longitude":6.95418},"hasMap":"https://maps.google.com/?q=Herzogstra%C3%9Fe+16-20,+50667+K%C3%B6ln","openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday"],"opens":"07:00","closes":"22:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Friday","opens":"07:00","closes":"20:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":["Saturday","Sunday"],"opens":"09:00","closes":"20:00"}],"amenityFeature":[{"@type":"LocationFeatureSpecification","name":"Duschen","value":true},{"@type":"LocationFeatureSpecification","name":"Getränke (Wasser und Mineraldrinks)","value":true},{"@type":"LocationFeatureSpecification","name":"Trainingshandtuch","value":true},{"@type":"LocationFeatureSpecification","name":"3D Körperscan (Scaneca)","value":true},{"@type":"LocationFeatureSpecification","name":"Parken (Parkhaus Brückenstraße)","value":true},{"@type":"LocationFeatureSpecification","name":"Technogym Geräte","value":true},{"@type":"LocationFeatureSpecification","name":"HYROX Official Gym","value":true}],"sameAs":["https://www.instagram.com/skill.cgn/","https://www.facebook.com/skillcgn/"],"areaServed":{"@type":"City","name":"Köln"}},{"@type":"WebSite","@id":"https://skill-studios.com/#website","url":"https://skill-studios.com/","name":"SKILL CGN","inLanguage":"de","publisher":{"@id":"https://skill-studios.com/#org"}}]}

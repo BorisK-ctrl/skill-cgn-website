@@ -1,13 +1,15 @@
 /*
  * /mitgliedschaft/danke: Dankeseite nach dem Abschluss von GYM, SKILL oder PERFORMANCE (Auftrag Tarife 2027, D5, D7, D8, D16). Noindex.
  * Daten wie bei /danke aus sessionStorage "skill-contract" (src/components/StartCheckout.tsx: Angebot, Preis, Vertragsnummer, Start, Laufzeit,
- * Token), die Adresse bringt ?offer=<Tarif>&vertrag=<Vertragsnummer> mit. Gilt nur, wenn der Tarifname einer der drei ist
+ * Token), die Adresse bringt ?offer=<Tarif> mit, die Vertragsnummer gibt StartCheckout mit handOver weiter (linkValue("vertrag"),
+ * src/lib/urlSecrets.ts, ein altes ?vertrag= in der Adresse nimmt src/lib/cleanAddress.ts beim Laden heraus). Gilt nur, wenn der Tarifname einer der drei ist
  * (tariffByName in src/config/offers.ts) und die Vertragsnummer zur Adresse passt, sonst nur der Tarifname aus der Adresse und keine Messung.
  * Nächster Schritt: Scan-Termin, Buchung wie auf den anderen Dankeseiten (src/components/OnboardingNext.tsx, als Scan-Termin und ohne
  * Trainingsplan), dazu der WhatsApp-Knopf mit "Hi, ich habe gerade <Tarif> gebucht, wann passt der Scan?".
- * Messung am echten Erfolgspunkt: Google Ads Conversion "Kauf" sofort (Consent Mode v2, wie src/pages/Danke.tsx), Meta Purchase nur nach
- * Zustimmung, value = Monatspreis aus dem rate-bundle (beim Abschluss gespeichert), currency EUR, content_name = Tarif, event_id und
- * transaction_id = Vertragsnummer, je Vertrag nur einmal. Testmodus (Vertragsnummer TEST oder Netlify-Vorschau, src/lib/testmode.ts):
+ * Messung am echten Erfolgspunkt, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion "Kauf"
+ * (src/lib/gads.ts, wie src/pages/Danke.tsx) und Meta Purchase, value = Monatspreis aus dem rate-bundle (beim Abschluss gespeichert),
+ * currency EUR, content_name = Tarif, event_id und transaction_id = pseudonyme Kennung aus dem Checkout-Schlüssel des Abschlusses
+ * (purchaseId, src/lib/trackerId.ts, nie aus der Vertragsnummer), je Vertrag nur einmal. Testmodus (Vertragsnummer TEST oder Netlify-Vorschau, src/lib/testmode.ts):
  * keine Messung, keine Terminbuchung, nur der Hinweis. Auch der Knopf zur App misst dann nichts (noTrack), und in der Vorschau geht auf
  * dieser Seite gar kein Ereignis an Meta oder Google, auch kein PageView (testModeSilent in src/lib/testmode.ts).
  */
@@ -17,11 +19,13 @@ import { Check, Dumbbell, MessageCircle, ScanLine, Watch } from "lucide-react";
 import OnboardingNext, { type ExpectItem } from "@/components/OnboardingNext";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
-import { gadsConversion } from "@/lib/gads";
+import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { tariffByName } from "@/config/offers";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
+import { linkValue } from "@/lib/urlSecrets";
+import { purchaseId } from "@/lib/trackerId";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
@@ -53,7 +57,7 @@ export default function MitgliedschaftDanke() {
   const [c, setC] = useState<Contract | undefined>(undefined);
   useEffect(() => {
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    const urlCid = String(params.get("vertrag") || "").trim().slice(0, 40);
+    const urlCid = linkValue("vertrag").trim().slice(0, 40);
     const stored = tariffByName(s?.offer);
     /* Abschluss aus diesem Tab, und zwar genau der aus der Adresse (ein älterer Vertrag im selben Tab zählt nicht) */
     const own = !!stored && !!s?.cid && (!urlCid || String(s.cid) === urlCid);
@@ -67,16 +71,19 @@ export default function MitgliedschaftDanke() {
       measure: own && !test && !!cid && price > 0 });
   }, [params]);
 
-  /* Kauf messen: Google Ads sofort (Consent Mode v2), Meta Purchase nach Zustimmung. Beide mit der Vertragsnummer, je Vertrag nur einmal. */
+  /* Kauf messen: Google Ads und Meta Purchase nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit der Kennung aus dem
+     Checkout-Schlüssel (purchaseId), je Vertrag nur einmal. Ohne Schlüssel keine Kennung: Meta dann ohne eventID, Google ohne Conversion. */
   useEffect(() => {
     if (!c?.measure) return;
-    gadsConversion({ value: c.price, currency: "EUR", transactionId: c.cid });
+    const eid = purchaseId(c.t);
+    const stopGads = eid ? gadsPurchase({ value: c.price, currency: "EUR", transactionId: eid }) : () => {};
     const key = "skill-meta-purchase-" + c.cid;
-    return afterConsent(() => {
+    const stopMeta = afterConsent(() => {
       try { if (sessionStorage.getItem(key)) return; } catch {}
-      track("Purchase", { value: c.price, currency: "EUR", content_name: c.tariff, content_type: "product", ...utmParams() }, { eventID: c.cid });
+      track("Purchase", { value: c.price, currency: "EUR", content_name: c.tariff, content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined);
       try { sessionStorage.setItem(key, "1"); } catch {}
     });
+    return () => { stopGads(); stopMeta(); };
   }, [c]);
 
   const name = c?.tariff || "";

@@ -15,19 +15,22 @@ export function safeKey(key: string): string {
 export const hashKey = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 32);
 
 const mem: Record<string, Map<string, unknown>> = {};
+/* Wie Blobs: gespeichert wird eine Kopie zum Zeitpunkt des Speicherns, gelesen eine neue Kopie. Spätere Änderungen am Objekt landen so auch
+   lokal und in den Tests nicht unbemerkt im Speicher. */
+const copy = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 function store(name: string) {
   try { return getStore({ name, consistency: "strong" }); } catch { return null; }
 }
 async function getJSON<T>(name: string, key: string): Promise<T | null> {
   safeKey(key);
   const s = store(name);
-  if (!s) return ((mem[name] ||= new Map()).get(key) as T) ?? null;
+  if (!s) return copy((mem[name] ||= new Map()).get(key) as T) ?? null;
   return ((await s.get(key, { type: "json" })) as T) ?? null;
 }
 async function setJSON(name: string, key: string, value: unknown) {
   safeKey(key);
   const s = store(name);
-  if (!s) { (mem[name] ||= new Map()).set(key, value); return; }
+  if (!s) { (mem[name] ||= new Map()).set(key, copy(value)); return; }
   await s.setJSON(key, value);
 }
 async function listKeys(name: string, prefix: string): Promise<string[]> {
@@ -72,13 +75,30 @@ export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign:
      und Mails, nie ein Ersatzpreis (lib/tarife.ts cleanPrice). */
   price?: number;
   /* Kartenweg: Vertragsdaten bis zur Stripe-Bestätigung (Unterschrift wird nach der Vertragsanlage gelöscht) */
-  card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string };
+  card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string;
+    /** Cookie-Wahl beim Absenden (Karte, Express). Ohne "accepted" meldet lib/membership.ts den Kauf nicht an Meta, ältere Datensätze ohne Feld auch nicht. */
+    consent?: "accepted" | "denied" };
   stripe?: { sessionId?: string; subscriptionId?: string; customerId?: string; paidAt?: string; amount?: number };
   /* Express-Abschluss (Apple Pay, Google Pay, Link direkt auf der Seite): Kontaktdaten kamen aus der Wallet */
   express?: boolean; wallet?: string;
+  /* Version des Express-Abschlusses (stripe-express.mts subscribe): 2 = angelegt ab dieser Version. Fehlt bei Express-Abschlüssen älterer
+     Versionen (oldExpress). Ändert allein nichts, erlaubt aber, nur ältere Express-Schlüssel zu sperren. */
+  expressV?: number;
   /* Zahlungsstatus des Stripe-Abos aus dem Webhook: fehlgeschlagene Rechnung, beendetes Abo */
   payment?: { status: "failed" | "cancelled"; at: string; attempts?: number; amount?: number; note?: string };
-  contractError?: string }
+  contractError?: string;
+  /* Version des Erinnerungslinks (checkout-reminder.mts): 2 = Mail ab der Version, die den Schlüssel beim Laden sofort aus der Adresse nimmt
+     (src/lib/resumeKey.ts). Fehlt bei Mails älterer Versionen. Ändert allein nichts, erlaubt aber, nur ältere Links zu sperren. */
+  linkV?: number }
+/** Schlüssel aus einer Erinnerungsmail älterer Version (ohne linkV): stand offen in der Adresse, öffnet nichts mehr (nur zusammen mit der Sperre). */
+export const oldLink = (l: Pick<CheckoutLead, "mailedAt" | "linkV">) => !!l.mailedAt && l.linkV !== 2;
+/** Schlüssel eines Express-Abschlusses älterer Version (ohne expressV): src/components/ExpressCheckout.tsx führte bis 30.11.2026 nach der Zahlung
+ *  auf /danke?express=<Schlüssel>, er stand also in der Adresse. Öffnet nichts mehr. Erkennungszeichen ist express, gesetzt von jedem
+ *  Express-Abschluss (wallet und ein Stripe-Abo ohne Checkout-Sitzung gibt es nur zusammen damit). */
+export const oldExpress = (l: Pick<CheckoutLead, "express" | "expressV">) => l.express === true && l.expressV !== 2;
+/** Gesperrter Schlüssel (alter Erinnerungslink oder alter Express-Abschluss): öffnet nichts mehr, weder Schritt 1 noch Status, Onboarding-Link,
+ *  Terminanfrage oder Express. Stripe-Webhook, Erinnerung, Willkommensmail und Tagesbericht lesen den Datensatz direkt und laufen weiter. */
+export const lockedKey = (l: Pick<CheckoutLead, "mailedAt" | "linkV" | "express" | "expressV">) => oldLink(l) || oldExpress(l);
 export async function getCheckoutLead(token: string): Promise<CheckoutLead | null> { return getJSON<CheckoutLead>("checkout-leads", token); }
 export async function saveCheckoutLead(l: CheckoutLead) { await setJSON("checkout-leads", l.token, l); }
 export async function listCheckoutLeadTokens(): Promise<string[]> { return listKeys("checkout-leads", ""); }
@@ -197,12 +217,30 @@ export interface GiftRecord {
   code: string; tier: "39" | "75"; amount: number; recipientName: string; dedication: string; fromName: string;
   delivery: "self" | "recipient" | "theke"; recipientEmail?: string; sendDate?: string; // sendDate JJJJ-MM-TT, Versand 8 Uhr Berliner Zeit
   status: "pending" | "paid" | "redeemed"; createdAt: string; utm?: string;
+  /* Cookie-Wahl beim Bestellen (Seite /weihnachten). Nur mit "accepted" hier und auf der Dankeseite meldet gift.mts (/api/gift/purchase) den
+     Kauf an Meta, nie bei studio (Kauf am Studio-iPad, src/lib/studio.ts). capi: Ergebnis der Meldung oder der Grund, warum (noch) nichts
+     gemeldet wurde ("wird gemeldet": vorgemerkt, gift.mts). */
+  cookieConsent?: "accepted" | "denied"; studio?: boolean; capi?: { at: string; sent: boolean; note?: string };
   sessionId?: string; paidAt?: string; buyerEmail?: string; buyerName?: string; buyerPhone?: string;
   mails?: { buyer?: string; recipient?: string; staff?: string; redeemedBuyer?: string; redeemedStaff?: string; redeemedRecipient?: string };
   redeemedAt?: string; redeemer?: { firstName: string; lastName: string; email: string; phone: string }; magicline?: string | null;
 }
 export async function getGift(code: string) { return getJSON<GiftRecord>("gifts", code); }
 export async function saveGift(g: GiftRecord) { await setJSON("gifts", g.code, g); }
+/** Gutschein ändern, ohne eine gleichzeitige Änderung zu überschreiben: frisch lesen, patch anwenden und nur schreiben, wenn der Datensatz
+ *  seitdem unverändert ist (etag, onlyIfMatch), sonst neu lesen. Höchstens 5 Versuche, Rückgabe: geschrieben. Lokal ohne Blobs direkt. */
+export async function patchGift(code: string, patch: (g: GiftRecord) => void): Promise<boolean> {
+  safeKey(code); const s = store("gifts");
+  if (!s) { const g = (mem["gifts"] ||= new Map()).get(code) as GiftRecord | undefined; if (!g) return false; patch(g); return true; }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(code, { type: "json" }) as { data: GiftRecord | null; etag?: string } | null;
+    if (!got?.data) return false;
+    patch(got.data);
+    if (!got.etag) { await s.setJSON(code, got.data); return true; }
+    if ((await s.setJSON(code, got.data, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
+}
 /* Versand an den Beschenkten zum Wunschtag: Merker "due/<JJJJ-MM-TT>_<Code>", gift-deliver.mts arbeitet sie ab */
 export async function addGiftDue(code: string, date: string) { await setJSON("gifts", `due/${date}_${code}`, { code, date }); }
 export async function listGiftDue(): Promise<string[]> { return listKeys("gifts", "due/"); }

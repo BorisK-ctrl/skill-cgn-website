@@ -293,3 +293,52 @@ test("Neubau am Umschalttag: einmal je Tag, nur mit Build Hook, sonst nichts", a
   assert.equal(r.triggered, false);
   assert.equal(calls.length, before + (r.due ? 1 : 0));
 });
+
+test("Erinnerungslink: nur Links aus Mails dieser Version öffnen Schritt 1, ältere bekommen 404, erneuter Schritt 1 behält Merker und Mailzeit, Status nach Zahlung bleibt", async () => {
+  mails.length = 0;
+  const real = Date.now, at = Date.parse("2026-12-09T10:00:00.000Z");
+  const status = async t => (await checkoutLead(new Request(`https://skill-studios.com/api/checkout-lead?token=${t}`))).status;
+  const paid = async t => (await checkoutLead(new Request(`https://skill-studios.com/api/checkout-lead?token=${t}&status=1`))).status;
+  const vor = m => new Date(at - m * 60 * 1000).toISOString();
+  /* Mail einer älteren Version (ohne linkV) */
+  await store.saveCheckoutLead({ token: tok(30), campaign: "SKILL", path: "/mitgliedschaft/skill", ...person, createdAt: vor(120), done: false, mailedAt: vor(100) });
+  /* noch keine Erinnerung */
+  await store.saveCheckoutLead({ token: tok(31), campaign: "GYM", path: "/mitgliedschaft/gym", ...person, createdAt: vor(20), done: false, price: 37, months: 1 });
+  Date.now = () => at;
+  try {
+    assert.equal(await status(tok(30)), 404, "älterer Link öffnet Schritt 1 nicht mehr");
+    assert.equal(await paid(tok(30)), 200, "Status nach Zahlung bleibt");
+    assert.equal(await status(tok(31)), 200, "ohne Erinnerung wie bisher");
+    await reminderMod.default();
+  } finally { Date.now = real; }
+  const l31 = await store.getCheckoutLead(tok(31)), l30 = await store.getCheckoutLead(tok(30));
+  assert.ok(l31.mailedAt); assert.equal(l31.linkV, 2, "Mail dieser Version setzt den Merker");
+  assert.equal(await status(tok(31)), 200, "Link aus der Mail dieser Version öffnet Schritt 1");
+  assert.equal(l30.linkV, undefined, "älterer Lead bekommt keine neue Mail und keinen Merker");
+  assert.equal(l30.mailedAt, vor(100));
+  assert.equal(mails.filter(m => JSON.stringify(m.to).includes(person.email)).filter(m => /GYM/.test(m.subject)).length, 1);
+  /* Schritt 1 erneut abgeschickt (Bearbeiten, Weiter): Merker und Mailzeit bleiben */
+  await post({ token: tok(31), path: "/mitgliedschaft/gym", offer: "GYM", value: 37, months: 1, ...person });
+  const again = await store.getCheckoutLead(tok(31));
+  assert.equal(again.linkV, 2); assert.equal(again.mailedAt, l31.mailedAt);
+  assert.equal(await status(tok(31)), 200);
+  await post({ token: tok(30), path: "/mitgliedschaft/skill", offer: "SKILL", value: 75, months: 12, ...person });
+  const old = await store.getCheckoutLead(tok(30));
+  assert.equal(old.linkV, undefined, "erneuter Schritt 1 erfindet keinen Merker"); assert.equal(old.mailedAt, vor(100));
+  assert.equal(await status(tok(30)), 404, "auch nach erneutem Schritt 1 gesperrt");
+  assert.equal(await paid(tok(30)), 200);
+});
+
+test("Abschluss bleibt: Schritt 1 noch einmal (zweiter Tab mit demselben Link) ändert nichts, keine Erinnerung nach dem Kauf", async () => {
+  await post({ token: tok(40), path: "/mitgliedschaft/gym", offer: "GYM", value: 37, months: 1, utm: "Google", ...person });
+  await post({ token: tok(40), done: true, contractId: "T-4001", value: 37, path: "/mitgliedschaft/gym", offer: "GYM", months: 1, consent: "denied" });
+  const bought = await store.getCheckoutLead(tok(40));
+  assert.equal(bought.done, true); assert.equal(bought.contractId, "T-4001"); assert.ok(bought.doneAt);
+  mails.length = 0;
+  const r = await post({ token: tok(40), path: "/mitgliedschaft/gym", offer: "GYM", value: 37, months: 1, utm: "direkt", ...person, firstName: "Anders" });
+  assert.equal(r.status, 200, "Antwort wie immer, das Formular wertet sie nicht aus");
+  assert.deepEqual(await store.getCheckoutLead(tok(40)), bought, "Kauf, Vertragsnummer, Kaufzeit, Name und Quelle bleiben");
+  const real = Date.now; Date.now = () => Date.parse(bought.createdAt) + 20 * 60 * 1000;
+  try { await reminderMod.default(); } finally { Date.now = real; }
+  assert.equal(mails.filter(m => JSON.stringify(m).includes(tok(40))).length, 0, "keine Erinnerung nach dem Kauf");
+});
