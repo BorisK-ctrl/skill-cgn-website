@@ -1,25 +1,37 @@
 /*
- * /gym29: Landingpage GYM 29 (Auftrag Boris vom 15.12.2026, Teil B, B1 bis B6, Entscheidungen B-D1 bis B-D8). Einziges Ziel der bezahlten
- * Anzeigen (Meta, Google, ChatGPT). Von keiner Seite verlinkt, noindex, nofollow, nicht in der Sitemap und nicht in robots.txt.
+ * /gym29: Landingpage GYM 29 (Auftrag Boris vom 15.12.2026, Teil B, B1 bis B6, Entscheidungen B-D1 bis B-D8, am Abend auf Verkauf
+ * ausgelegt). Einziges Ziel der bezahlten Anzeigen (Meta, Google, ChatGPT). Von keiner Seite verlinkt, noindex, nofollow, nicht in der
+ * Sitemap und nicht in robots.txt.
  * Angebot: GYM für den Preis aus dem rate-bundle, monatlich kündbar, für die ersten 500 Mitglieder (GYM29 in src/config/offers.ts). Preis und
  * Gebühr nur live aus Magicline über die Netlify-Variable VITE_BUNDLE_GYM29_1M (src/lib/useGym29.ts, Regeln in src/lib/gym29.ts), nie ein
  * Platzhalterpreis. Ohne Variable oder ohne gültigen Term leitet die Seite auf /mitgliedschaft (ohne Variable beim Build schon im
  * vorgerenderten HTML, scripts/prerender.mjs). Nie das Black-Week-Angebot. Vorschau mit Platzhalterpreis nur auf Vorschau-Hosts mit
  * ?vorschau=1 im Testmodus (B-D3).
- * Aufbau (B3): Kopf mit Logo und "Köln Innenstadt", kein Menü. Hero mit Studiofoto, Preis, Zähler und Knopf, am Handy (390 x 844) alles über
- * y 650, darunter liegt der Cookie-Banner. Alles drin, zwei Fotos, Dein Start, drei Bewertungen, Formular (src/components/StartCheckout.tsx,
- * nur SEPA, Testmodus wie die Tarife), Standort, FAQ, Footer nur mit Impressum, Datenschutz, AGB, Vertrag kündigen und Cookie-Einstellungen
- * (src/components/Gym29Footer.tsx, derselbe auf /gym29/danke).
- * Feste Leiste unten (nur Handy): weg, solange der erste Knopf oder das Formular im Bild ist, der Cookie-Banner offen ist
- * (src/lib/cookieBanner.ts) oder ein Eingabefeld den Fokus hat. Die Seite hat unten Platz für die Leiste samt Safe Area, damit sie nie
- * Footer-Links oder Formularfelder verdeckt.
+ * Streichpreis (Boris 15.12.2026, laut Boris vom Anwalt freigegeben): "statt" mit dem regulären GYM-Monatspreis aus dem rate-bundle
+ * (anchor aus useGym29, gym29Anchor in src/lib/gym29.ts), nur wenn er höher ist als der Preis von GYM 29, nie in der Vorschau, nie
+ * ausverkauft, nie als Zahl im Code. Er steht neben der gelben Preiszeile (außerhalb der h1, die bleibt "GYM. <Preis> im Monat."), im
+ * Abschluss, in der festen Leiste und im Kopf des Formulars (strikePrice). Nur Anzeige: Ereignisse und Server bekommen den Preis von GYM 29.
+ * Aufbau (B3): Kopf mit Logo und "Köln Innenstadt", kein Menü. Hero mit Studiofoto, Preis mit Streichpreis, Zähler mit Balken, Knopf und
+ * Kleingedrucktem, am Handy (390 x 844) Preis, Streichpreis und Knopf über y 650, darunter liegt der Cookie-Banner. Direkt darunter ein
+ * Streifen mit der Google-Bewertung, der Aufnahmegebühr (nur bei 0) und den Öffnungszeiten. Alles drin, zwei Fotos, Dein Start mit Knopf,
+ * drei Bewertungen, Formular (src/components/StartCheckout.tsx, nur SEPA, Testmodus wie die Tarife), Standort, FAQ, Abschluss mit Claim,
+ * Preis, Zähler und Knopf, Footer nur mit Impressum, Datenschutz, AGB, Vertrag kündigen und Cookie-Einstellungen
+ * (src/components/Gym29Footer.tsx, derselbe auf /gym29/danke). Flächen abwechselnd schwarz und #2A3133, jede Überschrift mit kurzer gelber
+ * Zeile darüber, Gelb sonst nur für den einen Knopf im Bild, Preise, die Preiszeile im Hero und die feste Leiste.
+ * Feste Leiste unten (nur Handy): Name, Streichpreis, Preis und Knopf. Weg, solange ein gelber Knopf der Seite (Hero, Dein Start, Abschluss)
+ * oder das Formular im Bild ist oder gleich ins Bild kommt, unterhalb des Abschlusses, solange der Cookie-Banner offen ist
+ * (src/lib/cookieBanner.ts) oder ein Eingabefeld den Fokus hat. So stehen nie zwei gelbe Knöpfe der Seite im Bild. Die Seite hat unten
+ * Platz für die Leiste samt Safe Area, damit sie nie Footer-Links oder Formularfelder verdeckt.
  * Zähler (B2, B-D4): "Noch X von 500 Plätzen zu <Preis>." aus GET /api/gym29-plaetze, ohne Zahl oder mit Zahl älter als 8 Tage kein Zähler.
- * Bei 0 kein Formular, stattdessen der Knopf "Mitgliedschaften ansehen" auf /mitgliedschaft, auch in der festen Leiste.
+ * Darunter nur als Bild ein dünner Balken mit dem Anteil der vergebenen Plätze, erst ab einem vergebenen Platz. Bei 0 kein Formular,
+ * stattdessen der Knopf "Mitgliedschaften ansehen" auf /mitgliedschaft, auch in Dein Start, im Abschluss und in der festen Leiste.
  * Messung (B6, B-D8): PageView und page_viewed kommen von den Pixeln, ViewContent "GYM 29" über afterConsent, InitiateCheckout und OpenAI
  * checkout_started beim Absenden von Schritt 1 (StartCheckout). Im Testmodus und auf dem Studio-Gerät nichts.
- * Bewegung: Die Leiste gleitet nur ohne prefers-reduced-motion, das Springen zum Formular ist dann ohne Animation.
+ * Bewegung: ein Auftritt beim Laden im Hero (skill-enter, nie das Bild, es ist das LCP-Element), die Leiste gleitet. Mit
+ * prefers-reduced-motion bewegt sich nichts (skill-calm am main), das Springen zum Formular ist dann ohne Animation. Die Hilfsklassen
+ * skill-noise, skill-lines, skill-shade, skill-enter, skill-cta und skill-calm stehen in src/styles/index.css.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowDown, ArrowRight, Check, ChevronDown, MapPin, Minus } from "lucide-react";
 import StartCheckout from "@/components/StartCheckout";
@@ -30,24 +42,33 @@ import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { useGym29, useGym29Places } from "@/lib/useGym29";
 import { closingNote, euroText, laterHint, priceLine, summaryRows, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
-import { REVIEWS, GOOGLE_RATING_TEXT, GOOGLE_REVIEWS_URL } from "@/lib/reviews";
+import { REVIEWS, GOOGLE_RATING, GOOGLE_RATING_TEXT } from "@/lib/reviews";
 import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
 import { COOKIE_BANNER_EVENT, cookieBannerOpen } from "@/lib/cookieBanner";
 import { GYM29, TARIFF_TEXT } from "@/config/offers";
 import type { ResolvedTerm } from "@/lib/tariffs";
 
-const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
+/** Kurze gelbe Zeile über jeder Überschrift */
+const eyebrow = "campaign-mono text-[11px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const h2 = "campaign-display text-5xl uppercase leading-[0.88] md:text-7xl";
-const cta = "campaign-button flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white motion-reduce:transition-none";
-const Stars = () => <span className="text-[#FBFF00]" aria-hidden="true">★★★★★</span>;
+const cta = "skill-cta flex min-h-14 w-full items-center justify-center gap-3 px-6 py-4 text-sm font-bold uppercase tracking-[0.14em]";
+const barCta = "skill-cta flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em]";
+/** Zweiter Knopf ohne Gelb (ausverkauft im Formularbereich, dort steht der gelbe Knopf aus Dein Start oft im selben Bild) */
+const ghost = "flex min-h-14 w-full items-center justify-center gap-3 border border-white px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-white hover:bg-white hover:text-black active:bg-[#d4d9db] active:text-black";
+const label = "campaign-mono block text-[11px] uppercase leading-snug tracking-[0.14em] text-[#b0b8bc]";
+/** Platz im Auftritt des Hero (skill-enter): je Schritt 70 ms später */
+const at = (i: number) => ({ "--i": i }) as CSSProperties;
 /* Zeiten wie im Footer und auf der Startseite (OPENING_HOURS), hier mit "bis" statt Strich */
 const bis = (s: string) => s.replace(/\s*–\s*/g, " bis ");
 const PHOTOS = ["07-hyrox-schlitten", "09-scaneca-3d-scan"].map(f => GYM_IMAGES.find(i => i.file === f)!);
 const STEPS = ["Online abschließen.", "Termin für Körperscan und Trainingsplan wählen.", "Bändchen abholen und loslegen."] as const;
+/* Bewertung als große Zahl, daneben der Rest des Satzes, beides aus src/lib/reviews.ts. Keine Sterne als Zeichen oder Grafik. */
+const RATING_LABEL = GOOGLE_RATING_TEXT.startsWith(GOOGLE_RATING) ? GOOGLE_RATING_TEXT.slice(GOOGLE_RATING.length).trim() : GOOGLE_RATING_TEXT;
+const HOURS = OPENING_HOURS[0];
 const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
 
-/** Kleingedrucktes unter dem ersten Knopf (B1), Preis aus dem rate-bundle */
+/** Kleingedrucktes unter dem ersten Knopf und im Abschluss (B1), Preis aus dem rate-bundle */
 const finePrint = (rt: ResolvedTerm) => `Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${euroText(rt.price)} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.`;
 
 /** FAQ (B3 Punkt 9, Antworten nach B-D5): Sätze aus B1, Inhalt aus GYM29, Widerruf wie auf den Tarifkarten und /mitgliedschaft/danke, mit
@@ -60,21 +81,45 @@ function faqs(rt: ResolvedTerm): { q: string; a: ReactNode }[] {
     { q: "Was ist drin?", a: GYM29.items.join(" ") },
     { q: "Was ist nicht drin?", a: GYM29.notIncluded },
     { q: "Wer kann buchen?", a: `Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Gilt für die ersten ${GYM29.places} Mitglieder.` },
-    { q: "Widerruf", a: <>14 Tage Widerruf beim Onlineabschluss, mehr dazu in den <Link to="/agb" className="text-[#FBFF00] underline underline-offset-2 hover:text-white">AGB</Link>.</> },
+    { q: "Widerruf", a: <>14 Tage Widerruf beim Onlineabschluss, mehr dazu in den <Link to="/agb" className="text-white underline underline-offset-2 hover:text-[#d4d9db]">AGB</Link>.</> },
   ];
 }
 
+/** Streichpreis: "statt" und der reguläre GYM-Preis durchgestrichen, grau, nie gelb. amount kommt fertig aus anchor (euroText). */
+function Strike({ amount, className = "text-[#b0b8bc]", amountClass = "" }: { amount: string; className?: string; amountClass?: string }) {
+  return <span className={`campaign-mono uppercase ${className}`}>statt <s className={amountClass}>{amount}</s></span>;
+}
+
+/** Zähler (B2): der Satz bleibt Text für alle, darunter ein dünner Balken mit dem Anteil der vergebenen Plätze (500 minus frei), nur als Bild
+ *  (aria-hidden) und erst ab einem vergebenen Platz. Ausverkauft: der Satz zu den vergebenen Plätzen und der volle Balken. */
+function Places({ free, price }: { free: number; price: string }) {
+  const taken = Math.min(GYM29.places, Math.max(0, GYM29.places - free));
+  return (
+    <div>
+      {free > 0
+        ? <p className="campaign-mono text-[13px] leading-tight text-white">Noch <span className="text-[26px] leading-none">{free}</span> von {GYM29.places} Plätzen zu {price}.</p>
+        : <p className="campaign-mono text-[13px] leading-tight text-white">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>}
+      {taken > 0 && <div className="mt-2 h-1 w-full max-w-xs bg-[#3a4547]" aria-hidden="true"><div className="h-full bg-white" style={{ width: `${(taken / GYM29.places) * 100}%` }} /></div>}
+    </div>
+  );
+}
+
+type Zone = "hero" | "start" | "form" | "end";
+
 export default function Gym29() {
   usePageMeta("GYM 29 bei SKILL CGN in Köln", "GYM bei SKILL CGN, HYROX Official Gym in der Kölner Innenstadt. Monatlich kündbar, online abschließen.", "noindex,nofollow");
-  const { status, rt, preview } = useGym29();
+  const { status, rt, preview, anchor } = useGym29();
   const places = useGym29Places();
   const { search } = useLocation();
   const resume = useResume(testModeActive);
   /* Vorschau ohne eigenes Angebot: Plätze als Platzhalter, wenn der Zähler keine Zahl hat (B-D3) */
   const free = places ?? (preview ? GYM29.places : places);
   const soldOut = !!rt && free === 0;
+  /* Streichpreis nur mit bekanntem, höherem regulärem GYM-Preis (anchor, nie in der Vorschau) und nie ausverkauft */
+  const strike = anchor && !soldOut ? euroText(anchor) : "";
 
-  /* ViewContent "GYM 29", einmal beim Öffnen, sobald der Preis da ist. Nur nach Zustimmung (afterConsent), nie im Testmodus. */
+  /* ViewContent "GYM 29", einmal beim Öffnen, sobald der Preis da ist. Nur nach Zustimmung (afterConsent), nie im Testmodus. Immer der Preis
+     von GYM 29, nie der Streichpreis. */
   const vc = useRef<number | null>(null);
   vc.current = rt && !preview ? rt.price : null;
   const ready = status === "ready" && !preview;
@@ -83,24 +128,32 @@ export default function Gym29() {
     return afterConsent(() => { const v = vc.current; if (v) track("ViewContent", { content_name: GYM29.name, content_category: "Membership", value: v, currency: "EUR" }); });
   }, [ready]);
 
-  /* Feste Leiste: weg, solange der erste Knopf (oder etwas darüber) oder das Formular im Bild ist, der Cookie-Banner offen ist oder ein
-     Eingabefeld den Fokus hat */
-  const formRef = useRef<HTMLElement>(null);
+  /* Feste Leiste: weg, solange ein gelber Knopf der Seite (Hero, Dein Start, Abschluss) oder das Formular im Bild ist oder bis auf 120 px
+     herankommt, solange der Hero-Knopf noch unter dem oberen Rand liegt und sobald der Abschluss über dem Bild liegt (Footer). Dazu der
+     Cookie-Banner und der Fokus in einem Eingabefeld. */
   const heroCtaRef = useRef<HTMLDivElement>(null);
-  const [formVisible, setFormVisible] = useState(false);
-  const [heroCtaVisible, setHeroCtaVisible] = useState(true);
+  const startCtaRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLElement>(null);
+  const endRef = useRef<HTMLElement>(null);
+  const [near, setNear] = useState<Record<Zone, boolean>>({ hero: true, start: false, form: false, end: false });
   const [banner, setBanner] = useState(false);
   const [typing, setTyping] = useState(false);
+  const hasRt = !!rt;
   useEffect(() => {
-    const el = formRef.current; if (!el) return;
-    const io = new IntersectionObserver(es => setFormVisible(es.some(e => e.isIntersecting)), { threshold: 0.02 });
-    io.observe(el); return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    const el = heroCtaRef.current; if (!el) return;
-    const io = new IntersectionObserver(es => es.forEach(e => setHeroCtaVisible(e.isIntersecting || e.boundingClientRect.top > 0)), { threshold: 0 });
-    io.observe(el); return () => io.disconnect();
-  }, []);
+    const zones = new Map<Element, Zone>();
+    ([["hero", heroCtaRef.current], ["start", startCtaRef.current], ["form", formRef.current], ["end", endRef.current]] as [Zone, Element | null][])
+      .forEach(([k, el]) => { if (el) zones.set(el, k); });
+    const io = new IntersectionObserver(es => setNear(n => {
+      const next = { ...n };
+      for (const e of es) {
+        const k = zones.get(e.target); if (!k) continue;
+        next[k] = e.isIntersecting || (k === "hero" && e.boundingClientRect.top > 0) || (k === "end" && e.boundingClientRect.bottom < 0);
+      }
+      return next;
+    }), { rootMargin: "120px 0px 120px 0px" });
+    zones.forEach((_, el) => io.observe(el));
+    return () => io.disconnect();
+  }, [hasRt]);
   useEffect(() => {
     setBanner(cookieBannerOpen());
     const onBanner = (e: Event) => setBanner(!!(e as CustomEvent).detail);
@@ -112,9 +165,9 @@ export default function Gym29() {
     document.addEventListener("focusout", onOut);
     return () => { window.removeEventListener(COOKIE_BANNER_EVENT, onBanner); document.removeEventListener("focusin", onIn); document.removeEventListener("focusout", onOut); };
   }, []);
-  const barHidden = !rt || formVisible || heroCtaVisible || banner || typing;
+  const barHidden = !rt || banner || typing || near.hero || near.start || near.form || near.end;
 
-  /* Knopf "Jetzt starten": ins erste leere Eingabefeld, Feld mittig im Bild und fokussiert. Lädt das Formular noch, kurz darauf warten. */
+  /* Knöpfe "Jetzt starten": ins erste leere Eingabefeld, Feld mittig im Bild und fokussiert. Lädt das Formular noch, kurz darauf warten. */
   const toForm = () => {
     const sec = formRef.current; if (!sec) return;
     const behavior: ScrollBehavior = reducedMotion() ? "auto" : "smooth";
@@ -130,24 +183,28 @@ export default function Gym29() {
   if (status === "none") return <Navigate to={{ pathname: "/mitgliedschaft", search }} replace />;
 
   const price = rt ? euroText(rt.price) : "";
+  /* Aufnahmegebühr im Streifen nur bei 0 aus dem rate-bundle und solange es Plätze gibt. Beim Laden hält ein leeres Feld den Platz, so steht
+     im vorgerenderten HTML kein Betrag und nichts springt. */
+  const fee = status === "loading" ? "loading" : rt && rt.fee === 0 && !soldOut ? "zero" : "none";
   const allMemberships = (cls: string) => <Link to="/mitgliedschaft" className={cls}>Mitgliedschaften ansehen <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>;
+  const startButton = (cls: string) => (soldOut ? allMemberships(cls) : <button type="button" onClick={toForm} className={cls}>{TARIFF_TEXT.cta} <ArrowDown className="h-4 w-4" aria-hidden="true" /></button>);
 
   return (
-    <main className="campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
+    <main className="skill-calm campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
       {preview && (
         <p role="status" className="campaign-mono border-b-2 border-[#FBFF00] bg-[#2A3133] px-5 py-3 text-[11px] uppercase leading-relaxed tracking-[0.12em] text-[#FBFF00]">Vorschau. Das Angebot GYM 29 fehlt noch in Magicline. Preis und Plätze sind Platzhalter, es wird nichts gesendet.</p>
       )}
 
       {/* 1. Kopf: Logo, rechts der Ort, kein Menü und kein Link */}
-      <header className="border-b border-white/10 bg-black">
+      <header className="border-b border-[#3a4547] bg-black">
         <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-4 px-5 py-4 md:px-10">
           <img src="/img/logo-white.svg" alt="SKILL CGN" className="h-5 w-auto md:h-7" width={160} height={28} />
-          <span className="campaign-mono text-[10px] uppercase tracking-[0.22em] text-white/70">Köln Innenstadt</span>
+          <span className="campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#d4d9db]">Köln Innenstadt</span>
         </div>
       </header>
 
-      {/* 2. Hero mit Studiofoto: am Handy als Hintergrund, am Rechner rechts daneben */}
-      <section className="relative isolate overflow-hidden border-b border-white/10">
+      {/* 2. Hero mit Studiofoto: am Handy als Hintergrund, am Rechner rechts daneben. Das Foto ist das LCP-Element und bewegt sich nie. */}
+      <section className="relative isolate overflow-hidden border-b border-[#3a4547]">
         <div className="mx-auto max-w-[1480px] lg:grid lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-16 lg:px-10 lg:py-14">
           <div className="absolute inset-0 -z-10 lg:relative lg:inset-auto lg:z-0 lg:order-2">
             <picture>
@@ -157,90 +214,120 @@ export default function Gym29() {
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/10 lg:hidden" aria-hidden="true" />
           </div>
           <div className="px-5 pb-8 pt-36 md:px-10 md:pt-64 lg:order-1 lg:px-0 lg:py-0">
-            <p className={kicker}>HYROX Official Gym</p>
-            <h1 className="campaign-display mt-3 uppercase leading-[0.86] text-[60px] min-[390px]:text-[64px] sm:text-[96px] lg:text-[120px]">
-              <span className="block">GYM.</span>
-              <span className="block min-h-[0.86em] text-[#FBFF00]">{rt ? `${price} im Monat.` : <span className="sr-only">Preis wird geladen</span>}</span>
-            </h1>
-            <p className="campaign-display mt-3 text-[26px] uppercase leading-[1.05] text-white/85 sm:text-4xl">
-              <span className="block">Monatlich kündbar.</span>
-              <span className="block min-h-[1.05em]">{rt && rt.fee === 0 ? "Keine Aufnahmegebühr." : ""}</span>
+            <p className={`${eyebrow} skill-enter`} style={at(0)}>HYROX Official Gym</p>
+            {/* Streichpreis rechts in der Zeile "GYM.", über dem Ende der Preiszeile, außerhalb der h1 */}
+            <div className="relative mt-3 w-fit max-w-full">
+              <h1 className="campaign-display uppercase leading-[0.86] text-[60px] min-[390px]:text-[64px] sm:text-[96px] lg:text-[120px]">
+                <span className="skill-enter block" style={at(1)}>GYM.</span>
+                <span className="block min-h-[0.86em] text-[#FBFF00]">{rt ? <span key="preis" className="skill-enter block" style={at(2)}>{price} im Monat.</span> : <span key="laden" className="sr-only">Preis wird geladen</span>}</span>
+              </h1>
+              {strike && (
+                <p className="skill-enter absolute right-0 top-0 flex h-[0.86em] items-end pb-[0.1em] text-[60px] leading-none min-[390px]:text-[64px] sm:text-[96px] lg:text-[120px]" style={at(3)}>
+                  <Strike amount={strike} className="text-[11px] tracking-[0.16em] text-[#d4d9db] sm:text-sm" amountClass="text-[28px] tracking-normal decoration-[3px] sm:text-[40px] lg:text-5xl" />
+                </p>
+              )}
+            </div>
+            <p className="campaign-display mt-3 text-[26px] uppercase leading-[1.05] text-[#d4d9db] sm:text-4xl">
+              <span className="skill-enter block" style={at(3)}>Monatlich kündbar.</span>
+              <span className="block min-h-[1.05em]">{rt && rt.fee === 0 ? <span key="gebuehr" className="skill-enter block" style={at(4)}>Keine Aufnahmegebühr.</span> : ""}</span>
             </p>
             {/* Zähler: Platz frei halten, damit nichts springt, wenn er kommt oder ausbleibt */}
             <div className="mt-4 min-h-[2.75rem]" aria-live="polite">
-              {rt && typeof free === "number" && (free > 0
-                ? <p className="campaign-mono inline-flex items-center gap-2 border border-[#FBFF00] bg-black/60 px-3 py-2 text-xs font-bold text-white"><span className="h-2 w-2 shrink-0 bg-[#FBFF00]" aria-hidden="true" />Noch {free} von {GYM29.places} Plätzen zu {price}.</p>
-                : <p className="campaign-mono inline-flex items-center gap-2 border border-white/40 bg-black/60 px-3 py-2 text-xs font-bold text-white">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>)}
+              {rt && typeof free === "number" && <div key="zaehler" className="skill-enter" style={at(5)}><Places free={free} price={price} /></div>}
             </div>
-            <div ref={heroCtaRef} className="mt-4 lg:max-w-md">
-              {soldOut ? allMemberships(cta) : <button type="button" onClick={toForm} className={cta}>{TARIFF_TEXT.cta} <ArrowDown className="h-4 w-4" aria-hidden="true" /></button>}
-            </div>
-            <p className="mt-3 min-h-[4.25rem] text-[11px] leading-relaxed text-white/55 lg:max-w-md">{rt ? finePrint(rt) : ""}</p>
+            <div ref={heroCtaRef} className="skill-enter mt-4 lg:max-w-md" style={at(6)}>{startButton(cta)}</div>
+            <p className="mt-3 min-h-[4.25rem] text-[11px] leading-relaxed text-[#b0b8bc] lg:max-w-md">{rt ? <span key="klein" className="skill-enter block" style={at(7)}>{finePrint(rt)}</span> : ""}</p>
           </div>
         </div>
       </section>
 
-      {/* 3. Alles drin, die letzte Zeile grau */}
-      <section className="border-b border-white/10 bg-[#2A3133] py-14 md:py-20">
+      {/* 3. Beleg direkt unter dem Hero: Google-Bewertung als große Zahl ohne Sterne, Aufnahmegebühr nur bei 0, Öffnungszeiten aus den Daten */}
+      <div className="skill-noise border-b border-[#3a4547] bg-[#2A3133]">
+        <ul className={`skill-lines mx-auto grid max-w-[1480px] grid-cols-2 ${fee === "none" ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+          <li className={`bg-[#2A3133] px-5 py-5 md:px-10 md:py-8 ${fee === "none" ? "col-span-2 md:col-span-1" : ""}`}>
+            <span className="campaign-mono block text-[44px] leading-none text-white md:text-6xl">{GOOGLE_RATING}</span>{" "}
+            <span className={`${label} mt-2`}>{RATING_LABEL}</span>
+          </li>
+          {fee !== "none" && (
+            <li className="bg-[#2A3133] px-5 py-5 md:px-10 md:py-8" aria-hidden={fee === "loading" || undefined}>
+              {fee === "zero" && rt && <><span className="campaign-mono block text-[44px] leading-none text-white md:text-6xl">{euroText(rt.fee)}</span>{" "}<span className={`${label} mt-2`}>Aufnahmegebühr</span></>}
+            </li>
+          )}
+          <li className="col-span-2 bg-[#2A3133] px-5 py-5 md:col-span-1 md:px-10 md:py-8">
+            <span className="campaign-mono block text-2xl leading-none text-white md:text-4xl">{bis(HOURS.hours)}</span>{" "}
+            <span className={`${label} mt-2`}>{bis(HOURS.days)}</span>
+          </li>
+        </ul>
+      </div>
+
+      {/* 4. Alles drin, die letzte Zeile grau */}
+      <section className="skill-noise border-b border-[#3a4547] bg-black py-14 md:py-20">
         <div className="mx-auto max-w-[1480px] px-5 md:px-10">
-          <h2 className={h2}>Alles drin.</h2>
-          <ul className="mt-8 grid gap-4 md:max-w-2xl">
-            {GYM29.items.map(i => <li key={i} className="flex items-start gap-3 text-lg font-bold leading-snug text-white md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]" aria-hidden="true"><Check className="h-4 w-4 text-black" strokeWidth={3} /></span>{i}</li>)}
-            <li className="flex items-start gap-3 text-lg leading-snug text-white/55 md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border border-white/30" aria-hidden="true"><Minus className="h-4 w-4 text-white/45" /></span>{GYM29.notIncluded}</li>
+          <p className={eyebrow}>Inklusive</p>
+          <h2 className={`${h2} mt-4`}>Alles drin.</h2>
+          <ul className="mt-8 border-t border-[#3a4547] md:max-w-2xl">
+            {GYM29.items.map(i => <li key={i} className="flex items-start gap-4 border-b border-[#3a4547] py-4 text-lg font-bold leading-snug text-white md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border border-white" aria-hidden="true"><Check className="h-4 w-4 text-white" strokeWidth={3} /></span>{i}</li>)}
+            <li className="flex items-start gap-4 border-b border-[#3a4547] py-4 text-lg leading-snug text-[#b0b8bc] md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border border-[#3a4547]" aria-hidden="true"><Minus className="h-4 w-4 text-[#b0b8bc]" /></span>{GYM29.notIncluded}</li>
           </ul>
         </div>
       </section>
 
-      {/* 4. Zwei Fotos: HYROX Schlitten und 3D Körperscan */}
-      <section className="border-b border-white/10 bg-black py-14 md:py-20">
-        <div className="mx-auto grid max-w-[1480px] gap-px bg-white/15 px-5 sm:grid-cols-2 md:px-10">
-          {PHOTOS.map(p => (
-            <figure key={p.file} className="bg-black">
-              <img src={`/img/gym/${p.file}-m.webp`} srcSet={`/img/gym/${p.file}-m.webp 720w, /img/gym/${p.file}.webp 1080w`} sizes="(min-width: 640px) 50vw, 100vw" alt={p.label} width={720} height={960} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-cover" />
-              <figcaption className="px-1 pb-2 pt-4"><span className={kicker}>{p.label}</span><span className="mt-2 block text-sm leading-relaxed text-white/65">{p.text}</span></figcaption>
-            </figure>
-          ))}
+      {/* 5. Zwei Fotos: HYROX Schlitten und 3D Körperscan, Beschriftung auf dem Foto über einem dunklen Verlauf */}
+      <section className="skill-noise border-b border-[#3a4547] bg-[#2A3133] py-14 md:py-20">
+        <div className="mx-auto max-w-[1480px] px-5 md:px-10">
+          <div className="skill-lines grid border border-[#3a4547] sm:grid-cols-2">
+            {PHOTOS.map(p => (
+              <figure key={p.file} className="skill-shade bg-black">
+                <img src={`/img/gym/${p.file}-m.webp`} srcSet={`/img/gym/${p.file}-m.webp 720w, /img/gym/${p.file}.webp 1080w`} sizes="(min-width: 640px) 50vw, 100vw" alt={p.label} width={720} height={960} loading="lazy" decoding="async" className="block aspect-[3/4] w-full object-cover" />
+                <figcaption className="absolute inset-x-0 bottom-0 z-[1] p-5 md:p-7"><span className="campaign-mono text-[11px] uppercase tracking-[0.22em] text-white">{p.label}</span><span className="mt-2 block max-w-sm text-sm leading-relaxed text-[#d4d9db]">{p.text}</span></figcaption>
+              </figure>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* 5. Dein Start, drei Schritte */}
-      <section className="border-b border-white/10 bg-[#2A3133] py-14 md:py-20">
+      {/* 6. Dein Start, drei Schritte, danach der Knopf zum Formular */}
+      <section className="skill-noise border-b border-[#3a4547] bg-black py-14 md:py-20">
         <div className="mx-auto max-w-[1480px] px-5 md:px-10">
-          <h2 className={h2}>Dein Start.</h2>
-          <ol className="mt-8 grid gap-px bg-white/15 md:grid-cols-3">
-            {STEPS.map((s, i) => <li key={s} className="flex items-start gap-4 bg-black p-6"><span className="campaign-display text-4xl leading-none text-[#FBFF00]">0{i + 1}</span><span className="pt-1 text-base font-bold leading-snug text-white">{s}</span></li>)}
+          <p className={eyebrow}>So startest du</p>
+          <h2 className={`${h2} mt-4`}>Dein Start.</h2>
+          <ol className="skill-lines mt-8 grid border border-[#3a4547] md:grid-cols-3">
+            {STEPS.map((s, i) => <li key={s} className="flex items-start gap-5 bg-black p-6"><span className="campaign-mono text-4xl leading-none text-white md:text-5xl">0{i + 1}</span><span className="pt-1 text-base font-bold leading-snug text-white">{s}</span></li>)}
           </ol>
+          <div ref={startCtaRef} className="mt-8 md:max-w-md">{startButton(cta)}</div>
         </div>
       </section>
 
-      {/* 6. Drei Bewertungen, Zitate unverändert (src/lib/reviews.ts) */}
-      <section className="border-b border-white/10 bg-black py-14 md:py-20">
+      {/* 7. Drei Bewertungen, Zitate unverändert (src/lib/reviews.ts), ohne Sterne und ohne Link nach außen */}
+      <section className="skill-noise border-b border-[#3a4547] bg-[#2A3133] py-14 md:py-20">
         <div className="mx-auto max-w-[1480px] px-5 md:px-10">
-          <a href={GOOGLE_REVIEWS_URL} target="_blank" rel="noopener noreferrer" className="campaign-mono inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-white/70 hover:text-[#FBFF00]"><Stars /> {GOOGLE_RATING_TEXT}</a>
-          <ul className="mt-6 grid gap-px bg-white/15 md:grid-cols-3">
-            {REVIEWS.map(r => <li key={r.name} className="bg-[#2A3133] px-5 py-5"><blockquote className="text-base font-bold leading-snug text-white">{r.text}</blockquote><p className="campaign-mono mt-3 text-[10px] uppercase tracking-[0.2em] text-white/60"><Stars /> {r.name}, Google</p></li>)}
+          <p className={eyebrow}>Bewertungen</p>
+          <p className="campaign-mono mt-4 text-[11px] uppercase tracking-[0.16em] text-[#d4d9db]">{GOOGLE_RATING_TEXT}</p>
+          <ul className="skill-lines mt-6 grid border border-[#3a4547] md:grid-cols-3">
+            {REVIEWS.map(r => <li key={r.name} className="bg-[#2A3133] px-5 py-6 md:px-7 md:py-7"><blockquote className="text-base font-bold leading-snug text-white md:text-lg">{r.text}</blockquote><p className="campaign-mono mt-4 text-[10px] uppercase tracking-[0.2em] text-[#b0b8bc]">{r.name}, Google</p></li>)}
           </ul>
         </div>
       </section>
 
-      {/* 7. Formular, nur SEPA. Ausverkauft: kein Formular, nur der Weg zu den Mitgliedschaften. */}
-      <section ref={formRef} id="formular" className="scroll-mt-4 border-b border-white/10 bg-black py-14 md:py-20">
+      {/* 8. Formular, nur SEPA. Ausverkauft: kein Formular, nur der Weg zu den Mitgliedschaften. */}
+      <section ref={formRef} id="formular" className="skill-noise scroll-mt-4 border-b border-[#3a4547] bg-black py-14 md:py-20">
         <div className="mx-auto max-w-2xl px-5 md:px-0">
+          {status !== "error" && !soldOut && <p className={`${eyebrow} mb-4`}>Online abschließen</p>}
           {status === "error" ? (
-            <div className="border-2 border-[#FBFF00] bg-[#2A3133] p-6" role="status">
+            <div className="border-2 border-[#d4d9db] bg-[#2A3133] p-6" role="status">
               <p className="campaign-display text-3xl uppercase leading-none">Die Preise laden gerade nicht.</p>
-              <p className="mt-3 text-sm leading-relaxed text-white/70">Lade die Seite gleich noch einmal.</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#d4d9db]">Lade die Seite gleich noch einmal.</p>
             </div>
           ) : soldOut ? (
-            <div className="border-2 border-white/40 bg-[#2A3133] p-6" role="status">
+            <div className="border-2 border-[#3a4547] bg-[#2A3133] p-6" role="status">
               <p className="campaign-display text-3xl uppercase leading-none">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>
-              {allMemberships(`${cta} mt-6`)}
+              {allMemberships(`${ghost} mt-6`)}
             </div>
           ) : rt ? (
             <StartCheckout term={rt.term} offerName={GYM29.name} path={GYM29.path} months={1} priceLine={priceLine(rt)} resume={resume}
               summary={summaryRows({ name: GYM29.name }, rt)} cancelNote={closingNote(rt)} successPath={GYM29.thanks} testMode
               notes={{ lead: `${GYM29.name} Website, Schritt 1 abgeschickt`, contract: `Onlineabschluss ${GYM29.name}, monatlich kündbar` }}
-              billing={TARIFF_BILLING} priceUnit={TARIFF_TEXT.perMonth} trustNote={trustLine(rt)} laterLabel={LATER_LABEL} laterHint={latest => laterHint(rt, latest)} />
+              billing={TARIFF_BILLING} priceUnit={TARIFF_TEXT.perMonth} strikePrice={strike || undefined} trustNote={trustLine(rt)} laterLabel={LATER_LABEL} laterHint={latest => laterHint(rt, latest)} />
           ) : (
             <div className="border border-white/10 bg-[#1a2224] p-5 md:p-7" aria-busy="true">
               <span className="sr-only">Formular wird geladen</span>
@@ -256,37 +343,37 @@ export default function Gym29() {
         </div>
       </section>
 
-      {/* 8. Standort, ohne Karte */}
-      <section className="border-b border-white/10 bg-[#2A3133] py-14 md:py-20">
+      {/* 9. Standort, ohne Karte */}
+      <section className="skill-noise border-b border-[#3a4547] bg-[#2A3133] py-14 md:py-20">
         <div className="mx-auto grid max-w-[1480px] gap-10 px-5 md:grid-cols-2 md:px-10">
           <div>
-            <p className={kicker}>Standort</p>
+            <p className={eyebrow}>Standort</p>
             <h2 className={`${h2} mt-4`}>So findest du uns.</h2>
-            <p className="mt-6 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" aria-hidden="true" />Herzogstraße 16 bis 20, 50667 Köln</p>
-            <p className="mt-3 pl-8 text-sm leading-relaxed text-white/65">Das Parkhaus Brückenstraße liegt zwei Minuten zu Fuß entfernt.</p>
+            <p className="mt-6 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-white" aria-hidden="true" />Herzogstraße 16 bis 20, 50667 Köln</p>
+            <p className="mt-3 pl-8 text-sm leading-relaxed text-[#b0b8bc]">Das Parkhaus Brückenstraße liegt zwei Minuten zu Fuß entfernt.</p>
           </div>
           <div>
-            <p className={kicker}>Öffnungszeiten</p>
-            <ul className="mt-4 border border-white/15">
-              {OPENING_HOURS.map(o => <li key={o.days} className="flex items-center justify-between gap-3 border-b border-white/15 px-4 py-3 last:border-0"><span className="text-sm font-bold uppercase tracking-wide text-white/75">{bis(o.days)}</span><span className="campaign-mono whitespace-nowrap text-sm font-bold text-[#FBFF00]">{bis(o.hours)}</span></li>)}
+            <p className="campaign-mono text-[11px] uppercase tracking-[0.22em] text-[#b0b8bc]">Öffnungszeiten</p>
+            <ul className="mt-4 border border-[#3a4547]">
+              {OPENING_HOURS.map(o => <li key={o.days} className="flex items-center justify-between gap-3 border-b border-[#3a4547] px-4 py-3 last:border-0"><span className="text-sm font-bold uppercase tracking-wide text-[#d4d9db]">{bis(o.days)}</span><span className="campaign-mono whitespace-nowrap text-sm text-white">{bis(o.hours)}</span></li>)}
             </ul>
           </div>
         </div>
       </section>
 
-      {/* 9. FAQ, mit Tastatur bedienbar (details und summary) */}
+      {/* 10. FAQ, mit Tastatur bedienbar (details und summary) */}
       {rt && (
-        <section className="border-b border-white/10 bg-black py-14 md:py-20">
+        <section className="skill-noise border-b border-[#3a4547] bg-black py-14 md:py-20">
           <div className="mx-auto grid max-w-[1100px] gap-8 px-5 md:grid-cols-[1fr_2fr] md:px-10">
-            <div><p className={kicker}>FAQ</p><h2 className={`${h2} mt-4`}>Häufige Fragen.</h2></div>
-            <div className="space-y-2">
+            <div><p className={eyebrow}>FAQ</p><h2 className={`${h2} mt-4`}>Häufige Fragen.</h2></div>
+            <div className="border-t border-[#3a4547]">
               {faqs(rt).map(f => (
-                <details key={f.q} className="group border-l-4 border-white/20 open:border-[#FBFF00] open:bg-[#FBFF00]/5">
-                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBFF00] [&::-webkit-details-marker]:hidden">
+                <details key={f.q} className="group border-b border-l-2 border-[#3a4547] open:border-l-white open:bg-[#2A3133]">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
                     <span className="text-sm font-black uppercase tracking-wide md:text-base">{f.q}</span>
-                    <ChevronDown className="h-5 w-5 shrink-0 text-[#FBFF00] transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+                    <ChevronDown className="h-5 w-5 shrink-0 text-[#b0b8bc] transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                   </summary>
-                  <p className="px-5 pb-5 text-sm leading-relaxed text-white/70">{f.a}</p>
+                  <p className="px-5 pb-5 text-sm leading-relaxed text-[#d4d9db]">{f.a}</p>
                 </details>
               ))}
             </div>
@@ -294,16 +381,44 @@ export default function Gym29() {
         </section>
       )}
 
+      {/* 11. Abschluss: Claim, Preis mit Streichpreis, Zähler, Knopf zum Formular und Kleingedrucktes. Ausverkauft: Satz und Mitgliedschaften. */}
+      {rt && (
+        <section ref={endRef} className="skill-noise border-b border-[#3a4547] bg-[#2A3133] py-16 md:py-24">
+          <div className="mx-auto grid max-w-[1480px] gap-10 px-5 md:px-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
+            <div>
+              <p className={eyebrow}>{GYM29.name}</p>
+              <h2 className="campaign-display mt-4 text-[64px] uppercase leading-[0.86] sm:text-8xl lg:text-[136px]">Put in the work.</h2>
+            </div>
+            <div className="w-full lg:max-w-md lg:justify-self-end">
+              {!soldOut && (
+                <p className="campaign-mono flex flex-wrap items-baseline gap-x-3 gap-y-2">
+                  <span className="text-5xl leading-none text-[#FBFF00] md:text-6xl">{price}</span>{" "}
+                  <span className="text-xs uppercase tracking-[0.14em] text-white">{TARIFF_TEXT.perMonth}</span>
+                  {strike && <>{" "}<Strike amount={strike} className="text-xs tracking-[0.14em] text-[#b0b8bc]" amountClass="text-lg tracking-normal decoration-2" /></>}
+                </p>
+              )}
+              {typeof free === "number" && <div className="mt-5"><Places free={free} price={price} /></div>}
+              <div className="mt-6">{startButton(cta)}</div>
+              {!soldOut && <p className="mt-3 text-[11px] leading-relaxed text-[#b0b8bc]">{finePrint(rt)}</p>}
+            </div>
+          </div>
+        </section>
+      )}
+
       <Gym29Footer />
 
-      {/* 10. Feste Leiste, nur Handy: Preis und Knopf, mit Safe Area */}
-      <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>
+      {/* 12. Feste Leiste, nur Handy: Name und Streichpreis, darunter der Preis, rechts der Knopf, mit Safe Area. Versteckt gleitet sie nach unten
+          und ist danach unsichtbar, so blitzt sie auch beim Nachfedern am Seitenende nicht auf. */}
+      <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-[transform,visibility] duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "invisible translate-y-full" : "visible translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-          {/* Ausverkauft: kein Preis in der Leiste, dort fehlt der Satz, dass die Plätze vergeben sind */}
-          <span className="campaign-mono min-w-0 text-[11px] uppercase tracking-[0.12em] text-white">{GYM29.name}{price && !soldOut && <span className="block text-[#FBFF00]">{price} {TARIFF_TEXT.perMonth}</span>}</span>
+          {/* Ausverkauft: kein Preis und kein Streichpreis in der Leiste, dort fehlt der Satz, dass die Plätze vergeben sind */}
+          <p className="campaign-mono min-w-0 uppercase">
+            <span className="flex flex-wrap items-baseline gap-x-2 text-[10px] tracking-[0.14em] text-[#d4d9db]"><span>{GYM29.name}</span>{strike && <>{" "}<Strike amount={strike} className="tracking-[0.14em] text-[#b0b8bc]" amountClass="decoration-2" /></>}</span>{" "}
+            {price && !soldOut && <span className="mt-1 flex items-baseline gap-1.5"><span className="text-lg leading-none text-[#FBFF00]">{price}</span>{" "}<span className="text-[10px] tracking-[0.12em] text-white">{TARIFF_TEXT.perMonth}</span></span>}
+          </p>
           {soldOut
-            ? <Link to="/mitgliedschaft" tabIndex={barHidden ? -1 : 0} className="campaign-button flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap bg-[#FBFF00] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black motion-reduce:transition-none">Mitgliedschaften ansehen</Link>
-            : <button type="button" onClick={toForm} tabIndex={barHidden ? -1 : 0} className="campaign-button flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap bg-[#FBFF00] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black motion-reduce:transition-none">{TARIFF_TEXT.cta} <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /></button>}
+            ? <Link to="/mitgliedschaft" tabIndex={barHidden ? -1 : 0} className={barCta}>Mitgliedschaften ansehen</Link>
+            : <button type="button" onClick={toForm} tabIndex={barHidden ? -1 : 0} className={barCta}>{TARIFF_TEXT.cta} <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /></button>}
         </div>
       </div>
     </main>

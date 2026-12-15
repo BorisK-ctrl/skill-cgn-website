@@ -12,11 +12,15 @@
  * - Gültig nur mit Laufzeit 1 Monat, monatlicher Abrechnung und Preis über 0 (hasMonths und termValid wie bei den Tarifen). Sonst kein
  *   Angebot und nie ein Platzhalterpreis, /gym29 leitet dann auf /mitgliedschaft.
  * - "Keine Aufnahmegebühr" nur bei flatFees 0 (fee), sonst nennt die Seite die Gebühr aus den Daten.
+ * - Streichpreis (Boris 15.12.2026, laut Boris vom Anwalt freigegeben): "statt" mit dem regulären GYM-Monatspreis, aufgelöst wie die Karte
+ *   GYM auf /mitgliedschaft (regularGymTerm). Nur wenn beide Preise bekannt sind und der reguläre Preis echt höher ist (gym29Anchor), nie in
+ *   der Vorschau mit Platzhalter, nie als Zahl im Code. Nur Anzeige: Meta, OpenAI, Google und /api bekommen immer den Preis von GYM 29.
+ * - Zustand der Seite (gym29View): dieselben Schritte wie bisher im Hook src/lib/useGym29.ts, hier rein, damit der Test jeden Fall prüft.
  * Test: npm run test:gym29.
  */
 import type { RateBundle, RateBundleTerm } from "./magicline.ts";
-import { parseMagiclineRef, type MagiclineRef } from "../config/offers.ts";
-import { hasMonths, termFee, termValid, type ResolvedTerm } from "./tariffs.ts";
+import { parseMagiclineRef, tariffByKey, type MagiclineRef } from "../config/offers.ts";
+import { hasMonths, resolveTariff, termFee, termValid, type ResolvedTerm } from "./tariffs.ts";
 
 /** Gesperrte Magicline-IDs: Angebot und Term der Black Week (src/lib/blackweek.ts), nie für GYM 29. */
 export interface Gym29Blocked { bundleId: number; termId: number }
@@ -79,4 +83,62 @@ export function gym29BundleIds(bundles: RateBundle[] | null | undefined, envValu
 export function freePlaces(body: unknown, places: number): number | null {
   const v = body && typeof body === "object" ? (body as { frei?: unknown }).frei : undefined;
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= places ? v : null;
+}
+
+/** Regulärer GYM-Monatsterm aus dem rate-bundle, genau wie die Karte GYM (resolveTariff(tariffByKey("gym"), bundles, bundleEnv).m1,
+ *  bundleEnv = BUNDLE_ENV aus src/lib/useTariffs.ts). null ohne rate-bundle oder wenn GYM fehlt oder ungültig ist. */
+export const regularGymTerm = (bundles: RateBundle[] | null | undefined, bundleEnv: Record<string, string | undefined> = {}): ResolvedTerm | null =>
+  Array.isArray(bundles) ? resolveTariff(tariffByKey("gym"), bundles, bundleEnv).m1 : null;
+
+const knownPrice = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+/**
+ * Streichpreis für /gym29: der reguläre GYM-Monatspreis, nur wenn beide Preise bekannt sind und er echt höher ist als der Preis von
+ * GYM 29. Sonst null, also kein Streichpreis (gleich, niedriger, unbekannt, GYM 29 fehlt, derselbe Term wie GYM 29).
+ */
+export function gym29Anchor(regular: Pick<ResolvedTerm, "price"> & Partial<Pick<ResolvedTerm, "term">> | null | undefined,
+  offer: Pick<ResolvedTerm, "price"> & Partial<Pick<ResolvedTerm, "term">> | null | undefined): number | null {
+  if (!regular || !offer || !knownPrice(regular.price) || !knownPrice(offer.price)) return null;
+  if (regular.term && offer.term && regular.term.id === offer.term.id) return null;
+  return regular.price > offer.price ? regular.price : null;
+}
+
+/** Zustand von /gym29 (useGym29 in src/lib/useGym29.ts). */
+export interface Gym29View {
+  /** loading: Prerendering, erster Render und bis das rate-bundle da ist. ready: Preis da. none: weiterleiten. error: rate-bundle gestört. */
+  status: "loading" | "ready" | "none" | "error";
+  /** Laufzeit mit Preis und Gebühr aus dem rate-bundle, nur bei ready */
+  rt: ResolvedTerm | null;
+  /** Vorschau mit dem regulären GYM-Preis als Platzhalter (B-D3) */
+  preview: boolean;
+  /** Streichpreis (gym29Anchor), nur bei ready mit dem eigenen Angebot GYM 29, nie in der Vorschau */
+  anchor: number | null;
+}
+export interface Gym29Input {
+  bundles: RateBundle[] | null | undefined;
+  /** rate-bundle nicht erreichbar */
+  error: boolean;
+  /** Vorschau gewünscht und erlaubt (gym29Preview in src/lib/useGym29.ts), null bis nach dem Mount */
+  preview: boolean | null;
+  /** Netlify-Variable VITE_BUNDLE_GYM29_1M (GYM29_ENV in src/lib/gym29Env.ts) */
+  envValue: unknown;
+  blocked: Gym29Blocked;
+  /** Netlify-Variablen der Tarife (BUNDLE_ENV in src/lib/useTariffs.ts), für den regulären GYM-Preis */
+  bundleEnv?: Record<string, string | undefined>;
+}
+/** Zustand der Seite aus rate-bundle, Variable und Vorschau. Ohne Variable beim Build und ohne Vorschau sofort none (Weiterleitung). */
+export function gym29View(o: Gym29Input): Gym29View {
+  const off = (status: Gym29View["status"]): Gym29View => ({ status, rt: null, preview: false, anchor: null });
+  if (o.preview === null) return off("loading");
+  const build = gym29Configured(o.envValue);
+  const own = build && o.bundles ? resolveGym29(o.bundles, o.envValue, o.blocked) : null;
+  if (own) return { status: "ready", rt: own, preview: false, anchor: gym29Anchor(regularGymTerm(o.bundles, o.bundleEnv), own) };
+  if (!build && !o.preview) return off("none");
+  if (o.error) return off("error");
+  if (!o.bundles) return off("loading");
+  if (o.preview) {
+    /* Platzhalter ist der reguläre GYM-Preis selbst: kein Streichpreis */
+    const stand = regularGymTerm(o.bundles, o.bundleEnv);
+    return stand ? { status: "ready", rt: stand, preview: true, anchor: null } : off("none");
+  }
+  return off("none");
 }

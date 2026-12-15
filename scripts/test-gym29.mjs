@@ -1,6 +1,8 @@
 /* Test GYM 29 (Auftrag Boris vom 15.12.2026, Teil B, B-D9) in Node, ohne Netz und ohne echte Mails:
    - Auflösung des Angebots gegen das rate-bundle (src/lib/gym29.ts): ohne Variable kein Angebot, nie das Black-Week-Angebot oder dessen Term,
      nur 1 Monat Laufzeit mit monatlicher Abrechnung und Preis über 0, Aufnahmegebühr aus flatFees.
+   - Streichpreis (gym29Anchor, gym29View): regulärer GYM-Preis nur, wenn er bekannt und höher ist, nie in der Vorschau, ohne GYM oder ohne
+     rate-bundle, nur als Anzeige (Messung und Formular mit dem Preis von GYM 29).
    - Zähler (netlify/functions/lib/gym29.ts, gym29-plaetze.mts): ohne Token 401, ohne Variable 503, alt oder fehlend aus, nie unter 0,
      0 heißt ausverkauft, Bremse gegen Raten, auch bei vielen gleichzeitigen Anfragen (Speicher mit Wartezeit, gezählte Vergleiche).
    - Server wie ein Tarif: Checkout-Datensatz, Mail "Neuer Vertrag" und Meta Conversions API für /gym29 (checkout-lead.mts), Erinnerung und
@@ -172,6 +174,68 @@ test("Auflösung: nur 1 Monat Laufzeit, monatliche Abrechnung und Preis über 0,
   assert.equal(resolve("9500"), null, "Abrechnung alle 4 Wochen");
   assert.equal(resolve("9800"), null, "Preis 0 oder fehlt");
   assert.equal(resolve("9800:9801"), null);
+});
+
+/* ---------- Streichpreis (gym29Anchor und gym29View in src/lib/gym29.ts, Boris 15.12.2026, laut Boris vom Anwalt freigegeben) ---------- */
+/* Regulärer GYM-Preis wie die Karte GYM: über die Variable der Tarife (BUNDLE_ENV), hier mit erfundener ID. Ohne sie gelten die IDs aus
+   src/config/offers.ts, die es in diesen erfundenen Daten nicht gibt. */
+const GYM_ENV = { VITE_BUNDLE_GYM_1M: "9200" };
+const gymAt = price => [bundle(9100, "GYM 29", [term(9101, { price: 31.5 })]), bundle(9200, "GYM", [term(9201, { price })])];
+
+test("Streichpreis: nur wenn der reguläre GYM-Preis bekannt und echt höher ist als der Preis von GYM 29", () => {
+  const a = gym29.gym29Anchor;
+  assert.equal(a({ price: 41 }, { price: 31.5 }), 41, "höher");
+  assert.equal(a({ price: 31.51 }, { price: 31.5 }), 31.51, "schon ein Cent höher zählt");
+  assert.equal(a({ price: 31.5 }, { price: 31.5 }), null, "gleich");
+  assert.equal(a({ price: 25 }, { price: 31.5 }), null, "niedriger");
+  for (const regular of [null, undefined, {}, { price: undefined }, { price: 0 }, { price: -41 }, { price: NaN }, { price: Infinity }, { price: "41" }])
+    assert.equal(a(regular, { price: 31.5 }), null, "regulärer Preis unbekannt: " + String(regular && regular.price));
+  for (const offer of [null, undefined, {}, { price: 0 }, { price: -1 }, { price: NaN }, { price: "31.5" }])
+    assert.equal(a({ price: 41 }, offer), null, "GYM 29 fehlt: " + String(offer && offer.price));
+  assert.equal(a({ price: 41, term: { id: 9201 } }, { price: 31.5, term: { id: 9201 } }), null, "derselbe Term ist kein Vergleich");
+  assert.equal(a({ price: 41, term: { id: 9201 } }, { price: 31.5, term: { id: 9101 } }), 41);
+});
+
+test("Streichpreis auf der Seite (gym29View): regulärer Preis wie die Karte GYM, null bei gleich, niedriger, ohne GYM, ohne rate-bundle und in der Vorschau", () => {
+  const view = o => gym29.gym29View({ bundles: BUNDLES, error: false, preview: false, envValue: "9100", blocked: BLOCKED, bundleEnv: GYM_ENV, ...o });
+  const v = view();
+  assert.deepEqual([v.status, v.rt.term.id, v.rt.price, v.preview, v.anchor], ["ready", 9101, 31.5, false, 41], "höher: Streichpreis aus GYM");
+  assert.equal(gym29.regularGymTerm(BUNDLES, GYM_ENV).term.id, 9201, "regulär ist GYM, nie GYM 29");
+  assert.equal(gym29.regularGymTerm(null, GYM_ENV), null);
+  for (const [price, why] of [[31.5, "gleich"], [25, "niedriger"], [0, "GYM ohne Preis"]]) {
+    const w = view({ bundles: gymAt(price) });
+    assert.deepEqual([w.status, w.rt.price, w.anchor], ["ready", 31.5, null], why + ": GYM 29 bleibt, nur ohne Streichpreis");
+  }
+  assert.equal(view({ bundles: gymAt(41) }).anchor, 41);
+  assert.equal(view({ bundleEnv: {} }).anchor, null, "GYM nicht auflösbar");
+  assert.equal(view({ bundles: BUNDLES.filter(b => b.id !== 9200) }).anchor, null, "GYM fehlt im rate-bundle");
+  assert.deepEqual(view({ bundles: null, error: true }), { status: "error", rt: null, preview: false, anchor: null }, "rate-bundle lädt nicht");
+  assert.deepEqual(view({ bundles: null }), { status: "loading", rt: null, preview: false, anchor: null }, "rate-bundle lädt noch");
+  assert.deepEqual(view({ preview: null }), { status: "loading", rt: null, preview: false, anchor: null }, "vor dem Mount und im Prerendering");
+  const stand = view({ envValue: undefined, preview: true });
+  assert.deepEqual([stand.status, stand.rt.term.id, stand.rt.price, stand.preview, stand.anchor], ["ready", 9201, 41, true, null], "Vorschau: Platzhalter ist der GYM-Preis, kein Streichpreis");
+  const stand2 = view({ envValue: "9999", preview: true });
+  assert.deepEqual([stand2.status, stand2.preview, stand2.anchor], ["ready", true, null], "Vorschau mit Variable, Angebot fehlt in Magicline");
+  assert.equal(view({ envValue: undefined, preview: true, bundles: BUNDLES.filter(b => b.id !== 9200) }).status, "none", "Vorschau ohne GYM: weiter");
+  assert.equal(view({ envValue: undefined }).status, "none", "ohne Variable und ohne Vorschau weiter");
+  assert.equal(view({ bundles: BUNDLES.filter(b => b.id !== 9100) }).status, "none", "Variable ohne Angebot in Magicline: weiter");
+});
+
+test("Streichpreis nur als Anzeige: Messung und Formular bekommen den Preis von GYM 29, ausverkauft kein Streichpreis, h1 unverändert", async () => {
+  const page = await readFile(new URL("src/pages/Gym29.tsx", ROOT), "utf8");
+  assert.match(page, /const \{ status, rt, preview, anchor \} = useGym29\(\);/);
+  assert.match(page, /const strike = anchor && !soldOut \? euroText\(anchor\) : "";/, "Streichpreis nur mit anchor und nie ausverkauft");
+  assert.match(page, /vc\.current = rt && !preview \? rt\.price : null;/, "ViewContent mit dem Preis von GYM 29");
+  assert.match(page, /<StartCheckout term=\{rt\.term\}/, "Formular mit dem Term von GYM 29");
+  assert.match(page, /strikePrice=\{strike \|\| undefined\}/, "Formular zeigt den Streichpreis nur als Zeile");
+  for (const l of page.split("\n").filter(l => /track\(|oaiq|gads|fetch\(/.test(l))) assert.doesNotMatch(l, /anchor|strike/i, "Ereignis ohne Streichpreis: " + l.trim());
+  const h1 = page.slice(page.indexOf("<h1"), page.indexOf("</h1>"));
+  assert.ok(h1.includes(">GYM.</span>") && h1.includes("{price} im Monat."), "h1 bleibt GYM. <Preis> im Monat.");
+  assert.doesNotMatch(h1, /strike|Strike|statt/, "Streichpreis außerhalb der h1");
+  const form = await readFile(new URL("src/components/StartCheckout.tsx", ROOT), "utf8");
+  const uses = form.split("\n").filter(l => l.includes("strikePrice"));
+  assert.ok(uses.length >= 3, "strikePrice im Formular");
+  for (const l of uses) assert.doesNotMatch(l, /track\(|oaiq|gads|fetch\(|JSON\.stringify|currency/, "strikePrice nie in Ereignissen oder Anfragen: " + l.trim().slice(0, 80));
 });
 
 test("iPad (/vor-ort): Angebote von GYM 29 über Variable und Namen erkannt, damit es dort nie erscheint", () => {

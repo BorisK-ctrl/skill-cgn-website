@@ -9,6 +9,8 @@
  * Inhalt: "Du bist drin.", Vertrag angelegt und Bestätigung per Mail, direkt darunter die Buchung für Körperscan und Trainingsplan
  * (src/components/OnboardingNext.tsx als Scan-Termin wie auf /mitgliedschaft/danke, ohne dessen Block Mitbringen), dann Adresse,
  * Öffnungszeiten und was mitbringen in einem Satz. Kein Link zum Probetraining und kein Satz zu Kursen.
+ * Aussehen wie /gym29 (Boris 15.12.2026): Linien #3a4547, feines Korn (skill-noise), Adresse und Zeiten ohne Gelb, mit
+ * prefers-reduced-motion keine Bewegung (skill-calm, src/styles/index.css).
  * Messung am echten Erfolgspunkt, nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite, je Vertrag einmal: Meta Purchase (value =
  * Monatsbeitrag aus dem rate-bundle, beim Abschluss gespeichert, EUR, content_name "GYM 29"), Google Ads "Kauf" (src/lib/gads.ts) und OpenAI
  * subscription_created (plan_enrollment, Betrag in Cent, src/lib/oaiq.ts). Kennung jeweils purchaseId aus dem Checkout-Schlüssel
@@ -72,11 +74,11 @@ export default function Gym29Danke() {
   const booking = c === undefined ? () => <Waiting /> : c.test ? () => <TestBooking /> : undefined;
 
   return (
-    <main className="campaign-page bg-black text-white">
-      <header className="border-b border-white/10 bg-black">
+    <main className="skill-calm skill-noise campaign-page bg-black text-white">
+      <header className="border-b border-[#3a4547] bg-black">
         <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-4 px-5 py-4 md:px-10">
           <img src="/img/logo-white.svg" alt="SKILL CGN" className="h-5 w-auto md:h-7" width={160} height={28} />
-          <span className="campaign-mono text-[10px] uppercase tracking-[0.22em] text-white/70">Köln Innenstadt</span>
+          <span className="campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#d4d9db]">Köln Innenstadt</span>
         </div>
       </header>
 
@@ -93,17 +95,17 @@ export default function Gym29Danke() {
 
         <OnboardingNext checkoutToken={c?.t} contractId={c?.cid || undefined} waText={waText} title="Scan-Termin." expectTitle="Das erwartet dich beim Scan-Termin" expect={SCAN_EXPECT} booking={booking} noTrack={c === undefined || c.test} bring={false} />
 
-        <div className="mt-12 border-t border-white/10 pt-8">
+        <div className="mt-12 border-t border-[#3a4547] pt-8">
           <p className={kicker}>So findest du uns</p>
-          <p className="mt-4 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" aria-hidden="true" />SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</p>
-          <ul className="mt-6 border border-white/15">
-            {OPENING_HOURS.map(o => <li key={o.days} className="flex items-center justify-between gap-3 border-b border-white/15 px-4 py-3 last:border-0"><span className="text-sm font-bold uppercase tracking-wide text-white/75">{bis(o.days)}</span><span className="campaign-mono whitespace-nowrap text-sm font-bold text-[#FBFF00]">{bis(o.hours)}</span></li>)}
+          <p className="mt-4 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-white" aria-hidden="true" />SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</p>
+          <ul className="mt-6 border border-[#3a4547]">
+            {OPENING_HOURS.map(o => <li key={o.days} className="flex items-center justify-between gap-3 border-b border-[#3a4547] px-4 py-3 last:border-0"><span className="text-sm font-bold uppercase tracking-wide text-[#d4d9db]">{bis(o.days)}</span><span className="campaign-mono whitespace-nowrap text-sm text-white">{bis(o.hours)}</span></li>)}
           </ul>
           <p className="mt-6 text-base font-bold text-white">Bring Sportsachen und saubere Sportschuhe mit.</p>
         </div>
       </section>
 
-      <Gym29Footer className="border-t border-white/10" />
+      <Gym29Footer className="border-t border-[#3a4547]" />
     </main>
   );
 }

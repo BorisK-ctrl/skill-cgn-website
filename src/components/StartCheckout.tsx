@@ -12,7 +12,8 @@
  * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
  * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
  * GYM 29 (Auftrag Boris vom 15.12.2026, B-D5 und B-D8): path /gym29, nur SEPA, Testmodus wie die Tarife. InitiateCheckout und OpenAI
- * checkout_started schon beim Absenden von Schritt 1, Geburtsdatum ohne Vorgabe (Pflichtfeld wie überall).
+ * checkout_started schon beim Absenden von Schritt 1, Geburtsdatum ohne Vorgabe (Pflichtfeld wie überall). Streichpreis (Boris 15.12.2026)
+ * nur über strikePrice als Zeile im Kopf, nie in Ereignissen oder Anfragen, dort bleibt der Preis aus term.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -132,11 +133,13 @@ export interface SummaryRow { label: string; value: string }
 /** Formular eines Tarifs der Tarifleiter (src/config/offers.ts) */
 export type TariffCheckoutPath = `/mitgliedschaft/${TariffKey}`;
 export const isTariffCheckoutPath = (p: string): p is TariffCheckoutPath => p.startsWith("/mitgliedschaft/");
-export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/gym29" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, strikePrice, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/gym29" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
   /** Testmodus erlaubt (Tarif-Formulare, nicht am iPad): aktiv nur in Netlify-Vorschauen oder lokal mit localStorage skill-testmodus=1
       (src/lib/testmode.ts), geprüft bei jedem Absenden. Dann wird nichts gesendet. */ testMode?: boolean;
   /** Abrechnung im Satz zum SEPA-Mandat, Standard "alle vier Wochen", Tarife "jeden Monat". */ billing?: string;
   /** Text nach dem Preis im Knopf zum Abschließen, etwa "im Monat". */ priceUnit?: string;
+  /** Streichpreis im Kopf, als fertiger Betrag (nur /gym29, Boris 15.12.2026): eine Zeile "statt <Betrag> <priceUnit>" unter der Preiszeile.
+      Nur Anzeige, Ereignisse und Server bekommen weiter den Preis aus term. Ohne die Angabe bleibt der Kopf wie bisher. */ strikePrice?: string;
   /** Eigene Zeile zur sicheren Zahlung unter den Knöpfen (Tarife: "keine Aufnahmegebühr" nur bei 0 € laut Magicline). */ trustNote?: string;
   /** Später starten (Schritt 2): Text der Wahl und Satz unter dem Datum, latest = letzter möglicher Start (etwa 24.1.2027). Standard für die
       Aktionen "Später starten, Deal sichern" und "Du sicherst dir den Deal heute. Erste Abbuchung zum Startdatum, spätestens …". Tarife
@@ -533,7 +536,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
       {dryLabel && <p role="status" className="campaign-mono mb-4 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
       <div className="mb-5 flex items-end justify-between gap-4">
-        <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p></div>
+        <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p>{strikePrice && <p className="campaign-mono mt-1 text-[11px] text-white/50">statt <s className="decoration-2">{strikePrice}</s>{priceUnit ? ` ${priceUnit}` : ""}</p>}</div>
         <p className="campaign-mono shrink-0 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{step} von 3</p>
       </div>
       <div className="mb-6 flex gap-1" aria-hidden="true">{[1, 2, 3].map(i => <div key={i} className={`h-1 flex-1 ${i <= step ? "bg-[#FBFF00]" : "bg-white/10"}`} />)}</div>
