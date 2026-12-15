@@ -10,10 +10,12 @@
  * Black Week nur bis 30.11., der Start darf danach liegen (Magicline-Vorschau nimmt ihn an, Preis bleibt).
  * START 39 (1214568070) und BACK 39 (1214725300) enden ebenfalls am 30.11.2026 (src/lib/campaigns.ts): ab 1.12. stehen sie nicht mehr in der
  * Liste, auch wenn Magicline sie noch führt (Prüfung per ID und Name). Vorausgewählt ist dann das erste verbleibende Angebot.
- * Tarifleiter ab 1.12.2026 00:00 Berliner Zeit (Auftrag Tarife 2027, D13): nur noch GYM, SKILL, PERFORMANCE (src/config/offers.ts, gegen das
- * rate-bundle aufgelöst wie auf der Website, src/lib/tariffs.ts), je mit beiden Laufzeiten, dazu START 39, solange es läuft. Vorausgewählt
- * ist SKILL. Kundenansicht mit Satz, Inhalt und Texten der Tarife (src/lib/tariffText.ts), Abrechnung jeden Monat. Ist keiner der drei
- * Tarife buchbar, bleibt die bisherige Liste, damit der Tresen weiter verkaufen kann. Vor dem 1.12. ändert sich hier nichts.
+ * Tarifleiter ab 1.12.2026 00:00 Berliner Zeit (Auftrag Tarife 2027, D13), seit der Entscheidung von Boris am 15.12.2026 nur noch GYM und
+ * SKILL (src/config/offers.ts, gegen das rate-bundle aufgelöst wie auf der Website, src/lib/tariffs.ts). GYM nur monatlich kündbar, SKILL mit
+ * beiden Laufzeiten, dazu START 39, solange es läuft. PERFORMANCE (Angebot 1215946600) bietet das iPad nie an, auch nicht in der bisherigen
+ * Liste (LEGACY_TARIFFS, ladderBundleIds). Vorausgewählt ist SKILL. Kundenansicht mit Satz, Inhalt und Texten der Tarife
+ * (src/lib/tariffText.ts), Abrechnung jeden Monat. Ist keiner der Tarife buchbar, bleibt die bisherige Liste, damit der Tresen weiter
+ * verkaufen kann. Vor dem 1.12. ändert sich hier nichts.
  * Die Angebote der Tarifleiter stehen schon vor dem 1.12. im rate-bundle (Prüfung 29.11.2026). Sie stehen nie in der bisherigen Liste, weder
  * vorher noch im Rückfall danach (ladderBundleIds in src/lib/tariffs.ts), dort hätten sie Texte für 4 Wochen. In der bisherigen Liste kommt
  * die Abrechnung aus dem Term (paymentFrequencyValue, paymentFrequencyUnit), bei 4 Wochen wie bisher "alle 4 Wochen".
@@ -93,7 +95,7 @@ export default function VorOrt() {
     const ladder = ladderBundleIds(bundles, BUNDLE_ENV, resolved);
     /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt. START 39 und BACK 39 ebenfalls nur bis 30.11.2026. */
     const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && !campaignEnded(b) && !ladder.has(b.id));
-    /* Ab 1.12.2026 (in Vorschauen auch ?datum=): Positivliste GYM, SKILL, PERFORMANCE, dazu START 39, solange es läuft (sonst fehlt es schon in
+    /* Ab 1.12.2026 (in Vorschauen auch ?datum=): Positivliste GYM und SKILL, dazu START 39, solange es läuft (sonst fehlt es schon in
        visible). Ohne buchbaren Tarif weiter die bisherige Liste, ohne die Angebote der Tarifleiter. */
     if (tarifeActive(campaignToday())) {
       const tariffs = resolved.flatMap(t => (t.available && t.main ? [fromTariff(t, t.main)] : []));

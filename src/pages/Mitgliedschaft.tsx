@@ -1,5 +1,6 @@
 /*
- * /mitgliedschaft: Übersicht der Tarifleiter GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D1 bis D5, D12, D18). Ab 1.12.2026 verlinkt
+ * /mitgliedschaft: Übersicht der Tarife GYM und SKILL (Auftrag Tarife 2027, D1 bis D5, D12, D18, seit der Entscheidung von Boris am 14. und
+ * 15.12.2026 zwei Tarife, PERFORMANCE wird nicht mehr verkauft, /mitgliedschaft/performance leitet hierher). Ab 1.12.2026 verlinkt
  * (Menü, Footer, Startseite, Werbung), vorher erreichbar, aber ohne Link darauf. Aufbau wie /memberships (src/pages/Memberships.tsx):
  * Kopf, Karten, Vergleich mit Mitgliederpreisen, Block "Dein Fortschritt. Gemessen.", FAQ, Schluss zum Probetraining.
  * Preise, Laufzeiten und Gebühren nur live aus dem rate-bundle (src/lib/useTariffs.ts). Ohne buchbaren Tarif statt der Karten ein Hinweis
@@ -13,7 +14,7 @@ import { ArrowDown, ArrowRight, ChevronDown } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { useTariffs, type TariffsState } from "@/lib/useTariffs";
 import { priceText, type ResolvedTariff } from "@/lib/tariffs";
-import { PARKING_FAQ, TARIFFS } from "@/config/offers";
+import { TARIFFS } from "@/config/offers";
 import TariffCards, { TariffNotes, TariffCompare, MemberPricesTable, tariffColumns, tariffHeadline } from "@/components/TariffCards";
 import { Start39Hint } from "@/components/Start39Notice";
 import { FaqJsonLd } from "@/lib/jsonld";
@@ -22,8 +23,9 @@ import { usePromo } from "@/lib/blackweek";
 import { trackCta } from "@/lib/events";
 import { afterConsent, track } from "@/lib/pixel";
 
-const MITGLIEDSCHAFT_TITLE = "Mitgliedschaft in Köln, GYM, SKILL, PERFORMANCE, SKILL CGN";
-const MITGLIEDSCHAFT_DESCRIPTION = "Drei Tarife im Fitnessstudio Köln Neumarkt. GYM, SKILL und PERFORMANCE mit Gym, Kursen, 3D Körperscan und Coach. Preise live, Abschluss online.";
+/* Gleich wie in src/routes.ts (Prerender) */
+const MITGLIEDSCHAFT_TITLE = "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN";
+const MITGLIEDSCHAFT_DESCRIPTION = "Zwei Tarife im Fitnessstudio Köln Neumarkt. GYM und SKILL mit Gym, Kursen, 3D Körperscan und Check-up. Preise live, Abschluss online.";
 
 const badge = "block font-mono text-[10px] uppercase tracking-[0.22em] text-primary mb-4";
 
@@ -33,9 +35,10 @@ const unitText = (n: number, unit?: string) => {
   return !Number.isFinite(n) || n <= 0 ? "" : u === "MONTH" ? (one ? "1 Monat" : `${n} Monate`) : u === "WEEK" ? (one ? "1 Woche" : `${n} Wochen`) : u === "DAY" ? (one ? "1 Tag" : `${n} Tage`) : "";
 };
 function laufzeitAnswer(list: ResolvedTariff[]): string {
-  const allM1 = list.every(t => t.m1), allM12 = list.every(t => t.m12), anyM12 = list.some(t => t.m12);
+  const allM1 = list.every(t => t.m1), allM12 = list.every(t => t.m12), with12 = list.filter(t => t.m12).map(t => t.name);
+  /* Seit 15.12.2026 gibt es 12 Monate nur bei SKILL: dann nennt der Satz den Tarif statt "bei manchen" */
   const first = allM1 && allM12 ? "Du wählst bei jedem Tarif monatlich kündbar oder 12 Monate."
-    : allM1 ? (anyM12 ? "Jeder Tarif ist monatlich kündbar, bei manchen gibt es auch 12 Monate." : "Jeder Tarif ist monatlich kündbar.")
+    : allM1 ? (with12.length ? `Jeder Tarif ist monatlich kündbar, ${with12.join(" und ")} gibt es auch mit 12 Monaten.` : "Jeder Tarif ist monatlich kündbar.")
     : "Welche Laufzeit es gibt, steht auf jeder Karte.";
   /* Kündigungsfrist nur, wenn Magicline sie bei allen monatlich kündbaren Laufzeiten gleich angibt. Fehlt sie, kein Satz dazu. */
   const periods = list.map(t => (t.m1 ? unitText(Number(t.m1.term.cancellationPeriod), t.m1.term.cancellationPeriodUnit) : ""));
@@ -57,12 +60,15 @@ function hoursAnswer(): string {
 function faqFor(s: TariffsState): { q: string; a: string }[] {
   const list = s.status === "ready" ? s.tariffs : [];
   const data = list.length > 0;
+  /* 12 Monate gibt es nur bei SKILL (GYM nur monatlich kündbar, 15.12.2026): die Frage dazu, wenn jeder Tarif mit 12 Monaten den
+     geschenkten Monat laut Magicline hat */
+  const with12 = list.filter(t => t.m12);
   return [
     ...(data ? [{ q: "Wie lange läuft der Vertrag und wie kündige ich?", a: laufzeitAnswer(list) }, { q: "Gibt es eine Aufnahmegebühr?", a: feeAnswer(list) }] : []),
-    { q: "Kann ich den Tarif wechseln?", a: "Jederzeit nach oben zum nächsten Abrechnungstermin, nach unten zum Laufzeitende." },
+    /* Antwort wörtlich aus dem Auftrag vom 15.12.2026. Die Frage zum Parken in PERFORMANCE gibt es nicht mehr. */
+    { q: "Kann ich den Tarif wechseln?", a: "Von GYM auf SKILL jederzeit zum nächsten Abrechnungstermin. Von SKILL auf GYM zum Laufzeitende." },
     { q: "Ich bin bei Urban Sports Club. Brauche ich eine Mitgliedschaft?", a: "Classes über die USC App buchbar, eine Mitgliedschaft lohnt sich ab etwa 4 Classes im Monat." },
-    { q: PARKING_FAQ.q, a: PARKING_FAQ.a },
-    ...(data && list.every(t => t.m12?.freeFirstMonth) ? [{ q: "Was bringen mir 12 Monate?", a: "Der erste Monat ist beitragsfrei. Danach läuft der Vertrag monatlich kündbar weiter." }] : []),
+    ...(with12.length && with12.every(t => t.m12?.freeFirstMonth) ? [{ q: "Was bringen mir 12 Monate?", a: "Der erste Monat ist beitragsfrei. Danach läuft der Vertrag monatlich kündbar weiter." }] : []),
     { q: "Wann habt ihr geöffnet?", a: hoursAnswer() },
   ];
 }
@@ -89,7 +95,8 @@ export default function Mitgliedschaft() {
   const faqs = useMemo(() => faqFor(state), [state]);
   const hasTable = tariffColumns(state).length > 0;
   const head = tariffHeadline(state);
-  const scanLines = TARIFFS.map(t => ({ key: t.key, name: t.name, hi: t.highlight, text: t.items.find(i => i.includes("Körperscan")) || "" })).filter(l => l.text);
+  /* Je Tarif der Punkt zu Körperscan oder Check-up aus dem Inhalt (src/config/offers.ts) */
+  const scanLines = TARIFFS.map(t => ({ key: t.key, name: t.name, hi: t.highlight, text: t.items.find(i => /Check-up|Körperscan/.test(i)) || "" })).filter(l => l.text);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -102,7 +109,7 @@ export default function Mitgliedschaft() {
           <div className="max-w-3xl">
             <p className={badge}>Mitgliedschaft</p>
             <h1 className="font-display text-6xl uppercase leading-[0.86] tracking-tight md:text-8xl lg:text-[112px]">{head[0]}<br /><span className="text-primary">{head[1]}</span><span className="mt-4 block font-mono text-xs font-bold normal-case tracking-[0.22em] text-foreground/50 md:text-sm">Mitgliedschaft im Fitnessstudio Köln</span></h1>
-            <p className="mt-6 max-w-xl font-sans text-lg leading-relaxed text-foreground/70 md:text-xl">Du trainierst allein, wir messen deinen Fortschritt oder dein Coach begleitet dich. Such dir aus, was zu dir passt.</p>
+            <p className="mt-6 max-w-xl font-sans text-lg leading-relaxed text-foreground/70 md:text-xl">GYM, wenn du allein trainierst. SKILL, wenn dein Coach dranbleiben soll. Such dir aus, was zu dir passt.</p>
             <a href="#tarife" className="campaign-button mt-8 inline-flex items-center gap-2 border-2 border-primary px-6 py-4 font-sans text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Zu den Tarifen <ArrowDown className="h-4 w-4" /></a>
           </div>
         </div>

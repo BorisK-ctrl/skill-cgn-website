@@ -1,5 +1,5 @@
 /*
- * Hook für die Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D1). Lädt das rate-bundle einmal je Seitenaufruf
+ * Hook für die Tarife GYM und SKILL (Auftrag Tarife 2027, D1, seit 15.12.2026 zwei Tarife). Lädt das rate-bundle einmal je Seitenaufruf
  * (src/lib/useRateBundles.ts), löst die Tarife auf (src/lib/tariffs.ts) und gibt die Netlify-Variablen VITE_BUNDLE_* mit.
  * Genutzt von /mitgliedschaft, der Startseite und den Formularseiten /mitgliedschaft/<tarif> (useTariff).
  * status: loading (Prerender und bis das rate-bundle da ist), ready, error (rate-bundle nicht erreichbar).
@@ -10,19 +10,18 @@ import { useRateBundles } from "./useRateBundles";
 import { resolveTariffs, type ResolvedTariff } from "./tariffs";
 import { TARIFFS, type TariffKey } from "@/config/offers";
 
-/* Einzeln ausgeschrieben, damit Vite jeden Wert beim Build sicher einsetzt. Leer = IDs aus src/config/offers.ts bzw. Suche über den Namen. */
+/* Einzeln ausgeschrieben, damit Vite jeden Wert beim Build sicher einsetzt. Leer = IDs aus src/config/offers.ts bzw. Suche über den Namen.
+   Nur die Laufzeiten im Verkauf (15.12.2026): GYM monatlich, SKILL monatlich und 12 Monate. VITE_BUNDLE_GYM_12M und die Variablen von
+   PERFORMANCE liest die Website nicht mehr. */
 export const BUNDLE_ENV: Record<string, string | undefined> = {
   VITE_BUNDLE_GYM_1M: import.meta.env.VITE_BUNDLE_GYM_1M,
-  VITE_BUNDLE_GYM_12M: import.meta.env.VITE_BUNDLE_GYM_12M,
   VITE_BUNDLE_SKILL_1M: import.meta.env.VITE_BUNDLE_SKILL_1M,
   VITE_BUNDLE_SKILL_12M: import.meta.env.VITE_BUNDLE_SKILL_12M,
-  VITE_BUNDLE_PERFORMANCE_1M: import.meta.env.VITE_BUNDLE_PERFORMANCE_1M,
-  VITE_BUNDLE_PERFORMANCE_12M: import.meta.env.VITE_BUNDLE_PERFORMANCE_12M,
 };
 
 export interface TariffsState {
   status: "loading" | "ready" | "error";
-  /** Alle drei in der Reihenfolge am Rechner (GYM, SKILL, PERFORMANCE). Vor dem Laden ohne Laufzeiten. */
+  /** Alle Tarife in der Reihenfolge am Rechner (GYM, SKILL). Vor dem Laden ohne Laufzeiten. */
   all: ResolvedTariff[];
   /** Nur die buchbaren, gleiche Reihenfolge. Leer bei loading und error. */
   tariffs: ResolvedTariff[];

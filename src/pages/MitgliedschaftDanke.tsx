@@ -1,11 +1,13 @@
 /*
- * /mitgliedschaft/danke: Dankeseite nach dem Abschluss von GYM, SKILL oder PERFORMANCE (Auftrag Tarife 2027, D5, D7, D8, D16). Noindex.
+ * /mitgliedschaft/danke: Dankeseite nach dem Abschluss von GYM oder SKILL (Auftrag Tarife 2027, D5, D7, D8, D16). Noindex. Abschlüsse von
+ * PERFORMANCE, die vor dem 15.12.2026 begonnen haben (Formular noch offen), landen auch hier und werden mit ihrem Namen gemessen.
  * Daten wie bei /danke aus sessionStorage "skill-contract" (src/components/StartCheckout.tsx: Angebot, Preis, Vertragsnummer, Start, Laufzeit,
  * Token), die Adresse bringt ?offer=<Tarif> mit, die Vertragsnummer gibt StartCheckout mit handOver weiter (linkValue("vertrag"),
- * src/lib/urlSecrets.ts, ein altes ?vertrag= in der Adresse nimmt src/lib/cleanAddress.ts beim Laden heraus). Gilt nur, wenn der Tarifname einer der drei ist
- * (tariffByName in src/config/offers.ts) und die Vertragsnummer zur Adresse passt, sonst nur der Tarifname aus der Adresse und keine Messung.
- * Nächster Schritt: Scan-Termin, Buchung wie auf den anderen Dankeseiten (src/components/OnboardingNext.tsx, als Scan-Termin und ohne
- * Trainingsplan), dazu der WhatsApp-Knopf mit "Hi, ich habe gerade <Tarif> gebucht, wann passt der Scan?".
+ * src/lib/urlSecrets.ts, ein altes ?vertrag= in der Adresse nimmt src/lib/cleanAddress.ts beim Laden heraus). Gilt nur, wenn der Tarifname
+ * GYM oder SKILL ist oder ein Altfall aus LEGACY_TARIFFS (tariffOrLegacyByName in src/config/offers.ts) und die Vertragsnummer zur Adresse
+ * passt, sonst nur der Tarifname aus der Adresse und keine Messung.
+ * Nächster Schritt: Scan-Termin, Buchung wie auf den anderen Dankeseiten (src/components/OnboardingNext.tsx, als Scan-Termin mit eigener
+ * Liste), dazu der WhatsApp-Knopf mit "Hi, ich habe gerade <Tarif> gebucht, wann passt der Scan?".
  * Messung am echten Erfolgspunkt, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion "Kauf"
  * (src/lib/gads.ts, wie src/pages/Danke.tsx) und Meta Purchase, value = Monatspreis aus dem rate-bundle (beim Abschluss gespeichert),
  * currency EUR, content_name = Tarif, event_id und transaction_id = pseudonyme Kennung aus dem Checkout-Schlüssel des Abschlusses
@@ -22,14 +24,14 @@ import { afterConsent, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
-import { tariffByName } from "@/config/offers";
+import { tariffOrLegacyByName } from "@/config/offers";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
 import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
-/* Was beim Scan-Termin passiert. Ohne Trainingsplan: den nennt keiner der drei Tarife. */
+/* Was beim Scan-Termin passiert. Wortlaut wie bisher (Körperscan, Scan-Termin), auch nach der Umstellung auf GYM und SKILL am 15.12.2026. */
 const SCAN_EXPECT: readonly ExpectItem[] = [
   { icon: ScanLine, t: "3D Körperscan", d: "Dein Startpunkt in Zahlen. Muskeln, Körperfett und Haltung." },
   { icon: Watch, t: "Dein Bändchen", d: "Damit kommst du ab dem Tag ins Gym." },
@@ -58,10 +60,10 @@ export default function MitgliedschaftDanke() {
   useEffect(() => {
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
     const urlCid = linkValue("vertrag").trim().slice(0, 40);
-    const stored = tariffByName(s?.offer);
+    const stored = tariffOrLegacyByName(s?.offer);
     /* Abschluss aus diesem Tab, und zwar genau der aus der Adresse (ein älterer Vertrag im selben Tab zählt nicht) */
     const own = !!stored && !!s?.cid && (!urlCid || String(s.cid) === urlCid);
-    const tariff = own ? stored : tariffByName(params.get("offer"));
+    const tariff = own ? stored : tariffOrLegacyByName(params.get("offer"));
     const cid = own ? String(s.cid).slice(0, 40) : urlCid;
     const test = testModeActive() || cid === TEST_CONTRACT || (own && s?.test === true);
     const price = own && typeof s.price === "number" && Number.isFinite(s.price) && s.price > 0 ? s.price : 0;

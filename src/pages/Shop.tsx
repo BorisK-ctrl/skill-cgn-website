@@ -41,7 +41,7 @@ function ProductCard({ product, onSelect, selected }: { product: ShopProduct; on
 export default function Shop() {
   const promo = usePromo();
   const xmas = useXmasDay();
-  /* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE): Hinweis und Knopf auf /mitgliedschaft, Text ohne alte Leistungen */
+  /* Ab 1.12.2026 (Tarifleiter, seit 15.12.2026 GYM und SKILL): Hinweis und Knopf auf /mitgliedschaft, Text ohne alte Leistungen */
   const neu = useTarifeActive();
   usePageMeta("Tickets und Pässe fürs Gym in Köln — SKILL CGN", "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.");
   const [selected, setSelected] = useState<string | null>(null);
@@ -124,7 +124,7 @@ export default function Shop() {
       <section className="py-16 bg-card border-t border-foreground/10">
         <div className="container max-w-3xl text-center">
           <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight mb-4">Regelmäßig trainieren?</h2>
-          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" || promo.key === "weihnachten" ? "Neu hier? Starte mit SKILL, wir messen deinen Fortschritt." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
+          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" || promo.key === "weihnachten" ? "Neu hier? Starte mit SKILL, dein Coach bleibt dran." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             {promo.key !== "weihnachten" && <Link to={promo.formPath} className="inline-flex items-center justify-center gap-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary/90 transition-all">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
             <Link to={neu ? "/mitgliedschaft" : "/memberships"} className="inline-flex items-center justify-center gap-3 border-2 border-primary text-primary font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary hover:text-primary-foreground transition-all">{neu ? "Mitgliedschaft ansehen" : "Memberships ansehen"} <ArrowRight className="w-4 h-4" /></Link>

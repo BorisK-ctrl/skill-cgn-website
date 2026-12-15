@@ -5,7 +5,6 @@ import { createContractServer } from "./connect";
 import { sendPurchase, capiConfigured } from "./meta-capi";
 import { sendContractMails, sendContractFailedMails } from "./notify";
 import { deliverWelcome } from "./welcome";
-import { knownTariff } from "./tarife";
 
 export interface StripeRef { sessionId?: string; subscriptionId?: string; customerId?: string; amount?: number }
 /** client.consent: Cookie-Wahl des Browsers in dem Moment, in dem er den Abschluss auslöst (Express "complete"). Der Stripe-Webhook hat keine. */
@@ -14,8 +13,9 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
   l.stripe = { ...(l.stripe || {}), ...ref, paidAt: l.stripe?.paidAt || new Date().toISOString() };
   if (!l.card) { l.contractError = "Vertragsdaten fehlen (Kartendaten nicht gespeichert)"; await saveCheckoutLead(l); return { ok: false, note: l.contractError }; }
   const c = l.card; const sub = ref.subscriptionId || l.stripe.subscriptionId || ref.sessionId || "";
-  /* Tarife GYM, SKILL, PERFORMANCE: kein Ersatzpreis (lib/tarife.ts), 0 = unbekannt. Alte Aktionen wie bisher mit 39 €. */
-  const price = c.price || (knownTariff(c.offerName) ? 0 : 39);
+  /* Preis nur aus dem rate-bundle, wie ihn das Formular beim Absenden geschickt hat. 0 = unbekannt: dann kein Betrag in den Mails und keine
+     Meldung an Meta. Kein Ersatzpreis, auch nicht für die alten Aktionen (Entscheidung 15.12.2026). */
+  const price = Number(c.price) > 0 ? Number(c.price) : 0;
   const r = await createContractServer({ rateBundleTermId: c.rateBundleTermId, startDate: c.startDate, signatureSvgBase64: c.signatureSvgBase64 || "", identityToken: undefined /* nie online, siehe StartCheckout (30.11.2026 fremden Kunden überschrieben) */,
     notes: `Onlineabschluss ${c.offerName} ${l.express ? "Express (Wallet)" : "Landingpage"}, Zahlung per Stripe-Abo ${sub} (Karte/Wallet), Quelle: ${l.utm || "unbekannt"}`,
     firstname: l.firstName, lastname: l.lastName, email: l.email, phone: l.phone, dob: c.dob, street: c.street, houseNumber: c.houseNumber, zip: c.zip, city: c.city, paymentChoice: "BANK_TRANSFER" });

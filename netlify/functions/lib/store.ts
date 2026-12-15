@@ -71,7 +71,7 @@ export async function markEvent(id: string) { await setJSON("stripe-events", id,
 /* Willkommensmail (Issue #2): pendingSince = Abschluss, input = Daten für die Mail, sentAt sobald raus */
 export interface WelcomeState { pendingSince: string; customerId?: number; sentAt?: string; skipped?: string; docs?: number; tries?: number; note?: string; input?: { offerName: string; price: number; startDate?: string } }
 export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign: string; path: string; firstName: string; lastName: string; email: string; phone: string; months?: number; createdAt: string; done?: boolean; doneAt?: string; mailedAt?: string; page?: string; offer?: string; maxStep?: number; leadUuid?: string; customerNumber?: string; utm?: string; abandonedStep?: number; contractId?: string; capi?: { at: string; sent: boolean; status?: number; note?: string };
-  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM, SKILL, PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
+  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM und SKILL, Altfälle PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
      und Mails, nie ein Ersatzpreis (lib/tarife.ts cleanPrice). */
   price?: number;
   /* Kartenweg: Vertragsdaten bis zur Stripe-Bestätigung (Unterschrift wird nach der Vertragsanlage gelöscht) */

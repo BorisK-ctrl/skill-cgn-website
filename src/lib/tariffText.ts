@@ -1,5 +1,5 @@
 /*
- * Texte zu Laufzeit, Preis, Aufnahmegebühr und Kündigung der Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D2, D6, D13, D18).
+ * Texte zu Laufzeit, Preis, Aufnahmegebühr und Kündigung der Tarife GYM und SKILL (Auftrag Tarife 2027, D2, D6, D13, D18).
  * Eine Quelle für Karten (src/components/TariffCards.tsx), Formularseite (src/pages/MitgliedschaftTarif.tsx), Zusammenfassung vor der
  * Unterschrift (src/components/StartCheckout.tsx summary) und iPad (src/pages/VorOrt.tsx). Zahlen nur aus dem rate-bundle
  * (ResolvedTerm aus src/lib/tariffs.ts), feste Wörter aus TARIFF_TEXT (src/config/offers.ts).

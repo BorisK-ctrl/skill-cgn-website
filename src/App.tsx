@@ -58,6 +58,8 @@ export default function App() {
           <Route path="/memberships" element={<DateRedirect><Memberships /></DateRedirect>} />
           <Route path="/mitgliedschaft" element={<Mitgliedschaft />} />
           <Route path="/mitgliedschaft/danke" element={<MitgliedschaftDanke />} />
+          {/* PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft: immer auf /mitgliedschaft (GONE in src/lib/redirects.ts) */}
+          <Route path="/mitgliedschaft/performance" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />

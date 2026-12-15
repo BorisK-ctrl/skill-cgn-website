@@ -7,10 +7,11 @@
  * Black Month (bis 30.11.2026): Banner kommt global aus dem Layout und ersetzt so lange den START-39-Banner; dazu Hero-Knopf und Karte vor den Preisen.
  * Ab 1.12.2026 gibt es START 39 nicht mehr (src/lib/campaigns.ts): keine START-39-Karte, keine START-39-Sätze in der FAQ, Banner, Hero-Knopf
  * und feste Leiste werben für das Probetraining (usePromo).
- * Ab 1.12.2026 gilt außerdem die Tarifleiter GYM, SKILL, PERFORMANCE (src/config/offers.ts, Auftrag Tarife 2027): Preise sind die Karten
- * von /mitgliedschaft (src/components/TariffCards.tsx, SKILL hervorgehoben), Banner, Hero-Knopf und feste Leiste werben für SKILL (usePromo),
- * der Parkblock fällt weg (Parken gibt es nur in PERFORMANCE), die FAQ nennt die neuen Tarife. Läuft START 39 noch, steht der Hinweis unter
- * den Karten. Vorher bleibt alles wie bisher.
+ * Ab 1.12.2026 gilt außerdem die Tarifleiter aus src/config/offers.ts (Auftrag Tarife 2027), seit der Entscheidung von Boris am 14. und
+ * 15.12.2026 nur noch GYM und SKILL: Preise sind die Karten von /mitgliedschaft (src/components/TariffCards.tsx, SKILL hervorgehoben,
+ * Überschrift "Zwei Tarife. Ein Ziel."), Banner, Hero-Knopf und feste Leiste werben für SKILL (usePromo), der Parkblock fällt weg (er nennt
+ * die alten Tarife), die FAQ nennt die neuen Tarife und hat keine Frage zum Parken mehr. Läuft START 39 noch, steht der Hinweis unter den
+ * Karten. Vorher bleibt alles wie bisher.
  */
 import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, MapPin, Clock, Phone, Star, Check, CalendarDays, ScanLine, Users, GlassWater, ShowerHead, Dumbbell, Bike, Zap } from "lucide-react";
@@ -34,7 +35,6 @@ import { GYM_ONLY_FEATURES } from "@/components/BlackWeekCard";
 import { useTariffs } from "@/lib/useTariffs";
 import TariffCards, { TariffNotes, tariffHeadline } from "@/components/TariffCards";
 import { Start39Hint } from "@/components/Start39Notice";
-import { PARKING_FAQ } from "@/config/offers";
 import { GOOGLE_REVIEWS_URL, GOOGLE_RATING_TEXT, REVIEWS } from "@/lib/reviews";
 
 // ─── Daten ────────────────────────────────────────────────────────────────────
@@ -79,16 +79,16 @@ const included = [
 const formatsLine = [["SKILL I", "format-skill-i"], ["SKILL II", "format-skill-ii"], ["HYROX", "hyrox"], ["RAW", "format-raw"], ["ATHX", "format-athx"]] as const;
 
 /* FAQ, auch als FAQPage-JSON-LD. Ab 1.12.2026 ohne START 39 (src/lib/campaigns.ts), bis dahin unverändert.
-   Ab 1.12.2026 (neue Tarifleiter) Tarif, Kündigung und Parken für GYM, SKILL, PERFORMANCE, ohne Aussage zu Aufnahmegebühr und geschenktem Monat
+   Ab 1.12.2026 (neue Tarifleiter, seit 15.12.2026 GYM und SKILL) Tarif und Kündigung, ohne Aussage zu Aufnahmegebühr und geschenktem Monat
    (die hängen an den Magicline-Daten und stehen bei den Karten). */
-/* Schlüssel = bisherige Frage, Wert = Frage und Antwort ab 1.12.2026. Parken: Frage und Antwort aus src/config/offers.ts (PARKING_FAQ), die
-   Antwort wörtlich aus dem Auftrag, dass Parken nur in PERFORMANCE gilt, steht in der Frage. */
+/* Schlüssel = bisherige Frage, Wert = Frage und Antwort ab 1.12.2026. "Welcher Tarif passt zu mir?" wörtlich aus dem Auftrag vom 15.12.2026.
+   Die Frage zum Parken fällt ab 1.12.2026 ganz weg: die bisherige Antwort (PARKING.faqA in src/lib/tarife.ts) nennt die alten Tarife, und
+   PERFORMANCE mit Parken wird nicht mehr verkauft. */
 const FAQ_TARIFE: Record<string, { q: string; a: string }> = {
-  "Welcher Tarif passt zu mir?": { q: "Welcher Tarif passt zu mir?", a: "GYM, wenn du allein trainierst. SKILL, wenn wir deinen Fortschritt messen sollen, mit 4 Kursen im Monat. PERFORMANCE, wenn dein Coach dich begleiten soll, mit 8 Kursen im Monat." },
+  "Welcher Tarif passt zu mir?": { q: "Welcher Tarif passt zu mir?", a: "Du trainierst lieber allein? Dann GYM. Du willst Kurse und einen Coach, der dranbleibt? Dann SKILL." },
   "Kann ich monatlich kündigen?": { q: "Kann ich monatlich kündigen?", a: "Ja. Jeder Tarif ist monatlich kündbar. Preise und Laufzeiten siehst du bei den Tarifen." },
-  [PARKING.faqQ]: { q: PARKING_FAQ.q, a: PARKING_FAQ.a },
 };
-const faqFor = (start39: boolean, neu = false) => neu ? faqBase(false).map(f => FAQ_TARIFE[f.q] ?? f) : faqBase(start39);
+const faqFor = (start39: boolean, neu = false) => neu ? faqBase(false).filter(f => f.q !== PARKING.faqQ).map(f => FAQ_TARIFE[f.q] ?? f) : faqBase(start39);
 const faqBase = (start39: boolean) => [
   { q: "Was passiert beim Probetraining?", a: "Du wählst online einen Termin, kommst ins Gym und trainierst 30 Minuten mit einem Coach. Der 3D Körperscan ist inklusive, du siehst deinen Startpunkt in Zahlen. Kostenlos und unverbindlich." },
   { q: "Ist SKILL CGN für Anfänger geeignet?", a: "Ja. Du musst nicht fit sein, um anzufangen. Der Coach passt jede Class an dein Level an. Wichtig ist nur, dass du anfängst." },
@@ -133,8 +133,8 @@ const ORDER: Section[] = ["hero", "gym", "coaches", "warum", "reviews", "blackmo
 const BW_HERO_TEXT = "Trainier, wann es dir passt: morgens ab 7, unter der Woche bis 22 Uhr. Hanteln, Geräte, Sprintbahn, alles da. Dusche, Getränke und Handtuch inklusive. Zum Start zeigt dir der 3D Scan, wo du stehst. Passt es nicht, kündigst du zum nächsten Monat.";
 
 export default function Home() {
-  const neu = useTarifeActive(); // Tarifleiter GYM, SKILL, PERFORMANCE ab 1.12.2026
-  /* Description wie in src/routes.ts: ab 1.12.2026 ohne "Parken inklusive" (Parken nur in PERFORMANCE) */
+  const neu = useTarifeActive(); // Tarifleiter ab 1.12.2026, seit 15.12.2026 GYM und SKILL
+  /* Description wie in src/routes.ts: ab 1.12.2026 ohne "Parken inklusive" (kein Tarif im Verkauf enthält Parken) */
   usePageMeta("SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt", neu
     ? "Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt. Probetraining kostenlos."
     : "Betreutes Training mit Coach in jeder Class, 3D Körperscan und Plan. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt, Parken inklusive. Probetraining kostenlos.");
@@ -294,7 +294,7 @@ export default function Home() {
     </>,
     parking: <>
       {/* ── 3a. PARKEN INKLUSIVE ── (nicht während Black Week: Gym Only 29 hat kein Parken, der Block würde irritieren;
-          nicht ab 1.12.2026: Parken gibt es dann nur in PERFORMANCE, der Block nennt die alten Tarife) */}
+          nicht ab 1.12.2026: der Block nennt die alten Tarife, und seit 15.12.2026 enthält kein Tarif im Verkauf Parken) */}
       {!bwHero && !neu && <ParkingSection />}
   
     </>,

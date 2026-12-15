@@ -8,6 +8,8 @@
  *   /start39 nach dem Ende von START 39 und /back39 nach dem Ende von BACK 39 (Enddaten in src/lib/campaigns.ts, einschließlich).
  * Vorher nichts, dann gelten die Regeln in netlify.toml wie bisher. Endet START 39 vor dem 1.12., zeigt /start39 bis dahin weiter
  * "beendet" (src/components/CampaignEnded.tsx). /danke, /blackweek/danke und /blackmonth/danke bleiben erreichbar.
+ * Unabhängig vom Datum (GONE): /cyberweek und /mitgliedschaft/performance (PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft), die
+ * Dankeseite /mitgliedschaft/danke bleibt erreichbar.
  *
  * Rein: keine Deno- oder Node-APIs, keine Browser-APIs, Imports mit Dateiendung (Deno und Node verlangen sie). Test: npm run test:redirects.
  */
@@ -31,8 +33,10 @@ export function normPath(pathname: string): string {
 
 /** Ziel der Weiterleitung oder null. today = Berliner Datum JJJJ-MM-TT (Server: berlinToday, Browser: campaignToday mit Vorschau). */
 /* Beendete Aktionsseiten ohne eigene Seite: immer auf /mitgliedschaft, unabhängig vom Datum. /cyberweek: Cyber Week 1. bis 6.12.2026,
-   beendet. Die Dankeseite /cyberweek/danke bleibt erreichbar (Käufer, die den Link noch offen haben oder neu laden). */
-const GONE = ["/cyberweek"] as const;
+   beendet. Die Dankeseite /cyberweek/danke bleibt erreichbar (Käufer, die den Link noch offen haben oder neu laden).
+   /mitgliedschaft/performance: Formular des Tarifs PERFORMANCE, den die Website seit der Entscheidung von Boris am 14. und 15.12.2026 nicht
+   mehr verkauft (Werbung, Lesezeichen, alte Erinnerungslinks). /mitgliedschaft/danke bleibt für laufende Abschlüsse erreichbar. */
+const GONE = ["/cyberweek", "/mitgliedschaft/performance"] as const;
 export function redirectTarget(pathname: string, today: string, dates: RedirectDates = REDIRECT_DATES): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
   const p = normPath(pathname);

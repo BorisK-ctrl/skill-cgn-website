@@ -5,10 +5,12 @@
  * Eingaben liegen in sessionStorage (ohne IBAN und Unterschrift), Reload macht an derselben Stelle weiter.
  * Befristete Angebote (Black Week, START 39, BACK 39, alle bis 30.11.2026): jedes Absenden prüft das Datum neu. Ist das Angebot inzwischen
  * beendet (Tab über Mitternacht offen), geht es nicht weiter, kein Interessent, kein Vertrag, kein Tracking, nur der Hinweis mit dem Probetraining.
- * Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D6, D7, D16): path /mitgliedschaft/<tarif>, eigener sessionStorage und eigene
+ * Tarife GYM und SKILL (Auftrag Tarife 2027, D6, D7, D16): path /mitgliedschaft/<tarif>, eigener sessionStorage und eigene
  * Tracking-Sperren je Tarif, InitiateCheckout schon beim Absenden von Schritt 1 (alle anderen Seiten wie bisher in Schritt 2), Abrechnung
  * jeden Monat im SEPA-Satz (billing). Testmodus (testMode, src/lib/testmode.ts): in Netlify-Vorschauen wird nichts gesendet, weder
  * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
+ * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
+ * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -183,9 +185,12 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const userNav = useRef(false);
   const stepRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const price = term?.price ?? 39;
+  /* Preis nur aus dem rate-bundle. Ohne gültigen Preis undefined: kein Betrag im Knopf, kein value in den Ereignissen (money) */
+  const price = typeof term?.price === "number" && Number.isFinite(term.price) && term.price > 0 ? term.price : undefined;
+  const money = price === undefined ? {} : { value: price, currency: "EUR" };
   /* Betrag im Knopf wie sonst auf der Seite: ganze Euro ohne Komma, sonst mit zwei Nachkommastellen */
-  const priceLabel = Number.isInteger(price) ? String(price) : price.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceLabel = price === undefined ? "" : Number.isInteger(price) ? String(price) : price.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceSuffix = priceLabel ? `${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}` : "";
   /* Befristetes Angebot schon beendet? Geprüft beim Absenden, mit dem Datum von jetzt (src/lib/campaigns.ts, src/lib/blackweek.ts) */
   const [ended, setEnded] = useState<{ name: string; end: string } | null>(null);
   const endedOffer = (): { name: string; end: string } | null => {
@@ -385,9 +390,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         .then(l => { if (l.uuid) { setLead({ uuid: l.uuid, customerNumber: l.customerNumber }); saveLead(tok, { leadUuid: l.uuid, customerNumber: l.customerNumber }); } else saveLead(tok); log("lead", { response: { status: l.status, customerNumber: l.customerNumber, uuid: l.uuid ? "ja" : "nein" } }); })
         .catch(e => { saveLead(tok); log("lead-error", { error: String(e?.message || e) }); });
     } else saveLead(tok);
-    trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() });
+    trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
     /* Tarif-Formular: InitiateCheckout beim Absenden von Schritt 1, einmal je Sitzung und Tarif (D7) */
-    if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() });
+    if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
     trackCustomOnce("schritt2-" + path, "Schritt2", { content_name: offerName });
     setStep(2);
   };
@@ -395,7 +400,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (blockIfEnded()) return;
     const e = validate(2); setErrors(e); if (Object.keys(e).length) return;
     /* Zahlungsschritt erreicht: InitiateCheckout, einmal je Sitzung (Tarif-Formulare schon in Schritt 1) */
-    if (!isPos && !dry()) { if (!tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
+    if (!isPos && !dry()) { if (!tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
     setStep(3);
   };
   const onIban = (v: string) => { const f = formatIban(v); set("iban")(f); setApiError(null); };
@@ -444,7 +449,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       return;
     }
     /* Zahlungsdaten abgeschickt: AddPaymentInfo, einmal je Sitzung */
-    if (!isPos) trackOnce("payment-" + path, "AddPaymentInfo", { content_name: offerName, value: price, currency: "EUR", payment: payMethod, ...utmParams() });
+    if (!isPos) trackOnce("payment-" + path, "AddPaymentInfo", { content_name: offerName, ...money, payment: payMethod, ...utmParams() });
     setPending(true); setApiError(null); setApiErrorCustomer("");
     const sig = sigSvg();
     /* Start am Abschlusstag: heute zum Zeitpunkt des Absendens, nicht der Stand beim Laden der Seite */
@@ -610,7 +615,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
               </div>
             )}
             {submitHint && <p role="alert" className="flex items-start gap-2 border-l-4 border-[#FBFF00] bg-[#FBFF00]/10 px-3 py-2.5 text-sm font-bold text-[#FBFF00]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> Bitte prüfen: {submitHint}</p>}
-            <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? `Weiter zur Kartenzahlung, ${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}` : `Vertrag abschließen für ${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}`}</button>
+            <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? (priceSuffix ? `Weiter zur Kartenzahlung, ${priceSuffix}` : "Weiter zur Kartenzahlung") : (priceSuffix ? `Vertrag abschließen für ${priceSuffix}` : "Vertrag abschließen")}</button>
             <p className="text-center text-[11px] text-white/45">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
             {trust}
           </div>

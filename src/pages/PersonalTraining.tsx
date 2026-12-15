@@ -49,7 +49,7 @@ const FAQ = [
   ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
 ] as const;
 
-/* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE, src/config/offers.ts) ohne den alten Tarifnamen */
+/* Ab 1.12.2026 (Tarifleiter, seit 15.12.2026 GYM und SKILL, src/config/offers.ts) ohne den alten Tarifnamen */
 const FAQ_TARIFE: Record<string, string> = { "Brauche ich eine Mitgliedschaft?": "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu." };
 
 export default function PersonalTraining() {

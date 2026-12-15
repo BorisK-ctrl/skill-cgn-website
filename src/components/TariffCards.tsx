@@ -1,25 +1,27 @@
 /*
- * Karten der Tarifleiter GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D1 bis D5, D18). Dieselbe Komponente auf /mitgliedschaft und der
- * Startseite. Stil der Karten von /memberships (src/pages/Memberships.tsx): Rahmen, Etikett oben, Preis in Mono, Haken-Liste, gelber Knopf.
- * Rechner: GYM, SKILL, PERFORMANCE, SKILL in der Mitte, gelb umrandet und etwas größer. Handy: SKILL, PERFORMANCE, GYM untereinander.
+ * Karten der Tarife GYM und SKILL (Auftrag Tarife 2027, D1 bis D5, D18, seit der Entscheidung von Boris am 14. und 15.12.2026 genau zwei).
+ * Dieselbe Komponente auf /mitgliedschaft und der Startseite. Stil der Karten von /memberships (src/pages/Memberships.tsx): Rahmen, Etikett
+ * oben, Preis in Mono, Haken-Liste, gelber Knopf.
+ * Rechner: GYM links, SKILL rechts, gelb umrandet, breiter und mit mehr Luft. Handy: SKILL zuerst, darunter GYM.
  * Preise, Laufzeiten und Gebühren nur aus dem rate-bundle (src/lib/useTariffs.ts). Vor dem Laden Name, Satz und Inhalt ohne Preis, danach
  * nur buchbare Karten. Ohne buchbaren Tarif statt leerer Karten der Hinweis mit dem Weg zum Probetraining (TariffFallback).
+ * Laufzeit-Schalter nur bei SKILL (GYM verkauft nur monatlich kündbar, Tariff.terms in src/config/offers.ts).
  * "Erster Monat 0 €" und "1 Monat geschenkt" nur, wenn Magicline den beitragsfreien ersten Monat bestätigt (ResolvedTerm.freeFirstMonth),
  * "Keine Aufnahmegebühr" nur bei flatFees 0.
  * Auch hier zu finden: Vergleichstabelle (TariffCompare) und Mitgliederpreise (MemberPricesTable), beide mit hinterlegter SKILL-Spalte.
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, Dumbbell, ScanLine, Users, X } from "lucide-react";
-import { COMPARE_ROWS, MEMBER_PRICE_ROWS, MOBILE_ORDER, RECOMMENDED_LABEL, TARIFF_TEXT, tariffPath, type TariffKey, type TermSlot } from "@/config/offers";
+import { ArrowRight, Check, Dumbbell, ScanLine, X } from "lucide-react";
+import { COMPARE_ROWS, MEMBER_PRICE_ROWS, MOBILE_ORDER, RECOMMENDED_LABEL, TARIFFS, TARIFF_TEXT, tariffPath, type CompareValue, type TariffKey, type TermSlot } from "@/config/offers";
 import { priceText, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
 import { termName, feeLine } from "@/lib/tariffText";
 import type { TariffsState } from "@/lib/useTariffs";
 import { trackCta } from "@/lib/events";
 
-const ICONS: Record<TariffKey, typeof Dumbbell> = { gym: Dumbbell, skill: ScanLine, performance: Users };
-/* Handy in MOBILE_ORDER (so steht es auch im Code), am Rechner per order GYM, SKILL, PERFORMANCE */
-const ORDER_CLASS: Record<TariffKey, string> = { gym: "order-3 md:order-1", skill: "order-1 md:order-2", performance: "order-2 md:order-3" };
+const ICONS: Record<TariffKey, typeof Dumbbell> = { gym: Dumbbell, skill: ScanLine };
+/* Handy in MOBILE_ORDER (so steht es auch im Code), am Rechner per order GYM links, SKILL rechts */
+const ORDER_CLASS: Record<TariffKey, string> = { gym: "order-2 md:order-1", skill: "order-1 md:order-2" };
 
 /* Texte zu Laufzeit und Gebühr aus src/lib/tariffText.ts, gleich auf Formularseite und iPad */
 const termLabel = termName;
@@ -37,12 +39,13 @@ export function TermSwitch({ t, value, onChange, className = "mt-5" }: { t: Reso
   );
 }
 
-/** Spalten für Vergleich und Mitgliederpreise: vor dem Laden alle drei, danach die buchbaren, ohne buchbaren Tarif keine. */
+/** Spalten für Vergleich und Mitgliederpreise: vor dem Laden alle, danach die buchbaren, ohne buchbaren Tarif keine. */
 export const tariffColumns = (s: TariffsState): ResolvedTariff[] => (s.status === "loading" ? s.all : s.status === "ready" ? s.tariffs : []);
-/** Überschrift nach Zahl der buchbaren Tarife, vor dem Laden wie mit allen drei (gleich im Prerender). */
+/** Überschrift nach Zahl der buchbaren Tarife, vor dem Laden wie mit allen (TARIFFS, gleich im Prerender). Zwei Tarife: "Zwei Tarife. Ein
+ *  Ziel." (Auftrag 15.12.2026), auf der Startseite und auf /mitgliedschaft. */
 export function tariffHeadline(s: TariffsState): [string, string] {
-  const n = s.status === "loading" ? 3 : s.tariffs.length;
-  return n >= 3 ? ["Drei Tarife.", "Du wählst."] : n === 2 ? ["Zwei Tarife.", "Du wählst."] : n === 1 ? ["Ein Tarif.", "Dein Start."] : ["Mitgliedschaft.", "Bei SKILL CGN."];
+  const n = s.status === "loading" ? TARIFFS.length : s.tariffs.length;
+  return n === 2 ? ["Zwei Tarife.", "Ein Ziel."] : n === 1 ? ["Ein Tarif.", "Dein Start."] : ["Mitgliedschaft.", "Bei SKILL CGN."];
 }
 /** Karten zeigen? Nein bei Fehler oder ohne buchbaren Tarif, dann TariffFallback. */
 export const showCards = (s: TariffsState) => s.status === "loading" || (s.status === "ready" && s.tariffs.length > 0);
@@ -54,7 +57,7 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
   const Icon = ICONS[t.key];
   const both = !!(t.m1 && t.m12);
   return (
-    <article aria-labelledby={`tarif-${place}-${t.key}`} className={`relative flex h-full flex-col border-2 bg-card p-6 md:p-8 ${hi ? "border-primary md:py-12" : "border-foreground/15"}`}>
+    <article aria-labelledby={`tarif-${place}-${t.key}`} className={`relative flex h-full flex-col border-2 bg-card p-6 ${hi ? "border-primary md:px-10 md:py-12" : "border-foreground/15 md:p-8"}`}>
       {hi && <div className="absolute -top-px left-0 right-0 h-1 bg-primary" aria-hidden="true" />}
       {hi && <p className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-primary px-5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary-foreground">{RECOMMENDED_LABEL}</p>}
       <div className="mb-5">
@@ -72,7 +75,7 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
         ) : (
           <p className="flex items-end gap-2"><span className={`block bg-foreground/10 ${hi ? "h-[60px] w-28" : "h-12 w-24"}`} aria-hidden="true" /><span className="sr-only">Preis wird geladen</span></p>
         )}
-        {/* Laufzeit: Schalter nur mit gültigem 12-Monats-Term, sonst die eine Laufzeit als Text */}
+        {/* Laufzeit: Schalter nur mit gültigem 12-Monats-Term (nur SKILL verkauft 12 Monate), sonst die eine Laufzeit als Text */}
         {both ? (
           <TermSwitch t={t} value={rt?.slot} onChange={setWant} />
         ) : rt ? (
@@ -114,8 +117,8 @@ export default function TariffCards({ state, place, promoCta = false }: { state:
   if (!showCards(state)) return <TariffFallback reason="none" />;
   const shown = (state.status === "loading" ? state.all : state.tariffs);
   const cards = MOBILE_ORDER.map(k => shown.find(t => t.key === k)).filter((t): t is ResolvedTariff => !!t);
-  const three = cards.length === 3;
-  const cols = three ? "md:grid-cols-[1fr_1.12fr_1fr]" : cards.length === 2 ? "md:mx-auto md:max-w-4xl md:grid-cols-2" : "md:mx-auto md:max-w-md";
+  /* Zwei Karten: GYM links schmaler, SKILL rechts breiter. Vor dem Laden dieselben zwei Karten mit Platzhaltern, also kein Sprung danach. */
+  const cols = cards.length === 2 ? "md:mx-auto md:max-w-5xl md:grid-cols-[1fr_1.25fr]" : "md:mx-auto md:max-w-md";
   return (
     <div className={`grid gap-10 pt-4 md:items-stretch md:gap-6 md:pt-8 ${cols}`}>
       {cards.map(t => <div key={t.key} className={`relative ${ORDER_CLASS[t.key]} ${t.highlight ? "md:-my-4" : ""}`}><TariffCard t={t} place={place} promoCta={promoCta} /></div>)}
@@ -123,7 +126,9 @@ export default function TariffCards({ state, place, promoCta = false }: { state:
   );
 }
 
-/** Zeile unter allen Karten und das Kleingedruckte. Jeder Teil nur, wenn er für alle gezeigten Tarife stimmt. */
+/** Zeile unter allen Karten und das Kleingedruckte: "Monatlich kündbar. Keine Aufnahmegebühr." (Auftrag 15.12.2026). Jeder Teil nur, wenn
+ *  er für alle gezeigten Tarife stimmt, der zweite nur, wenn keine gezeigte Laufzeit eine Aufnahmegebühr hat (flatFees 0). Der geschenkte
+ *  Monat steht nur am Schalter von SKILL, nicht in dieser Zeile. */
 export function TariffNotes({ state }: { state: TariffsState }) {
   if (!showCards(state)) return null;
   const list = state.tariffs;
@@ -131,7 +136,6 @@ export function TariffNotes({ state }: { state: TariffsState }) {
   const parts = state.status !== "ready" || !list.length ? [] : [
     list.every(t => t.m1) ? `${TARIFF_TEXT.m1}.` : "",
     terms.every(rt => rt.fee === 0) ? `${TARIFF_TEXT.noFee}.` : "",
-    list.every(t => t.m12?.freeFirstMonth) ? TARIFF_TEXT.freeMonthSentence : "",
   ].filter(Boolean);
   return (
     <div className="mt-12 text-center">
@@ -141,12 +145,16 @@ export function TariffNotes({ state }: { state: TariffsState }) {
   );
 }
 
-function Cell({ v }: { v: boolean | string }) {
+function Cell({ v }: { v: CompareValue }) {
   if (v === true) return <><Check className="mx-auto h-5 w-5 text-primary" aria-hidden="true" /><span className="sr-only">Ja</span></>;
   if (v === false) return <span className="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-foreground/45 sm:text-xs"><X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Nein</span>;
   return <span className="block font-sans text-[11px] font-bold leading-tight text-foreground sm:text-xs md:text-sm">{v}</span>;
 }
 const th = (hi: boolean) => `border-b-2 px-1 py-4 text-center font-display text-base font-normal uppercase tracking-wide sm:px-3 sm:text-xl md:text-2xl ${hi ? "border-primary bg-primary/10 text-primary" : "border-foreground/10 text-foreground/80"}`;
+
+/** Laufzeit im Vergleich, nur aus den Laufzeiten im rate-bundle: "Monatlich kündbar", mit 12 Monaten "Monatlich kündbar oder 12 Monate",
+ *  mit bestätigtem Geschenk "Monatlich kündbar oder 12 Monate, 1 Monat geschenkt". Vor dem Laden leer. */
+export const compareTermText = (t: ResolvedTariff) => [t.m1, t.m12].filter((x): x is ResolvedTerm => !!x).map(termLabel).join(" oder ");
 
 /** Vergleichstabelle, Zeilen aus COMPARE_ROWS, Spalte SKILL hinterlegt. */
 export function TariffCompare({ state }: { state: TariffsState }) {
@@ -164,7 +172,7 @@ export function TariffCompare({ state }: { state: TariffsState }) {
           {COMPARE_ROWS.map(r => (
             <tr key={r.label} className="border-b border-foreground/[0.08]">
               <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{r.label}</th>
-              {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center sm:px-3 ${t.highlight ? "bg-primary/10" : ""}`}><Cell v={r.values[t.key]} /></td>)}
+              {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center sm:px-3 ${t.highlight ? "bg-primary/10" : ""}`}><Cell v={r.values === "laufzeit" ? compareTermText(t) : r.values[t.key]} /></td>)}
             </tr>
           ))}
         </tbody>
@@ -173,27 +181,33 @@ export function TariffCompare({ state }: { state: TariffsState }) {
   );
 }
 
-/** Mitgliederpreise (Texte aus src/config/offers.ts, keine Magicline-Preise), Spalte SKILL hinterlegt. */
+/** Mitgliederpreise (Texte aus src/config/offers.ts, keine Magicline-Preise), Spalte SKILL hinterlegt. Darunter der Link auf die Seite
+ *  Personal Training (eigenes Produkt mit eigenen Preisen, Auftrag 15.12.2026). */
 export function MemberPricesTable({ state }: { state: TariffsState }) {
   const cols = tariffColumns(state);
   if (!cols.length) return null;
   return (
-    <div className="relative overflow-x-auto">
-      <table className="w-full min-w-[340px] table-fixed border-collapse text-sm">
-        <caption className="sr-only">Mitgliederpreise</caption>
-        <thead><tr>
-          <th scope="col" className="w-[30%] border-b-2 border-foreground/10 py-4 pr-2 text-left font-mono text-[10px] font-normal uppercase tracking-[0.22em] text-foreground/50 sm:pr-4">Extra</th>
-          {cols.map(t => <th key={t.key} scope="col" className={th(t.highlight)}>{t.name}</th>)}
-        </tr></thead>
-        <tbody>
-          {MEMBER_PRICE_ROWS.map(r => { const [main, ...rest] = r.label.split(", "); return (
-            <tr key={r.key} className="border-b border-foreground/[0.08]">
-              <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/45">{rest.join(", ")}</span>}</th>
-              {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center font-mono text-xs font-bold sm:px-3 sm:text-sm ${t.highlight ? "bg-primary/10 text-primary" : "text-foreground"}`}>{t.memberPrices[r.key]}</td>)}
-            </tr>
-          ); })}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="relative overflow-x-auto">
+        <table className="w-full min-w-[340px] table-fixed border-collapse text-sm">
+          <caption className="sr-only">Mitgliederpreise</caption>
+          <thead><tr>
+            <th scope="col" className="w-[30%] border-b-2 border-foreground/10 py-4 pr-2 text-left font-mono text-[10px] font-normal uppercase tracking-[0.22em] text-foreground/50 sm:pr-4">Extra</th>
+            {cols.map(t => <th key={t.key} scope="col" className={th(t.highlight)}>{t.name}</th>)}
+          </tr></thead>
+          <tbody>
+            {MEMBER_PRICE_ROWS.map(r => { const [main, ...rest] = r.label.split(", "); return (
+              <tr key={r.key} className="border-b border-foreground/[0.08]">
+                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/45">{rest.join(", ")}</span>}</th>
+                {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center font-mono text-xs font-bold sm:px-3 sm:text-sm ${t.highlight ? "bg-primary/10 text-primary" : "text-foreground"}`}>{t.memberPrices[r.key]}</td>)}
+              </tr>
+            ); })}
+          </tbody>
+        </table>
+      </div>
+      <Link to="/personal-training" onClick={() => trackCta("cta_pt_mitgliederpreise")} className="mt-6 inline-flex min-h-[44px] items-center gap-2 font-sans text-xs font-black uppercase tracking-widest text-primary hover:underline">
+        Personal Training ansehen <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
+    </>
   );
 }

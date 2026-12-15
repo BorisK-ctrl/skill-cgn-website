@@ -24,15 +24,17 @@ test("Testmodus nie in Produktion, immer in Netlify-Vorschauen, lokal nur mit Sc
 });
 
 test("Ohne Messung im Testmodus: nur auf den Tarif-Formularen und der Dankeseite", () => {
-  for (const p of ["/mitgliedschaft/gym", "/mitgliedschaft/skill/", "/Mitgliedschaft/PERFORMANCE", "/mitgliedschaft/danke"]) assert.equal(isTestModePath(p), true, p);
-  for (const p of ["/", "/mitgliedschaft", "/mitgliedschaft/elite", "/start39", "/danke", "/mitgliedschaft/skill/extra", ""]) assert.equal(isTestModePath(p), false, p);
+  for (const p of ["/mitgliedschaft/gym", "/mitgliedschaft/skill/", "/Mitgliedschaft/SKILL", "/mitgliedschaft/danke"]) assert.equal(isTestModePath(p), true, p);
+  /* PERFORMANCE hat seit 15.12.2026 kein Formular mehr, die Adresse leitet auf /mitgliedschaft (src/lib/redirects.ts) */
+  for (const p of ["/", "/mitgliedschaft", "/mitgliedschaft/elite", "/mitgliedschaft/performance", "/Mitgliedschaft/PERFORMANCE", "/start39", "/danke", "/mitgliedschaft/skill/extra", ""]) assert.equal(isTestModePath(p), false, p);
   assert.equal(testModeSilent(), false, "ohne window (Prerendering, Node) nie");
 });
 
-const term = (id, o = {}) => ({ id, price: 75, termValue: 1, termUnit: "MONTH", paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH", cancellationPeriod: 1, cancellationPeriodUnit: "MONTH", flatFees: [], ...o });
-/* Ohne die IDs aus src/config/offers.ts, damit die Suche über den Namen das erfundene Angebot findet */
-const NO_IDS = TARIFFS.map(t => ({ ...t, bundleIds: { m1: { env: t.bundleIds.m1.env }, m12: { env: t.bundleIds.m12.env } } }));
+const term = (id, o = {}) => ({ id, price: 50, termValue: 1, termUnit: "MONTH", paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH", cancellationPeriod: 1, cancellationPeriodUnit: "MONTH", flatFees: [], ...o });
+/* Ohne die IDs aus src/config/offers.ts, damit die Suche über den Namen das erfundene Angebot findet. Nur die Laufzeiten im Verkauf. */
+const NO_IDS = TARIFFS.map(t => ({ ...t, bundleIds: Object.fromEntries(Object.entries(t.bundleIds).map(([slot, c]) => [slot, { env: c.env }])) }));
 const skill = (terms) => resolveTariffs([{ id: 1, name: "SKILL", terms }], {}, NO_IDS).find(t => t.key === "skill");
+const gym = (terms) => resolveTariffs([{ id: 2, name: "GYM", terms }], {}, NO_IDS).find(t => t.key === "gym");
 
 test("Zusammenfassung monatlich kündbar: Zeilen wie im Auftrag, Preis aus dem Term", () => {
   const s = skill([term(11), term(12, { termValue: 12 })]);
@@ -40,12 +42,22 @@ test("Zusammenfassung monatlich kündbar: Zeilen wie im Auftrag, Preis aus dem T
   assert.deepEqual(rows.map(r => r.label), ["Tarif", "Laufzeit", "Preis im Monat", "Aufnahmegebühr", "Kündigung"]);
   assert.equal(rows[0].value, "SKILL");
   assert.equal(rows[1].value, "Monatlich kündbar");
-  assert.equal(rows[2].value, "75 €");
+  assert.equal(rows[2].value, "50 €");
   assert.equal(rows[3].value, "0 €");
   assert.equal(rows[4].value, "1 Monat Frist zum Laufzeitende");
   assert.equal(closingNote(s.m1), "Monatlich kündbar. Erste Abbuchung zum Startdatum.");
-  assert.equal(priceLine(s.m1), "75 € im Monat, monatlich kündbar, keine Aufnahmegebühr");
+  assert.equal(priceLine(s.m1), "50 € im Monat, monatlich kündbar, keine Aufnahmegebühr");
   assert.equal(trustLine(s.m1), "Sicher bezahlen per SEPA-Lastschrift, keine Aufnahmegebühr");
+});
+
+test("GYM: nur monatlich kündbar, auch wenn Magicline 12 Monate liefert", () => {
+  const g = gym([term(21), term(22, { termValue: 12, rateBonusPeriods: [{ termValue: 1, termUnit: "MONTH" }], rateStartPrice: 0 })]);
+  assert.equal(g.m12, null, "kein Schalter, kein ?laufzeit=12");
+  const rows = summaryRows(g, g.m1);
+  assert.deepEqual(rows.map(r => r.label), ["Tarif", "Laufzeit", "Preis im Monat", "Aufnahmegebühr", "Kündigung"]);
+  assert.equal(rows[0].value, "GYM");
+  assert.equal(rows[1].value, "Monatlich kündbar");
+  assert.equal(termName(g.main), "Monatlich kündbar");
 });
 
 test("12 Monate: Erster Monat 0 € nur mit Bestätigung aus Magicline", () => {

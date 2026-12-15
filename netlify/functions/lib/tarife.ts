@@ -1,8 +1,13 @@
 /*
- * Tarife GYM, SKILL, PERFORMANCE auf dem Server (Auftrag Tarife 2027, D15): eine Stelle für Checkout-Datensatz (checkout-lead.mts),
+ * Tarife GYM und SKILL auf dem Server (Auftrag Tarife 2027, D15): eine Stelle für Checkout-Datensatz (checkout-lead.mts),
  * Mail "Neuer Vertrag" (notify.ts), Willkommensmail (welcome.ts), Erinnerung (notify.ts, checkout-reminder.mts) und Tagesbericht
  * (sales-report.ts). Name, Satz, Inhalt und Laufzeit-Wörter kommen aus src/config/offers.ts. Die Datei importiert nur diese, und die ist
  * rein (ohne Imports, ohne import.meta.env, ohne Browser-APIs), deshalb darf der Server sie bündeln.
+ *
+ * PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (Entscheidung Boris 14. und 15.12.2026). Abschlüsse, die vorher begonnen haben, kommen
+ * noch an (offener Tab, Formular /mitgliedschaft/performance). Für sie kennt der Server den Tarif weiter aus LEGACY_TARIFFS in
+ * src/config/offers.ts (ServerTariff, isLegacy): echter Name in Datensatz, Mails und Tagesbericht, keine Erinnerungsmail
+ * (checkout-reminder.mts), im Tagesbericht nur in der Summe (sales-report.ts). Auf der Website gibt es dafür weder Karte noch Formular.
  *
  * Preise nur aus dem rate-bundle: der Browser schickt den Monatsbeitrag des gewählten Magicline-Terms mit (Formular /mitgliedschaft/<tarif>,
  * src/components/StartCheckout.tsx, Feld value in Schritt 1 und beim Abschluss), der Datensatz merkt ihn sich (CheckoutLead.price).
@@ -11,24 +16,30 @@
  *
  * Rein, ohne Speicher, Netz und process.env. Test: npm run test:server.
  */
-import { TARIFFS, TARIFF_TEXT, isTariffKey, tariffByKey, tariffByName, tariffPath, type Tariff } from "../../../src/config/offers.ts";
+import { LEGACY_TARIFFS, TARIFFS, TARIFF_TEXT, isTariffKey, tariffByKey, tariffOrLegacyByName, tariffPath, type LegacyTariff, type Tariff } from "../../../src/config/offers.ts";
 
-export { TARIFFS, TARIFF_TEXT };
-export type { Tariff };
+export { LEGACY_TARIFFS, TARIFFS, TARIFF_TEXT };
+export type { LegacyTariff, Tariff };
+/** Tarif auf dem Server: einer der verkauften (GYM, SKILL) oder ein Altfall, der nicht mehr verkauft wird (PERFORMANCE). */
+export type ServerTariff = Tariff | LegacyTariff;
+/** Altfall aus LEGACY_TARIFFS, also nicht mehr im Verkauf? */
+export const isLegacy = (t: ServerTariff | null | undefined): t is LegacyTariff => !!t && "legacy" in t && t.legacy === true;
 
-/** Tarif zu einem Formularpfad /mitgliedschaft/gym, /skill oder /performance (Groß und klein egal, Schrägstrich am Ende egal), sonst null. */
-export function tariffOfPath(p: unknown): Tariff | null {
+/** Tarif zu einem Formularpfad /mitgliedschaft/gym oder /skill (Groß und klein egal, Schrägstrich am Ende egal), für Altfälle auch
+ *  /mitgliedschaft/performance, sonst null. */
+export function tariffOfPath(p: unknown): ServerTariff | null {
   const key = /^\/mitgliedschaft\/([a-z]+)\/?$/i.exec(String(p ?? "").trim())?.[1].toLowerCase();
-  return key && isTariffKey(key) ? tariffByKey(key) : null;
+  if (!key) return null;
+  return isTariffKey(key) ? tariffByKey(key) : LEGACY_TARIFFS.find(t => t.key === key) ?? null;
 }
 
 /** Tarif eines Checkout-Datensatzes, nur über die Seite (page beim Abschluss, path aus Schritt 1). Ein frei geschickter Angebotsname zählt
  *  hier nicht, damit kein altes Angebot (etwa "SKILL Mitgliedschaft" von /checkout) als Tarif gilt. */
-export const tariffOfLead = (l: { path?: string; page?: string } | null | undefined): Tariff | null =>
+export const tariffOfLead = (l: { path?: string; page?: string } | null | undefined): ServerTariff | null =>
   l ? tariffOfPath(l.page) ?? tariffOfPath(l.path) : null;
 
-/** Angebotsname aus dem Browser gegen die bekannten Tarife geprüft: der Name aus src/config/offers.ts, sonst null. */
-export const knownTariff = (name: unknown): Tariff | null => tariffByName(name);
+/** Angebotsname aus dem Browser gegen die bekannten Tarife geprüft, Altfälle eingeschlossen: der Name aus src/config/offers.ts, sonst null. */
+export const knownTariff = (name: unknown): ServerTariff | null => tariffOrLegacyByName(name);
 
 /** Laufzeit aus dem Browser: 1 oder 12 (Monate), sonst undefined. */
 export const cleanMonths = (v: unknown): 1 | 12 | undefined => (v === 12 || v === "12" ? 12 : v === 1 || v === "1" ? 1 : undefined);
@@ -47,17 +58,19 @@ export const termText = (months?: number): string => (months === 12 ? TARIFF_TEX
 /** Dasselbe klein im Satz: "monatlich kündbar" oder "12 Monate Laufzeit". */
 export const termInline = (months?: number): string => (months === 12 ? `${TARIFF_TEXT.m12} Laufzeit` : months === 1 ? TARIFF_TEXT.m1.toLowerCase() : "");
 
-/** Formular des Tarifs, bei 12 Monaten mit ?laufzeit=12 (wie die Karten). Die Erinnerungsmail hängt resume=TOKEN an. */
-export const tariffFormPath = (t: Tariff, months?: number) => tariffPath(t.key, months === 12 ? "m12" : "m1");
+/** Formular des Tarifs, bei 12 Monaten mit ?laufzeit=12 (wie die Karten), nur wenn der Tarif 12 Monate anbietet. Die Erinnerungsmail
+ *  hängt resume=TOKEN an. Altfälle haben kein Formular mehr, für sie die Übersicht /mitgliedschaft. */
+export const tariffFormPath = (t: ServerTariff, months?: number) =>
+  isLegacy(t) ? "/mitgliedschaft" : tariffPath(t.key, months === 12 && t.terms.includes("m12") ? "m12" : "m1");
 
-/** Kurse im Tarif? Aus dem Inhalt in src/config/offers.ts: SKILL und PERFORMANCE ja, GYM nein. Ohne Kurse kein Satz über Kurse. */
-export const hasCourses = (t: Tariff) => t.items.some(i => /\bKurse?\b/.test(i));
+/** Kurse im Tarif? Aus dem Inhalt in src/config/offers.ts: SKILL ja (Altfall PERFORMANCE auch), GYM nein. Ohne Kurse kein Satz über Kurse. */
+export const hasCourses = (t: ServerTariff) => t.items.some(i => /\bKurse?\b/.test(i));
 
 /** WhatsApp-Text nach dem Abschluss, gleich wie auf /mitgliedschaft/danke (scanWhatsAppText in src/pages/MitgliedschaftDanke.tsx, D8). */
 export const scanWhatsAppText = (name: string) => `Hi, ich habe gerade ${name} gebucht, wann passt der Scan?`;
 
-/** Was beim Scan-Termin passiert, gleich wie SCAN_EXPECT auf /mitgliedschaft/danke (src/pages/MitgliedschaftDanke.tsx). Ohne Trainingsplan,
- *  den nennt keiner der drei Tarife. */
+/** Was beim Scan-Termin passiert, gleich wie SCAN_EXPECT auf /mitgliedschaft/danke (src/pages/MitgliedschaftDanke.tsx). Wortlaut wie bisher
+ *  (Körperscan, Scan-Termin), auch nach der Umstellung auf GYM und SKILL am 15.12.2026. */
 export const SCAN_EXPECT: readonly (readonly [string, string])[] = [
   ["3D Körperscan", "Dein Startpunkt in Zahlen. Muskeln, Körperfett und Haltung."],
   ["Dein Bändchen", "Damit kommst du ab dem Tag ins Gym."],

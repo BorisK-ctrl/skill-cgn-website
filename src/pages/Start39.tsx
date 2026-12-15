@@ -5,7 +5,7 @@
  * Über dem Formular der Express-Abschluss (Apple Pay, Google Pay, Link) aus src/components/ExpressCheckout.tsx, nur sichtbar mit Wallet auf dem Gerät.
  * START 39 endet am 30.11.2026 (src/lib/campaigns.ts). Ab 1.12.2026 zeigt die Seite nur den Hinweis "START 39 ist beendet" mit dem Weg zum
  * Probetraining (src/components/CampaignEnded.tsx): kein Angebot, kein Formular, kein ViewContent, Lead oder InitiateCheckout. Die Route bleibt.
- * Ab 1.12.2026 gilt die Tarifleiter GYM, SKILL, PERFORMANCE (src/config/offers.ts). Läuft START 39 dann noch (Ende verschoben), steht oben der
+ * Ab 1.12.2026 gilt die Tarifleiter, seit 15.12.2026 GYM und SKILL (src/config/offers.ts). Läuft START 39 dann noch (Ende verschoben), steht oben der
  * Balken "START 39 endet am …" mit Countdown (src/components/Start39Notice.tsx), und die Seite nennt weder die SKILL Mitgliedschaft noch eine
  * reguläre Aufnahmegebühr von 89 € (die gibt es in den neuen Tarifen nicht). Nach dem Ende leitet /start39 auf /mitgliedschaft (src/lib/redirects.ts).
  * Stammt das HTML aus einem Build vor dem 1.12.2026, nennen FAQ und Product im Kopf noch "statt 89 €": der Browser ersetzt beide Blöcke
@@ -42,12 +42,13 @@ const faqsBefore = [
   [PARKING.faqQ, `In START 39 nicht. ${PARKING.faqA}`],
   ["Hat SKILL Cologne geschlossen?", "Nein. Wir sind im Mai in die Herzogstraße 16 bis 20 umgezogen, zwei Minuten vom Neumarkt, und haben täglich geöffnet."],
 ] as const;
-/* Ab 1.12.2026: ohne "statt 89 €" und ohne die SKILL Mitgliedschaft, Parken gibt es dann nur in PERFORMANCE */
+/* Ab 1.12.2026: ohne "statt 89 €" und ohne die SKILL Mitgliedschaft. Seit 15.12.2026 hat kein Tarif mehr Parken (PERFORMANCE nicht mehr im
+   Verkauf), deshalb nur der Hinweis auf das Parkhaus */
 const FAQ_TARIFE: Record<string, string> = {
   "Was kostet die Mitgliedschaft?": `${START39_OFFER} Keine Aufnahmegebühr. ${START39_RULE}`,
   "Gibt es eine Aufnahmegebühr?": "Nein, bei START 39 gibt es keine Aufnahmegebühr.",
   "Was ist drin?": "Volles Gym, vier gecoachte Classes im Monat, Getränke an der Wasserbar, Duschen, Trainingshandtuch, der Scaneca 3D Scan zum Start mit Auswertung und ein Plan mit deinem Namen. Keine Aufnahmegebühr. Parken ist in START 39 nicht enthalten.",
-  [PARKING.faqQ]: "In START 39 nicht. Parken gibt es in PERFORMANCE, 2 Stunden je Besuch im Parkhaus Brückenstraße.",
+  [PARKING.faqQ]: `In START 39 nicht. Das ${PARKING.garage} liegt ${PARKING.walk} entfernt, Einfahrt ${PARKING.address}.`,
 };
 const faqsFor = (neu: boolean) => (neu ? faqsBefore.map(([q, a]) => [q, FAQ_TARIFE[q] ?? a] as const) : faqsBefore);
 
@@ -100,7 +101,7 @@ function Start39Offer() {
       subline="Dein Coach. Dein Plan."
       priceLine={`${price} € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr${statt} · nur online, nur Neukunden`}
       priceNote={neu
-        ? <><span className="font-bold text-white">{START39_OFFER}</span> {START39_RULE} Kein Parken in START 39. <Link to="/mitgliedschaft" className="underline hover:text-[#FBFF00]">Parken gibt es in PERFORMANCE</Link>.</>
+        ? <><span className="font-bold text-white">{START39_OFFER}</span> {START39_RULE} Kein Parken in START 39. <Link to="/mitgliedschaft" className="underline hover:text-[#FBFF00]">Alle Tarife</Link>.</>
         : <><span className="font-bold text-white">{START39_OFFER}</span> {START39_RULE} Kein Parken in START 39, <Link to="/memberships#parken" className="underline hover:text-[#FBFF00]">Parken ist ab der SKILL Mitgliedschaft inklusive</Link>.</>}
       bullets={["Gym.", "4 Classes im Monat, Coach in jeder Class.", "3D Scan zum Start.", "Plan mit deinem Namen.", "Getränke, Dusche und Handtuch inklusive."]}
       included={[

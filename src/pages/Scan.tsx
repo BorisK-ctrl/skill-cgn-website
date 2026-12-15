@@ -24,7 +24,7 @@ const REVIEWS = [
   { quote: "Klasse Gym mit den neuesten Geräten und top Kursen. Erfahrene, motivierte Trainer treffen auf ein sehr angenehmes Publikum.", name: "Google Bewertung" },
 ] as const;
 const FAQ = [
-  ["Kostet das wirklich nichts?", "Nein. Der Scan mit Auswertung ist kostenlos. Du bekommst deine Zahlen und ein Gespräch mit dem Coach, mehr nicht."],
+  ["Kostet das wirklich nichts?", "Nein. Der Scan mit Auswertung ist kostenlos. Du bekommst deine Zahlen und ein Coach geht sie mit dir durch, mehr nicht."],
   ["Muss ich danach Mitglied werden?", "Nein. Du entscheidest nach dem Scan, ob du bei uns starten willst. Kein Vertrag, kein Druck."],
   ["Was ziehe ich an?", "Enganliegende Sportkleidung, zum Beispiel Shorts und Top oder Leggings. Der Scan braucht die Körperkontur, Schuhe und Socken ziehst du aus."],
 ] as const;
