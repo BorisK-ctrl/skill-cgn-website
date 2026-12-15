@@ -19,6 +19,9 @@
  * Die Angebote der Tarifleiter stehen schon vor dem 1.12. im rate-bundle (Prüfung 29.11.2026). Sie stehen nie in der bisherigen Liste, weder
  * vorher noch im Rückfall danach (ladderBundleIds in src/lib/tariffs.ts), dort hätten sie Texte für 4 Wochen. In der bisherigen Liste kommt
  * die Abrechnung aus dem Term (paymentFrequencyValue, paymentFrequencyUnit), bei 4 Wochen wie bisher "alle 4 Wochen".
+ * GYM 29 (Auftrag Boris vom 15.12.2026, Teil B) gibt es nur online auf /gym29: das Angebot aus VITE_BUNDLE_GYM29_1M und jedes Angebot mit dem
+ * Namen GYM 29 stehen nie auf dem iPad, auch nicht in der bisherigen Liste (gym29BundleIds in src/lib/gym29.ts). Ob es am Tresen verkauft
+ * wird, entscheidet Boris.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Lock, RotateCcw, ShieldCheck, Tablet } from "lucide-react";
@@ -37,6 +40,8 @@ import { tarifeActive, TARIFF_TEXT } from "@/config/offers";
 import { studioStop } from "@/lib/pixel";
 import { ladderBundleIds, resolveTariffs, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
 import { BUNDLE_ENV } from "@/lib/useTariffs";
+import { gym29BundleIds } from "@/lib/gym29";
+import { GYM29_ENV } from "@/lib/gym29Env";
 import { cancelText, closingNote, euroText, freeMonth, laterHint, priceLine as tariffPriceLine, termName, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
@@ -93,8 +98,10 @@ export default function VorOrt() {
     /* Angebote der Tarifleiter (aufgelöst, eingetragene IDs, genauer Tarifname) nie in der bisherigen Liste: vor dem 1.12. ändert sich am iPad
        nichts, ab 1.12. gibt es sie nur als Tarif mit eigenen Texten und monatlicher Abrechnung, auch nicht im Rückfall */
     const ladder = ladderBundleIds(bundles, BUNDLE_ENV, resolved);
+    /* GYM 29 nur online (/gym29), nie am iPad, auch nicht im Rückfall */
+    const gym29 = gym29BundleIds(bundles, GYM29_ENV);
     /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt. START 39 und BACK 39 ebenfalls nur bis 30.11.2026. */
-    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && !campaignEnded(b) && !ladder.has(b.id));
+    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && !campaignEnded(b) && !ladder.has(b.id) && !gym29.has(b.id));
     /* Ab 1.12.2026 (in Vorschauen auch ?datum=): Positivliste GYM und SKILL, dazu START 39, solange es läuft (sonst fehlt es schon in
        visible). Ohne buchbaren Tarif weiter die bisherige Liste, ohne die Angebote der Tarifleiter. */
     if (tarifeActive(campaignToday())) {

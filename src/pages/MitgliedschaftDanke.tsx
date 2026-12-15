@@ -36,7 +36,7 @@ const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBF
    "Körperscan und Trainingsplan zum Start.", SKILL "Alles aus GYM.", src/config/offers.ts), deshalb steht er in der Liste, Wortlaut wie auf
    den anderen Dankeseiten (src/components/OnboardingNext.tsx). Kein Check-up: der ist der Termin alle 8 Wochen in SKILL. Gleich wie
    SCAN_EXPECT in netlify/functions/lib/tarife.ts (Willkommensmail), npm run test:server prüft das. */
-const SCAN_EXPECT: readonly ExpectItem[] = [
+export const SCAN_EXPECT: readonly ExpectItem[] = [
   { icon: ScanLine, t: "3D Körperscan", d: "Dein Startpunkt in Zahlen. Muskeln, Körperfett und Haltung." },
   { icon: Watch, t: "Dein Bändchen", d: "Damit kommst du ab dem Tag ins Gym." },
   { icon: ClipboardList, t: "Dein Trainingsplan", d: "Wir erstellen ihn für dich, passend zu deinem Scan und deinem Ziel." },

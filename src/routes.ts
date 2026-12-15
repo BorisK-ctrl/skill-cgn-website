@@ -2,6 +2,7 @@
 import { START39, BACK39, start39Active, back39Active, endedTitle, endedText } from "./lib/campaigns";
 import { berlinToday } from "./lib/datum";
 import { tarifeActive, TARIFFS } from "./config/offers";
+import { GYM29_BUILD } from "./lib/gym29Env";
 
 /* START 39 und BACK 39 enden am 30.11.2026 (src/lib/campaigns.ts). Ein Build danach schreibt in den Kopf von /start39 und /back39 den
    beendeten Stand (noindex) und nennt START 39 nicht mehr bei /memberships. Ein Build bis 30.11. bleibt wie bisher. Stand ist der Tag des Builds.
@@ -20,7 +21,8 @@ const TARIFE_ON = tarifeActive(BUILD_DAY);
 const moved = { title: "Mitgliedschaft bei SKILL CGN", description: "Unsere Tarife GYM und SKILL findest du unter Mitgliedschaft.", robots: "noindex,nofollow" };
 const ended = (name: string, end: string) => ({ title: `${endedTitle(name)}, SKILL CGN`, description: endedText(end), robots: "noindex,nofollow" });
 
-export interface RouteMeta { path: string; title: string; description: string; robots?: string; priority?: number; /** OG-Bild, Standard /img/og.jpg */ image?: string }
+export interface RouteMeta { path: string; title: string; description: string; robots?: string; priority?: number; /** OG-Bild, Standard /img/og.jpg */ image?: string;
+  /** Vorgerendert als sofortige Weiterleitung auf diesen Pfad, ohne Seiteninhalt (scripts/prerender.mjs, nur /gym29 ohne Angebot) */ redirect?: string }
 export const SITE_URL = "https://skill-studios.com";
 export const ROUTES: RouteMeta[] = [
   { path: "/", title: "SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt", description: TARIFE_ON
@@ -42,6 +44,11 @@ export const ROUTES: RouteMeta[] = [
   { path: "/mitgliedschaft", title: "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN", description: "Zwei Tarife im Fitnessstudio Köln Neumarkt. GYM und SKILL mit Gym, Kursen, 3D Körperscan und Check-up. Preise live, Abschluss online.", priority: 0.9 },
   ...TARIFFS.map(t => ({ path: `/mitgliedschaft/${t.key}`, title: `${t.name} abschließen, SKILL CGN`, description: `Mitgliedschaft ${t.name} online abschließen. Drei Schritte, alle Bedingungen vorher sichtbar.`, robots: "noindex,nofollow" })),
   { path: "/mitgliedschaft/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
+  /* GYM 29 (Auftrag Boris vom 15.12.2026, Teil B): Ziel der Anzeigen, noindex, nicht in der Sitemap (kein priority), von keiner Seite verlinkt.
+     Ohne VITE_BUNDLE_GYM29_1M beim Build ist /gym29 eine sofortige Weiterleitung auf /mitgliedschaft (redirect, scripts/prerender.mjs).
+     Titel und Description ohne Preis: der kommt nur live aus dem rate-bundle. */
+  { path: "/gym29", title: "GYM 29 bei SKILL CGN in Köln", description: "GYM bei SKILL CGN, HYROX Official Gym in der Kölner Innenstadt. Monatlich kündbar, online abschließen.", robots: "noindex,nofollow", ...(GYM29_BUILD ? {} : { redirect: "/mitgliedschaft" }) },
+  { path: "/gym29/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/probetraining", title: "Kostenloses Probetraining in Köln mit 3D Scan — SKILL CGN", description: "Probetraining im Fitnessstudio Köln Neumarkt: 30 Minuten mit Coach, 3D Körperscan inklusive. Kostenlos, unverbindlich. Jetzt Termin wählen.", priority: 0.8 },
   { path: "/personal-training", title: "Personal Training in Köln mit Boris — SKILL CGN", description: "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.", priority: 0.8 },
   /* Ungelistet: nicht in der Sitemap (kein priority), noindex. Nur über den direkten Link. */

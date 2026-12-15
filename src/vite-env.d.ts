@@ -8,5 +8,7 @@ interface ImportMetaEnv {
   /* Magicline-IDs der Tarife GYM und SKILL je Laufzeit im Verkauf, "Angebot" oder "Angebot:Term" (src/config/offers.ts). GYM nur monatlich. */
   readonly VITE_BUNDLE_GYM_1M?: string;
   readonly VITE_BUNDLE_SKILL_1M?: string; readonly VITE_BUNDLE_SKILL_12M?: string;
+  /* GYM 29 (Landingpage /gym29, src/lib/gym29Env.ts), "Angebot" oder "Angebot:Term". Leer = /gym29 leitet auf /mitgliedschaft. */
+  readonly VITE_BUNDLE_GYM29_1M?: string;
 }
 interface ImportMeta { readonly env: ImportMetaEnv }

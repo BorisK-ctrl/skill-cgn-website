@@ -11,6 +11,8 @@
  * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
  * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
  * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
+ * GYM 29 (Auftrag Boris vom 15.12.2026, B-D5 und B-D8): path /gym29, nur SEPA, Testmodus wie die Tarife. InitiateCheckout und OpenAI
+ * checkout_started schon beim Absenden von Schritt 1, Geburtsdatum ohne Vorgabe (Pflichtfeld wie überall).
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -25,7 +27,8 @@ import { consentForServer, marketingAllowed } from "@/lib/pixel";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
 import { forgetResume, saveThenForget, keepOwnEntry } from "@/lib/resumeKey";
 import { handOver } from "@/lib/urlSecrets";
-import type { TariffKey } from "@/config/offers";
+import { oaiqMeasureOnce, oaiqPlan } from "@/lib/oaiq";
+import { GYM29, type TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
 /* Meta-Kennungen für die Conversions API nur mit Cookie-Zustimmung lesen und mitschicken (§ 25 TDDDG), auf Studio-Geräten nie (marketingAllowed,
@@ -72,8 +75,9 @@ export const clampStart = (iso: string) => (!iso || iso < today() ? today() : is
 const fmtLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 /** Vertragsbeginn für einen Abschluss genau jetzt (für den Express-Abschluss ohne Formular). */
 export const contractStart = (term?: RateBundleTerm | null) => (startsAtConclusion(term) ? today() : nextMonday());
-/* Geburtsdatum mit Startwert 01.01.1990, damit der native Datumswähler auf mobil dort beginnt (Vorgabe Boris 27.09.2026). */
-const emptyForm = (): Form => ({ firstName: "", lastName: "", email: "", phone: "", birthDate: "1990-01-01", street: "", streetNumber: "", zipCode: "", city: "", startDate: today(), iban: "", accountHolder: "" });
+/* Geburtsdatum mit Startwert 01.01.1990, damit der native Datumswähler auf mobil dort beginnt (Vorgabe Boris 27.09.2026). Auf /gym29 ohne
+   Startwert (B-D5, Auftrag vom 15.12.2026): Wer nichts einträgt, kommt nicht weiter, statt mit dem 01.01.1990 abzuschließen. */
+const emptyForm = (birthDate = "1990-01-01"): Form => ({ firstName: "", lastName: "", email: "", phone: "", birthDate, street: "", streetNumber: "", zipCode: "", city: "", startDate: today(), iban: "", accountHolder: "" });
 const PERSIST: (keyof Form)[] = ["firstName", "lastName", "email", "phone", "birthDate", "street", "streetNumber", "zipCode", "city", "startDate", "accountHolder"];
 const newToken = () => { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(24))) s += a[x % a.length]; return s; };
 const fmtDe = (iso: string) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("de-DE") : "");
@@ -128,7 +132,7 @@ export interface SummaryRow { label: string; value: string }
 /** Formular eines Tarifs der Tarifleiter (src/config/offers.ts) */
 export type TariffCheckoutPath = `/mitgliedschaft/${TariffKey}`;
 export const isTariffCheckoutPath = (p: string): p is TariffCheckoutPath => p.startsWith("/mitgliedschaft/");
-export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/gym29" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
   /** Testmodus erlaubt (Tarif-Formulare, nicht am iPad): aktiv nur in Netlify-Vorschauen oder lokal mit localStorage skill-testmodus=1
       (src/lib/testmode.ts), geprüft bei jedem Absenden. Dann wird nichts gesendet. */ testMode?: boolean;
   /** Abrechnung im Satz zum SEPA-Mandat, Standard "alle vier Wochen", Tarife "jeden Monat". */ billing?: string;
@@ -150,8 +154,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /** Meldet den gewählten Start (YYYY-MM-DD), damit die Seite ihn neben dem Formular zeigen kann (/vor-ort, Angebotsspalte). */ onStartChange?: (iso: string) => void }) {
   const KEY = "skill-checkout-" + path.slice(1);
   const isPos = !!pos;
-  /* Tarif-Formular /mitgliedschaft/<tarif>: InitiateCheckout schon in Schritt 1 (Auftrag Tarife 2027, D7) */
-  const tariffForm = isTariffCheckoutPath(path);
+  /* Tarif-Formular /mitgliedschaft/<tarif>: InitiateCheckout schon in Schritt 1 (Auftrag Tarife 2027, D7), ebenso GYM 29 (B-D8) */
+  const gym29 = path === GYM29.path;
+  const tariffForm = isTariffCheckoutPath(path) || gym29;
   /* Testmodus (D16): bei jedem Absenden neu geprüft, nie am iPad. Der Hinweis erscheint erst nach dem Mount (Prerendering ohne window). */
   const testRef = useRef(!!testMode); testRef.current = !!testMode;
   const dry = () => !isPos && testRef.current && testModeActive();
@@ -163,7 +168,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /* Zuletzt gewähltes späteres Datum: Sofort → Später holt es zurück, auch nach Neuladen oder Laufzeitwechsel (/checkout baut das Formular neu) */
   const lastLater = useRef("");
   const navigate = useNavigate();
-  const [form, setForm] = useState<Form>(emptyForm);
+  const [form, setForm] = useState<Form>(() => emptyForm(gym29 ? "" : undefined));
   const [step, setStepRaw] = useState(1);
   const [token, setToken] = useState("");
   /* Interessent aus Schritt 1: uuid wird in Schritt 3 als identityToken mitgegeben, damit derselbe Kunde den Vertrag bekommt. */
@@ -356,8 +361,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   };
 
   /* Abbrecher-Token an die Netlify Function; scheitert still, wenn die Function nicht erreichbar ist (lokaler Dev). Im Testmodus nichts.
-     value = Monatsbeitrag des gewählten Terms aus dem rate-bundle: der Datensatz merkt ihn sich für die Erinnerungsmail der Tarife. */
-  const saveLead = (tok: string, extra: Record<string, unknown> = {}) => dry() ? Promise.resolve() : fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, value: term?.price, utm: utmSource(true), offer: offerName, ...extra }) }).catch(() => {});
+     value = Monatsbeitrag des gewählten Terms aus dem rate-bundle: der Datensatz merkt ihn sich für die Erinnerungsmail der Tarife.
+     utm = Quelle für Mail "Neuer Vertrag" und Tagesbericht, sonst mit utm_content. Auf /gym29 nur utm_source, utm_medium, utm_campaign und
+     der Kanal des Referrers (Auftrag vom 15.12.2026, B-D8), wie in der Magicline-Notiz. */
+  const saveLead = (tok: string, extra: Record<string, unknown> = {}) => dry() ? Promise.resolve() : fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, value: term?.price, utm: utmSource(!gym29), offer: offerName, ...extra }) }).catch(() => {});
 
   const submitStep1 = () => {
     if (blockIfEnded()) return;
@@ -393,6 +400,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
     /* Tarif-Formular: InitiateCheckout beim Absenden von Schritt 1, einmal je Sitzung und Tarif (D7) */
     if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
+    /* GYM 29: OpenAI checkout_started ebenfalls in Schritt 1, einmal je Sitzung, Monatsbeitrag in Cent (B-D8). Nur nach Zustimmung, im
+       Testmodus und auf dem Studio-Gerät nie (src/lib/oaiq.ts). */
+    if (gym29) oaiqMeasureOnce("checkout-" + GYM29.key, "checkout_started", oaiqPlan(GYM29.key, GYM29.name, price === undefined ? undefined : price * 100));
     trackCustomOnce("schritt2-" + path, "Schritt2", { content_name: offerName });
     setStep(2);
   };

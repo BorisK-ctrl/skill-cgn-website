@@ -81,7 +81,8 @@ export function reminderContent(l: ReminderLead): ReminderContent {
   const { campaign, firstName } = l;
   /* Tarife GYM und SKILL (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
      (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist.
-     Altfälle PERFORMANCE bekommen keine Erinnerung (checkout-reminder.mts reminderEnded), der Inhalt hier bliebe sonst ihr eigener. */
+     Altfälle PERFORMANCE bekommen keine Erinnerung (checkout-reminder.mts reminderEnded), der Inhalt hier bliebe sonst ihr eigener.
+     GYM 29 (Auftrag vom 15.12.2026, B-D7) wie die Tarife: Name GYM 29, Inhalt wie GYM, Preis aus Schritt 1, Link zurück auf /gym29. */
   const tariff = tariffOfLead(l);
   if (tariff) {
     /* Laufzeit, die der Tarif nicht mehr anbietet (GYM mit 12 Monaten aus einem Schritt 1 von vor dem 15.12.2026): das Formular öffnet
@@ -113,7 +114,8 @@ export function reminderContent(l: ReminderLead): ReminderContent {
 export const reminderPriceLine = (l: ReminderLead) => { const c = reminderContent({ ...l, firstName: "" }); return c.price ? `${c.product} für ${c.price} ${c.per}` : c.product; };
 export function reminderHtml(l: ReminderLead & Pick<CheckoutLead, "path" | "token"> & { abandonedStep?: number }) {
   const c = reminderContent(l);
-  /* Tarife zurück aufs Formular des Tarifs (bei 12 Monaten mit ?laufzeit=12), dort lädt ?resume= die Daten aus Schritt 1 (src/lib/useResume.ts) */
+  /* Tarife zurück aufs Formular des Tarifs (bei 12 Monaten mit ?laufzeit=12), GYM 29 auf /gym29, dort lädt ?resume= die Daten aus Schritt 1
+     (src/lib/useResume.ts) */
   const tariff = tariffOfLead(l), target = tariff ? tariffFormPath(tariff, l.months) : l.path;
   const link = `${SITE}${target}${target.includes("?") ? "&" : "?"}resume=${encodeURIComponent(l.token)}`;
   const check = (t: string) => `<tr><td width="26" valign="top" style="padding:5px 0;font-family:${F_TEXT};font-weight:700;color:#FBFF00">✓</td><td style="padding:5px 0;font-family:${F_TEXT};font-size:15px;color:#fff">${t}</td></tr>`;
@@ -179,7 +181,7 @@ export async function sendSalesReport(subject: string, html: string, text: strin
 /* source: Quelle aus dem Browser (lib/events.ts landingSource), consent: Cookie-Wahl beim Abschluss, reminded: Erinnerungsmail war vorher raus.
    price: Monatsbeitrag aus dem rate-bundle. Fehlt er, weil der Browser keinen geschickt hat, steht kein Betrag da (kein Ersatzpreis). */
 export interface ContractMail { firstName: string; lastName: string; email: string; phone: string; customerNumber?: string; contractId: string; offerName: string; price?: number; startDate?: string; payment: "sepa" | "card" | "express"; months?: number; token?: string; source?: string; consent?: string; reminded?: boolean }
-/** Zeilen zum Angebot. Tarife GYM und SKILL (D15), dazu Altfälle wie PERFORMANCE mit ihrem echten Namen: Name gegen die bekannten Tarife
+/** Zeilen zum Angebot. Tarife GYM und SKILL (D15) und GYM 29 (B-D7), dazu Altfälle wie PERFORMANCE mit ihrem echten Namen: Name gegen die bekannten Tarife
  *  geprüft, Tarif und Laufzeit aus src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile, der Betrag nur,
  *  wenn der Browser einen geschickt hat (kein Ersatzpreis). */
 function offerRows(c: ContractMail): string {

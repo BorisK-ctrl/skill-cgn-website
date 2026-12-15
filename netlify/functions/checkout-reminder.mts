@@ -2,7 +2,8 @@
    Einträge älter als 30 Tage werden gelöscht. Ohne RESEND_API_KEY passiert nichts außer Aufräumen.
    Erinnerung nur für Angebote, die man noch abschließen kann (reminderEnded, Berliner Datum der Serveruhr, keine Vorschau):
    - Tarife GYM und SKILL (Auftrag Tarife 2027, D15) enden nicht. Inhalt aus src/config/offers.ts, Preis aus dem Datensatz,
-     Link zurück auf /mitgliedschaft/<tarif>?resume=TOKEN (lib/notify.ts reminderContent und reminderHtml).
+     Link zurück auf /mitgliedschaft/<tarif>?resume=TOKEN (lib/notify.ts reminderContent und reminderHtml). Ebenso GYM 29 (Auftrag vom
+     15.12.2026, B-D7) mit dem Link zurück auf /gym29?resume=TOKEN.
    - PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (LEGACY_TARIFFS in src/config/offers.ts): Altfälle bekommen keine Erinnerung,
      das Formular /mitgliedschaft/performance gibt es nicht mehr.
    - START 39 und BACK 39 enden mit ihrem Ende in src/lib/campaigns.ts (derzeit 30.11.2026). Danach geht keine Erinnerung mit diesen Angeboten

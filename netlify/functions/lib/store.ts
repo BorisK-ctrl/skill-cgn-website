@@ -114,6 +114,11 @@ export async function saveReportLedger(ledger: unknown) { await setJSON("reports
 export interface RebuildMark { at: string; status: number }
 export async function getRebuildMark(day: string): Promise<RebuildMark | null> { return getJSON<RebuildMark>("neubau", "tag/" + day); }
 export async function saveRebuildMark(day: string, mark: RebuildMark) { await setJSON("neubau", "tag/" + day, mark); }
+/* Zähler GYM 29 (gym29-plaetze.mts, Auftrag Boris vom 15.12.2026, B-D4): verkaufte Mitgliedschaften GYM 29 als Zahl mit Zeitpunkt der
+   Meldung, ohne Personendaten. Ein Eintrag, jede Meldung ersetzt ihn. */
+export interface Gym29Count { mitglieder: number; at: string }
+export async function getGym29Count(): Promise<Gym29Count | null> { return getJSON<Gym29Count>("gym29", "plaetze"); }
+export async function saveGym29Count(c: Gym29Count) { await setJSON("gym29", "plaetze", c); }
 
 /* Vertragsanlage-Protokoll, Schlüssel = Zeitstempel + Token */
 export async function saveCheckoutLog(entry: { at: string; token: string; stage: string }) { await setJSON("checkout-log", `${entry.at}_${entry.token || "anon"}_${entry.stage}`, entry); }
@@ -179,6 +184,16 @@ export async function allowHit(key: string, limit: number, windowMs: number): Pr
     if (r.modified) return true;
   }
   return false;
+}
+
+/** Wie viele Aufrufe allowHit für key im Zeitfenster schon gezählt hat, nur lesen, zählt selbst nicht. Für Bremsen, die nur Fehlversuche
+ *  zählen (gym29-plaetze.mts): Wer die Grenze erreicht hat, wird vor der Prüfung abgewiesen, ein richtiger Zugang belegt keinen Platz. */
+export async function hitCount(key: string, windowMs: number): Promise<number> {
+  safeKey(key);
+  const now = Date.now();
+  const s = store("ratelimit");
+  const list = s ? await s.get(key, { type: "json" }) : (mem["ratelimit"] ||= new Map()).get(key);
+  return (Array.isArray(list) ? (list as number[]) : []).filter(t => now - t < windowMs).length;
 }
 
 /* ---------- Kurze Sperren (Netlify Blobs, starke Konsistenz): immer nur eine Buchung je Kunde und je Rasterzelle gleichzeitig ----------

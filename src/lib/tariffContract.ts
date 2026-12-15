@@ -14,7 +14,7 @@
  * - Gemessen wird (measure) nur ein eigener Abschluss außerhalb des Testmodus mit Vertragsnummer und Preis über 0 aus dem rate-bundle.
  *   So feuern Meta Purchase und Google Kauf auch für einen Altfall PERFORMANCE, nie ohne echten Preis.
  */
-import { tariffOrLegacyByName } from "../config/offers.ts";
+import { tariffOrLegacyByName, type TariffInfo } from "../config/offers.ts";
 import { TEST_CONTRACT } from "./testmode.ts";
 
 export interface TariffContract {
@@ -34,12 +34,15 @@ export interface TariffContract {
   measure: boolean;
 }
 
-export function readTariffContract(stored: unknown, urlCid: unknown, offerParam: unknown, testActive: boolean): TariffContract {
+/** known: welcher Angebotsname hier zählt, Standard GYM, SKILL und Altfälle (tariffOrLegacyByName). /gym29/danke (src/pages/Gym29Danke.tsx)
+ *  gibt nur GYM 29 an (Auftrag vom 15.12.2026, B-D6), dort zählt kein anderer Tarif und hier nie GYM 29. */
+export function readTariffContract(stored: unknown, urlCid: unknown, offerParam: unknown, testActive: boolean,
+  known: (name: unknown) => TariffInfo | null = tariffOrLegacyByName): TariffContract {
   const s = stored !== null && typeof stored === "object" ? (stored as Record<string, unknown>) : null;
   const url = String(urlCid ?? "").trim().slice(0, 40);
-  const storedTariff = s ? tariffOrLegacyByName(s.offer) : null;
+  const storedTariff = s ? known(s.offer) : null;
   const own = !!s && !!storedTariff && !!s.cid && (!url || String(s.cid) === url);
-  const tariff = own ? storedTariff : tariffOrLegacyByName(offerParam);
+  const tariff = own ? storedTariff : known(offerParam);
   const cid = own && s ? String(s.cid).slice(0, 40) : url;
   const test = testActive || cid === TEST_CONTRACT || (own && s?.test === true);
   const price = own && typeof s?.price === "number" && Number.isFinite(s.price) && s.price > 0 ? s.price : 0;

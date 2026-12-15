@@ -11,7 +11,8 @@
  * Widerruf ("Nur notwendige", auch aus einem anderen Tab): oaiq("consent", false), das Pixel entfernt dann __oppref und __obref. src/lib/pixel.ts
  * löscht beide zusätzlich selbst, beim Widerruf und auf dem Studio-Gerät (studioStop), wo das Pixel nie lädt.
  * Ereignisse und Datenformen laut Supported Events: page_viewed (contents), lead_created und appointment_scheduled (customer_action),
- * checkout_started und order_created (contents). Beträge als ganze Cent, currency "EUR". Nur dokumentierte Felder, sonst verwirft OpenAI still.
+ * checkout_started und order_created (contents), subscription_created (plan_enrollment, Abschluss GYM 29 auf /gym29/danke). Beträge als
+ * ganze Cent, currency "EUR". Nur dokumentierte Felder, sonst verwirft OpenAI still.
  * Testmodus (src/lib/testmode.ts): Pixel bereit, aber kein Ereignis, wie beim Meta-Pixel. Prerendering (ohne window): nichts.
  * Automatische erweiterte Zuordnung: bleibt beim Standard des Pixels, so wie der Datenschutz-Entwurf (Abschnitt 4) sie beschreibt. Laut
  * Hilfeseiten von OpenAI (Recherche 6.12.2026, Wortlaut nicht am Original geprüft) ist sie für Web-Pixel an und außerhalb Japans ohne Schalter.
@@ -148,11 +149,18 @@ if (typeof window !== "undefined") {
 /** Bereit zum Senden: geladen, freigegeben und die Zustimmung steht noch im Browser. */
 export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && oaiqConsent() && !trackingOff(); }
 
-export type OaiqEvent = "page_viewed" | "lead_created" | "appointment_scheduled" | "checkout_started" | "order_created";
-interface OaiqItem { id: string; name: string; content_type: "page" | "product"; quantity?: number; amount?: number; currency?: "EUR" }
+/* Ereignisse und Felder nach https://developers.openai.com/ads/supported-events (Prüfdatum 15.12.2026). Die Seite selbst war aus der
+   Arbeitsumgebung nicht erreichbar, geprüft am Wortlaut der Referenz im Repo openai/plugins (openai-ads-conversions, measurement-pixel.md
+   und conversions-api.md, Stand 14.12.2026), die Live-Doku geht vor. subscription_created gehört zur Datenform plan_enrollment: type
+   (Pflicht), plan_id (eigene Kennung), amount in der kleinsten Einheit (Cent), currency (Pflicht mit amount), contents. Für den Abschluss
+   GYM 29 auf /gym29/danke (Auftrag Boris vom 15.12.2026, B-D8). content_type "plan" (Beispiele der Doku: product, plan, page) für
+   checkout_started auf /gym29. */
+export type OaiqEvent = "page_viewed" | "lead_created" | "appointment_scheduled" | "checkout_started" | "order_created" | "subscription_created";
+interface OaiqItem { id: string; name: string; content_type: "page" | "product" | "plan"; quantity?: number; amount?: number; currency?: "EUR" }
 export type OaiqData =
   | { type: "contents"; amount?: number; currency?: "EUR"; contents?: OaiqItem[] }
-  | { type: "customer_action"; amount?: number; currency?: "EUR" };
+  | { type: "customer_action"; amount?: number; currency?: "EUR" }
+  | { type: "plan_enrollment"; plan_id?: string; amount?: number; currency?: "EUR"; contents?: OaiqItem[] };
 
 /** Ereignis senden: nur nach Zustimmung und außerhalb des Testmodus, sonst verworfen (nichts wird gemerkt). event_id im 4. Argument. */
 export function oaiqMeasure(event: OaiqEvent, data: OaiqData, options?: { event_id: string }): boolean {
@@ -193,6 +201,17 @@ export function oaiqPageView(pathname: string) { return pageView(pathname, false
 export function oaiqProduct(id: string, name: string, cents: number): OaiqData {
   const amount = Math.round(cents);
   return { type: "contents", amount, currency: "EUR", contents: [{ id, name, content_type: "product", quantity: 1, amount, currency: "EUR" }] };
+}
+/** Ein Tarif mit Menge 1 (checkout_started auf /gym29): Monatsbeitrag in Cent, EUR, content_type "plan". Ohne Preis ohne Betrag, nie ein
+ *  Ersatzbetrag. */
+export function oaiqPlan(id: string, name: string, cents?: number): OaiqData {
+  if (cents === undefined || !Number.isFinite(cents) || cents <= 0) return { type: "contents", contents: [{ id, name, content_type: "plan", quantity: 1 }] };
+  const amount = Math.round(cents);
+  return { type: "contents", amount, currency: "EUR", contents: [{ id, name, content_type: "plan", quantity: 1, amount, currency: "EUR" }] };
+}
+/** Bezahltes Abo beginnt (subscription_created, Datenform plan_enrollment): eigene Kennung des Tarifs, Monatsbeitrag in Cent, EUR. */
+export function oaiqEnrollment(planId: string, cents: number): OaiqData {
+  return { type: "plan_enrollment", plan_id: planId, amount: Math.round(cents), currency: "EUR" };
 }
 
 /** Wie afterConsent in src/lib/pixel.ts, nur für dieses Pixel: send läuft sofort bei gespeicherter Zustimmung (zum aktuellen Bannertext), nach
