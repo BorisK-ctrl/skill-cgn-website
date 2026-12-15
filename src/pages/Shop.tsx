@@ -98,11 +98,11 @@ export default function Shop() {
       {/* Produkte */}
       <section className="py-16 md:py-24">
         <div className="container max-w-5xl">
-          {/* Wortlaut wie im Gutschein (src/lib/weihnachten.ts), Entscheidung Boris 15.12.2026. Hier kurz Check-up mit 3D Körperscan und Trainingsplan */}
+          {/* Wortlaut wie im Gutschein (src/lib/weihnachten.ts), Entscheidung Boris 15.12.2026 */}
           {xmas && <Link to="/weihnachten" className="campaign-button mb-14 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 md:flex-row md:items-center md:justify-between md:p-8 hover:bg-primary/10">
             <div><p className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">Weihnachtsgutschein · bis 24.12., 12 Uhr</p>
               <p className="mt-2 flex items-center gap-3 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl"><Gift className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />Training unter den Baum.</p>
-              <p className="mt-3 text-sm text-foreground/70">3 Kurse mit Coach, dazu Check-up mit 3D Körperscan und Trainingsplan. Mit Namen und deiner Widmung.</p></div>
+              <p className="mt-3 text-sm text-foreground/70">3 Kurse mit Coach, dazu Check-up zum Start mit 3D Körperscan und Trainingsplan. Mit Namen und deiner Widmung.</p></div>
             <span className="inline-flex shrink-0 items-center gap-3 bg-primary px-6 py-4 text-sm font-black uppercase tracking-widest text-primary-foreground">39&nbsp;€ verschenken <ArrowRight className="h-4 w-4" /></span>
           </Link>}
           <h2 className="text-xs font-black uppercase tracking-widest text-primary mb-6">Kurse</h2>

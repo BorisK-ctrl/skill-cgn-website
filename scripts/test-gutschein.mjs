@@ -141,10 +141,10 @@ test("Wortlaut: staffTodo beider Gutscheine nennt dem Team den Trainingsplan, oh
     assert.doesNotMatch(t.staffTodo, /[.,]\s*$/, t.id);
   }
 });
-test("Wortlaut: Teaser in src/pages/Shop.tsx ohne Coach-Gespräch, mit Check-up und Trainingsplan", () => {
+test("Wortlaut: Teaser in src/pages/Shop.tsx ohne Coach-Gespräch, nennt genau den Check-up zum Start", () => {
   const shop = readFileSync(new URL("../src/pages/Shop.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(shop, /Coach-Gespräch/, "Shop.tsx nennt Coach-Gespräch");
-  assert.ok(shop.includes("3 Kurse mit Coach, dazu Check-up mit 3D Körperscan und Trainingsplan. Mit Namen und deiner Widmung."), "Teaser");
+  assert.ok(shop.includes(`3 Kurse mit Coach, dazu ${CHECKUP}. Mit Namen und deiner Widmung.`), "Teaser");
 });
 test("Wortlaut: Mail ans Team beim Einlösen nennt den Trainingsplan, Satzzeichen stimmen (beide Gutscheine)", async () => {
   const { sendGiftRedeemed } = await import(F + "lib/gift.ts");
