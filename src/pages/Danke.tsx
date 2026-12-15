@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
-import { WHATSAPP, OFFERS } from "@/lib/magicline";
+import { WHATSAPP } from "@/lib/magicline";
 import { CONSENT_EVENT, consentForServer, marketingAllowed, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
@@ -70,12 +70,13 @@ export default function Danke() {
   useEffect(() => {
     if (!ready) return;
     let c: any = null; try { c = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    /* Echter Vertragswert aus dem Abschluss (39, 89, 109, 129 oder 149); fehlt er, Listenpreis des Tarifs aus OFFERS. */
-    const listPrice = Object.values(OFFERS).find(o => o.title === c?.offer)?.value ?? 39;
-    const value = typeof c?.price === "number" && c.price > 0 ? c.price : listPrice;
+    /* Echter Monatsbeitrag aus dem Abschluss (rate-bundle, beim Abschluss gespeichert). Fehlt er, gehen Meta und Google ohne value und
+       currency raus, nie mit einem Listen- oder Ersatzpreis (Entscheidung 15.12.2026, wie src/components/StartCheckout.tsx). */
+    const value = typeof c?.price === "number" && Number.isFinite(c.price) && c.price > 0 ? c.price : undefined;
+    const money = value === undefined ? {} : { value, currency: "EUR" };
     const cid: string | undefined = c?.cid || undefined;
     const eid = purchaseId(c?.t);
-    const stopGads = eid ? gadsPurchase({ value, currency: "EUR", transactionId: eid }) : undefined;
+    const stopGads = eid ? gadsPurchase({ ...money, transactionId: eid }) : undefined;
     let fired = false;
     const fire = () => {
       if (fired || !cid || !marketingAllowed()) return; fired = true;
@@ -86,7 +87,7 @@ export default function Danke() {
         let tries = 0;
         const send = () => {
           /* eventID aus dem Checkout-Schlüssel (Dublettenschutz bei Meta, gleiche Kennung wie transaction_id bei Google) */
-          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
+          if (window.fbq) { track("Purchase", { ...money, content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
           else if (++tries < 20) setTimeout(send, 300);
         };
         send();

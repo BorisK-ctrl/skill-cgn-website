@@ -56,7 +56,9 @@ function missingKeys(p: Person): PKey[] {
 
 export default function ExpressCheckout({ term, offerName, path, priceLine, months }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/checkout"; priceLine: string; months?: 1 | 12 }) {
   const navigate = useNavigate();
-  const price = term?.price ?? 39;
+  /* Preis nur aus dem Term (rate-bundle). Ohne Term lädt der Block nicht und bleibt unsichtbar (Effekt und validate unten), einen
+     Ersatzpreis gibt es nicht (Entscheidung 15.12.2026). An den Server geht ohnehin der Preis des Terms (t.price). */
+  const price = term?.price ?? 0;
   const [status, setStatus] = useState<Status>("loading");
   const [errMsg, setErrMsg] = useState("");
   const [birthDate, setBirthDate] = useState("1990-01-01");

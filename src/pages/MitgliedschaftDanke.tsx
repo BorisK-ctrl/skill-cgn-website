@@ -5,9 +5,10 @@
  * Token), die Adresse bringt ?offer=<Tarif> mit, die Vertragsnummer gibt StartCheckout mit handOver weiter (linkValue("vertrag"),
  * src/lib/urlSecrets.ts, ein altes ?vertrag= in der Adresse nimmt src/lib/cleanAddress.ts beim Laden heraus). Gilt nur, wenn der Tarifname
  * GYM oder SKILL ist oder ein Altfall aus LEGACY_TARIFFS (tariffOrLegacyByName in src/config/offers.ts) und die Vertragsnummer zur Adresse
- * passt, sonst nur der Tarifname aus der Adresse und keine Messung.
+ * passt, sonst nur der Tarifname aus der Adresse und keine Messung. Die Regeln stehen rein in src/lib/tariffContract.ts (readTariffContract,
+ * Test: npm run test:formular), die Seite liest nur Speicher, Adresse und Testmodus.
  * Nächster Schritt: Scan-Termin, Buchung wie auf den anderen Dankeseiten (src/components/OnboardingNext.tsx, als Scan-Termin mit eigener
- * Liste), dazu der WhatsApp-Knopf mit "Hi, ich habe gerade <Tarif> gebucht, wann passt der Scan?".
+ * Liste: Körperscan, Bändchen, Trainingsplan, Einweisung), dazu der WhatsApp-Knopf mit "Hi, ich habe gerade <Tarif> gebucht, wann passt der Scan?".
  * Messung am echten Erfolgspunkt, beide nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite: Google Ads Conversion "Kauf"
  * (src/lib/gads.ts, wie src/pages/Danke.tsx) und Meta Purchase, value = Monatspreis aus dem rate-bundle (beim Abschluss gespeichert),
  * currency EUR, content_name = Tarif, event_id und transaction_id = pseudonyme Kennung aus dem Checkout-Schlüssel des Abschlusses
@@ -17,31 +18,33 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check, Dumbbell, MessageCircle, ScanLine, Watch } from "lucide-react";
+import { Check, ClipboardList, Dumbbell, MessageCircle, ScanLine, Watch } from "lucide-react";
 import OnboardingNext, { type ExpectItem } from "@/components/OnboardingNext";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
-import { tariffOrLegacyByName } from "@/config/offers";
-import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
+import { testModeActive, TEST_LABEL } from "@/lib/testmode";
 import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
+import { readTariffContract, type TariffContract } from "@/lib/tariffContract";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
-/* Was beim Scan-Termin passiert. Wortlaut wie bisher (Körperscan, Scan-Termin), auch nach der Umstellung auf GYM und SKILL am 15.12.2026. */
+/* Was beim Scan-Termin passiert, der Termin zum Start mit Körperscan und Trainingsplan. Beide Tarife versprechen den Plan zum Start (GYM
+   "Körperscan und Trainingsplan zum Start.", SKILL "Alles aus GYM.", src/config/offers.ts), deshalb steht er in der Liste, Wortlaut wie auf
+   den anderen Dankeseiten (src/components/OnboardingNext.tsx). Kein Check-up: der ist der Termin alle 8 Wochen in SKILL. Gleich wie
+   SCAN_EXPECT in netlify/functions/lib/tarife.ts (Willkommensmail), npm run test:server prüft das. */
 const SCAN_EXPECT: readonly ExpectItem[] = [
   { icon: ScanLine, t: "3D Körperscan", d: "Dein Startpunkt in Zahlen. Muskeln, Körperfett und Haltung." },
   { icon: Watch, t: "Dein Bändchen", d: "Damit kommst du ab dem Tag ins Gym." },
+  { icon: ClipboardList, t: "Dein Trainingsplan", d: "Wir erstellen ihn für dich, passend zu deinem Scan und deinem Ziel." },
   { icon: Dumbbell, t: "Einweisung", d: "Wir zeigen dir die Geräte und wie alles läuft. Danach legst du los." },
 ];
 
 /** WhatsApp-Text wie im Auftrag (D8) */
 export const scanWhatsAppText = (tariff: string) => `Hi, ich habe gerade ${tariff} gebucht, wann passt der Scan?`;
-
-interface Contract { tariff: string; cid: string; first: string; start: string; price: number; months?: 1 | 12; t?: string; test: boolean; measure: boolean }
 
 /* Start "JJJJ-MM-TT" mittags lesen, sonst zeigt ein Gerät westlich von UTC den Vortag (wie src/pages/Danke.tsx) */
 const startDe = (s: unknown) => { if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return ""; const d = new Date(s + "T12:00:00"); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE"); };
@@ -56,21 +59,11 @@ export default function MitgliedschaftDanke() {
   usePageMeta("Willkommen bei SKILL CGN", "Dein Vertrag ist angelegt.", "noindex,nofollow");
   const [params] = useSearchParams();
   /* undefined = noch nicht gelesen (Prerendering, erster Render). tariff leer = kein Tarif bekannt, dann allgemeiner Text. */
-  const [c, setC] = useState<Contract | undefined>(undefined);
+  const [c, setC] = useState<TariffContract | undefined>(undefined);
   useEffect(() => {
-    let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    const urlCid = linkValue("vertrag").trim().slice(0, 40);
-    const stored = tariffOrLegacyByName(s?.offer);
-    /* Abschluss aus diesem Tab, und zwar genau der aus der Adresse (ein älterer Vertrag im selben Tab zählt nicht) */
-    const own = !!stored && !!s?.cid && (!urlCid || String(s.cid) === urlCid);
-    const tariff = own ? stored : tariffOrLegacyByName(params.get("offer"));
-    const cid = own ? String(s.cid).slice(0, 40) : urlCid;
-    const test = testModeActive() || cid === TEST_CONTRACT || (own && s?.test === true);
-    const price = own && typeof s.price === "number" && Number.isFinite(s.price) && s.price > 0 ? s.price : 0;
-    setC({ tariff: tariff?.name || "", cid, test, price, first: own ? String(s.name || "").trim().slice(0, 60) : "", start: own ? String(s.start || "") : "",
-      months: own && (s.months === 1 || s.months === 12) ? s.months : undefined, t: own && typeof s.t === "string" ? s.t : undefined,
-      /* Gemessen wird nur ein echter Abschluss aus diesem Tab mit Preis aus dem rate-bundle */
-      measure: own && !test && !!cid && price > 0 });
+    let s: unknown = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
+    /* Abschluss aus diesem Tab, genau der aus der Adresse, gemessen nur mit Preis aus dem rate-bundle (Regeln in src/lib/tariffContract.ts) */
+    setC(readTariffContract(s, linkValue("vertrag"), params.get("offer"), testModeActive()));
   }, [params]);
 
   /* Kauf messen: Google Ads und Meta Purchase nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite. Beide mit der Kennung aus dem

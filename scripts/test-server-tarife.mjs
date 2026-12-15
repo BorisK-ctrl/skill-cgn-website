@@ -142,7 +142,7 @@ test("Alte Aktion START 39: kein Ersatzpreis mehr (D14), der Betrag nur, wenn da
   assert.match(text(mails[0].html), /Angebot START 39 ?, 39 € alle vier Wochen/);
 });
 
-test("Willkommensmail: GYM ohne Kurse, SKILL mit Kursbuchung und Check-up, Scan-Termin wie bisher, Preis im Monat", () => {
+test("Willkommensmail: GYM ohne Kurse, SKILL mit Kursbuchung und Check-up, Scan-Termin mit Trainingsplan, Preis im Monat", () => {
   const base = { firstName: "Mara", email: "mara.beispiel@example.org", contractId: "T-1", startDate: "2026-12-03" };
   const gym = welcome.welcomeMail({ ...base, offerName: "GYM", price: 37, months: 1 }, { attachedDocs: 2, onboarding: {} });
   for (const t of [gym.text, text(gym.html)]) {
@@ -153,9 +153,14 @@ test("Willkommensmail: GYM ohne Kurse, SKILL mit Kursbuchung und Check-up, Scan-
     /* Inhalt von GYM aus src/config/offers.ts */
     assert.match(t, /Gym, Dusche, Getränke, Handtuch\./); assert.match(t, /Körperscan und Trainingsplan zum Start\./);
   }
-  /* Was beim Scan-Termin passiert, Wortlaut wie bisher (D3): Körperscan, Bändchen, Einweisung */
+  /* Was beim Scan-Termin passiert (D3, Termin zum Start mit Körperscan und Trainingsplan): Körperscan, Bändchen, Trainingsplan, Einweisung.
+     Den Plan zum Start versprechen beide Tarife, der Check-up (alle 8 Wochen in SKILL) gehört nicht zu diesem Termin. */
   const scanPart = gym.text.slice(gym.text.indexOf("Das erwartet dich beim Scan-Termin"), gym.text.indexOf("Das ist in GYM drin"));
-  assert.match(scanPart, /^1\. 3D Körperscan\./m); assert.doesNotMatch(scanPart, /Trainingsplan|Check-up/);
+  assert.ok(scanPart.length > 0, "Abschnitt zum Scan-Termin vor dem Inhalt des Tarifs");
+  assert.match(scanPart, /^1\. 3D Körperscan\./m);
+  assert.match(scanPart, /^3\. Dein Trainingsplan\. Wir erstellen ihn für dich, passend zu deinem Scan und deinem Ziel\.$/m);
+  assert.match(scanPart, /^4\. Einweisung\./m);
+  assert.doesNotMatch(scanPart, /Check-up/);
   assert.equal(gym.subject, "Willkommen bei SKILL CGN, Mara. Deine Mitgliedschaft GYM");
   assert.match(gym.html, /Scan-Termin wählen/, "ohne Google-Anbindung die offene Terminwahl");
   const skill = welcome.welcomeMail({ ...base, offerName: "SKILL", price: 75, months: 12 }, { attachedDocs: 2, onboarding: { url: "https://skill-studios.com/onboarding?t=test" } });
@@ -177,6 +182,17 @@ test("Willkommensmail: GYM ohne Kurse, SKILL mit Kursbuchung und Check-up, Scan-
   /* Alte Angebote wie bisher */
   const s39 = welcome.welcomeMail({ ...base, offerName: "START 39", price: 39, months: 1 }, { attachedDocs: 2, onboarding: {} });
   assert.match(s39.text, /Classes buchst du/); assert.match(s39.text, /Trainingsplan/); assert.match(s39.subject, /: dein START 39$/);
+});
+
+test("Scan-Termin: Liste der Willkommensmail gleich wie auf /mitgliedschaft/danke, mit Trainingsplan, ohne Check-up", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../src/pages/MitgliedschaftDanke.tsx", import.meta.url), "utf8");
+  const block = page.slice(page.indexOf("const SCAN_EXPECT"), page.indexOf("];", page.indexOf("const SCAN_EXPECT")));
+  const browser = [...block.matchAll(/\bt: "([^"]+)", d: "([^"]+)"/g)].map(m => [m[1], m[2]]);
+  assert.ok(browser.length > 0, "Liste auf der Dankeseite gefunden");
+  assert.deepEqual(browser, tarife.SCAN_EXPECT.map(([t, d]) => [t, d]), "Dankeseite und Willkommensmail nennen dasselbe, in derselben Reihenfolge");
+  assert.deepEqual(tarife.SCAN_EXPECT.map(([t]) => t), ["3D Körperscan", "Dein Bändchen", "Dein Trainingsplan", "Einweisung"]);
+  for (const [t, d] of tarife.SCAN_EXPECT) { assert.doesNotMatch(t + d, /Check-up|Gespräch|Personal Training/); assert.doesNotMatch(t + d, /[:;!()–—]/); }
 });
 
 test("Willkommensmail der Tarife: nur Punkt, Komma und Fragezeichen, alte Angebote unverändert", () => {

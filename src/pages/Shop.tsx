@@ -98,6 +98,7 @@ export default function Shop() {
       {/* Produkte */}
       <section className="py-16 md:py-24">
         <div className="container max-w-5xl">
+          {/* Wortlaut "Coach-Gespräch" wie im Gutschein (src/lib/weihnachten.ts), bis Boris entscheidet nicht ändern */}
           {xmas && <Link to="/weihnachten" className="campaign-button mb-14 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 md:flex-row md:items-center md:justify-between md:p-8 hover:bg-primary/10">
             <div><p className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">Weihnachtsgutschein · bis 24.12., 12 Uhr</p>
               <p className="mt-2 flex items-center gap-3 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl"><Gift className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />Training unter den Baum.</p>

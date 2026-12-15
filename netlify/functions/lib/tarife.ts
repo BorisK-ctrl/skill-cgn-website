@@ -69,10 +69,13 @@ export const hasCourses = (t: ServerTariff) => t.items.some(i => /\bKurse?\b/.te
 /** WhatsApp-Text nach dem Abschluss, gleich wie auf /mitgliedschaft/danke (scanWhatsAppText in src/pages/MitgliedschaftDanke.tsx, D8). */
 export const scanWhatsAppText = (name: string) => `Hi, ich habe gerade ${name} gebucht, wann passt der Scan?`;
 
-/** Was beim Scan-Termin passiert, gleich wie SCAN_EXPECT auf /mitgliedschaft/danke (src/pages/MitgliedschaftDanke.tsx). Wortlaut wie bisher
- *  (Körperscan, Scan-Termin), auch nach der Umstellung auf GYM und SKILL am 15.12.2026. */
+/** Was beim Scan-Termin passiert, dem Termin zum Start mit Körperscan und Trainingsplan. Gleich wie SCAN_EXPECT auf /mitgliedschaft/danke
+ *  (src/pages/MitgliedschaftDanke.tsx), npm run test:server prüft das. Beide Tarife versprechen den Plan zum Start (GYM "Körperscan und
+ *  Trainingsplan zum Start.", SKILL "Alles aus GYM."), Wortlaut wie in ONBOARDING_EXPECT (lib/welcome.ts). Kein Check-up, der ist der
+ *  Termin alle 8 Wochen in SKILL. */
 export const SCAN_EXPECT: readonly (readonly [string, string])[] = [
   ["3D Körperscan", "Dein Startpunkt in Zahlen. Muskeln, Körperfett und Haltung."],
   ["Dein Bändchen", "Damit kommst du ab dem Tag ins Gym."],
+  ["Dein Trainingsplan", "Wir erstellen ihn für dich, passend zu deinem Scan und deinem Ziel."],
   ["Einweisung", "Wir zeigen dir die Geräte und wie alles läuft. Danach legst du los."],
 ];

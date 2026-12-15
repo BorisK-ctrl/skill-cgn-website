@@ -1,11 +1,13 @@
-/* Test für das Tarif-Formular ohne Browser und ohne Netz (Auftrag Tarife 2027, D6 und D16): Testmodus je Hostname (src/lib/testmode.ts)
-   und Texte der Zusammenfassung (src/lib/tariffText.ts) mit erfundenen rate-bundle-Daten. Aufruf: npm run test:formular */
+/* Test für das Tarif-Formular ohne Browser und ohne Netz (Auftrag Tarife 2027, D6 und D16): Testmodus je Hostname (src/lib/testmode.ts),
+   Texte der Zusammenfassung (src/lib/tariffText.ts) mit erfundenen rate-bundle-Daten und das Lesen des Abschlusses auf /mitgliedschaft/danke
+   (src/lib/tariffContract.ts, auch für den Altfall PERFORMANCE). Erfundene Vertragsnummern und Preise. Aufruf: npm run test:formular */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testModeFor, TEST_LABEL, isTestModePath, testModeSilent } from "../src/lib/testmode.ts";
 import { summaryRows, closingNote, priceLine, cancelText, periodText, termName, feeLine, trustLine, laterHint, LATER_LABEL } from "../src/lib/tariffText.ts";
 import { resolveTariffs } from "../src/lib/tariffs.ts";
 import { TARIFFS } from "../src/config/offers.ts";
+import { readTariffContract } from "../src/lib/tariffContract.ts";
 
 test("Testmodus nie in Produktion, immer in Netlify-Vorschauen, lokal nur mit Schalter", () => {
   for (const h of ["skill-studios.com", "www.skill-studios.com", "stellular-lokum-05d42f.netlify.app", "SKILL-STUDIOS.COM"]) {
@@ -102,4 +104,56 @@ test("Texte ohne Doppelpunkt und ohne Gedankenstrich", () => {
   const free = skill([term(11), term(12, { termValue: 12, rateStartPrice: 0, flatFees: [{ name: "A", price: 19 }] })]);
   const texts = [free.m1, free.m12].flatMap(rt => [priceLine(rt), closingNote(rt), closingNote(rt, true), termName(rt), feeLine(rt), trustLine(rt), laterHint(rt, "24.1.2027"), ...summaryRows(free, rt).flatMap(r => [r.label, r.value])]).concat(LATER_LABEL);
   for (const t of texts) assert.doesNotMatch(t, /[:;!–—]|\s-\s/, t);
+});
+
+/* ---------- Dankeseite /mitgliedschaft/danke: Abschluss aus sessionStorage "skill-contract", Adresse und Testmodus ---------- */
+const stored = (o = {}) => ({ offer: "GYM", cid: "C-1001", name: " Mara ", start: "2027-01-04", price: 50, months: 1, t: "tokabcdefghijkmnpqrs", ...o });
+
+test("Dankeseite: eigener Abschluss von GYM, SKILL und Altfall PERFORMANCE mit Namen und Messung", () => {
+  for (const [offer, name, months] of [["GYM", "GYM", 1], [" skill ", "SKILL", 12], ["PERFORMANCE", "PERFORMANCE", 1], ["performance", "PERFORMANCE", 12]]) {
+    const c = readTariffContract(stored({ offer, months }), "C-1001", null, false);
+    assert.deepEqual(c, { tariff: name, cid: "C-1001", first: "Mara", start: "2027-01-04", price: 50, months, t: "tokabcdefghijkmnpqrs", test: false, measure: true }, offer);
+  }
+  /* Ohne Vertragsnummer in der Adresse zählt der gespeicherte Abschluss */
+  assert.equal(readTariffContract(stored({ offer: "PERFORMANCE" }), "", null, false).measure, true, "Altfall auch ohne Nummer in der Adresse");
+  /* Name aus dem Speicher geht vor ?offer= */
+  assert.equal(readTariffContract(stored({ offer: "PERFORMANCE" }), "C-1001", "GYM", false).tariff, "PERFORMANCE");
+});
+
+test("Dankeseite: gemessen wird nur ein eigener Abschluss mit Preis über 0, nie ein fremder oder älterer", () => {
+  /* Kein oder kein gültiger Preis: Tarif und Daten ja, Messung nein, kein Ersatzpreis */
+  for (const price of [undefined, null, 0, -5, "50", Number.NaN, Number.POSITIVE_INFINITY]) {
+    const c = readTariffContract(stored({ offer: "PERFORMANCE", price }), "C-1001", null, false);
+    assert.equal(c.tariff, "PERFORMANCE", String(price)); assert.equal(c.first, "Mara");
+    assert.equal(c.price, 0, String(price)); assert.equal(c.measure, false, String(price));
+  }
+  /* Älterer Vertrag im selben Tab: nur Tarif aus ?offer= und Nummer aus der Adresse, ohne Vorname, Start, Laufzeit, Preis und Schlüssel */
+  const older = readTariffContract(stored({ cid: "C-1000" }), "C-1001", "SKILL", false);
+  assert.deepEqual(older, { tariff: "SKILL", cid: "C-1001", first: "", start: "", price: 0, months: undefined, t: undefined, test: false, measure: false });
+  /* Unbekannter oder alter Name im Speicher: kein eigener Abschluss, auch wenn die Nummer passt */
+  for (const offer of ["SKILL Mitgliedschaft", "Elite", "START 39", "", undefined, 42]) {
+    const c = readTariffContract(stored({ offer }), "C-1001", null, false);
+    assert.equal(c.tariff, "", String(offer)); assert.equal(c.measure, false, String(offer)); assert.equal(c.first, "", String(offer));
+  }
+  /* Nur ?offer=: Name ja (auch der Altfall), Messung nie */
+  for (const [offer, name] of [["PERFORMANCE", "PERFORMANCE"], ["gym", "GYM"], ["SKILL Unlimited", ""], [null, ""]]) {
+    const c = readTariffContract(null, "C-1001", offer, false);
+    assert.equal(c.tariff, name, String(offer)); assert.equal(c.cid, "C-1001"); assert.equal(c.measure, false, String(offer));
+  }
+  /* Ohne Vertragsnummer im Speicher kein eigener Abschluss */
+  assert.equal(readTariffContract(stored({ cid: "" }), "", "GYM", false).measure, false);
+  /* Kaputter Speicher wirft nicht */
+  for (const s of [null, undefined, "abc", 5, true, []]) assert.equal(readTariffContract(s, "", "SKILL", false).tariff, "SKILL", JSON.stringify(s) ?? "undefined");
+  /* Laufzeit nur 1 oder 12 */
+  for (const months of [6, "12", 0, undefined]) assert.equal(readTariffContract(stored({ months }), "C-1001", null, false).months, undefined, String(months));
+});
+
+test("Dankeseite: im Testmodus nie gemessen (Vorschau, Vertragsnummer TEST, Abschluss im Testmodus)", () => {
+  assert.equal(readTariffContract(stored(), "C-1001", null, true).measure, false, "Vorschau oder lokaler Schalter");
+  assert.equal(readTariffContract(stored(), "C-1001", null, true).test, true);
+  const t = readTariffContract(stored({ cid: "TEST" }), "TEST", null, false);
+  assert.equal(t.test, true); assert.equal(t.measure, false); assert.equal(t.tariff, "GYM");
+  assert.equal(readTariffContract(null, "TEST", "SKILL", false).test, true, "Nummer TEST nur aus der Adresse");
+  assert.equal(readTariffContract(stored({ test: true }), "C-1001", null, false).measure, false, "Abschluss im Testmodus");
+  assert.equal(readTariffContract(stored({ test: "true" }), "C-1001", null, false).measure, true, "nur true zählt");
 });

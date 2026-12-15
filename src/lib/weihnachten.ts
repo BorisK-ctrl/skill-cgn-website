@@ -6,6 +6,9 @@
  */
 export type GiftTier = "39" | "75";
 export interface GiftTierInfo { id: GiftTier; price: number; cents: number; title: string; short: string; items: string[]; afterRedeem: string; staffTodo: string }
+/* "Coach-Gespräch" in den Gutscheinen (items hier, Teaser in src/pages/Shop.tsx) meint den Starttermin des Gutscheins, nicht den Check-up
+ * der Tarife (alle 8 Wochen im SKILL, Auftrag 15.12.2026). Ob der Gutschein "Check-up" oder einen anderen Wortlaut bekommt, entscheidet
+ * Boris (offen seit 15.12.2026, Verkauf bis 24.12.2026). Bis dahin nicht ändern, verkaufte Gutscheine und die Mails an Käufer nennen diesen Wortlaut. */
 export const GIFT_TIERS: Record<GiftTier, GiftTierInfo> = {
   "39": { id: "39", price: 39, cents: 3900, title: "3 Kurse und Körperscan", short: "Der Einstieg",
     items: ["3 Kurse deiner Wahl, Coach in jeder Class", "3D Körperscan mit Coach-Gespräch zum Start", "Getränke, Handtuch und Dusche"],

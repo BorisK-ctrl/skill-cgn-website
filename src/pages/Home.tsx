@@ -81,7 +81,9 @@ const formatsLine = [["SKILL I", "format-skill-i"], ["SKILL II", "format-skill-i
 /* FAQ, auch als FAQPage-JSON-LD. Ab 1.12.2026 ohne START 39 (src/lib/campaigns.ts), bis dahin unverändert.
    Ab 1.12.2026 (neue Tarifleiter, seit 15.12.2026 GYM und SKILL) Tarif und Kündigung, ohne Aussage zu Aufnahmegebühr und geschenktem Monat
    (die hängen an den Magicline-Daten und stehen bei den Karten). */
-/* Schlüssel = bisherige Frage, Wert = Frage und Antwort ab 1.12.2026. "Welcher Tarif passt zu mir?" wörtlich aus dem Auftrag vom 15.12.2026.
+/* Schlüssel = bisherige Frage, Wert = Frage und Antwort ab 1.12.2026. Die Antwort zu "Welcher Tarif passt zu mir?" steht nicht im Auftrag
+   vom 15.12.2026. Sie ist aus den Sätzen der beiden Tarife abgeleitet (GYM "Du trainierst allein.", SKILL "Dein Coach bleibt dran.",
+   src/config/offers.ts) und wartet auf die Freigabe durch Boris. Sie steht auch im FAQPage-JSON-LD der Startseite.
    Die Frage zum Parken fällt ab 1.12.2026 ganz weg: die bisherige Antwort (PARKING.faqA in src/lib/tarife.ts) nennt die alten Tarife, und
    PERFORMANCE mit Parken wird nicht mehr verkauft. */
 const FAQ_TARIFE: Record<string, { q: string; a: string }> = {
