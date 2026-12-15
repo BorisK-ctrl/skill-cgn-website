@@ -5,15 +5,19 @@
    POST /api/skilltool2/gym29 { mitglieder: Zahl } → speichert die Zahl mit Zeitpunkt. Nur mit Authorization: Bearer und dem Wert aus
         SKILLTOOL2_API_TOKEN (mindestens 32 Zeichen, Vergleich in konstanter Zeit). Ohne Variable 503. Nur application/json, nicht von fremden
         Seiten (sec-fetch-site cross-site), mitglieder als ganze Zahl von 0 bis 100000.
-   Bremse gegen Raten: 10 Fehlversuche je Anschluss und Stunde (allowHit in lib/store.ts, wie die anderen Functions). Wer die Grenze erreicht
-   hat, bekommt 429 auch mit richtigem Token, geprüft wird dann nicht mehr. Ein richtiger Token belegt keinen Platz. Speicher gestört: 503.
+   Bremse gegen Raten: höchstens 10 Fehlversuche je Anschluss und Stunde. Jeder Versuch belegt vor der Prüfung einen Platz (reserveHit in
+   lib/store.ts, atomar und nachgelesen, wie SKILLTOOL2 auf dem Zweig feat/skilltool2, auch die Anmeldung in vor-ort.mts zählt vor der
+   Prüfung), erst dann wird der Token verglichen. So werden auch bei vielen gleichzeitigen Anfragen höchstens 10 falsche Token geprüft
+   (npm run test:gym29 zählt die Vergleiche). Ein richtiger Token gibt seinen Platz danach wieder frei (releaseHit), regelmäßige Meldungen
+   füllen die Bremse also nicht. Sind alle Plätze belegt, gibt es 429 ohne Prüfung, auch mit richtigem Token. Speicher gestört: 503,
+   ebenfalls ohne Prüfung.
    Den harten Stopp bei 500 macht das Team in Magicline (Angebot deaktivieren), der Zähler zeigt nur an, was gemeldet wurde.
    SKILLTOOL2 ist nicht live (Zweig feat/skilltool2 nie gemergt, ohne diese Function antwortet /api/skilltool2/* mit 404). Wird SKILLTOOL2
    gemergt, wandert diese Route in dessen Function (netlify/functions/skilltool2.mts) oder bleibt dort ausgenommen, damit sich die Pfade nicht
    überschneiden. Dort stehen die Pfade einzeln in config.path, /api/skilltool2/gym29 gehört bisher nicht dazu. */
 import type { Config } from "@netlify/functions";
 import { json, clientKey } from "./lib/util";
-import { allowHit, hitCount, getGym29Count, saveGym29Count } from "./lib/store";
+import { reserveHit, releaseHit, getGym29Count, saveGym29Count } from "./lib/store";
 import { bearerOk, cleanMembers, placesBody, tokenReady } from "./lib/gym29";
 
 const HOUR = 3600000, MAX_FAILS = 10;
@@ -41,18 +45,15 @@ export default async (req: Request) => {
   if (!isJson(req)) return json({ error: "Ungültige Anfrage" }, 415);
   if ((req.headers.get("sec-fetch-site") || "").toLowerCase() === "cross-site") return json({ error: "Ungültige Anfrage" }, 403);
 
+  /* Erst einen Platz in der Bremse belegen, dann prüfen. Grenze erreicht: 429 ohne Vergleich, auch mit richtigem Token (verrät nichts). */
   const failKey = "gym29fail/" + clientKey(req);
-  if (bearerOk(req.headers.get("authorization"), token())) {
-    /* Richtiger Token: nur nachsehen, ob der Anschluss gesperrt ist (dann wie ein Fehlversuch 429, ohne zu verraten, dass er stimmt) */
-    const fails = await hitCount(failKey, HOUR).catch(() => null);
-    if (fails === null) return unavailable();
-    if (fails >= MAX_FAILS) return blocked();
-  } else {
-    /* Falscher oder fehlender Token: Fehlversuch zählen (atomar), ab dem elften in der Stunde 429 */
-    const allowed = await allowHit(failKey, MAX_FAILS, HOUR).catch(() => null);
-    if (allowed === null) return unavailable();
-    return allowed ? json({ error: "Nicht angemeldet" }, 401) : blocked();
-  }
+  const hit = await reserveHit(failKey, MAX_FAILS, HOUR).catch(() => null);
+  if (hit === null) return unavailable();
+  if (!hit) return blocked();
+  /* Falscher oder fehlender Token: der Platz bleibt belegt, das ist der Fehlversuch */
+  if (!bearerOk(req.headers.get("authorization"), token())) return json({ error: "Nicht angemeldet" }, 401);
+  /* Richtiger Token: Platz wieder frei. Klappt das nicht, bleibt er bis zum Ende der Stunde belegt, die Bremse ist nur strenger. */
+  if (!(await releaseHit(failKey, hit).catch(() => false))) console.log("gym29-plaetze Bremse: Platz eines richtigen Tokens nicht freigegeben");
 
   const b = await req.json().catch(() => null);
   const mitglieder = b && typeof b === "object" && !Array.isArray(b) ? cleanMembers((b as Record<string, unknown>).mitglieder) : undefined;

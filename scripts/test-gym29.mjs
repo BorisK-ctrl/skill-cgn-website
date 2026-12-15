@@ -2,12 +2,13 @@
    - Auflösung des Angebots gegen das rate-bundle (src/lib/gym29.ts): ohne Variable kein Angebot, nie das Black-Week-Angebot oder dessen Term,
      nur 1 Monat Laufzeit mit monatlicher Abrechnung und Preis über 0, Aufnahmegebühr aus flatFees.
    - Zähler (netlify/functions/lib/gym29.ts, gym29-plaetze.mts): ohne Token 401, ohne Variable 503, alt oder fehlend aus, nie unter 0,
-     0 heißt ausverkauft, Bremse gegen Raten.
+     0 heißt ausverkauft, Bremse gegen Raten, auch bei vielen gleichzeitigen Anfragen (Speicher mit Wartezeit, gezählte Vergleiche).
    - Server wie ein Tarif: Checkout-Datensatz, Mail "Neuer Vertrag" und Meta Conversions API für /gym29 (checkout-lead.mts), Erinnerung und
      Willkommensmail (lib/notify.ts, lib/welcome.ts, checkout-reminder.mts), Zeile GYM 29 im Tagesbericht (lib/sales-report.ts).
    - Quelle des Besuchs mit utm_source meta, google und chatgpt und einem Referrer (src/lib/source.ts), Dankeseite nur mit GYM 29
-     (src/lib/tariffContract.ts), Testmodus-Seiten (src/lib/testmode.ts), Weiterleitung ohne Angebot (public/js/weiter.js) und dass keine
-     Seite /gym29 verlinkt und Sitemap, robots.txt und llms.txt es nicht nennen.
+     (onlyGym29 aus src/config/offers.ts in src/lib/tariffContract.ts), iPad ohne GYM 29 (posChoice in src/lib/posOffers.ts),
+     Testmodus-Seiten (src/lib/testmode.ts), Weiterleitung ohne Angebot (public/js/weiter.js) und dass keine Seite /gym29 verlinkt und
+     Sitemap, robots.txt und llms.txt es nicht nennen.
    Erfundene Angebote, Terms und Preise (nie der Preis des Angebots, keine IDs aus Magicline). Die gesperrten IDs der Black Week liest der Test
    aus src/lib/blackweek.ts. fetch ist gesperrt: Resend und Meta werden nur mitgeschrieben, jede andere Adresse wirft. Speicher: Netlify Blobs
    im Arbeitsspeicher wie in scripts/test-meta-zustimmung.mjs, jedes Lesen liefert eine eigene Kopie, die erste Prüfung stellt sicher, dass
@@ -16,26 +17,31 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFile, readdir } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import crypto, { createHash } from "node:crypto";
+import { syncBuiltinESMExports } from "node:module";
 import vm from "node:vm";
 
-/* Netlify Blobs im Arbeitsspeicher. __blobsDown: jeder Zugriff wirft, __blobsWriteDown: nur Schreiben wirft (Speicher gestört) */
+/* Netlify Blobs im Arbeitsspeicher. __blobsDown: jeder Zugriff wirft. __blobsWriteDown: Schreiben wirft (true: überall, sonst nur im Store
+   mit diesem Namen, etwa "gym29"). __blobsLatency: jeder Zugriff wartet zufällig bis zu so viele Millisekunden und wird erst dann
+   ausgeführt, bedingtes Schreiben (onlyIfNew, onlyIfMatch) prüft also wie Netlify Blobs zum Zeitpunkt des Schreibens. */
 const BLOBS = `const stores = new Map(); let n = 0;
-const down = w => { if (globalThis.__blobsDown || (w && globalThis.__blobsWriteDown)) throw new Error("Blobs gestört (Test)"); };
+const late = () => { const ms = globalThis.__blobsLatency; return ms ? new Promise(r => setTimeout(r, Math.random() * ms)) : null; };
 export function getStore(opts) {
   const name = typeof opts === "string" ? opts : opts.name; const m = stores.get(name) || new Map(); stores.set(name, m);
+  const wd = () => globalThis.__blobsWriteDown === true || globalThis.__blobsWriteDown === name;
+  const down = w => { if (globalThis.__blobsDown || (w && wd())) throw new Error("Blobs gestört (Test)"); };
   const read = (v, o) => (o && o.type === "json") ? JSON.parse(v.data) : v.data;
   const put = (key, data, o) => { down(true); const cur = m.get(key);
     if (o && o.onlyIfNew && cur !== undefined) return { modified: false };
     if (o && o.onlyIfMatch && (!cur || cur.etag !== o.onlyIfMatch)) return { modified: false };
     const etag = "e" + (++n); m.set(key, { data, etag }); return { modified: true, etag }; };
   return {
-    async get(key, o) { down(false); const v = m.get(key); return v === undefined ? null : read(v, o); },
-    async getWithMetadata(key, o) { down(false); const v = m.get(key); return v === undefined ? null : { data: read(v, o), etag: v.etag, metadata: {} }; },
-    async setJSON(key, value, o) { return put(key, JSON.stringify(value), o); },
-    async set(key, value, o) { return put(key, String(value), o); },
-    async list(o) { down(false); const p = (o && o.prefix) || ""; return { blobs: [...m.keys()].filter(k => k.startsWith(p)).map(key => ({ key, etag: m.get(key).etag })), directories: [] }; },
-    async delete(key) { down(true); m.delete(key); },
+    async get(key, o) { await late(); down(false); const v = m.get(key); return v === undefined ? null : read(v, o); },
+    async getWithMetadata(key, o) { await late(); down(false); const v = m.get(key); return v === undefined ? null : { data: read(v, o), etag: v.etag, metadata: {} }; },
+    async setJSON(key, value, o) { await late(); return put(key, JSON.stringify(value), o); },
+    async set(key, value, o) { await late(); return put(key, String(value), o); },
+    async list(o) { await late(); down(false); const p = (o && o.prefix) || ""; return { blobs: [...m.keys()].filter(k => k.startsWith(p)).map(key => ({ key, etag: m.get(key).etag })), directories: [] }; },
+    async delete(key) { await late(); down(true); m.delete(key); },
   };
 }`;
 const BLOBS_URL = "data:text/javascript," + encodeURIComponent(BLOBS);
@@ -46,6 +52,14 @@ export async function resolve(spec, ctx, next) {
   try { return await next(spec, ctx); }
   catch (e) { if ((spec.startsWith("./") || spec.startsWith("../")) && !/\\.[mc]?[jt]sx?$/.test(spec)) return next(spec + ".ts", ctx); throw e; }
 }`));
+
+/* Vergleiche des Tokens zählen: bearerOk (netlify/functions/lib/gym29.ts) vergleicht mit timingSafeEqual aus node:crypto, genau einmal je
+   Anfrage mit "Bearer <Wert>". Der Zähler läuft über den echten Vergleich, Ergebnisse bleiben gleich. syncBuiltinESMExports reicht den
+   Ersatz an alle Module weiter, die timingSafeEqual importieren. */
+const realCompare = crypto.timingSafeEqual;
+let compares = 0;
+crypto.timingSafeEqual = (a, b) => { compares++; return realCompare(a, b); };
+syncBuiltinESMExports();
 
 const meta = [], mails = [];
 const ok = data => new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -63,6 +77,7 @@ const ROOT = new URL("../", import.meta.url);
 const F = "../netlify/functions/";
 const offers = await import("../src/config/offers.ts");
 const gym29 = await import("../src/lib/gym29.ts");
+const { posChoice } = await import("../src/lib/posOffers.ts");
 const { sourceFrom } = await import("../src/lib/source.ts");
 const { readTariffContract } = await import("../src/lib/tariffContract.ts");
 const { isTestModePath, testModeFor } = await import("../src/lib/testmode.ts");
@@ -167,6 +182,47 @@ test("iPad (/vor-ort): Angebote von GYM 29 über Variable und Namen erkannt, dam
   assert.deepEqual([...gym29.gym29BundleIds(null, "9100")], []);
 });
 
+test("iPad (/vor-ort): die Liste der Seite (posChoice) zeigt GYM 29 nie, weder bei den Tarifen noch im Rückfall", async () => {
+  /* Erfundene IDs, die Tarife über die Variablen wie BUNDLE_ENV. GYM 29 einmal über den Namen, einmal nur über die Variable. */
+  const env = { VITE_BUNDLE_GYM_1M: "9200", VITE_BUNDLE_SKILL_1M: "9900:9901", VITE_BUNDLE_SKILL_12M: "9900:9902" };
+  const START = 1214568070;
+  const pick = (bundles, o = {}) => posChoice(bundles, { bundleEnv: env, gym29Env: "9130", tarifeOn: true, ended: () => false, isBW: () => false, ...o });
+  const names = c => [...c.tariffs.map(t => t.tariff.name), ...c.bundles.map(b => b.name)];
+  const tariffsOk = [bundle(9200, "GYM", [term(9201, { price: 41 })]), bundle(9900, "SKILL", [term(9901, { price: 51 }), term(9902, { price: 47, termValue: 12 })])];
+  const tariffsOff = [bundle(9200, "GYM", [term(9201, { price: 0 })]), bundle(9900, "SKILL", [term(9901, { price: 0 }), term(9902, { price: 0, termValue: 12 })])];
+  const gym29s = [bundle(9100, "GYM 29", [term(9101)]), bundle(9110, " gym 29 ", [term(9111)]), bundle(9130, "Online Angebot", [term(9131)])];
+  const others = [bundle(9500, "Day Pass", [term(9501, { price: 15 })]), bundle(9600, "Zehnerkarte", [term(9601, { price: 120 })])];
+  /* Tarife buchbar: GYM und SKILL, dazu START 39 nur, solange es läuft */
+  let c = pick([...tariffsOk, ...gym29s, ...others]);
+  assert.deepEqual(names(c), ["GYM", "SKILL"]);
+  c = pick([...tariffsOk, ...gym29s, bundle(START, "START 39", [term(START + 10)])]);
+  assert.deepEqual(names(c), ["GYM", "SKILL", "START 39"]);
+  /* Rückfall (kein Tarif buchbar oder Tarifleiter aus): bisherige Liste ohne GYM 29 und ohne die Angebote der Tarifleiter */
+  for (const o of [{}, { tarifeOn: false }]) {
+    c = pick([...tariffsOff, ...gym29s, ...others], o);
+    assert.deepEqual(names(c), ["Day Pass", "Zehnerkarte"], JSON.stringify(o));
+    assert.equal(c.tariffs.length, 0);
+  }
+  c = pick([...tariffsOk, ...gym29s, ...others], { tarifeOn: false });
+  assert.deepEqual(names(c), ["Day Pass", "Zehnerkarte"], "vor dem 1.12.");
+  /* Ohne Variable nur über den Namen, das Angebot mit anderem Namen wäre dann ein gewöhnliches Angebot */
+  c = pick([...tariffsOff, ...gym29s, ...others], { gym29Env: undefined });
+  assert.deepEqual(names(c), ["Online Angebot", "Day Pass", "Zehnerkarte"]);
+  /* Variable mit Term-ID statt Angebots-ID */
+  c = pick([...tariffsOff, ...gym29s, ...others], { gym29Env: "9131" });
+  assert.deepEqual(names(c), ["Day Pass", "Zehnerkarte"]);
+  /* Sonst wie bisher: Starter und Kraftwerk nie, beendete Aktionen nie, Angebote ohne Terms nie, Black Week vorn, dann die feste Reihenfolge */
+  const mixed = [...tariffsOff, bundle(9700, "Zehnerkarte", [term(9701)]), bundle(9710, "SKILL Unlimited", [term(9711)]), bundle(9720, "SKILL Mitgliedschaft", [term(9721)]),
+    bundle(9730, "Starter Paket", [term(9731)]), bundle(9740, "Kraftwerk", [term(9741)]), bundle(9750, "Leer", []), bundle(9760, "Aktion vorbei", [term(9761)]), bundle(9770, "Black Week", [term(9771)]), ...gym29s];
+  c = pick(mixed, { ended: b => b.id === 9760, isBW: b => b.id === 9770 });
+  assert.deepEqual(names(c), ["Black Week", "SKILL Mitgliedschaft", "SKILL Unlimited", "Zehnerkarte"]);
+  /* Die Seite baut ihre Liste nur über posChoice, mit der Variable von GYM 29 (src/lib/gym29Env.ts) */
+  const page = await readFile(new URL("src/pages/VorOrt.tsx", ROOT), "utf8");
+  assert.match(page, /import \{ posChoice \} from "@\/lib\/posOffers";/);
+  assert.match(page, /posChoice\(bundles, \{[^}]*gym29Env: GYM29_ENV[^}]*\}\)/);
+  assert.doesNotMatch(page, /bundles\.filter\(/, "keine eigene Auswahl neben posChoice");
+});
+
 test("Freie Plätze aus der Antwort: Zahl von 0 bis 500, sonst Zähler aus", () => {
   const P = offers.GYM29.places;
   assert.equal(P, 500);
@@ -199,7 +255,10 @@ test("Zugang rein: Token mindestens 32 Zeichen, nur Authorization Bearer mit gen
   assert.equal(srv.tokenReady(undefined), false); assert.equal(srv.tokenReady(12345678901234567890123456789012), false);
   assert.equal(srv.bearerOk("Bearer " + TOKEN, TOKEN), true);
   assert.equal(srv.bearerOk("Bearer   " + TOKEN, TOKEN), true);
-  for (const h of ["", null, undefined, TOKEN, "Bearer", "Bearer " + TOKEN + "x", "Bearer " + TOKEN.slice(1), "Basic " + TOKEN, "Bearer " + TOKEN + " extra", "bearer " + TOKEN])
+  /* Auch kein Anfang des Tokens: ein Zeichen kürzer, die ersten 32 Zeichen, nur das erste Zeichen */
+  assert.ok(TOKEN.length > 33, "Token im Test länger als 32 Zeichen, damit die ersten 32 ein echter Anfang sind");
+  for (const h of ["", null, undefined, TOKEN, "Bearer", "Bearer " + TOKEN + "x", "Bearer " + TOKEN.slice(1), "Bearer " + TOKEN.slice(0, -1), "Bearer " + TOKEN.slice(0, 32),
+    "Bearer " + TOKEN.slice(0, 1), "Basic " + TOKEN, "Bearer " + TOKEN + " extra", "bearer " + TOKEN])
     assert.equal(srv.bearerOk(h, TOKEN), false, String(h));
   assert.equal(srv.bearerOk("Bearer kurz", "kurz"), false, "ohne eingerichteten Token nie");
   assert.equal(srv.bearerOk("Bearer " + "x".repeat(31), "x".repeat(31)), false);
@@ -239,6 +298,8 @@ test("Zähler POST: ohne Variable 503, ohne oder mit falschem Token 401, nur JSO
   let r = await report29({ mitglieder: 1 }, { auth: "", ip });
   assert.equal(r.status, 401, "ohne Token"); assert.deepEqual(await r.json(), { error: "Nicht angemeldet" });
   assert.equal((await report29({ mitglieder: 1 }, { auth: "Bearer falsch-falsch-falsch-falsch-falsch-00", ip })).status, 401, "falscher Token");
+  r = await report29({ mitglieder: 1 }, { auth: "Bearer " + TOKEN.slice(0, 32), ip });
+  assert.equal(r.status, 401, "Anfang des Tokens (32 Zeichen)"); assert.deepEqual(await r.json(), { error: "Nicht angemeldet" });
   assert.equal((await report29({ mitglieder: 1 }, { type: "text/plain", ip })).status, 415);
   assert.equal((await report29({ mitglieder: 1 }, { type: "application/x-www-form-urlencoded", ip })).status, 415);
   assert.equal((await report29({ mitglieder: 1 }, { type: "", ip })).status, 415);
@@ -283,15 +344,19 @@ test("Zähler: Wert älter als 8 Tage oder unlesbar schaltet den Zähler aus", a
   assert.deepEqual(await (await read29()).json(), { frei: null });
 });
 
-test("Bremse: 10 Fehlversuche je Anschluss und Stunde, danach 429 auch mit richtigem Token, ein richtiger Token belegt keinen Platz", async () => {
+test("Bremse: 10 Fehlversuche je Anschluss und Stunde, danach 429 ohne Vergleich auch mit richtigem Token, ein richtiger Token belegt keinen Platz", async () => {
   process.env.SKILLTOOL2_API_TOKEN = TOKEN;
   const ip = nextIp(), other = nextIp();
+  let c0 = compares;
   for (let i = 1; i <= 9; i++) assert.equal((await report29({ mitglieder: 1 }, { auth: "Bearer falsch-" + i, ip })).status, 401, "Fehlversuch " + i);
+  assert.equal(compares - c0, 9, "jeder Fehlversuch mit Platz wird verglichen");
   for (let i = 0; i < 5; i++) assert.equal((await report29({ mitglieder: 2 }, { ip })).status, 200, "richtiger Token zählt nicht mit");
   assert.equal((await report29({ mitglieder: 1 }, { auth: "", ip })).status, 401, "Fehlversuch 10, auch ohne Token");
+  c0 = compares;
   assert.equal((await report29({ mitglieder: 1 }, { auth: "Bearer falsch-11", ip })).status, 429, "Fehlversuch 11");
   const blocked = await report29({ mitglieder: 3 }, { ip });
   assert.equal(blocked.status, 429, "gesperrt auch mit richtigem Token, ohne zu verraten, dass er stimmt");
+  assert.equal(compares, c0, "an der Grenze wird nicht mehr verglichen, weder der falsche noch der richtige Token");
   assert.equal(JSON.stringify(await blocked.json()).includes("ok"), false);
   assert.equal((await blobs.getStore({ name: "gym29" }).get("plaetze", { type: "json" })).mitglieder, 2, "gesperrte Meldung nicht gespeichert");
   assert.equal((await report29({ mitglieder: 4 }, { ip: other })).status, 200, "anderer Anschluss nicht betroffen");
@@ -304,17 +369,70 @@ test("Bremse: 10 Fehlversuche je Anschluss und Stunde, danach 429 auch mit richt
   assert.ok(keys.every(k => !k.includes("203.0.113")), "IP nur gehasht");
 });
 
-test("Zähler POST bei gestörtem Speicher: 503, nichts halb gespeichert", async () => {
+test("Bremse bei gleichzeitigen Anfragen: je Anschluss höchstens 10 falsche Token verglichen, ein richtiger Token nur mit freiem Platz", async () => {
   process.env.SKILLTOOL2_API_TOKEN = TOKEN;
+  const right = "Bearer " + TOKEN;
+  /* Speicher mit Wartezeit: gleichzeitige Anfragen lesen denselben Stand und schreiben bedingt, wie Netlify Blobs */
+  globalThis.__blobsLatency = 15;
+  try {
+    /* Welle aus 30 falschen und einem richtigen Token vom selben Anschluss, der richtige vorn, in der Mitte und hinten */
+    for (const pos of [0, 15, 30]) {
+      const ip = nextIp();
+      const before = (await blobs.getStore({ name: "gym29" }).get("plaetze", { type: "json" }))?.mitglieder;
+      const auths = Array.from({ length: 30 }, (_, i) => `Bearer falsch-${pos}-${i}-` + "x".repeat(32));
+      auths.splice(pos, 0, right);
+      const c0 = compares;
+      const res = await Promise.all(auths.map((auth, i) => report29({ mitglieder: 700 + i }, { auth, ip }).then(r => ({ auth, i, status: r.status }))));
+      const checked = compares - c0;
+      const wrong = res.filter(r => r.auth !== right), mine = res.find(r => r.auth === right);
+      const n401 = wrong.filter(r => r.status === 401).length, n200 = mine.status === 200 ? 1 : 0;
+      assert.ok(wrong.every(r => [401, 429, 503].includes(r.status)), "falsche Token: " + wrong.map(r => r.status).join(","));
+      assert.ok([200, 429, 503].includes(mine.status), "richtiger Token: " + mine.status);
+      assert.ok(n401 <= 10, `höchstens 10 Fehlversuche verglichen und beantwortet, 401: ${n401} (Position ${pos})`);
+      assert.ok(checked <= 11, `höchstens 10 falsche und der richtige Token verglichen, verglichen: ${checked} (Position ${pos})`);
+      assert.equal(checked, n401 + n200, "verglichen wird nur mit Platz in der Bremse, jeder Vergleich endet mit 401 oder 200");
+      const after = (await blobs.getStore({ name: "gym29" }).get("plaetze", { type: "json" }))?.mitglieder;
+      assert.equal(after, n200 ? 700 + mine.i : before, "gespeichert nur die Meldung mit richtigem Token und Platz");
+      /* Danach nacheinander: zusammen mit der Welle höchstens 10 Fehlversuche, dann 429 ohne Vergleich, auch mit richtigem Token */
+      let more = 0, status = 401;
+      for (let k = 0; k < 12 && status === 401; k++) { status = (await report29({ mitglieder: 1 }, { auth: `Bearer danach-${k}-` + "y".repeat(32), ip })).status; if (status === 401) more++; }
+      assert.equal(status, 429, "Grenze erreicht");
+      assert.ok(n401 + more <= 10, `in der Stunde höchstens 10 Fehlversuche, ${n401} + ${more}`);
+      const c1 = compares;
+      assert.equal((await report29({ mitglieder: 2 }, { auth: right, ip })).status, 429, "richtiger Token an der Grenze");
+      assert.equal(compares, c1, "an der Grenze kein Vergleich");
+    }
+  } finally { globalThis.__blobsLatency = 0; }
+  /* Mehrere richtige Meldungen gleichzeitig füllen die Bremse nicht: jede gibt ihren Platz wieder frei */
+  globalThis.__blobsLatency = 5;
+  try {
+    const ip = nextIp();
+    const res = await Promise.all(Array.from({ length: 5 }, (_, i) => report29({ mitglieder: 20 + i }, { ip })));
+    assert.deepEqual(res.map(r => r.status), [200, 200, 200, 200, 200]);
+    for (let i = 1; i <= 10; i++) assert.equal((await report29({ mitglieder: 1 }, { auth: "Bearer falsch-" + i, ip })).status, 401, "danach alle 10 Fehlversuche frei, " + i);
+  } finally { globalThis.__blobsLatency = 0; }
+});
+
+test("Zähler POST bei gestörtem Speicher: 503, ohne Platz in der Bremse kein Vergleich, nichts halb gespeichert", async () => {
+  process.env.SKILLTOOL2_API_TOKEN = TOKEN;
+  const c0 = compares;
   globalThis.__blobsDown = true;
   try {
     assert.equal((await report29({ mitglieder: 5 }, { ip: nextIp() })).status, 503, "richtiger Token, Bremse nicht lesbar");
     assert.equal((await report29({ mitglieder: 5 }, { auth: "Bearer falsch", ip: nextIp() })).status, 503, "falscher Token, Bremse nicht lesbar");
   } finally { globalThis.__blobsDown = false; }
+  globalThis.__blobsWriteDown = "ratelimit";
+  try {
+    assert.equal((await report29({ mitglieder: 5 }, { ip: nextIp() })).status, 503, "richtiger Token, Bremse nicht schreibbar");
+    assert.equal((await report29({ mitglieder: 5 }, { auth: "Bearer falsch", ip: nextIp() })).status, 503, "falscher Token, Bremse nicht schreibbar");
+  } finally { globalThis.__blobsWriteDown = false; }
+  assert.equal(compares, c0, "Speicher gestört: kein Vergleich");
   const before = (await blobs.getStore({ name: "gym29" }).get("plaetze", { type: "json" }))?.mitglieder;
-  globalThis.__blobsWriteDown = true;
+  /* Nur das Speichern der Zahl gestört: Bremse und Vergleich laufen, die Meldung bekommt 503 und ändert nichts */
+  globalThis.__blobsWriteDown = "gym29";
   try { assert.equal((await report29({ mitglieder: 77 }, { ip: nextIp() })).status, 503, "Speichern gestört"); }
   finally { globalThis.__blobsWriteDown = false; }
+  assert.equal(compares, c0 + 1);
   assert.equal((await blobs.getStore({ name: "gym29" }).get("plaetze", { type: "json" }))?.mitglieder, before);
   delete process.env.SKILLTOOL2_API_TOKEN;
 });
@@ -529,8 +647,14 @@ test("Quelle: meta, google und chatgpt mit utm_source, utm_medium und utm_campai
 });
 
 /* ---------- Dankeseite, Testmodus, Weiterleitung ---------- */
-test("Dankeseite /gym29/danke: nur ein Abschluss von GYM 29 zählt, Messung nur mit Preis, außerhalb des Testmodus und mit Vertragsnummer", () => {
-  const only = name => (offers.isGym29Name(name) ? offers.GYM29 : null);
+test("Dankeseite /gym29/danke: nur ein Abschluss von GYM 29 zählt, Messung nur mit Preis, außerhalb des Testmodus und mit Vertragsnummer", async () => {
+  /* Dieselbe Regel wie die Seite (onlyGym29 aus src/config/offers.ts), die Seite gibt genau sie an readTariffContract */
+  const only = offers.onlyGym29;
+  const page = await readFile(new URL("src/pages/Gym29Danke.tsx", ROOT), "utf8");
+  assert.match(page, /import \{[^}]*\bonlyGym29\b[^}]*\} from "@\/config\/offers";/);
+  assert.match(page, /readTariffContract\([^;]*,\s*onlyGym29\)/);
+  assert.equal(only("GYM 29"), offers.GYM29); assert.equal(only(" gym 29 "), offers.GYM29);
+  for (const n of ["GYM", "SKILL", "PERFORMANCE", "GYM29", "", null, undefined, 29]) assert.equal(only(n), null, String(n));
   const s = { offer: "GYM 29", cid: "C-2901", price: 31.5, t: "schluessel0000000000000000", name: "Mara", start: "2026-12-16", months: 1 };
   let c = readTariffContract(s, "", "GYM 29", false, only);
   assert.deepEqual([c.tariff, c.cid, c.price, c.months, c.t, c.test, c.measure], ["GYM 29", "C-2901", 31.5, 1, s.t, false, true]);

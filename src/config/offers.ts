@@ -154,6 +154,9 @@ export const GYM29: Gym29Offer = {
 };
 /** Name des Angebots GYM 29 (Angebotsname aus dem Browser, Groß und klein egal, Leerzeichen am Rand egal)? */
 export const isGym29Name = (name: unknown): boolean => typeof name === "string" && sameName(name)(GYM29);
+/** Welcher Abschluss auf /gym29/danke zählt (known in readTariffContract, src/lib/tariffContract.ts): nur GYM 29, kein anderer Tarif (B-D6).
+ *  Die Seite (src/pages/Gym29Danke.tsx) und npm run test:gym29 nutzen genau diese Regel. */
+export const onlyGym29 = (name: unknown): Gym29Offer | null => (isGym29Name(name) ? GYM29 : null);
 
 /** Texte rund um Laufzeit und Gebühr, gleich auf Karten, Formular und Zusammenfassung. Die Texte zum geschenkten Monat und zur
  *  Aufnahmegebühr nur zeigen, wenn Magicline es bestätigt (ResolvedTerm.freeFirstMonth, ResolvedTerm.fee === 0 in src/lib/tariffs.ts). */

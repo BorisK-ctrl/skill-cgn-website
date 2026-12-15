@@ -8,7 +8,8 @@
  * ?vorschau=1 im Testmodus (B-D3).
  * Aufbau (B3): Kopf mit Logo und "Köln Innenstadt", kein Menü. Hero mit Studiofoto, Preis, Zähler und Knopf, am Handy (390 x 844) alles über
  * y 650, darunter liegt der Cookie-Banner. Alles drin, zwei Fotos, Dein Start, drei Bewertungen, Formular (src/components/StartCheckout.tsx,
- * nur SEPA, Testmodus wie die Tarife), Standort, FAQ, Footer nur mit Impressum, Datenschutz, AGB, Vertrag kündigen und Cookie-Einstellungen.
+ * nur SEPA, Testmodus wie die Tarife), Standort, FAQ, Footer nur mit Impressum, Datenschutz, AGB, Vertrag kündigen und Cookie-Einstellungen
+ * (src/components/Gym29Footer.tsx, derselbe auf /gym29/danke).
  * Feste Leiste unten (nur Handy): weg, solange der erste Knopf oder das Formular im Bild ist, der Cookie-Banner offen ist
  * (src/lib/cookieBanner.ts) oder ein Eingabefeld den Fokus hat. Die Seite hat unten Platz für die Leiste samt Safe Area, damit sie nie
  * Footer-Links oder Formularfelder verdeckt.
@@ -18,14 +19,15 @@
  * checkout_started beim Absenden von Schritt 1 (StartCheckout). Im Testmodus und auf dem Studio-Gerät nichts.
  * Bewegung: Die Leiste gleitet nur ohne prefers-reduced-motion, das Springen zum Formular ist dann ohne Animation.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowDown, ArrowRight, Check, ChevronDown, MapPin, Minus } from "lucide-react";
 import StartCheckout from "@/components/StartCheckout";
+import Gym29Footer from "@/components/Gym29Footer";
 import { OPENING_HOURS } from "@/components/Footer";
 import { GYM_IMAGES } from "@/components/GymGallery";
 import { usePageMeta } from "@/lib/meta";
-import { afterConsent, openCookieSettings, track } from "@/lib/pixel";
+import { afterConsent, track } from "@/lib/pixel";
 import { useGym29, useGym29Places } from "@/lib/useGym29";
 import { closingNote, euroText, laterHint, priceLine, summaryRows, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
 import { REVIEWS, GOOGLE_RATING_TEXT, GOOGLE_REVIEWS_URL } from "@/lib/reviews";
@@ -48,10 +50,9 @@ const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-m
 /** Kleingedrucktes unter dem ersten Knopf (B1), Preis aus dem rate-bundle */
 const finePrint = (rt: ResolvedTerm) => `Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${euroText(rt.price)} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.`;
 
-/** FAQ (B3 Punkt 9, Antworten nach B-D5): Sätze aus B1, Inhalt aus GYM29, Widerruf wie auf den Tarifkarten und /mitgliedschaft/danke.
- *  "Keine Aufnahmegebühr" nur bei flatFees 0, sonst die Gebühr aus den Daten. Ohne Link, die AGB stehen im Footer (B3: Links auf die übrige
- *  Website nur dort). */
-function faqs(rt: ResolvedTerm): { q: string; a: string }[] {
+/** FAQ (B3 Punkt 9, Antworten nach B-D5): Sätze aus B1, Inhalt aus GYM29, Widerruf wie auf den Tarifkarten und /mitgliedschaft/danke, mit
+ *  Link auf /agb (B-D5). "Keine Aufnahmegebühr" nur bei flatFees 0, sonst die Gebühr aus den Daten. */
+function faqs(rt: ResolvedTerm): { q: string; a: ReactNode }[] {
   const price = euroText(rt.price);
   return [
     { q: "Was kostet es?", a: `${price} im Monat. Preis inklusive Mehrwertsteuer. ${rt.fee === 0 ? "Keine Aufnahmegebühr." : `Aufnahmegebühr ${euroText(rt.fee)}.`}` },
@@ -59,7 +60,7 @@ function faqs(rt: ResolvedTerm): { q: string; a: string }[] {
     { q: "Was ist drin?", a: GYM29.items.join(" ") },
     { q: "Was ist nicht drin?", a: GYM29.notIncluded },
     { q: "Wer kann buchen?", a: `Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Gilt für die ersten ${GYM29.places} Mitglieder.` },
-    { q: "Widerruf", a: "14 Tage Widerruf beim Onlineabschluss, mehr dazu in den AGB." },
+    { q: "Widerruf", a: <>14 Tage Widerruf beim Onlineabschluss, mehr dazu in den <Link to="/agb" className="text-[#FBFF00] underline underline-offset-2 hover:text-white">AGB</Link>.</> },
   ];
 }
 
@@ -293,18 +294,7 @@ export default function Gym29() {
         </section>
       )}
 
-      <footer className="bg-black">
-        <div className="mx-auto flex max-w-[1480px] flex-col gap-4 px-5 py-8 text-[11px] text-white/55 md:flex-row md:items-center md:justify-between md:px-10">
-          <span className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-[#FBFF00]" aria-hidden="true" /> SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</span>
-          <nav aria-label="Rechtliches" className="campaign-mono flex flex-wrap gap-x-5 gap-y-3 uppercase tracking-[0.16em]">
-            <Link to="/impressum" className="py-1 hover:text-white">Impressum</Link>
-            <Link to="/datenschutz" className="py-1 hover:text-white">Datenschutz</Link>
-            <Link to="/agb" className="py-1 hover:text-white">AGB</Link>
-            <Link to="/kuendigung" className="py-1 hover:text-white">Vertrag kündigen</Link>
-            <button type="button" onClick={openCookieSettings} className="py-1 uppercase hover:text-white">Cookie-Einstellungen</button>
-          </nav>
-        </div>
-      </footer>
+      <Gym29Footer />
 
       {/* 10. Feste Leiste, nur Handy: Preis und Knopf, mit Safe Area */}
       <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>

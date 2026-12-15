@@ -14,7 +14,8 @@ import { useBlackMonthActive } from "@/lib/blackmonth";
 const Own = ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense>;
 
 /* Wie in manus-src/client/src/App.tsx: auf /start39 ohne Navbar, Footer und Mobile-Leiste. Ebenso GYM 29 (/gym29 und /gym29/danke, Auftrag vom
-   15.12.2026, B-D5): ohne Menü, WhatsApp-Knopf und Mobile-Leiste, der Cookie-Banner bleibt.
+   15.12.2026, B-D5): ohne Menü, WhatsApp-Knopf und Mobile-Leiste, der Cookie-Banner bleibt. Beide Seiten haben einen eigenen Fuß mit den
+   Rechtstexten und den Cookie-Einstellungen (src/components/Gym29Footer.tsx).
    Black-Month-Banner auf allen Seiten mit Navbar (bis 30.11.2026); er sitzt unter der festen Navbar und ersetzt so lange das pt-20 der Seite. */
 export default function Layout() {
   const pathname = useLocation().pathname.replace(/\/+$/, "") || "/";

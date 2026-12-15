@@ -6,6 +6,7 @@
  * Dankeseite der Tarife GYM und SKILL (src/pages/MitgliedschaftDanke.tsx): gleiche Buchung, aber als Scan-Termin (title,
  * expectTitle) und mit eigener Liste (expect). Ohne diese Props alles wie bisher.
  * noTrack (Dankeseite im Testmodus): der Knopf zur App misst nichts.
+ * bring={false} (nur /gym29/danke, src/pages/Gym29Danke.tsx): ohne den Block Mitbringen, die Seite sagt das selbst in einem Satz (B-D6).
  */
 import { useState, type ReactNode } from "react";
 import { CalendarCheck, MessageCircle, ScanLine, Watch, ClipboardList, Dumbbell, Shirt, Footprints, ExternalLink, Smartphone, ArrowRight } from "lucide-react";
@@ -26,7 +27,7 @@ const EXPECT: readonly ExpectItem[] = [
 /** booking: anderes Buchungs-Widget statt OnboardingBooking (offene Seite /onboarding ohne persönlichen Link), bekommt den letzten Rückfall
  *  (Google-Terminplan oder WhatsApp) und onBooked */
 /** title: zweite Zeile der Überschrift, Standard "Onboarding-Termin.". expectTitle und expect: Überschrift und Liste "Das erwartet dich". */
-export default function OnboardingNext({ waText, checkoutToken, contractId, token, booking, title = "Onboarding-Termin.", expectTitle = "Das erwartet dich beim Onboarding", expect = EXPECT, noTrack = false }: { waText: string; checkoutToken?: string; contractId?: string; token?: string; booking?: (fallback: ReactNode, onBooked: (b: boolean) => void) => ReactNode; title?: string; expectTitle?: string; expect?: readonly ExpectItem[]; noTrack?: boolean }) {
+export default function OnboardingNext({ waText, checkoutToken, contractId, token, booking, title = "Onboarding-Termin.", expectTitle = "Das erwartet dich beim Onboarding", expect = EXPECT, noTrack = false, bring = true }: { waText: string; checkoutToken?: string; contractId?: string; token?: string; booking?: (fallback: ReactNode, onBooked: (b: boolean) => void) => ReactNode; title?: string; expectTitle?: string; expect?: readonly ExpectItem[]; noTrack?: boolean; bring?: boolean }) {
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const [booked, setBooked] = useState(false);
   const embed = ONBOARDING_BOOKING_URL ? ONBOARDING_BOOKING_URL + (ONBOARDING_BOOKING_URL.includes("?") ? "&" : "?") + "gv=true" : "";
@@ -66,12 +67,14 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
         ))}
       </ol>
 
-      <p className={`${kicker} mt-10`}>Mitbringen</p>
-      <ul className="mt-3 flex flex-wrap gap-2">
-        <li className="flex items-center gap-2 border border-white/25 px-3 py-2 text-sm font-bold"><Shirt className="h-4 w-4 text-[#FBFF00]" /> Sportklamotten</li>
-        <li className="flex items-center gap-2 border border-white/25 px-3 py-2 text-sm font-bold"><Footprints className="h-4 w-4 text-[#FBFF00]" /> Saubere Sportschuhe</li>
-      </ul>
-      <p className="mt-3 text-sm text-white/60">Handtuch, Getränke und Dusche haben wir für dich.</p>
+      {bring && <>
+        <p className={`${kicker} mt-10`}>Mitbringen</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          <li className="flex items-center gap-2 border border-white/25 px-3 py-2 text-sm font-bold"><Shirt className="h-4 w-4 text-[#FBFF00]" /> Sportklamotten</li>
+          <li className="flex items-center gap-2 border border-white/25 px-3 py-2 text-sm font-bold"><Footprints className="h-4 w-4 text-[#FBFF00]" /> Saubere Sportschuhe</li>
+        </ul>
+        <p className="mt-3 text-sm text-white/60">Handtuch, Getränke und Dusche haben wir für dich.</p>
+      </>}
 
       {/* Letzter Schritt: Technogym App (Boris, 19.11.2026) */}
       <div className="mt-10 border-2 border-[#FBFF00] bg-[#1a2224] p-5">

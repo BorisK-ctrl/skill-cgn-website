@@ -1,12 +1,14 @@
 /*
  * /gym29/danke: Dankeseite nach dem Abschluss von GYM 29 (Auftrag Boris vom 15.12.2026, B5, B-D6 und B-D8). Noindex, ohne Navbar und Footer
- * der Website (src/components/Layout.tsx), nicht verlinkt.
+ * der Website (src/components/Layout.tsx), nicht verlinkt. Unten derselbe Fuß wie auf /gym29 (src/components/Gym29Footer.tsx): Impressum,
+ * Datenschutz, AGB, Vertrag kündigen und Cookie-Einstellungen, damit der Widerruf hier so leicht ist wie die Zustimmung.
  * Daten wie auf /mitgliedschaft/danke (src/pages/MitgliedschaftDanke.tsx): sessionStorage "skill-contract" aus src/components/StartCheckout.tsx
  * und die Vertragsnummer über linkValue("vertrag") (src/lib/urlSecrets.ts), Regeln rein in src/lib/tariffContract.ts. Hier zählt nur ein
- * Abschluss von GYM 29 (isGym29Name), kein anderer Tarif. Ohne eigenen Abschluss wie dort derselbe Satz, aber ohne Vertragsdaten.
+ * Abschluss von GYM 29 (onlyGym29 in src/config/offers.ts), kein anderer Tarif. Ohne eigenen Abschluss wie dort derselbe Satz, aber ohne
+ * Vertragsdaten.
  * Inhalt: "Du bist drin.", Vertrag angelegt und Bestätigung per Mail, direkt darunter die Buchung für Körperscan und Trainingsplan
- * (src/components/OnboardingNext.tsx als Scan-Termin wie auf /mitgliedschaft/danke), dann Adresse, Öffnungszeiten und was mitbringen. Kein
- * Link zum Probetraining und kein Satz zu Kursen.
+ * (src/components/OnboardingNext.tsx als Scan-Termin wie auf /mitgliedschaft/danke, ohne dessen Block Mitbringen), dann Adresse,
+ * Öffnungszeiten und was mitbringen in einem Satz. Kein Link zum Probetraining und kein Satz zu Kursen.
  * Messung am echten Erfolgspunkt, nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite, je Vertrag einmal: Meta Purchase (value =
  * Monatsbeitrag aus dem rate-bundle, beim Abschluss gespeichert, EUR, content_name "GYM 29"), Google Ads "Kauf" (src/lib/gads.ts) und OpenAI
  * subscription_created (plan_enrollment, Betrag in Cent, src/lib/oaiq.ts). Kennung jeweils purchaseId aus dem Checkout-Schlüssel
@@ -17,6 +19,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Check, MapPin } from "lucide-react";
 import OnboardingNext from "@/components/OnboardingNext";
+import Gym29Footer from "@/components/Gym29Footer";
 import { OPENING_HOURS } from "@/components/Footer";
 import { SCAN_EXPECT, scanWhatsAppText } from "@/pages/MitgliedschaftDanke";
 import { usePageMeta } from "@/lib/meta";
@@ -28,12 +31,10 @@ import { testModeActive, TEST_LABEL } from "@/lib/testmode";
 import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
 import { readTariffContract, type TariffContract } from "@/lib/tariffContract";
-import { GYM29, isGym29Name } from "@/config/offers";
+import { GYM29, onlyGym29 } from "@/config/offers";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const bis = (s: string) => s.replace(/\s*–\s*/g, " bis ");
-/** Nur GYM 29 zählt hier (src/lib/tariffContract.ts, known) */
-const onlyGym29 = (name: unknown) => (isGym29Name(name) ? GYM29 : null);
 
 function TestBooking() {
   return <div className="mt-6 border-2 border-dashed border-[#FBFF00] bg-[#1a2224] p-5"><p className="text-sm leading-relaxed text-white/80">{TEST_LABEL}. Hier steht sonst die Terminbuchung.</p></div>;
@@ -90,7 +91,7 @@ export default function Gym29Danke() {
         <p className="mt-5 text-lg leading-relaxed text-white/80">Dein Vertrag ist angelegt. Die Bestätigung kommt per Mail.</p>
         <p className="campaign-mono mt-2 min-h-[1rem] text-[10px] uppercase tracking-[0.16em] text-white/55">{c?.cid ? `Vertragsnummer ${c.cid}` : ""}</p>
 
-        <OnboardingNext checkoutToken={c?.t} contractId={c?.cid || undefined} waText={waText} title="Scan-Termin." expectTitle="Das erwartet dich beim Scan-Termin" expect={SCAN_EXPECT} booking={booking} noTrack={c === undefined || c.test} />
+        <OnboardingNext checkoutToken={c?.t} contractId={c?.cid || undefined} waText={waText} title="Scan-Termin." expectTitle="Das erwartet dich beim Scan-Termin" expect={SCAN_EXPECT} booking={booking} noTrack={c === undefined || c.test} bring={false} />
 
         <div className="mt-12 border-t border-white/10 pt-8">
           <p className={kicker}>So findest du uns</p>
@@ -101,6 +102,8 @@ export default function Gym29Danke() {
           <p className="mt-6 text-base font-bold text-white">Bring Sportsachen und saubere Sportschuhe mit.</p>
         </div>
       </section>
+
+      <Gym29Footer className="border-t border-white/10" />
     </main>
   );
 }
