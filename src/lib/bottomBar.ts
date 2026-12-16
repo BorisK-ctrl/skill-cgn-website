@@ -8,22 +8,48 @@
    (bottom, 0 bei den festen Leisten, 1rem beim Kaufknopf auf /shop) zählt mit. Eine ausgeblendete Leiste (md:hidden, lg:hidden) ist 0 hoch
    und zählt nicht. Eine weggeschobene Leiste (translate-y-full, invisible) zählt mit ihrer Höhe, dann ist der Platz größer als nötig. Ohne
    Leiste bleibt der Platz für den Fokusrahmen, so steht der Rahmen auch am unteren Bildschirmrand ganz im Bild. Bis das Skript läuft, gilt
-   der Wert in index.css. */
+   der Wert in index.css.
+   Wächst eine Leiste, während der Fokus schon steht, scrollt der Browser nicht von selbst. Beispiel: Auf /shop bekommt der Kaufknopf nach
+   der Auswahl einer Karte per Leertaste unter 414 px Breite eine zweite Zeile und wird 20 px höher. Dann rückt keepFocus das fokussierte
+   Element wieder über die Leiste, nur bei Fokus per Tastatur (:focus-visible), nie nach Tippen oder Klicken. */
 import { useCallback, useRef } from "react";
+import { scrollMotion } from "@/lib/motion";
 
 /** Fokusrahmen 3 px mit 3 px Abstand (:focus-visible in src/styles/index.css), dazu 8 px Luft. Derselbe Wert steht als Ersatz in index.css. */
 const FOCUS_ROOM = 14;
 const bars = new Set<HTMLElement>();
 let observer: ResizeObserver | null = null;
+/** Zuletzt gemessene Höhe samt Abstand, daran sieht update(), ob eine Leiste gewachsen ist. */
+let last = 0;
+let frame = 0;
 
 /** Abstand der Leiste zum unteren Rand des Bildschirms (bottom), 0 bei bottom-0. */
 const gap = (b: HTMLElement) => parseFloat(getComputedStyle(b).bottom) || 0;
 
+/** Fokus per Tastatur. Browser ohne :focus-visible werfen hier einen Fehler, dann gilt nein und die Seite scrollt nie von selbst. */
+const keyboardFocus = (el: Element) => { try { return el.matches(":focus-visible"); } catch { return false; } };
+
+/** Nach dem Wachsen einer Leiste, im nächsten Bild (Umbruch und neue Höhe stehen dann fest): Liegt das fokussierte Element jetzt ganz oder
+    teilweise im Platz der Leisten, scrollt die Seite es knapp darüber. block "nearest" nutzt dabei das neue scroll-padding-bottom. Ein
+    Element in einer Leiste selbst bleibt, wo es ist, ebenso eines, das ganz außerhalb des Bildschirms liegt. */
+function keepFocus() {
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !keyboardFocus(el) || [...bars].some(b => b.contains(el))) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < innerHeight && r.bottom > innerHeight - last - FOCUS_ROOM) el.scrollIntoView({ block: "nearest", behavior: scrollMotion() });
+  });
+}
+
 function update() {
   const root = document.documentElement;
-  if (!bars.size) { root.style.removeProperty("--bottom-bar"); return; }
+  if (!bars.size) { root.style.removeProperty("--bottom-bar"); last = 0; return; }
   const h = Math.max(0, ...[...bars].map(b => b.offsetHeight && b.offsetHeight + gap(b)));
   root.style.setProperty("--bottom-bar", `${h + FOCUS_ROOM}px`);
+  const grew = h > last;
+  last = h;
+  if (grew) keepFocus();
 }
 
 /** ref für eine Leiste unten. Zeigt die Seite die Leiste nicht mehr, nimmt React den ref zurück und die Leiste zählt nicht mehr. */

@@ -20,7 +20,8 @@
   /* Leisten unten (MobileContactBar, /gym29, /scan, Cookie-Banner, Kaufknopf auf /shop): Was den Fokus bekommt, scrollt der Browser ganz
      über die Leiste statt darunter (Tab am Handy, Rechner mit 200 % Zoom). --bottom-bar ist die Höhe der höchsten eingeblendeten Leiste
      (auch eine weggeschobene zählt) samt Abstand zur Home-Leiste am iPhone und zum unteren Rand, plus 14 px für den Fokusrahmen, gemessen in
-     src/lib/bottomBar.ts. Ohne Leiste bleiben die 14 px für den Rahmen am unteren Bildschirmrand. */
+     src/lib/bottomBar.ts. Ohne Leiste bleiben die 14 px für den Rahmen am unteren Bildschirmrand. Grenze: Was höher ist als der freie
+     Bereich zwischen Navbar und Leiste (Karten auf /shop am Handy quer oder bei 200 % Zoom), steht nur zum Teil im Bild (DESIGN.md, Knöpfe). */
   html { scroll-behavior: smooth; scroll-padding-top: 5rem; scroll-padding-bottom: var(--bottom-bar, 14px); }
   /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
   html:has([data-no-fixed-header]) { scroll-padding-top: 0; }

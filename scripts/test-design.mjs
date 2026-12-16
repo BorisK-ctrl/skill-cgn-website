@@ -329,12 +329,46 @@ test("Platzhalter: nur die Regeln in src/styles/index.css (Weiß 55 %), keine Kl
 });
 
 test("Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), damit der Fokus nicht dahinter landet", async () => {
-  /* Leiste unten: ein Element mit der Klasse fixed oder sticky und einer Klasse bottom-… (bottom-0, bottom-4, bottom-[…]). Die Klassen stehen
-     als Text direkt am Element (className="…" oder className={`…${…}`}), sonst kann der Test den ref nicht zuordnen. Der ref ist ein Name,
-     der in einer umgebenden Komponente direkt als const <Name> = useBottomBar() steht, importiert aus @/lib/bottomBar. Dazu data-mobile-bar,
-     data-cookie-banner oder data-buy-bar für index.css. Über den Syntaxbaum, Kommentare zählen also nicht. */
-  const BAR = s => /(^|\s)(fixed|sticky)(\s|$)/.test(s) && /(^|\s)bottom-\S/.test(s);
-  const bars = [], missing = [], loose = [];
+  /* Leiste unten: ein Element mit der Klasse fixed oder sticky und einer Klasse bottom-… (bottom-0, bottom-4, bottom-[…]), auch mit Präfix
+     (md:fixed, max-lg:bottom-0), oder mit style={{ position: "fixed" oder "sticky", bottom: … }}. Die Klassen zählen überall im Ausdruck von
+     className (Text, Vorlage, cn(…), Liste, Bedingung). Der ref ist ein Name, der in einer umgebenden Komponente direkt als
+     const <Name> = useBottomBar() steht, importiert aus @/lib/bottomBar. Dazu data-mobile-bar, data-cookie-banner oder data-buy-bar für
+     index.css. Über den Syntaxbaum, Kommentare zählen also nicht. */
+  const BAR = s => /(^|\s)(\S+:)?(fixed|sticky)(?=\s|$)/.test(s) && /(^|\s)(\S+:)?bottom-\S/.test(s);
+  const has = (s, cls) => s.split(/\s+/).includes(cls);
+  /* alle Texte in einem Ausdruck, auch in cn(…), Listen, Bedingungen und Vorlagen */
+  const texts = n => { const out = []; const go = x => { if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isTemplateHead(x)
+    || ts.isTemplateMiddle(x) || ts.isTemplateTail(x)) out.push(x); ts.forEachChild(x, go); }; if (n) go(n); return out; };
+  const attrOf = (o, name) => o.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.getText() === name);
+  const classText = o => texts(attrOf(o, "className")?.initializer).map(t => t.text).join(" ");
+  const styleBar = o => {
+    let e = attrOf(o, "style")?.initializer; if (e && ts.isJsxExpression(e)) e = e.expression;
+    if (!e || !ts.isObjectLiteralExpression(e)) return false;
+    const prop = name => e.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText().replace(/["'`]/g, "") === name);
+    const pos = prop("position")?.initializer;
+    return !!pos && (ts.isStringLiteral(pos) || ts.isNoSubstitutionTemplateLiteral(pos)) && /^(fixed|sticky)$/.test(pos.text) && !!prop("bottom");
+  };
+  /* Bedienelemente in einer Leiste mit pointer-events-none brauchen pointer-events-auto (am Element oder an einer Hülle darunter), sonst
+     gehen Tipps und Klicks durch den Knopf hindurch auf die Seite dahinter */
+  const INTERACTIVE = /^(button|a|input|select|textarea|label|Link|NavLink)$/;
+  const blockedIn = (open, where) => {
+    const out = [], el = open.parent;
+    if (!ts.isJsxElement(el)) return out;
+    const go = (x, auto) => {
+      if (ts.isJsxElement(x) || ts.isJsxSelfClosingElement(x)) {
+        const o = ts.isJsxElement(x) ? x.openingElement : x, cls = classText(o);
+        const ok = has(cls, "pointer-events-none") ? false : auto || has(cls, "pointer-events-auto");
+        if (INTERACTIVE.test(o.tagName.getText()) && !ok) out.push(where(o));
+        if (ts.isJsxElement(x)) x.children.forEach(c => go(c, ok));
+        return;
+      }
+      ts.forEachChild(x, c => go(c, auto));
+    };
+    el.children.forEach(c => go(c, false));
+    return out;
+  };
+  const bars = [], missing = [], loose = [], blocked = [];
+  let shopBar = null;
   for (const file of (await walk(path.join(root, "src"))).filter(p => /\.tsx?$/.test(p))) {
     const text = await readFile(file, "utf8"), sf = parse(file, text);
     const where = n => `${rel(file)}:${lineOf(sf, n)}`;
@@ -358,24 +392,21 @@ test("Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), damit 
     const used = new Set();
     const visit = n => {
       if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
-        const attrs = n.attributes.properties.filter(a => ts.isJsxAttribute(a));
-        const attr = name => attrs.find(a => a.name.getText() === name);
-        let init = attr("className")?.initializer, parts = [];
-        if (init && ts.isJsxExpression(init)) init = init.expression;
-        if (init && (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))) parts = [init];
-        else if (init && ts.isTemplateExpression(init)) parts = [init.head, ...init.templateSpans.map(s => s.literal)];
-        if (BAR(parts.map(p => p.text).join(" "))) {
+        const parts = texts(attrOf(n, "className")?.initializer), cls = parts.map(p => p.text).join(" ");
+        if (BAR(cls) || styleBar(n)) {
           parts.forEach(p => used.add(p));
           bars.push(where(n));
-          const ref = attr("ref")?.initializer, id = ref && ts.isJsxExpression(ref) ? ref.expression : null;
-          const ok = id && ts.isIdentifier(id) && imported && hookIn(n, id.text) && (attr("data-mobile-bar") || attr("data-cookie-banner") || attr("data-buy-bar"));
+          const ref = attrOf(n, "ref")?.initializer, id = ref && ts.isJsxExpression(ref) ? ref.expression : null;
+          const ok = id && ts.isIdentifier(id) && imported && hookIn(n, id.text) && (attrOf(n, "data-mobile-bar") || attrOf(n, "data-cookie-banner") || attrOf(n, "data-buy-bar"));
           if (!ok) missing.push(where(n));
+          if (has(cls, "pointer-events-none") && ts.isJsxOpeningElement(n)) blocked.push(...blockedIn(n, where));
+          if (rel(file) === "src/pages/Shop.tsx") shopBar = { cls, buy: !!attrOf(n, "data-buy-bar"), mobile: !!attrOf(n, "data-mobile-bar") };
         }
       }
       ts.forEachChild(n, visit);
     };
     visit(sf);
-    /* fixed oder sticky und bottom-… in einem Text, der nicht direkt am Element steht (Variable, cn(), Liste von Klassen) */
+    /* fixed oder sticky und bottom-… in einem Text, der nicht an einem Element steht (Variable, Konstante, Hilfsfunktion) */
     const scan = n => {
       if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n))
         && BAR(n.text) && !used.has(n)) loose.push(where(n));
@@ -384,18 +415,44 @@ test("Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), damit 
     scan(sf);
   }
   assert.ok(bars.length >= 7, `Leisten unten gefunden: ${bars.join(", ")}`);
-  assert.ok(bars.some(b => b.startsWith("src/pages/Shop.tsx:")), "Kaufknopf auf /shop nicht als Leiste unten erkannt");
-  assert.deepEqual(loose, [], "Klassen fixed oder sticky und bottom-… nicht direkt am Element, der Test kann den ref nicht prüfen");
+  assert.deepEqual(loose, [], "Klassen fixed oder sticky und bottom-… nicht an einem Element, der Test kann den ref nicht prüfen");
   assert.deepEqual(missing, [], "Leiste unten ohne ref aus const … = useBottomBar() in derselben Komponente, oder ohne data-mobile-bar, data-cookie-banner oder data-buy-bar");
+  assert.deepEqual(blocked, [], "Bedienelement in einer Leiste mit pointer-events-none ohne pointer-events-auto, Tipps gingen hindurch");
+  /* Kaufknopf auf /shop: data-buy-bar (Ersatzwert in index.css auf jeder Breite, data-mobile-bar gilt nur bis 1023 px), der Abstand zur
+     Home-Leiste als Innenabstand (so misst useBottomBar ihn mit) und als negativer Außenabstand (Abstand zum Text darunter bleibt) */
+  assert.ok(shopBar, "Kaufknopf auf /shop nicht als Leiste unten erkannt");
+  assert.ok(shopBar.buy && !shopBar.mobile, "Kaufknopf auf /shop ohne data-buy-bar");
+  for (const c of ["pb-[env(safe-area-inset-bottom)]", "mb-[calc(env(safe-area-inset-bottom)*-1)]", "pointer-events-none"]) assert.ok(has(shopBar.cls, c), `Kaufknopf auf /shop ohne ${c}`);
+  const bb = stripComments(await read("src/lib/bottomBar.ts"));
   /* Abstand zum unteren Rand zählt mit (Kaufknopf auf /shop mit bottom-4), sonst lägen 16 px des Fokus hinter dem Knopf */
-  assert.match(await read("src/lib/bottomBar.ts"), /getComputedStyle\(b\)\.bottom[\s\S]*b\.offsetHeight \+ gap\(b\)/, "Abstand der Leiste zum unteren Rand zählt nicht mit");
-  /* Auf /shop keine MobileContactBar: Sie lag am Handy über dem gelben Kaufknopf (zwei gelbe Knöpfe übereinander, DESIGN.md) */
-  assert.match(stripComments(await read("src/components/MobileContactBar.tsx")), /if \(p === "\/shop" \|\| p === "\/shop\/"\) return null;/, "MobileContactBar auf /shop über dem Kaufknopf");
-  assert.match(await read("src/lib/bottomBar.ts"), /\.observe\(el,\s*\{\s*box:\s*"border-box"\s*\}\)/, "Höhe ohne Innenabstand gemessen, der Abstand zur Home-Leiste am iPhone fehlt dann");
-  const css = stripComments(await read("src/styles/index.css"));
-  assert.match(css, /html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar/, "scroll-padding-bottom aus --bottom-bar fehlt");
-  assert.match(await read("src/lib/bottomBar.ts"), /ResizeObserver/, "Höhe wird nicht nachgemessen");
+  assert.match(bb, /const gap = \(b: HTMLElement\) => parseFloat\(getComputedStyle\(b\)\.bottom\) \|\| 0;/, "Abstand der Leiste zum unteren Rand wird nicht gemessen");
+  assert.match(bb, /b\.offsetHeight && b\.offsetHeight \+ gap\(b\)/, "Abstand der Leiste zum unteren Rand zählt nicht mit");
+  assert.match(bb, /new ResizeObserver\(update\)\)\.observe\(el, \{ box: "border-box" \}\)/, "Höhe nicht nachgemessen oder ohne Innenabstand, der Abstand zur Home-Leiste am iPhone fehlt dann");
+  assert.match(bb, /bars\.add\(el\);[\s\S]*?\n {4}\}\n {4}update\(\);\n {2}\}, \[\]\);/, "useBottomBar rechnet nach dem Anmelden oder Abmelden einer Leiste nicht neu");
   /* Fokusrahmen auch ohne Leiste ganz im Bild: 14 px Ersatz in index.css, derselbe Platz in bottomBar.ts auch bei Höhe 0 */
+  assert.match(bb, /const FOCUS_ROOM = 14;[\s\S]*`\$\{h \+ FOCUS_ROOM\}px`/, "bottomBar.ts setzt den Platz für den Rahmen nicht immer");
+  /* Wächst eine Leiste (Kaufknopf auf /shop mit zweiter Zeile nach der Auswahl), rückt der Fokus per Tastatur wieder darüber */
+  assert.match(bb, /const grew = h > last;\s*last = h;\s*if \(grew\) keepFocus\(\);/, "nach dem Wachsen einer Leiste bleibt der Fokus dahinter");
+  assert.match(bb, /const keyboardFocus = \(el: Element\) => \{ try \{ return el\.matches\(":focus-visible"\); \} catch \{ return false; \} \};/, "keepFocus erkennt den Fokus per Tastatur nicht");
+  assert.match(bb, /if \(!\(el instanceof HTMLElement\) \|\| !keyboardFocus\(el\) \|\| \[\.\.\.bars\]\.some\(b => b\.contains\(el\)\)\) return;/, "keepFocus scrollt auch nach Tippen oder Klicken oder bei Fokus in einer Leiste");
+  assert.match(bb, /r\.top < innerHeight && r\.bottom > innerHeight - last - FOCUS_ROOM\) el\.scrollIntoView\(\{ block: "nearest", behavior: scrollMotion\(\) \}\)/, "keepFocus prüft den Platz der Leisten nicht oder scrollt ohne Rücksicht auf reduzierte Bewegung");
+  const css = stripComments(await read("src/styles/index.css"));
   assert.match(css, /html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar,\s*14px\)/, "ohne Leiste fehlt der Platz für den Fokusrahmen");
-  assert.match(await read("src/lib/bottomBar.ts"), /const FOCUS_ROOM = 14;[\s\S]*`\$\{h \+ FOCUS_ROOM\}px`/, "bottomBar.ts setzt den Platz für den Rahmen nicht immer");
+  assert.match(css, /html:has\(\[data-buy-bar\]\)\s*\{\s*scroll-padding-bottom:\s*var\(--bottom-bar,\s*calc\(94px \+ env\(safe-area-inset-bottom\)\)\);\s*\}/, "Ersatzwert für den Kaufknopf auf /shop fehlt, bis das Skript läuft");
+  /* Auf /shop keine MobileContactBar: Sie lag am Handy über dem gelben Kaufknopf. Pfad vereinheitlicht (/Shop, /shop/), und die Ausnahme
+     steht vor jedem return mit Inhalt, sonst greift sie nie */
+  const mcbText = await read("src/components/MobileContactBar.tsx");
+  assert.match(stripComments(mcbText), /const p = useLocation\(\)\.pathname\.toLowerCase\(\)\.replace\(\/\\\/\+\$\/, ""\) \|\| "\/";/, "MobileContactBar vergleicht den Pfad ohne Vereinheitlichung");
+  const mcb = parse("MobileContactBar.tsx", mcbText);
+  const fn = mcb.statements.find(st => ts.isFunctionDeclaration(st) && st.name?.text === "MobileContactBar");
+  assert.ok(fn?.body, "MobileContactBar nicht gefunden");
+  const returnsNull = s => s && (ts.isReturnStatement(s) ? s.expression?.kind === ts.SyntaxKind.NullKeyword
+    : ts.isBlock(s) && s.statements.length === 1 && returnsNull(s.statements[0]));
+  let shopFirst = null;
+  for (const st of fn.body.statements) {
+    if (ts.isIfStatement(st) && st.expression.getText(mcb) === 'p === "/shop"' && returnsNull(st.thenStatement) && !st.elseStatement) { shopFirst ??= true; continue; }
+    const returnsContent = ts.isReturnStatement(st) || (ts.isIfStatement(st) && !returnsNull(st.thenStatement) && /\breturn\b/.test(st.getText(mcb)));
+    if (returnsContent) shopFirst ??= false;
+  }
+  assert.equal(shopFirst, true, "MobileContactBar auf /shop über dem Kaufknopf (Ausnahme fehlt oder steht nach einem return mit Inhalt)");
 });

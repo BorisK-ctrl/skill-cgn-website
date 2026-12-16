@@ -25,8 +25,9 @@ export default function Footer() {
   const promoStart39 = usePromo().key === "start39", tarife = useTarifeActive(), start39Live = useStart39Active();
   const start39 = tarife ? start39Live : promoStart39;
   const membership = tarife ? ["Mitgliedschaft", "/mitgliedschaft"] : ["Memberships", "/memberships#plans"];
-  /* Unten Platz für die MobileContactBar am Handy (58 px), plus der Abstand zur Home-Leiste am iPhone, den die Leiste selbst auch trägt.
-     Sonst liegen am Seitenende "Team" und "Cookie-Einstellungen" mit dem Fokusrahmen unter der Leiste. */
+  /* Unten Platz für die MobileContactBar am Handy (3,5rem für ihren 56 px hohen Knopf, ihr Rand oben von 2 px liegt im Innenabstand py-16
+     darüber), plus der Abstand zur Home-Leiste am iPhone, den die Leiste selbst auch trägt. Sonst liegen am Seitenende "Team" und
+     "Cookie-Einstellungen" mit dem Fokusrahmen unter der Leiste. Auf Seiten ohne die Leiste (etwa /shop, /checkout) bleibt der Platz leer. */
   return (
     <footer className="bg-card border-t-4 border-primary text-foreground pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="container py-16">

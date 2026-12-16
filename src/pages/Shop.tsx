@@ -119,7 +119,7 @@ export default function Shop() {
           <div ref={buyBar} data-buy-bar className="pointer-events-none sticky bottom-4 z-20 mb-[calc(env(safe-area-inset-bottom)*-1)] mt-12 pb-[env(safe-area-inset-bottom)]">
             <button type="button" onClick={buy} disabled={!product}
               className="btn-primary pointer-events-auto w-full gap-3 py-5 text-sm tracking-widest">
-              {product ? (product.paymentLink ? <>{product.name}, {shopPrice(product.price)}, zur Zahlung <ArrowRight className="w-5 h-5" /></> : <>{product.name}, {shopPrice(product.price)}, per WhatsApp buchen <MessageCircle className="w-5 h-5" /></>) : <>Ticket auswählen <ArrowRight className="w-5 h-5" /></>}
+              {product ? (product.paymentLink ? <>{product.name}, {shopPrice(product.price)}, zur Zahlung <ArrowRight className="h-5 w-5 shrink-0" /></> : <>{product.name}, {shopPrice(product.price)}, per WhatsApp buchen <MessageCircle className="h-5 w-5 shrink-0" /></>) : <>Ticket auswählen <ArrowRight className="h-5 w-5 shrink-0" /></>}
             </button>
           </div>
           <p className="text-center text-foreground/30 text-xs mt-4">Sichere Zahlung über Stripe. Apple Pay, Kreditkarte, SEPA, Klarna. Rechnung kommt per&nbsp;E-Mail.</p>

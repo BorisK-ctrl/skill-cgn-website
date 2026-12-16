@@ -264,8 +264,11 @@ export default function Gym29() {
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/10 lg:hidden" aria-hidden="true" />
           </div>
           <div className="px-5 pb-8 pt-36 md:px-10 md:pt-64 lg:order-1 lg:px-0 lg:py-0">
-            {/* Am Handy steht die Dachzeile auf dem Foto: schwarzer Grund für den Kontrast, am Rechner steht das Foto daneben */}
-            <p className={`${eyebrow} skill-enter w-fit bg-black px-2 py-1 lg:bg-transparent lg:p-0`} style={at(0)}>HYROX Official Gym</p>
+            {/* Am Handy steht die Dachzeile auf dem Foto: schwarzer Grund für den Kontrast, am Rechner steht das Foto daneben. Oben und unten
+                nur 2 px Innenabstand. Mit 4 px rückte der Startknopf darunter so weit nach unten, dass ihn der offene Cookie-Banner bei
+                360 × 740 px um 2 px abdeckte. Mit 2 px ist der Abstand zum Banner wie vor der Überarbeitung oder größer (15 Handygrößen,
+                gemessen 16.12.2026). */}
+            <p className={`${eyebrow} skill-enter w-fit bg-black px-2 py-0.5 lg:bg-transparent lg:p-0`} style={at(0)}>HYROX Official Gym</p>
             {/* Streichpreis rechts in der Zeile "GYM.", über dem Ende der Preiszeile, außerhalb der h1. Weiß, weil er am Handy über dem hellen
                 oberen Teil des Fotos steht (Kontrast). Ab lg 112 px, ab xl 120 px: so bleibt die Preiszeile von 1024 px an einzeilig und der
                 Streichpreis steht über ihrem Ende. */}
