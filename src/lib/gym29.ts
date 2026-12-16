@@ -86,8 +86,10 @@ export function freePlaces(body: unknown, places: number): number | null {
 }
 
 /** Regulärer GYM-Monatsterm aus dem rate-bundle, genau wie die Karte GYM (resolveTariff(tariffByKey("gym"), bundles, bundleEnv).m1,
- *  bundleEnv = BUNDLE_ENV aus src/lib/useTariffs.ts). null ohne rate-bundle oder wenn GYM fehlt oder ungültig ist. */
-export const regularGymTerm = (bundles: RateBundle[] | null | undefined, bundleEnv: Record<string, string | undefined> = {}): ResolvedTerm | null =>
+ *  bundleEnv = BUNDLE_ENV aus src/lib/useTariffs.ts). null ohne rate-bundle oder wenn GYM fehlt oder ungültig ist. bundleEnv ist Pflicht:
+ *  ohne die Netlify-Variablen der Tarife fiele der Streichpreis still auf die IDs aus src/config/offers.ts zurück, auch wenn Netlify GYM
+ *  auf ein anderes Angebot stellt. */
+export const regularGymTerm = (bundles: RateBundle[] | null | undefined, bundleEnv: Record<string, string | undefined>): ResolvedTerm | null =>
   Array.isArray(bundles) ? resolveTariff(tariffByKey("gym"), bundles, bundleEnv).m1 : null;
 
 const knownPrice = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
@@ -122,8 +124,9 @@ export interface Gym29Input {
   /** Netlify-Variable VITE_BUNDLE_GYM29_1M (GYM29_ENV in src/lib/gym29Env.ts) */
   envValue: unknown;
   blocked: Gym29Blocked;
-  /** Netlify-Variablen der Tarife (BUNDLE_ENV in src/lib/useTariffs.ts), für den regulären GYM-Preis */
-  bundleEnv?: Record<string, string | undefined>;
+  /** Netlify-Variablen der Tarife (BUNDLE_ENV in src/lib/useTariffs.ts), für den regulären GYM-Preis wie auf der Karte GYM. Pflicht, damit
+   *  tsc (npm run build) einen Aufruf ohne sie ablehnt, npm run test:gym29 prüft den Aufruf in src/lib/useGym29.ts. */
+  bundleEnv: Record<string, string | undefined>;
 }
 /** Zustand der Seite aus rate-bundle, Variable und Vorschau. Ohne Variable beim Build und ohne Vorschau sofort none (Weiterleitung). */
 export function gym29View(o: Gym29Input): Gym29View {

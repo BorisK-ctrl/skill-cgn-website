@@ -324,6 +324,14 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 .skill-cta:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .skill-cta:active { background-color: #d4d9db; transform: scale(.98); }
 .skill-cta:disabled, .skill-cta[aria-disabled="true"] { opacity: .6; cursor: progress; transform: none; }
+/* Zweiter gelber Knopf einer Seite (skill-cta skill-cta-second, mit border border-transparent): Auf hohen Bildschirmen ab 1040 px Höhe
+   (QHD-Monitor, iPad Pro hochkant) stünde er mit dem gelben Hauptknopf im selben Bild. Dort ist er weiß umrandet statt gelb, so bleibt es
+   bei einem gelben Knopf je Bildschirm. Fokusring wie skill-cta. */
+@media (min-height: 1040px) {
+  .skill-cta.skill-cta-second { background-color: transparent; border-color: #fff; color: #fff; }
+  .skill-cta.skill-cta-second:active { background-color: #d4d9db; color: #000; }
+}
+@media (min-height: 1040px) and (hover: hover) { .skill-cta.skill-cta-second:hover { background-color: #fff; color: #000; } }
 /* Ruhe bei prefers-reduced-motion: .skill-calm am main einer Seite schaltet dort alle Animationen und Übergänge ab, auch im Formular und im
    Cookie-Banner dieser Seite. Andere Seiten bleiben unberührt. */
 @media (prefers-reduced-motion: reduce) {

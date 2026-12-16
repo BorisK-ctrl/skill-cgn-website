@@ -238,6 +238,28 @@ test("Streichpreis nur als Anzeige: Messung und Formular bekommen den Preis von 
   for (const l of uses) assert.doesNotMatch(l, /track\(|oaiq|gads|fetch\(|JSON\.stringify|currency/, "strikePrice nie in Ereignissen oder Anfragen: " + l.trim().slice(0, 80));
 });
 
+test("Streichpreis mit den Netlify-Variablen der Tarife: useGym29 gibt BUNDLE_ENV an gym29View, ein Override für GYM gilt auch für den Streichpreis", async () => {
+  /* Aufruf im Hook: ohne bundleEnv fiele der Streichpreis still auf die IDs aus src/config/offers.ts zurück */
+  const hook = await readFile(new URL("src/lib/useGym29.ts", ROOT), "utf8");
+  assert.match(hook, /import \{ BUNDLE_ENV \} from "\.\/useTariffs";/, "BUNDLE_ENV aus src/lib/useTariffs.ts, dieselbe Quelle wie die Karte GYM");
+  const at = hook.indexOf("gym29View({");
+  assert.ok(at > 0, "useGym29 ruft gym29View auf");
+  const call = hook.slice(at, hook.indexOf("})", at) + 2);
+  assert.match(call, /\bbundleEnv: BUNDLE_ENV\b/, "Streichpreis mit Netlify-GYM-Override: " + call);
+  /* Pflichtangabe in den Typen, damit tsc (npm run build) einen Aufruf ohne sie ablehnt */
+  const lib = await readFile(new URL("src/lib/gym29.ts", ROOT), "utf8");
+  assert.match(lib, /\n  bundleEnv: Record<string, string \| undefined>;/, "bundleEnv in Gym29Input ohne Fragezeichen");
+  assert.match(lib, /regularGymTerm = \(bundles: [^)]*, bundleEnv: Record<string, string \| undefined>\): /, "regularGymTerm ohne Ersatzwert für bundleEnv");
+  /* Wirkung: GYM mit den IDs aus src/config/offers.ts und ein zweites Angebot, auf das die Variable zeigt. Mit Variable gilt deren Preis. */
+  const ref = offers.tariffByKey("gym").bundleIds.m1;
+  assert.ok(ref && ref.bundleId && ref.env === "VITE_BUNDLE_GYM_1M", "GYM hat IDs und die Variable VITE_BUNDLE_GYM_1M");
+  const list = [bundle(9100, "GYM 29", [term(9101, { price: 31.5 })]), bundle(ref.bundleId, "GYM", [term(ref.termId || 9291, { price: 41 })]), bundle(9250, "GYM neu", [term(9251, { price: 45 })])];
+  const view = env => gym29.gym29View({ bundles: list, error: false, preview: false, envValue: "9100", blocked: BLOCKED, bundleEnv: env });
+  assert.equal(view({}).anchor, 41, "ohne Variable: IDs aus src/config/offers.ts");
+  assert.equal(view({ VITE_BUNDLE_GYM_1M: "9250" }).anchor, 45, "mit Variable: das Angebot aus Netlify, wie die Karte GYM");
+  assert.equal(gym29.regularGymTerm(list, { VITE_BUNDLE_GYM_1M: "9250" }).price, 45);
+});
+
 test("iPad (/vor-ort): Angebote von GYM 29 über Variable und Namen erkannt, damit es dort nie erscheint", () => {
   const list = [bundle(9100, "GYM 29", [term(9101)]), bundle(9110, " gym 29 ", [term(9111)]), bundle(9200, "GYM", [term(9201)]), bundle(9900, "SKILL", [term(9901)])];
   assert.deepEqual([...gym29.gym29BundleIds(list, undefined)].sort(), [9100, 9110]);

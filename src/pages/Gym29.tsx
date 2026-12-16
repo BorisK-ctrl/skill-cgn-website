@@ -18,10 +18,14 @@
  * Preis, Zähler und Knopf, Footer nur mit Impressum, Datenschutz, AGB, Vertrag kündigen und Cookie-Einstellungen
  * (src/components/Gym29Footer.tsx, derselbe auf /gym29/danke). Flächen abwechselnd schwarz und #2A3133, jede Überschrift mit kurzer gelber
  * Zeile darüber, Gelb sonst nur für den einen Knopf im Bild, Preise, die Preiszeile im Hero und die feste Leiste.
- * Feste Leiste unten (nur Handy): Name, Streichpreis, Preis und Knopf. Weg, solange ein gelber Knopf der Seite (Hero, Dein Start, Abschluss)
- * oder das Formular im Bild ist oder gleich ins Bild kommt, unterhalb des Abschlusses, solange der Cookie-Banner offen ist
- * (src/lib/cookieBanner.ts) oder ein Eingabefeld den Fokus hat. So stehen nie zwei gelbe Knöpfe der Seite im Bild. Die Seite hat unten
- * Platz für die Leiste samt Safe Area, damit sie nie Footer-Links oder Formularfelder verdeckt.
+ * Feste Leiste unten (nur Handy): Name, Streichpreis, Preis und Knopf. Weg, solange der Hero-Knopf noch nicht oben hinaus ist, solange der
+ * Knopf in Dein Start, das Formular oder der Knopf im Abschluss im Bild ist oder gleich von unten ins Bild kommt, ab dem Knopf im Abschluss
+ * bis zum Seitenende, solange der Cookie-Banner offen ist (src/lib/cookieBanner.ts) oder ein Eingabefeld den Fokus hat. Über Standort und
+ * FAQ ist sie da. Sie kommt erst nach 250 ms freier Bahn und geht sofort, so blitzt sie nicht auf. Ihr Pfeil zeigt zum Formular, unter dem
+ * Formular also nach oben. So stehen nie zwei gelbe Knöpfe der Seite im Bild. Die Seite hat unten Platz für die Leiste samt Safe Area,
+ * damit sie nie Footer-Links oder Formularfelder verdeckt.
+ * Hohe Bildschirme (ab 1040 px Höhe): Die Knöpfe in Dein Start und im Abschluss sind dort weiß umrandet statt gelb (skill-cta-second),
+ * weil sonst der gelbe Knopf des Formulars mit im Bild stünde.
  * Zähler (B2, B-D4): "Noch X von 500 Plätzen zu <Preis>." aus GET /api/gym29-plaetze, ohne Zahl oder mit Zahl älter als 8 Tage kein Zähler.
  * Darunter nur als Bild ein dünner Balken mit dem Anteil der vergebenen Plätze, erst ab einem vergebenen Platz. Bei 0 kein Formular,
  * stattdessen der Knopf "Mitgliedschaften ansehen" auf /mitgliedschaft, auch in Dein Start, im Abschluss und in der festen Leiste.
@@ -29,11 +33,11 @@
  * checkout_started beim Absenden von Schritt 1 (StartCheckout). Im Testmodus und auf dem Studio-Gerät nichts.
  * Bewegung: ein Auftritt beim Laden im Hero (skill-enter, nie das Bild, es ist das LCP-Element), die Leiste gleitet. Mit
  * prefers-reduced-motion bewegt sich nichts (skill-calm am main), das Springen zum Formular ist dann ohne Animation. Die Hilfsklassen
- * skill-noise, skill-lines, skill-shade, skill-enter, skill-cta und skill-calm stehen in src/styles/index.css.
+ * skill-noise, skill-lines, skill-shade, skill-enter, skill-cta, skill-cta-second und skill-calm stehen in src/styles/index.css.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { ArrowDown, ArrowRight, Check, ChevronDown, MapPin, Minus } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, MapPin, Minus, type LucideIcon } from "lucide-react";
 import StartCheckout from "@/components/StartCheckout";
 import Gym29Footer from "@/components/Gym29Footer";
 import { OPENING_HOURS } from "@/components/Footer";
@@ -53,6 +57,9 @@ import type { ResolvedTerm } from "@/lib/tariffs";
 const eyebrow = "campaign-mono text-[11px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const h2 = "campaign-display text-5xl uppercase leading-[0.88] md:text-7xl";
 const cta = "skill-cta flex min-h-14 w-full items-center justify-center gap-3 px-6 py-4 text-sm font-bold uppercase tracking-[0.14em]";
+/** Knopf in Dein Start und im Abschluss: auf hohen Bildschirmen weiß umrandet statt gelb (skill-cta-second in src/styles/index.css), dort
+ *  steht sonst der gelbe Knopf des Formulars mit im Bild. Der Rahmen ist sonst durchsichtig, so bleibt die Größe gleich. */
+const cta2 = `${cta} skill-cta-second border border-transparent`;
 const barCta = "skill-cta flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em]";
 /** Zweiter Knopf ohne Gelb (ausverkauft im Formularbereich, dort steht der gelbe Knopf aus Dein Start oft im selben Bild) */
 const ghost = "flex min-h-14 w-full items-center justify-center gap-3 border border-white px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-white hover:bg-white hover:text-black active:bg-[#d4d9db] active:text-black";
@@ -104,7 +111,20 @@ function Places({ free, price }: { free: number; price: string }) {
   );
 }
 
-type Zone = "hero" | "start" | "form" | "end";
+/* Feste Leiste (nur Handy), Zonen in denen sie weg ist:
+   hero   Hero-Knopf noch im Bild oder darunter (noch nicht oben hinaus)
+   start  Knopf nach Dein Start im Bild
+   form   Formular im Bild (B-D5)
+   end    Knopf im Abschluss im Bild oder schon darüber, also auch Kleingedrucktes und Footer am Seitenende
+   "Im Bild" heißt hier: bis AHEAD px unter dem unteren Rand, so ist die Leiste weg, bevor ein gelber Knopf unter ihr auftaucht. Oben gilt der
+   Rand selbst, damit die Leiste über Standort und FAQ wieder da ist. formAbove: das Formular liegt über dem Bild, der Pfeil der Leiste zeigt
+   dann nach oben. */
+const AHEAD = 80;
+/** Die Leiste kommt erst, wenn sie so lange frei sein darf (ms), weg ist sie sofort. So blitzt sie in kurzen Lücken zwischen zwei Zonen
+ *  nicht auf. */
+const SHOW_DELAY = 250;
+type Zones = { hero: boolean; start: boolean; form: boolean; end: boolean; formAbove: boolean };
+const sameZones = (a: Zones, b: Zones) => a.hero === b.hero && a.start === b.start && a.form === b.form && a.end === b.end && a.formAbove === b.formAbove;
 
 export default function Gym29() {
   usePageMeta("GYM 29 bei SKILL CGN in Köln", "GYM bei SKILL CGN, HYROX Official Gym in der Kölner Innenstadt. Monatlich kündbar, online abschließen.", "noindex,nofollow");
@@ -128,31 +148,46 @@ export default function Gym29() {
     return afterConsent(() => { const v = vc.current; if (v) track("ViewContent", { content_name: GYM29.name, content_category: "Membership", value: v, currency: "EUR" }); });
   }, [ready]);
 
-  /* Feste Leiste: weg, solange ein gelber Knopf der Seite (Hero, Dein Start, Abschluss) oder das Formular im Bild ist oder bis auf 120 px
-     herankommt, solange der Hero-Knopf noch unter dem oberen Rand liegt und sobald der Abschluss über dem Bild liegt (Footer). Dazu der
-     Cookie-Banner und der Fokus in einem Eingabefeld. */
+  /* Feste Leiste: weg in den Zonen oben (Zones), solange der Cookie-Banner offen ist und solange ein Eingabefeld den Fokus hat. Gemessen
+     wird die Lage der Knöpfe und des Formulars bei jedem Scrollen (einmal je Bild), bei neuer Fenstergröße und wenn die Seite ihre Höhe
+     ändert (FAQ auf, Schritte im Formular). So stimmt der Stand auch nach einem Sprung, etwa ans Seitenende. */
   const heroCtaRef = useRef<HTMLDivElement>(null);
   const startCtaRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLElement>(null);
-  const endRef = useRef<HTMLElement>(null);
-  const [near, setNear] = useState<Record<Zone, boolean>>({ hero: true, start: false, form: false, end: false });
+  const endCtaRef = useRef<HTMLDivElement>(null);
+  const [zones, setZones] = useState<Zones>({ hero: true, start: false, form: false, end: false, formAbove: false });
   const [banner, setBanner] = useState(false);
   const [typing, setTyping] = useState(false);
   const hasRt = !!rt;
   useEffect(() => {
-    const zones = new Map<Element, Zone>();
-    ([["hero", heroCtaRef.current], ["start", startCtaRef.current], ["form", formRef.current], ["end", endRef.current]] as [Zone, Element | null][])
-      .forEach(([k, el]) => { if (el) zones.set(el, k); });
-    const io = new IntersectionObserver(es => setNear(n => {
-      const next = { ...n };
-      for (const e of es) {
-        const k = zones.get(e.target); if (!k) continue;
-        next[k] = e.isIntersecting || (k === "hero" && e.boundingClientRect.top > 0) || (k === "end" && e.boundingClientRect.bottom < 0);
-      }
-      return next;
-    }), { rootMargin: "120px 0px 120px 0px" });
-    zones.forEach((_, el) => io.observe(el));
-    return () => io.disconnect();
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const h = window.innerHeight;
+      const box = (el: Element | null) => (el ? el.getBoundingClientRect() : null);
+      const inView = (r: DOMRect | null) => !!r && r.bottom >= 0 && r.top <= h + AHEAD;
+      const hero = box(heroCtaRef.current), form = box(formRef.current), end = box(endCtaRef.current);
+      const next: Zones = {
+        hero: !!hero && hero.bottom >= 0,
+        start: inView(box(startCtaRef.current)),
+        form: inView(form),
+        end: !!end && end.top <= h + AHEAD,
+        formAbove: !!form && form.bottom < 0,
+      };
+      setZones(z => (sameZones(z, next) ? z : next));
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    ro?.observe(document.body);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      ro?.disconnect();
+    };
   }, [hasRt]);
   useEffect(() => {
     setBanner(cookieBannerOpen());
@@ -165,7 +200,17 @@ export default function Gym29() {
     document.addEventListener("focusout", onOut);
     return () => { window.removeEventListener(COOKIE_BANNER_EVENT, onBanner); document.removeEventListener("focusin", onIn); document.removeEventListener("focusout", onOut); };
   }, []);
-  const barHidden = !rt || banner || typing || near.hero || near.start || near.form || near.end;
+  const hideNow = !rt || banner || typing || zones.hero || zones.start || zones.form || zones.end;
+  /* barReady: die Leiste darf seit SHOW_DELAY ms ununterbrochen da sein */
+  const [barReady, setBarReady] = useState(false);
+  useEffect(() => {
+    setBarReady(false);
+    if (hideNow) return;
+    const t = window.setTimeout(() => setBarReady(true), SHOW_DELAY);
+    return () => window.clearTimeout(t);
+  }, [hideNow]);
+  const barHidden = hideNow || !barReady;
+  const BarIcon = zones.formAbove ? ArrowUp : ArrowDown;
 
   /* Knöpfe "Jetzt starten": ins erste leere Eingabefeld, Feld mittig im Bild und fokussiert. Lädt das Formular noch, kurz darauf warten. */
   const toForm = () => {
@@ -187,7 +232,8 @@ export default function Gym29() {
      im vorgerenderten HTML kein Betrag und nichts springt. */
   const fee = status === "loading" ? "loading" : rt && rt.fee === 0 && !soldOut ? "zero" : "none";
   const allMemberships = (cls: string) => <Link to="/mitgliedschaft" className={cls}>Mitgliedschaften ansehen <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>;
-  const startButton = (cls: string) => (soldOut ? allMemberships(cls) : <button type="button" onClick={toForm} className={cls}>{TARIFF_TEXT.cta} <ArrowDown className="h-4 w-4" aria-hidden="true" /></button>);
+  /* Pfeil in Richtung Formular: nach unten im Hero und in Dein Start, nach oben im Abschluss (dort liegt das Formular darüber) */
+  const startButton = (cls: string, Icon: LucideIcon) => (soldOut ? allMemberships(cls) : <button type="button" onClick={toForm} className={cls}>{TARIFF_TEXT.cta} <Icon className="h-4 w-4" aria-hidden="true" /></button>);
 
   return (
     <main className="skill-calm campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
@@ -215,15 +261,17 @@ export default function Gym29() {
           </div>
           <div className="px-5 pb-8 pt-36 md:px-10 md:pt-64 lg:order-1 lg:px-0 lg:py-0">
             <p className={`${eyebrow} skill-enter`} style={at(0)}>HYROX Official Gym</p>
-            {/* Streichpreis rechts in der Zeile "GYM.", über dem Ende der Preiszeile, außerhalb der h1 */}
+            {/* Streichpreis rechts in der Zeile "GYM.", über dem Ende der Preiszeile, außerhalb der h1. Weiß, weil er am Handy über dem hellen
+                oberen Teil des Fotos steht (Kontrast). Ab lg 112 px, ab xl 120 px: so bleibt die Preiszeile von 1024 px an einzeilig und der
+                Streichpreis steht über ihrem Ende. */}
             <div className="relative mt-3 w-fit max-w-full">
-              <h1 className="campaign-display uppercase leading-[0.86] text-[60px] min-[390px]:text-[64px] sm:text-[96px] lg:text-[120px]">
+              <h1 className="campaign-display uppercase leading-[0.86] text-[60px] min-[390px]:text-[64px] sm:text-[96px] lg:text-[112px] xl:text-[120px]">
                 <span className="skill-enter block" style={at(1)}>GYM.</span>
                 <span className="block min-h-[0.86em] text-[#FBFF00]">{rt ? <span key="preis" className="skill-enter block" style={at(2)}>{price} im Monat.</span> : <span key="laden" className="sr-only">Preis wird geladen</span>}</span>
               </h1>
               {strike && (
-                <p className="skill-enter absolute right-0 top-0 flex h-[0.86em] items-end pb-[0.1em] text-[60px] leading-none min-[390px]:text-[64px] sm:text-[96px] lg:text-[120px]" style={at(3)}>
-                  <Strike amount={strike} className="text-[11px] tracking-[0.16em] text-[#d4d9db] sm:text-sm" amountClass="text-[28px] tracking-normal decoration-[3px] sm:text-[40px] lg:text-5xl" />
+                <p className="skill-enter absolute right-0 top-0 flex h-[0.86em] items-end pb-[0.1em] text-[60px] leading-none min-[390px]:text-[64px] sm:text-[96px] lg:text-[112px] xl:text-[120px]" style={at(3)}>
+                  <Strike amount={strike} className="text-[11px] tracking-[0.16em] text-white sm:text-sm" amountClass="text-[28px] tracking-normal decoration-[3px] sm:text-[40px] lg:text-5xl" />
                 </p>
               )}
             </div>
@@ -235,7 +283,7 @@ export default function Gym29() {
             <div className="mt-4 min-h-[2.75rem]" aria-live="polite">
               {rt && typeof free === "number" && <div key="zaehler" className="skill-enter" style={at(5)}><Places free={free} price={price} /></div>}
             </div>
-            <div ref={heroCtaRef} className="skill-enter mt-4 lg:max-w-md" style={at(6)}>{startButton(cta)}</div>
+            <div ref={heroCtaRef} className="skill-enter mt-4 lg:max-w-md" style={at(6)}>{startButton(cta, ArrowDown)}</div>
             <p className="mt-3 min-h-[4.25rem] text-[11px] leading-relaxed text-[#b0b8bc] lg:max-w-md">{rt ? <span key="klein" className="skill-enter block" style={at(7)}>{finePrint(rt)}</span> : ""}</p>
           </div>
         </div>
@@ -294,7 +342,7 @@ export default function Gym29() {
           <ol className="skill-lines mt-8 grid border border-[#3a4547] md:grid-cols-3">
             {STEPS.map((s, i) => <li key={s} className="flex items-start gap-5 bg-black p-6"><span className="campaign-mono text-4xl leading-none text-white md:text-5xl">0{i + 1}</span><span className="pt-1 text-base font-bold leading-snug text-white">{s}</span></li>)}
           </ol>
-          <div ref={startCtaRef} className="mt-8 md:max-w-md">{startButton(cta)}</div>
+          <div ref={startCtaRef} className="mt-8 md:max-w-md">{startButton(cta2, ArrowDown)}</div>
         </div>
       </section>
 
@@ -381,9 +429,10 @@ export default function Gym29() {
         </section>
       )}
 
-      {/* 11. Abschluss: Claim, Preis mit Streichpreis, Zähler, Knopf zum Formular und Kleingedrucktes. Ausverkauft: Satz und Mitgliedschaften. */}
+      {/* 11. Abschluss: Claim, Preis mit Streichpreis, Zähler, Knopf zum Formular (Pfeil nach oben, das Formular liegt darüber) und
+          Kleingedrucktes. Ausverkauft: Satz und Mitgliedschaften. */}
       {rt && (
-        <section ref={endRef} className="skill-noise border-b border-[#3a4547] bg-[#2A3133] py-16 md:py-24">
+        <section className="skill-noise border-b border-[#3a4547] bg-[#2A3133] py-16 md:py-24">
           <div className="mx-auto grid max-w-[1480px] gap-10 px-5 md:px-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
             <div>
               <p className={eyebrow}>{GYM29.name}</p>
@@ -398,7 +447,7 @@ export default function Gym29() {
                 </p>
               )}
               {typeof free === "number" && <div className="mt-5"><Places free={free} price={price} /></div>}
-              <div className="mt-6">{startButton(cta)}</div>
+              <div ref={endCtaRef} className="mt-6">{startButton(cta2, ArrowUp)}</div>
               {!soldOut && <p className="mt-3 text-[11px] leading-relaxed text-[#b0b8bc]">{finePrint(rt)}</p>}
             </div>
           </div>
@@ -418,7 +467,7 @@ export default function Gym29() {
           </p>
           {soldOut
             ? <Link to="/mitgliedschaft" tabIndex={barHidden ? -1 : 0} className={barCta}>Mitgliedschaften ansehen</Link>
-            : <button type="button" onClick={toForm} tabIndex={barHidden ? -1 : 0} className={barCta}>{TARIFF_TEXT.cta} <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /></button>}
+            : <button type="button" onClick={toForm} tabIndex={barHidden ? -1 : 0} className={barCta}>{TARIFF_TEXT.cta} <BarIcon className="h-3.5 w-3.5" aria-hidden="true" /></button>}
         </div>
       </div>
     </main>
