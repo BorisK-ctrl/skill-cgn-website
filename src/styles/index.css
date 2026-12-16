@@ -36,7 +36,6 @@
 /* ── Manus Utilities (index.css der alten Seite) ───────────────────────────── */
 .clip-diagonal-top { clip-path: polygon(0 8%, 100% 0, 100% 100%, 0 100%); margin-top: -5rem; padding-top: 8rem; }
 .clip-diagonal-bottom { clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%); margin-bottom: -5rem; padding-bottom: 8rem; }
-.shadow-brutal, .shadow-brutal-sm { box-shadow: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -371,6 +370,10 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
    backwards: nach dem Auftritt und ganz ohne Animation ist der Inhalt normal sichtbar. Nicht auf das LCP-Bild. ── */
 @keyframes skill-enter { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
 .skill-enter { animation: skill-enter 520ms cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Auftritt nur mit transform, ohne Deckkraft (Headline und Text im Hero der Startseite): ab dem ersten Bild sichtbar und gemalt, so kommt das
+   LCP-Element nicht später. Gleicher Takt wie .skill-enter, gestaffelt über --i. */
+@keyframes skill-rise { from { transform: translate3d(0, 14px, 0); } }
+.skill-rise { animation: skill-rise 520ms cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
 /* Scroll-Einblendung, je Abschnitt höchstens einmal: data-reveal am Element, den Zustand setzt nur src/lib/reveal.ts in data-reveal-state.
    "wait" bekommt nur, was beim ersten Blick des IntersectionObserver außerhalb des Bildes liegt, beim Hereinkommen "in": 16 px von unten,
    560 ms. Ohne JavaScript, beim Drucken und bei prefers-reduced-motion ist alles sofort sichtbar. transform verschiebt kein Layout (kein CLS). */

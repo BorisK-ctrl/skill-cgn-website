@@ -1,8 +1,10 @@
 /*
  * Karten der Tarife GYM und SKILL (Auftrag Tarife 2027, D1 bis D5, D18, seit der Entscheidung von Boris am 14. und 15.12.2026 genau zwei).
- * Dieselbe Komponente auf /mitgliedschaft und der Startseite. Stil der Karten von /memberships (src/pages/Memberships.tsx): Rahmen, Etikett
- * oben, Preis in Mono, Haken-Liste, gelber Knopf.
- * Rechner: GYM links, SKILL rechts, gelb umrandet, breiter und mit mehr Luft. Handy: SKILL zuerst, darunter GYM.
+ * Dieselbe Komponente auf /mitgliedschaft und der Startseite. Gestaltung nach DESIGN.md und Auftrag 15.12.2026, Teil C3.5: SKILL deutlich
+ * größer und gelb umrandet (2 px), Preis in Mono sehr groß (text-figure-xl) und gelb. GYM ruhig: 1 px Linie, Preis in Weiß (text-figure),
+ * Häkchen grau. Hover am Rechner (nur Geräte mit Maus, .skill-lift): Rahmen gelb, die Karte hebt sich um 2 px.
+ * Rechner: GYM links, SKILL rechts, breiter, höher und mit mehr Luft. Handy: SKILL zuerst, darunter GYM.
+ * Fläche: Karten auf Schwarz sind bg-card, auf Anthrazit bg-background (surface, DESIGN.md Rhythmus).
  * Preise, Laufzeiten und Gebühren nur aus dem rate-bundle (src/lib/useTariffs.ts). Vor dem Laden Name, Satz und Inhalt ohne Preis, danach
  * nur buchbare Karten. Ohne buchbaren Tarif statt leerer Karten der Hinweis mit dem Weg zum Probetraining (TariffFallback).
  * Laufzeit-Schalter nur bei SKILL (GYM verkauft nur monatlich kündbar, Tariff.terms in src/config/offers.ts).
@@ -33,7 +35,7 @@ export function TermSwitch({ t, value, onChange, className = "mt-5" }: { t: Reso
   return (
     <div className={`${className} grid grid-cols-2 gap-1 border-2 border-line bg-background p-1`} role="radiogroup" aria-label={`Laufzeit ${t.name}`}>
       {(["m1", "m12"] as const).map(s => { const on = value === s; const rt = t[s]; return rt ? (
-        <button key={s} type="button" role="radio" aria-checked={on} onClick={() => onChange(s)} className={`min-h-[44px] px-2 py-2 font-sans text-[11px] font-black uppercase leading-tight tracking-wider transition-colors duration-200 ${on ? "bg-primary text-primary-foreground" : "text-foreground/60 hover:text-foreground"}`}>{termLabel(rt)}</button>
+        <button key={s} type="button" role="radio" aria-checked={on} onClick={() => onChange(s)} className={`min-h-[44px] px-2 py-2 font-sans text-xs font-bold uppercase leading-tight tracking-wide transition-colors duration-200 ${on ? "bg-primary text-primary-foreground" : "text-grey-light hover:text-foreground"}`}>{termLabel(rt)}</button>
       ) : null; })}
     </div>
   );
@@ -50,7 +52,11 @@ export function tariffHeadline(s: TariffsState): [string, string] {
 /** Karten zeigen? Nein bei Fehler oder ohne buchbaren Tarif, dann TariffFallback. */
 export const showCards = (s: TariffsState) => s.status === "loading" || (s.status === "ready" && s.tariffs.length > 0);
 
-function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitgliedschaft" | "home"; promoCta: boolean }) {
+/** Fläche des Abschnitts, auf dem die Karten stehen: auf Schwarz bg-card, auf Anthrazit bg-background (DESIGN.md, Rhythmus) */
+export type CardSurface = "black" | "anthracite";
+const SURFACE: Record<CardSurface, string> = { black: "bg-card", anthracite: "bg-background" };
+
+function TariffCard({ t, place, promoCta, surface }: { t: ResolvedTariff; place: "mitgliedschaft" | "home"; promoCta: boolean; surface: CardSurface }) {
   const [want, setWant] = useState<TermSlot>("m1");
   const rt = t[want] ?? t.main;
   const hi = t.highlight;
@@ -59,37 +65,41 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
   /* Auf /mitgliedschaft folgen die Karten direkt auf die h1, dort ist der Tarifname eine h2 (Reihenfolge der Überschriften), auf der Startseite steht
      davor die h2 des Abschnitts */
   const Name = place === "mitgliedschaft" ? "h2" : "h3";
+  /* Preis: SKILL sehr groß in Gelb, GYM groß in Weiß. Mono in echter Stärke 500 (geladen sind 400 und 500), kein künstliches Fett.
+     Vor dem Laden ein Platzhalter mit derselben Schriftgröße und Höhe 1em (leading-none), also kein Sprung, wenn der Preis kommt. */
+  const priceSize = hi ? "text-figure-xl" : "text-figure";
   return (
-    <article aria-labelledby={`tarif-${place}-${t.key}`} className={`skill-lift relative flex h-full flex-col border-2 bg-card p-6 ${hi ? "border-primary md:px-10 md:py-12" : "border-line md:p-8"}`}>
+    <article aria-labelledby={`tarif-${place}-${t.key}`} className={`skill-lift relative flex h-full flex-col ${SURFACE[surface]} ${hi ? "border-2 border-primary p-6 sm:p-8 md:px-12 md:py-14" : "border border-line p-6 md:p-8"}`}>
       {hi && <div className="absolute -top-px left-0 right-0 h-1 bg-primary" aria-hidden="true" />}
-      {hi && <p className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-primary px-5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary-foreground">{RECOMMENDED_LABEL}</p>}
-      <div className="mb-5">
-        <span className={`mb-3 inline-flex h-10 w-10 items-center justify-center ${hi ? "bg-primary text-primary-foreground" : "bg-foreground/10 text-foreground/60"}`} aria-hidden="true"><Icon className="h-5 w-5" /></span>
-        <Name id={`tarif-${place}-${t.key}`} className={`font-display uppercase leading-none tracking-tight ${hi ? "text-5xl" : "text-4xl"}`}>{t.name}</Name>
-        <p className="mt-2 font-sans text-sm font-bold text-foreground/80 md:text-base">{t.claim}</p>
+      {hi && <p className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-primary px-4 py-1 font-mono text-xs font-medium uppercase tracking-[0.2em] text-primary-foreground">{RECOMMENDED_LABEL}</p>}
+      <div className="mb-6">
+        <span className={`mb-4 inline-flex h-10 w-10 items-center justify-center ${hi ? "bg-primary text-primary-foreground" : "border border-line text-grey-light"}`} aria-hidden="true"><Icon className="h-5 w-5" /></span>
+        <Name id={`tarif-${place}-${t.key}`} className={`font-display uppercase leading-none tracking-tight ${hi ? "text-display-lg" : "text-4xl"}`}>{t.name}</Name>
+        <p className={`mt-2 font-sans text-base font-bold ${hi ? "text-foreground" : "text-grey-light"}`}>{t.claim}</p>
       </div>
 
       <div className="mb-6 border-b border-line pb-6">
-        {rt ? (
-          <p className="flex items-end gap-2">
-            <span className={`font-mono font-black leading-none tracking-tight ${hi ? "text-6xl text-primary" : "text-5xl text-foreground"}`}>{priceText(rt.price)}</span>
-            <span className="mb-1 font-mono text-sm font-bold uppercase text-foreground/60">€ {TARIFF_TEXT.perMonth}</span>
-          </p>
-        ) : (
-          <p className="flex items-end gap-2"><span className={`block bg-foreground/10 ${hi ? "h-[60px] w-28" : "h-12 w-24"}`} aria-hidden="true" /><span className="sr-only">Preis wird geladen</span></p>
-        )}
+        <p className="flex flex-wrap items-end gap-x-3 gap-y-1">
+          {rt ? (
+            <span className={`font-mono font-medium leading-none tracking-tight ${priceSize} ${hi ? "text-primary" : "text-foreground"}`}>{priceText(rt.price)}</span>
+          ) : <>
+            <span className={`inline-block h-[1em] w-[2.4ch] bg-foreground/10 font-mono leading-none ${priceSize}`} aria-hidden="true" />
+            <span className="sr-only">Preis wird geladen</span>
+          </>}
+          <span className={`pb-1 font-mono text-sm uppercase tracking-[0.14em] text-grey ${rt ? "" : "invisible"}`} aria-hidden={rt ? undefined : true}>€ {TARIFF_TEXT.perMonth}</span>
+        </p>
         {/* Laufzeit: Schalter nur mit gültigem 12-Monats-Term (nur SKILL verkauft 12 Monate), sonst die eine Laufzeit als Text */}
         {both ? (
           <TermSwitch t={t} value={rt?.slot} onChange={setWant} />
         ) : rt ? (
-          <p className="mt-5 flex min-h-[48px] items-center border-2 border-line px-3 font-sans text-[11px] font-black uppercase tracking-wider text-foreground/70">{termLabel(rt)}</p>
-        ) : <div className="mt-5 h-12 border-2 border-line" aria-hidden="true" />}
-        <p className="mt-3 min-h-[1.25rem] font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{rt?.slot === "m12" && rt.freeFirstMonth ? TARIFF_TEXT.freeFirstMonth : ""}</p>
-        <p className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.14em] text-grey">{rt ? feeLabel(rt) : ""}</p>
+          <p className="mt-5 flex min-h-[52px] items-center border border-line px-3 font-sans text-xs font-bold uppercase tracking-wide text-grey-light">{termLabel(rt)}</p>
+        ) : <div className="mt-5 h-[52px] border border-line" aria-hidden="true" />}
+        <p className="mt-3 min-h-[1.25rem] font-mono text-xs font-medium uppercase tracking-[0.14em] text-primary">{rt?.slot === "m12" && rt.freeFirstMonth ? TARIFF_TEXT.freeFirstMonth : ""}</p>
+        <p className="min-h-[1.25rem] font-mono text-xs uppercase tracking-[0.14em] text-grey">{rt ? feeLabel(rt) : ""}</p>
       </div>
 
       <ul className="flex-1 space-y-3">
-        {t.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80">{i}</span></li>)}
+        {t.items.map(i => <li key={i} className="flex items-start gap-3"><span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center ${hi ? "bg-primary/20 text-primary" : "border border-line text-grey-light"}`} aria-hidden="true"><Check className="h-3 w-3" /></span><span className="font-sans text-sm text-grey-light md:text-base">{i}</span></li>)}
       </ul>
 
       <Link to={tariffPath(t.key, rt?.slot)} data-promo-cta={promoCta && hi ? true : undefined} onClick={() => trackCta(`cta_${t.key}_${place === "home" ? "startseite" : "karte"}`)}
@@ -114,17 +124,19 @@ export function TariffFallback({ reason, className = "" }: { reason: "error" | "
   );
 }
 
-/** Die Karten. promoCta: Knopf der SKILL-Karte zählt als Angebotsknopf der Seite (feste Leiste mobil blendet sich dann aus). */
-export default function TariffCards({ state, place, promoCta = false }: { state: TariffsState; place: "mitgliedschaft" | "home"; promoCta?: boolean }) {
+/** Die Karten. promoCta: Knopf der SKILL-Karte zählt als Angebotsknopf der Seite (feste Leiste mobil blendet sich dann aus).
+ *  surface: Fläche des Abschnitts (black oder anthracite), danach richtet sich die Fläche der Karten. */
+export default function TariffCards({ state, place, promoCta = false, surface = "black" }: { state: TariffsState; place: "mitgliedschaft" | "home"; promoCta?: boolean; surface?: CardSurface }) {
   if (state.status === "error") return <TariffFallback reason="error" />;
   if (!showCards(state)) return <TariffFallback reason="none" />;
   const shown = (state.status === "loading" ? state.all : state.tariffs);
   const cards = MOBILE_ORDER.map(k => shown.find(t => t.key === k)).filter((t): t is ResolvedTariff => !!t);
-  /* Zwei Karten: GYM links schmaler, SKILL rechts breiter. Vor dem Laden dieselben zwei Karten mit Platzhaltern, also kein Sprung danach. */
-  const cols = cards.length === 2 ? "md:mx-auto md:max-w-5xl md:grid-cols-[1fr_1.25fr]" : "md:mx-auto md:max-w-md";
+  /* Zwei Karten: GYM links schmaler, SKILL rechts deutlich breiter und oben und unten 24 px höher. Vor dem Laden dieselben zwei Karten mit
+     Platzhaltern, also kein Sprung danach. */
+  const cols = cards.length === 2 ? "md:mx-auto md:max-w-5xl md:grid-cols-[1fr_1.35fr]" : "md:mx-auto md:max-w-md";
   return (
-    <div className={`grid gap-10 pt-4 md:items-stretch md:gap-6 md:pt-8 ${cols}`}>
-      {cards.map(t => <div key={t.key} className={`relative ${ORDER_CLASS[t.key]} ${t.highlight ? "md:-my-4" : ""}`}><TariffCard t={t} place={place} promoCta={promoCta} /></div>)}
+    <div className={`grid gap-12 pt-4 md:items-stretch md:gap-6 md:py-6 ${cols}`}>
+      {cards.map(t => <div key={t.key} className={`relative ${ORDER_CLASS[t.key]} ${t.highlight ? "md:-my-6" : ""}`}><TariffCard t={t} place={place} promoCta={promoCta} surface={surface} /></div>)}
     </div>
   );
 }

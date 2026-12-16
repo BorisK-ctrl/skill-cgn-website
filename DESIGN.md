@@ -44,6 +44,7 @@ Stufen mit clamp, Headlines sehr groß und eng gesetzt:
 | Abschnitt | text-display-lg | clamp(2.5rem, 7vw, 4.5rem) | 0,9 |
 | Unterüberschrift | text-display-md | clamp(1.75rem, 3.5vw, 2.25rem) | 0,95 |
 | Preis, Kennzahl (Mono) | text-figure | clamp(2.75rem, 8vw, 4.5rem) | 1 |
+| Preis der empfohlenen Tarifkarte (Mono) | text-figure-xl | clamp(4rem, 14vw, 6.5rem) | 1 |
 | Fließtext groß | text-body-lg | 18 px | 1,5 |
 | Fließtext | text-body | 16 px | 1,5 |
 | Dachzeile (Mono) | text-eyebrow oder .eyebrow | 12 px, Laufweite 0,2em | 1,3 |
@@ -93,6 +94,7 @@ Genau zwei Stile, beide mit Space Grotesk 700, Versalien, Laufweite 0,14em:
 ## Bewegung
 - Nur CSS, keine Animations-Bibliothek. Nur transform und opacity.
 - Auftritt beim Laden: .skill-enter, gestaffelt über --i (je 70 ms später), 520 ms. Nie auf das LCP-Element.
+- Headline und Text im Hero der Startseite: .skill-rise, gleicher Takt, nur transform ohne Deckkraft. Sie sind ab dem ersten Bild gemalt, so kommt das LCP-Element nicht später (gemessen am Handy mit vierfach gebremster CPU: mit Deckkraft rund 1,06 s statt 0,24 s). Eine Headline, deren Zeilen einzeln auftreten, zerfällt für das LCP in einzelne Zeilen. Am Handy ist dann der Text darunter das LCP-Element, deshalb auch er nur mit transform, am Rechner das Foto im Hero. Dachzeile und Knöpfe mit .skill-enter.
 - Scroll-Einblendung: data-reveal am Kopf oder Inhalt eines Abschnitts, höchstens einmal je Abschnitt. src/lib/reveal.ts versteckt nur, was beim ersten Blick außerhalb des Bildes liegt, und blendet es beim Hereinkommen einmal 16 px von unten ein (560 ms). Was beim Laden sichtbar ist, bleibt stehen. Ohne JavaScript und beim Drucken ist alles sichtbar. Kein CLS, weil nur transform.
 - Nie data-reveal auf Formulare, Preise im ersten Bildschirm, Knöpfe mit data-promo-cta oder Text, der schon sichtbar ist.
 - Hover am Rechner: .skill-lift macht den Rahmen gelb und hebt die Karte um 2 px.
@@ -103,7 +105,7 @@ Genau zwei Stile, beide mit Space Grotesk 700, Versalien, Laufweite 0,14em:
 ## Bilder
 - Nur echte Studiofotos aus public/img. Keine Stockfotos. Ehemalige Coaches nicht zeigen.
 - WebP (oder AVIF), Breite und Höhe gesetzt, festes Seitenverhältnis (aspect-*).
-- Unterhalb des ersten Bildschirms loading="lazy" und decoding="async". Nur das LCP-Bild lädt eager mit fetchpriority="high" (auf /gym29 das Hero-Foto). Kleine Bilder im ersten Bildschirm, die nicht das LCP-Element sind, dürfen lazy laden.
+- Unterhalb des ersten Bildschirms loading="lazy" und decoding="async". Nur das LCP-Bild lädt eager mit fetchpriority="high" (auf /gym29 das Hero-Foto, auf der Startseite das Foto im Hero, das am Rechner LCP-Element ist). Kleine Bilder im ersten Bildschirm, die nicht das LCP-Element sind, dürfen lazy laden.
 - GymGallery lädt lazy, eager nur mit der Eigenschaft eager (die ersten vier Bilder), wenn die Galerie im ersten Bildschirm steht.
 - Kleinere Varianten mit srcset und sizes (etwa coach-boris-v2-240.webp, scan-scaneca-640.webp). Originale bleiben liegen. Varianten mit Python und PIL erzeugen.
 

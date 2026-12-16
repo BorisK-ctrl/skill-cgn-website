@@ -22,7 +22,8 @@
     "test:meta": "node --experimental-transform-types --no-warnings --test scripts/test-meta-zustimmung.mjs",
     "test:adresse": "node --experimental-transform-types --no-warnings --test scripts/test-adresse.mjs",
     "test:messung": "node --no-warnings --test scripts/test-messung.mjs",
-    "test:gym29": "node --experimental-transform-types --no-warnings --test scripts/test-gym29.mjs"
+    "test:gym29": "node --experimental-transform-types --no-warnings --test scripts/test-gym29.mjs",
+    "test:design": "node --experimental-transform-types --no-warnings --test scripts/test-design.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",

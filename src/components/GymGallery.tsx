@@ -1,6 +1,6 @@
 /*
  * Bildkarussell "Ein Blick ins Gym". Horizontal scrollbar mit Snap, Pfeilen und Zähler.
- * Bilder aus public/img/gym (WebP, 3:4). variant "home" nutzt die Tailwind-Tokens der Startseite,
+ * Bilder aus public/img/gym (WebP, 3:4). variant "home" nutzt die Tailwind-Tokens der Startseite (Karten mit Linie in #3a4547),
  * variant "campaign" die Kampagnen-Klassen der START 39 Landingpage.
  * Laden: alle Bilder lazy, mit Breite, Höhe und festem Seitenverhältnis. Nur eine Galerie im ersten Bildschirm bekommt eager (dann die
  * ersten vier sofort). Auf der Startseite liegt sie unter dem Hero: Bilder mit eager kamen dort vor dem LCP und kosteten mobil rund zwei
@@ -30,13 +30,13 @@ type Variant = "home" | "campaign";
 /* Startseite: auf dem Handy etwas flachere Bilder und nur die Bildüberschrift, damit die Galerie direkt unter dem Hero kurz bleibt */
 const styles: Record<Variant, { card: string; label: string; text: string; arrow: string; counter: string; track: string; img: string }> = {
   home: {
-    card: "bg-card border border-foreground/10",
+    card: "bg-card border border-line",
     label: "font-mono text-xs uppercase tracking-widest text-primary",
     text: "hidden sm:block text-grey text-sm leading-relaxed",
     img: "aspect-[4/5] sm:aspect-[3/4]",
     arrow: "w-11 h-11 bg-background border border-line flex items-center justify-center text-grey-light hover:text-primary hover:border-primary transition-colors disabled:opacity-30 disabled:hover:text-grey-light disabled:hover:border-line",
     counter: "font-mono text-xs tracking-widest text-grey",
-    track: "bg-foreground/10",
+    track: "bg-line",
   },
   campaign: {
     card: "bg-[#2A3133] border border-white/10",
@@ -97,8 +97,9 @@ export default function GymGallery({ variant, limit, eager = false }: { variant:
         ))}
       </div>
       <div className="mt-6 flex items-center justify-between gap-6">
-        <div className={`relative h-px flex-1 ${s.track}`} aria-hidden="true">
-          <div className={`absolute left-0 top-0 h-px transition-all duration-300 ${variant === "home" ? "bg-primary" : "bg-[#FBFF00]"}`} style={{ width: `${((active + 1) / n) * 100}%` }} />
+        {/* Fortschritt als Streifen, bewegt nur über transform (scaleX), nicht über die Breite (DESIGN.md, Bewegung) */}
+        <div className={`relative h-px flex-1 overflow-hidden ${s.track}`} aria-hidden="true">
+          <div className={`absolute inset-0 origin-left transition-transform duration-300 ${variant === "home" ? "bg-primary" : "bg-[#FBFF00]"}`} style={{ transform: `scaleX(${(active + 1) / n})` }} />
         </div>
         <span className={s.counter}>{String(active + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}</span>
         <div className="flex gap-2">

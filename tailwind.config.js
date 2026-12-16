@@ -38,6 +38,8 @@ export default {
         "display-lg": ["clamp(2.5rem, 7vw, 4.5rem)", { lineHeight: "0.9" }],
         "display-md": ["clamp(1.75rem, 3.5vw, 2.25rem)", { lineHeight: "0.95" }],
         figure: ["clamp(2.75rem, 8vw, 4.5rem)", { lineHeight: "1" }],
+        /* Preis der empfohlenen Tarifkarte (SKILL), deutlich größer als figure */
+        "figure-xl": ["clamp(4rem, 14vw, 6.5rem)", { lineHeight: "1" }],
         "body-lg": ["1.125rem", { lineHeight: "1.5" }],
         body: ["1rem", { lineHeight: "1.5" }],
         eyebrow: ["0.75rem", { lineHeight: "1.3", letterSpacing: "0.2em" }],
