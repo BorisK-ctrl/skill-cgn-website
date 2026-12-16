@@ -10,6 +10,7 @@ import { GIFT_TIERS, normGiftCode } from "@/lib/weihnachten";
 import { useGift } from "@/lib/useGift";
 import { linkValue } from "@/lib/urlSecrets";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
+import { zusammen } from "@/lib/umbruch";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const label = "campaign-mono mb-2 block text-[10px] uppercase tracking-[0.2em] text-white/60";
@@ -44,7 +45,7 @@ export default function Einloesen() {
         <p className={kicker}>Gutschein einlösen</p>
         {done ? <>
           <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">Du bist <span className="text-[#FBFF00]">drin.</span></h1>
-          <p className="mt-5 text-lg text-white/85">Dein Gutschein {done.title} ist eingelöst. Jetzt wählst du den Termin für deinen 3D Körperscan, 30 Minuten vor deiner ersten Class. Die Bestätigung kommt per Mail.</p>
+          <p className="mt-5 text-lg text-white/85">Dein Gutschein {done.title} ist eingelöst. Jetzt wählst du den Termin für deinen 3D Körperscan, 30&nbsp;Minuten vor deiner ersten Class. Die Bestätigung kommt per Mail.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={done.next} className="btn-primary min-h-14 gap-3 px-6 py-4 tracking-[0.14em]"><Calendar className="h-5 w-5" /> Termin wählen</a>
             <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi, ich habe gerade meinen Gutschein ${code} eingelöst. Wann passt der Scan?`)}`} target="_blank" rel="noopener noreferrer" className="btn-secondary min-h-14 gap-3 px-6 py-4 tracking-[0.14em]"><MessageCircle className="h-5 w-5" /> Lieber per WhatsApp</a>
@@ -65,7 +66,7 @@ export default function Einloesen() {
         </> : <>
           <h1 className="campaign-display mt-4 text-5xl uppercase leading-[0.9] md:text-7xl">Für dich, {gift.recipientName}.</h1>
           <div className="mt-8"><GiftVoucherCard v={gift} size="md" /></div>
-          <p className="mt-6 text-white/80">Drin ist: {GIFT_TIERS[gift.tier].items.join(", ")}. Die Zeit startet mit deinem Scan.</p>
+          <p className="mt-6 text-white/80">Drin ist: {zusammen(GIFT_TIERS[gift.tier].items.join(", "))}. Die Zeit startet mit deinem Scan.</p>
           <form onSubmit={redeem} className="mt-10 grid gap-5 md:grid-cols-2">
             <label><span className={label}>Vorname</span><input className="campaign-field" value={f.firstName} onChange={set("firstName")} autoComplete="given-name" required /></label>
             <label><span className={label}>Nachname</span><input className="campaign-field" value={f.lastName} onChange={set("lastName")} autoComplete="family-name" required /></label>

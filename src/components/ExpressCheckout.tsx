@@ -247,14 +247,14 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           {/* §312j BGB: Der Wallet-Knopf ist nicht beschriftbar, deshalb steht die Zahlungspflicht direkt darüber. Startdatum wie in Magicline eingestellt
               (contractStart: am Abschlusstag oder der nächste Montag), dasselbe Datum geht als Vertragsbeginn an Magicline. */}
           <div>
-            <p className="mb-2 text-center text-xs leading-relaxed text-white/70">Erste Zahlung von {price} € sofort, deine Mitgliedschaft beginnt {startsAtConclusion(term) ? "heute" : "am Montag"}, {startLabel}.</p>
-            <p className="mb-2 text-center text-sm font-bold uppercase tracking-[0.1em] text-white">Zahlungspflichtig abschließen, {price} € alle vier Wochen</p>
+            <p className="mb-2 text-center text-xs leading-relaxed text-white/70">Erste Zahlung von {price}&nbsp;€ sofort, deine Mitgliedschaft beginnt {startsAtConclusion(term) ? "heute" : "am Montag"}, {startLabel}.</p>
+            <p className="mb-2 text-center text-sm font-bold uppercase tracking-[0.1em] text-white">Zahlungspflichtig abschließen, {price}&nbsp;€ alle vier Wochen</p>
             <div className="relative">
               <div ref={mountRef} className={status === "pending" ? "pointer-events-none opacity-40" : ""} />
               {status === "pending" && <p className="campaign-mono absolute inset-x-0 top-full mt-2 flex items-center justify-center gap-2 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Vertrag wird angelegt …</p>}
             </div>
           </div>
-          <p className={`text-center text-[11px] text-white/45 ${status === "pending" ? "pt-5" : ""}`}>Danach {price} € alle vier Wochen, monatlich kündbar.</p>
+          <p className={`text-center text-[11px] text-white/45 ${status === "pending" ? "pt-5" : ""}`}>Danach {price}&nbsp;€ alle vier Wochen, monatlich kündbar.</p>
         </div>
       </div>
       <p className="campaign-mono mt-4 mb-1 text-center text-[10px] uppercase tracking-[0.18em] text-white/40">Oder mit dem Formular: SEPA-Lastschrift oder Karte</p>

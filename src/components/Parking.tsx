@@ -37,7 +37,7 @@ export function ParkingLine({ perWeek, dark = false }: { perWeek: 0 | 2 | 3; dar
           <Car className="h-[18px] w-[18px]" strokeWidth={2.2} />
           <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center bg-primary font-mono text-[10px] font-black leading-none text-black outline outline-2 outline-black">P</span>
         </span>
-        <span className="leading-tight"><span className="block font-mono text-[10px] uppercase tracking-[0.18em]">Parken inklusive</span><span className="block text-sm font-black">{perWeek} × pro Woche, je 1 Stunde</span></span>
+        <span className="leading-tight"><span className="block font-mono text-[10px] uppercase tracking-[0.18em]">Parken inklusive</span><span className="block text-sm font-black">{perWeek} × pro Woche, je 1&nbsp;Stunde</span></span>
       </p>
     </div>
   );
@@ -54,7 +54,7 @@ export function ParkingSteps() {
           <div>
             <p className="inline-block bg-primary px-2 py-1 font-mono text-[10px] uppercase tracking-[0.22em] text-black mb-4">Parken inklusive · ab SKILL Mitgliedschaft</p>
             <h2 className="font-display text-6xl md:text-8xl uppercase leading-[0.85] tracking-tight">So funktioniert<br /><span className="text-primary">Parken.</span></h2>
-            <p className="mt-4 max-w-xl text-base md:text-lg font-bold text-foreground/80">{PARKING.garage}, {PARKING.address}, {PARKING.walk}. {PARKING.mitgliedschaft} mal pro Woche in der Mitgliedschaft, {PARKING.unlimited} mal bei Unlimited, je 1 Stunde.</p>
+            <p className="mt-4 max-w-xl text-base md:text-lg font-bold text-foreground/80">{PARKING.garage}, {PARKING.address}, {PARKING.walk}. {PARKING.mitgliedschaft} mal pro Woche in der Mitgliedschaft, {PARKING.unlimited} mal bei Unlimited, je 1&nbsp;Stunde.</p>
           </div>
         </div>
         <ol className="grid gap-px bg-primary md:grid-cols-3">

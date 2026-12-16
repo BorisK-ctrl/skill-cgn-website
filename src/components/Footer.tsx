@@ -25,8 +25,10 @@ export default function Footer() {
   const promoStart39 = usePromo().key === "start39", tarife = useTarifeActive(), start39Live = useStart39Active();
   const start39 = tarife ? start39Live : promoStart39;
   const membership = tarife ? ["Mitgliedschaft", "/mitgliedschaft"] : ["Memberships", "/memberships#plans"];
+  /* Unten Platz für die MobileContactBar am Handy (58 px), plus der Abstand zur Home-Leiste am iPhone, den die Leiste selbst auch trägt.
+     Sonst liegen am Seitenende "Team" und "Cookie-Einstellungen" mit dem Fokusrahmen unter der Leiste. */
   return (
-    <footer className="bg-card border-t-4 border-primary text-foreground pb-14 lg:pb-0">
+    <footer className="bg-card border-t-4 border-primary text-foreground pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="container py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12">
           <div className="md:col-span-1">
@@ -53,7 +55,7 @@ export default function Footer() {
               <li><a href={PHONE_HREF} onClick={() => trackCta("cta_anrufen")} className="flex items-center gap-3 text-sm font-bold text-grey-light hover:text-primary transition-colors duration-200"><Phone className="w-4 h-4 text-primary flex-shrink-0" /> +49 221 70093636</a></li>
               <li><a href={WHATSAPP} onClick={() => trackCta("cta_whatsapp")} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 text-sm font-bold text-grey-light hover:text-primary transition-colors duration-200"><MessageCircle className="w-4 h-4 text-primary flex-shrink-0" /> WhatsApp</a></li>
               <li><a href="mailto:info@skill-studios.com" className="flex items-center gap-3 text-sm font-bold text-grey-light hover:text-primary transition-colors duration-200"><Mail className="w-4 h-4 text-primary flex-shrink-0" /> info@skill-studios.com</a></li>
-              <li><a href="https://maps.google.com/?q=Herzogstra%C3%9Fe+16-20,+50667+K%C3%B6ln" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 text-sm font-bold text-grey-light hover:text-primary transition-colors duration-200"><MapPin className="w-4 h-4 text-primary flex-shrink-0" /> Herzogstr. 16–20, 50667 Köln</a></li>
+              <li><a href="https://maps.google.com/?q=Herzogstra%C3%9Fe+16-20,+50667+K%C3%B6ln" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 text-sm font-bold text-grey-light hover:text-primary transition-colors duration-200"><MapPin className="w-4 h-4 text-primary flex-shrink-0" /> Herzogstr. 16–20, 50667&nbsp;Köln</a></li>
             </ul>
           </div>
 
@@ -78,7 +80,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-line">
-        <div className="container pt-6"><p className="text-xs leading-relaxed text-grey">SKILL CGN ist ein Fitnessstudio und HYROX Official Gym in der Kölner Innenstadt: Herzogstraße 16-20, 50667 Köln, zwei Minuten vom Neumarkt, Parkhaus Brückenstraße (Ludwigstraße 1). Geöffnet Montag bis Donnerstag 07:00 bis 22:00 Uhr, Freitag 07:00 bis 20:00 Uhr, Samstag und Sonntag 09:00 bis 20:00 Uhr. Telefon +49 221 70093636, WhatsApp +49 176 10877603, info@skill-studios.com. Betreiber: Impetus Kraftkonzept UG (haftungsbeschränkt).</p></div>
+        <div className="container pt-6"><p className="text-xs leading-relaxed text-grey">SKILL CGN ist ein Fitnessstudio und HYROX Official Gym in der Kölner Innenstadt: Herzogstraße 16-20, 50667&nbsp;Köln, zwei Minuten vom Neumarkt, Parkhaus Brückenstraße (Ludwigstraße 1). Geöffnet Montag bis Donnerstag 07:00 bis 22:00&nbsp;Uhr, Freitag 07:00 bis 20:00&nbsp;Uhr, Samstag und Sonntag 09:00 bis 20:00&nbsp;Uhr. Telefon +49 221 70093636, WhatsApp +49 176 10877603, info@skill-studios.com. Betreiber: Impetus Kraftkonzept UG (haftungsbeschränkt).</p></div>
         <div className="container py-5 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
           <p className="text-xs text-grey font-medium text-center sm:text-left">© {currentYear} Impetus Kraftkonzept UG (haftungsbeschränkt) · Skill Cologne</p>
           <div className="flex flex-wrap items-baseline justify-center gap-x-6 gap-y-2 sm:justify-end">

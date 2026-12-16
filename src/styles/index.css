@@ -17,16 +17,24 @@
     --accent: #fbff00; --destructive: #fbff00; --border: #3a4547; --input: #3a4547; --ring: #fbff00; --radius: 0;
     --line: #3a4547; --grey: #b0b8bc; --grey-light: #d4d9db;
   }
-  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  /* Feste Leisten unten (MobileContactBar, /gym29, /scan, Cookie-Banner): Was den Fokus bekommt, scrollt der Browser ganz über die Leiste
+     statt darunter (Tab am Handy, Rechner mit 200 % Zoom). --bottom-bar ist die Höhe der höchsten eingeblendeten Leiste (auch eine
+     weggeschobene zählt) samt Abstand zur Home-Leiste am iPhone, plus 14 px für den Fokusrahmen, gemessen in src/lib/bottomBar.ts. Ohne
+     Leiste bleiben die 14 px für den Rahmen am unteren Bildschirmrand. */
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; scroll-padding-bottom: var(--bottom-bar, 14px); }
   /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
   html:has([data-no-fixed-header]) { scroll-padding-top: 0; }
-  /* Feste Leiste unten am Handy (MobileContactBar, 58 px, lg:hidden): Was den Fokus bekommt, scrollt der Browser über die Leiste statt
-     darunter (Tab am Handy, Rechner mit 200 % Zoom). Nur auf Seiten mit der Leiste, /gym29 hat eine eigene. */
-  @media (max-width: 1023px) { html:has([data-mobile-bar]) { scroll-padding-bottom: calc(62px + env(safe-area-inset-bottom)); } }
+  /* Bis das Skript misst: Seiten mit einer Leiste am Handy (data-mobile-bar) nehmen die höchste Leiste (/gym29 bei 320 px, 75 px) plus Rahmen */
+  @media (max-width: 1023px) { html:has([data-mobile-bar]) { scroll-padding-bottom: var(--bottom-bar, calc(90px + env(safe-area-inset-bottom))); } }
+  /* Offener Cookie-Banner: Platz in seiner Höhe plus 14 px am Ende der Seite, damit auch der Footer per Tab über den Banner scrollt. Die
+     Leisten der Seiten haben diesen Platz schon selbst (Gym29.tsx und Scan.tsx mit pb, der Footer am Handy mit 3,5rem plus Abstand zur
+     Home-Leiste für die MobileContactBar, Footer.tsx). */
+  body:has([data-cookie-banner]) { padding-bottom: var(--bottom-bar, 0px); }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   * { @apply border-border; }
   /* Beispieltext in Feldern (placeholder): Weiß 55 %, klar dunkler als eine Eingabe in Weiß, damit "Max" oder "max@beispiel.de" nicht wie
-     schon ausgefüllt aussieht. Kontrast 6,2:1 auf Schwarz und 5,3:1 auf Anthrazit (DESIGN.md, Farben). */
+     schon ausgefüllt aussieht. Kontrast 6,2:1 auf Schwarz und 5,2:1 auf Anthrazit (DESIGN.md, Farben). Nur diese Regel, keine Klassen
+     placeholder:… in den Seiten (npm run test:design). */
   input::placeholder, textarea::placeholder { color: rgb(255 255 255 / 0.55); }
   /* Look der Landingpage auf der ganzen Seite: keine Rundungen, keine Schatten */
   *, *::before, *::after { border-radius: 0 !important; }
@@ -302,11 +310,15 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 }
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
-/* Weihnachtsgutschein /gutschein/:code drucken: nur die Karte, A5 quer, Farben erzwingen */
+/* Weihnachtsgutschein /gutschein/:code drucken: nur die Karte, A5 quer, Farben erzwingen. Ohne den Rand um die Karte (gift-print-page),
+   sonst ist sie mit 3:2 knapp zu hoch für die Seite und der Drucker gibt eine zweite, fast schwarze Seite aus (gemessen 16.12.2026). */
 @media print {
   @page { size: A5 landscape; margin: 8mm; }
-  body.gift-print nav, body.gift-print footer, body.gift-print .no-print, body.gift-print [data-cookie-banner] { display: none !important; }
+  body.gift-print nav, body.gift-print footer, body.gift-print .no-print, body.gift-print [data-cookie-banner], body.gift-print [data-mobile-bar] { display: none !important; }
   body.gift-print main { padding: 0 !important; min-height: 0 !important; }
+  /* Auch ohne den Platz unter der Seite, den ein offener Cookie-Banner sonst bekommt (body:has([data-cookie-banner]) oben) */
+  body.gift-print, body.gift-print .gift-print-page { padding: 0 !important; }
+  body.gift-print .gift-print-page { max-width: none !important; }
   body.gift-print .gift-print-area { margin: 0; }
   body.gift-print, body.gift-print * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 }

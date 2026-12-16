@@ -82,9 +82,9 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
         <OnboardingNext checkoutToken={c?.t} contractId={c?.cid} waText={`Hi Boris, ich habe gerade Gym Only 29 gebucht${c?.name ? `, ${c.name}` : ""}. Wann passt mein Onboarding?`} />
 
         <div className="mt-12 space-y-2 border-t border-white/10 pt-6 text-sm text-white/60">
-          <p><strong className="text-white">Adresse:</strong> SKILL CGN, Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt.</p>
-          <p><strong className="text-white">Öffnungszeiten:</strong> Montag bis Donnerstag 7 bis 22 Uhr, Freitag 7 bis 20 Uhr, Samstag und Sonntag 9 bis 20 Uhr.</p>
-          <p>Widerruf 14 Tage ab Abschluss, Details in den <Link to="/agb" className="underline text-[#FBFF00]">AGB</Link>. Fragen: <a href={WHATSAPP} className="underline text-[#FBFF00]">WhatsApp 0176 10877603</a>.</p>
+          <p><strong className="text-white">Adresse:</strong> SKILL CGN, Herzogstraße 16–20, 50667&nbsp;Köln, zwei Minuten vom Neumarkt.</p>
+          <p><strong className="text-white">Öffnungszeiten:</strong> Montag bis Donnerstag 7 bis 22&nbsp;Uhr, Freitag 7 bis 20&nbsp;Uhr, Samstag und Sonntag 9 bis 20&nbsp;Uhr.</p>
+          <p>Widerruf 14&nbsp;Tage ab Abschluss, Details in den <Link to="/agb" className="underline text-[#FBFF00]">AGB</Link>. Fragen: <a href={WHATSAPP} className="underline text-[#FBFF00]">WhatsApp 0176 10877603</a>.</p>
         </div>
       </div>
     </main>

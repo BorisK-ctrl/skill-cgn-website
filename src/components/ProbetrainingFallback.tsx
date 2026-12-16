@@ -68,7 +68,7 @@ export default function ProbetrainingFallback() {
 
   return (
     <>
-      <p className="lead mute">30 Minuten mit Coach, Erstgespräch und 3D Scan. Kurz eintragen, dann wählst du im nächsten Schritt Tag und Uhrzeit. Bestätigung kommt sofort per E-Mail.</p>
+      <p className="lead mute">30&nbsp;Minuten mit Coach, Erstgespräch und 3D Scan. Kurz eintragen, dann wählst du im nächsten Schritt Tag und Uhrzeit. Bestätigung kommt sofort per E-Mail.</p>
       <form onSubmit={submit} noValidate className="mt-4">
         <label className="label" htmlFor="vn">Vorname</label><input className="input" id="vn" name="firstname" required autoComplete="given-name" />
         <label className="label" htmlFor="nn">Nachname</label><input className="input" id="nn" name="lastname" required autoComplete="family-name" />

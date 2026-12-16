@@ -22,6 +22,7 @@ import { OPENING_HOURS } from "@/components/Footer";
 import { usePromo } from "@/lib/blackweek";
 import { trackCta } from "@/lib/events";
 import { afterConsent, track } from "@/lib/pixel";
+import { zusammen } from "@/lib/umbruch";
 
 /* Gleich wie in src/routes.ts (Prerender) */
 const MITGLIEDSCHAFT_TITLE = "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN";
@@ -33,13 +34,13 @@ const badge = "eyebrow mb-4";
 /* ── FAQ: Fragen aus dem Auftrag, Antworten aus dem Auftrag oder aus den Magicline-Daten, nichts dazu erfunden ── */
 const unitText = (n: number, unit?: string) => {
   const u = String(unit || "").toUpperCase(), one = n === 1;
-  return !Number.isFinite(n) || n <= 0 ? "" : u === "MONTH" ? (one ? "1 Monat" : `${n} Monate`) : u === "WEEK" ? (one ? "1 Woche" : `${n} Wochen`) : u === "DAY" ? (one ? "1 Tag" : `${n} Tage`) : "";
+  return !Number.isFinite(n) || n <= 0 ? "" : u === "MONTH" ? (one ? "1\u00a0Monat" : `${n}\u00a0Monate`) : u === "WEEK" ? (one ? "1\u00a0Woche" : `${n}\u00a0Wochen`) : u === "DAY" ? (one ? "1\u00a0Tag" : `${n}\u00a0Tage`) : "";
 };
 function laufzeitAnswer(list: ResolvedTariff[]): string {
   const allM1 = list.every(t => t.m1), allM12 = list.every(t => t.m12), with12 = list.filter(t => t.m12).map(t => t.name);
   /* Seit 15.12.2026 gibt es 12 Monate nur bei SKILL: dann nennt der Satz den Tarif statt "bei manchen" */
-  const first = allM1 && allM12 ? "Du wählst bei jedem Tarif monatlich kündbar oder 12 Monate."
-    : allM1 ? (with12.length ? `Jeder Tarif ist monatlich kündbar, ${with12.join(" und ")} gibt es auch mit 12 Monaten.` : "Jeder Tarif ist monatlich kündbar.")
+  const first = allM1 && allM12 ? "Du wählst bei jedem Tarif monatlich kündbar oder 12\u00a0Monate."
+    : allM1 ? (with12.length ? `Jeder Tarif ist monatlich kündbar, ${with12.join(" und ")} gibt es auch mit 12\u00a0Monaten.` : "Jeder Tarif ist monatlich kündbar.")
     : "Welche Laufzeit es gibt, steht auf jeder Karte.";
   /* Kündigungsfrist nur, wenn Magicline sie bei allen monatlich kündbaren Laufzeiten gleich angibt. Fehlt sie, kein Satz dazu. */
   const periods = list.map(t => (t.m1 ? unitText(Number(t.m1.term.cancellationPeriod), t.m1.term.cancellationPeriodUnit) : ""));
@@ -49,11 +50,11 @@ function laufzeitAnswer(list: ResolvedTariff[]): string {
 function feeAnswer(list: ResolvedTariff[]): string {
   const fees = list.map(t => ({ name: t.name, fees: [t.m1, t.m12].flatMap(rt => (rt ? [rt.fee] : [])) }));
   if (fees.every(f => f.fees.every(x => x === 0))) return "Nein, bei keinem Tarif.";
-  return `Ja. ${fees.map(({ name, fees: f }) => { const max = Math.max(...f), min = Math.min(...f); return `${name} ${max === 0 ? "keine" : min === max ? `einmal ${priceText(max)} €` : `bis ${priceText(max)} €`}`; }).join(", ")}.`;
+  return `Ja. ${fees.map(({ name, fees: f }) => { const max = Math.max(...f), min = Math.min(...f); return `${name} ${max === 0 ? "keine" : min === max ? `einmal ${priceText(max)}\u00a0€` : `bis ${priceText(max)}\u00a0€`}`; }).join(", ")}.`;
 }
 /** Öffnungszeiten als Satz aus OPENING_HOURS (Footer), gleiche Zeiten nebeneinander zusammengefasst. */
 function hoursAnswer(): string {
-  const hours = (h: string) => { const m = h.match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/); if (!m) return h; const f = (hh: string, mm: string) => (mm === "00" ? String(Number(hh)) : `${Number(hh)}.${mm}`); return `${f(m[1], m[2])} bis ${f(m[3], m[4])} Uhr`; };
+  const hours = (h: string) => { const m = h.match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/); if (!m) return h; const f = (hh: string, mm: string) => (mm === "00" ? String(Number(hh)) : `${Number(hh)}.${mm}`); return `${f(m[1], m[2])} bis ${f(m[3], m[4])}\u00a0Uhr`; };
   const groups: { days: string[]; hours: string }[] = [];
   for (const o of OPENING_HOURS) { const d = o.days.replace(/\s*[–-]\s*/g, " bis "), h = hours(o.hours), last = groups[groups.length - 1]; if (last && last.hours === h) last.days.push(d); else groups.push({ days: [d], hours: h }); }
   return `${groups.map(g => `${g.days.join(" und ")} ${g.hours}`).join(", ")}.`;
@@ -69,7 +70,7 @@ function faqFor(s: TariffsState): { q: string; a: string }[] {
     /* Antwort wörtlich aus dem Auftrag vom 15.12.2026. Die Frage zum Parken in PERFORMANCE gibt es nicht mehr. */
     { q: "Kann ich den Tarif wechseln?", a: "Von GYM auf SKILL jederzeit zum nächsten Abrechnungstermin. Von SKILL auf GYM zum Laufzeitende." },
     { q: "Ich bin bei Urban Sports Club. Brauche ich eine Mitgliedschaft?", a: "Classes über die USC App buchbar, eine Mitgliedschaft lohnt sich ab etwa 4 Classes im Monat." },
-    ...(with12.length && with12.every(t => t.m12?.freeFirstMonth) ? [{ q: "Was bringen mir 12 Monate?", a: "Der erste Monat ist beitragsfrei. Danach läuft der Vertrag monatlich kündbar weiter." }] : []),
+    ...(with12.length && with12.every(t => t.m12?.freeFirstMonth) ? [{ q: "Was bringen mir 12\u00a0Monate?", a: "Der erste Monat ist beitragsfrei. Danach läuft der Vertrag monatlich kündbar weiter." }] : []),
     { q: "Wann habt ihr geöffnet?", a: hoursAnswer() },
   ];
 }
@@ -97,7 +98,7 @@ export default function Mitgliedschaft() {
   const hasTable = tariffColumns(state).length > 0;
   const head = tariffHeadline(state);
   /* Je Tarif der Punkt zu Körperscan oder Check-up aus dem Inhalt (src/config/offers.ts) */
-  const scanLines = TARIFFS.map(t => ({ key: t.key, name: t.name, hi: t.highlight, text: t.items.find(i => /Check-up|Körperscan/.test(i)) || "" })).filter(l => l.text);
+  const scanLines = TARIFFS.map(t => ({ key: t.key, name: t.name, hi: t.highlight, text: zusammen(t.items.find(i => /Check-up|Körperscan/.test(i)) || "") })).filter(l => l.text);
 
   return (
     <div className="min-h-screen bg-background text-foreground">

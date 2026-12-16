@@ -23,14 +23,14 @@ export default function PersonalTrainingBuchen() {
         <a className="btn" href={WA} target="_blank" rel="noopener noreferrer">Per WhatsApp schreiben</a>
         <a className="btn-ghost" href="mailto:info@skill-studios.com">info@skill-studios.com</a>
       </div>
-      <p className="text-sm mute mt-4">Oder ruf an: <a href={PHONE_HREF} className="underline">+49 221 70093636</a>. Adresse: Herzogstraße 16–20, 50667 Köln.</p>
+      <p className="text-sm mute mt-4">Oder ruf an: <a href={PHONE_HREF} className="underline">+49 221 70093636</a>. Adresse: Herzogstraße 16–20, 50667&nbsp;Köln.</p>
     </>
   );
 
   return (
     <>
       <Hero kick="1:1 mit Boris" title={<>Personal Training<br />mit Boris <span className="text-primary">buchen.</span></>}
-        lead="45 Minuten im Gym, täglich von 12 bis 20 Uhr, auch am Wochenende. Du wählst Tag und Uhrzeit. Die Bestätigung kommt per E-Mail.">
+        lead="45&nbsp;Minuten im Gym, täglich von 12 bis 20&nbsp;Uhr, auch am Wochenende. Du wählst Tag und Uhrzeit. Die Bestätigung kommt per&nbsp;E-Mail.">
         <div className="btns"><a className="btn" href="#buchen">Termin wählen</a><a className="btn-ghost" href={WA} target="_blank" rel="noopener noreferrer">Per WhatsApp anfragen</a></div>
       </Hero>
 
@@ -41,7 +41,7 @@ export default function PersonalTrainingBuchen() {
 
       <Section variant="panel">
         <h2>Vor Ort.</h2>
-        <p>SKILL CGN, Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt. Bring Sportkleidung und saubere Sportschuhe mit. Handtuch, Getränke und Dusche haben wir.</p>
+        <p>SKILL CGN, Herzogstraße 16–20, 50667&nbsp;Köln, zwei Minuten vom Neumarkt. Bring Sportkleidung und saubere Sportschuhe mit. Handtuch, Getränke und Dusche haben wir.</p>
         <p className="mt-4 text-sm mute">Fragen: <a href={WA} target="_blank" rel="noopener noreferrer" className="underline">WhatsApp</a>, <a href="mailto:info@skill-studios.com" className="underline">info@skill-studios.com</a> oder <Link to="/datenschutz" className="underline">Datenschutz</Link>.</p>
       </Section>
     </>

@@ -41,6 +41,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, MapPin, Minus, type LucideIcon } from "lucide-react";
 import StartCheckout from "@/components/StartCheckout";
 import { scrollMotion } from "@/lib/motion";
+import { useBottomBar } from "@/lib/bottomBar";
 import Gym29Footer from "@/components/Gym29Footer";
 import { OPENING_HOURS } from "@/components/Footer";
 import { GYM_IMAGES } from "@/components/GymGallery";
@@ -53,6 +54,7 @@ import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
 import { COOKIE_BANNER_EVENT, cookieBannerOpen } from "@/lib/cookieBanner";
 import { GYM29, TARIFF_TEXT } from "@/config/offers";
+import { zusammen } from "@/lib/umbruch";
 import type { ResolvedTerm } from "@/lib/tariffs";
 
 /** Kurze gelbe Zeile über jeder Überschrift */
@@ -86,10 +88,10 @@ function faqs(rt: ResolvedTerm): { q: string; a: ReactNode }[] {
   return [
     { q: "Was kostet es?", a: `${price} im Monat. Preis inklusive Mehrwertsteuer. ${rt.fee === 0 ? "Keine Aufnahmegebühr." : `Aufnahmegebühr ${euroText(rt.fee)}.`}` },
     { q: "Wie lange läuft der Vertrag?", a: `Monatlich kündbar. ${price} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.` },
-    { q: "Was ist drin?", a: GYM29.items.join(" ") },
+    { q: "Was ist drin?", a: zusammen(GYM29.items.join(" ")) },
     { q: "Was ist nicht drin?", a: GYM29.notIncluded },
     { q: "Wer kann buchen?", a: `Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Gilt für die ersten ${GYM29.places} Mitglieder.` },
-    { q: "Widerruf", a: <>14 Tage Widerruf beim Onlineabschluss, mehr dazu in den <Link to="/agb" className="text-white underline underline-offset-2 hover:text-[#d4d9db]">AGB</Link>.</> },
+    { q: "Widerruf", a: <>14&nbsp;Tage Widerruf beim Onlineabschluss, mehr dazu in den <Link to="/agb" className="text-white underline underline-offset-2 hover:text-[#d4d9db]">AGB</Link>.</> },
   ];
 }
 
@@ -105,8 +107,8 @@ function Places({ free, price }: { free: number; price: string }) {
   return (
     <div>
       {free > 0
-        ? <p className="campaign-mono text-[13px] leading-tight text-white">Noch <span className="text-[26px] leading-none">{free}</span> von {GYM29.places} Plätzen zu {price}.</p>
-        : <p className="campaign-mono text-[13px] leading-tight text-white">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>}
+        ? <p className="campaign-mono text-[13px] leading-tight text-white">Noch <span className="text-[26px] leading-none">{free}</span> von {GYM29.places}&nbsp;Plätzen zu {price}.</p>
+        : <p className="campaign-mono text-[13px] leading-tight text-white">Die {GYM29.places}&nbsp;Plätze zu {price} sind vergeben.</p>}
       {taken > 0 && <div className="mt-2 h-1 w-full max-w-xs bg-[#3a4547]" aria-hidden="true"><div className="h-full bg-white" style={{ width: `${(taken / GYM29.places) * 100}%` }} /></div>}
     </div>
   );
@@ -156,6 +158,7 @@ export default function Gym29() {
   const startCtaRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLElement>(null);
   const endCtaRef = useRef<HTMLDivElement>(null);
+  const barRef = useBottomBar();
   const [zones, setZones] = useState<Zones>({ hero: true, start: false, form: false, end: false, formAbove: false });
   const [banner, setBanner] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -316,7 +319,7 @@ export default function Gym29() {
           <p className={eyebrow}>Inklusive</p>
           <h2 className={`${h2} mt-4`}>Alles drin.</h2>
           <ul className="mt-8 border-t border-[#3a4547] md:max-w-2xl">
-            {GYM29.items.map(i => <li key={i} className="flex items-start gap-4 border-b border-[#3a4547] py-4 text-lg font-bold leading-snug text-white md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border border-white" aria-hidden="true"><Check className="h-4 w-4 text-white" strokeWidth={3} /></span>{i}</li>)}
+            {GYM29.items.map(i => <li key={i} className="flex items-start gap-4 border-b border-[#3a4547] py-4 text-lg font-bold leading-snug text-white md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border border-white" aria-hidden="true"><Check className="h-4 w-4 text-white" strokeWidth={3} /></span>{zusammen(i)}</li>)}
             <li className="flex items-start gap-4 border-b border-[#3a4547] py-4 text-lg leading-snug text-[#b0b8bc] md:text-xl"><span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center border border-[#3a4547]" aria-hidden="true"><Minus className="h-4 w-4 text-[#b0b8bc]" /></span>{GYM29.notIncluded}</li>
           </ul>
         </div>
@@ -370,7 +373,7 @@ export default function Gym29() {
             </div>
           ) : soldOut ? (
             <div className="border-2 border-[#3a4547] bg-[#2A3133] p-6" role="status">
-              <p className="campaign-display text-3xl uppercase leading-none">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>
+              <p className="campaign-display text-3xl uppercase leading-none">Die {GYM29.places}&nbsp;Plätze zu {price} sind vergeben.</p>
               {allMemberships(`${ghost} mt-6`)}
             </div>
           ) : rt ? (
@@ -399,7 +402,7 @@ export default function Gym29() {
           <div>
             <p className={eyebrow}>Standort</p>
             <h2 className={`${h2} mt-4`}>So findest du uns.</h2>
-            <p className="mt-6 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-white" aria-hidden="true" />Herzogstraße 16 bis 20, 50667 Köln</p>
+            <p className="mt-6 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-white" aria-hidden="true" />Herzogstraße 16 bis 20, 50667&nbsp;Köln</p>
             <p className="mt-3 pl-8 text-sm leading-relaxed text-[#b0b8bc]">Das Parkhaus Brückenstraße liegt zwei Minuten zu Fuß entfernt.</p>
           </div>
           <div>
@@ -438,7 +441,7 @@ export default function Gym29() {
           <div className="mx-auto grid max-w-[1480px] gap-10 px-5 md:px-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
             <div>
               <p className={eyebrow}>{GYM29.name}</p>
-              <h2 className="campaign-display mt-4 text-[64px] uppercase leading-[0.86] sm:text-8xl lg:text-[136px]">Put in the work.</h2>
+              <h2 className="campaign-display mt-4 text-[64px] uppercase leading-[0.86] sm:text-8xl lg:text-[136px]">Put in the&nbsp;work.</h2>
             </div>
             <div className="w-full lg:max-w-md lg:justify-self-end">
               {!soldOut && (
@@ -459,9 +462,9 @@ export default function Gym29() {
       <Gym29Footer />
 
       {/* 12. Feste Leiste, nur Handy: Name und Streichpreis, darunter der Preis, rechts der Knopf, mit Safe Area. Versteckt gleitet sie nach unten
-          und ist danach unsichtbar, so blitzt sie auch beim Nachfedern am Seitenende nicht auf. data-mobile-bar: Fokus mit der Tastatur landet
-          nicht hinter der Leiste (scroll-padding in src/styles/index.css). */}
-      <div data-mobile-bar className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-[transform,visibility] duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "invisible translate-y-full" : "visible translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>
+          und ist danach unsichtbar, so blitzt sie auch beim Nachfedern am Seitenende nicht auf. data-mobile-bar und useBottomBar: Fokus mit der
+          Tastatur landet nicht hinter der Leiste (scroll-padding in ihrer Höhe, src/lib/bottomBar.ts). */}
+      <div ref={barRef} data-mobile-bar className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-[transform,visibility] duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "invisible translate-y-full" : "visible translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
           {/* Ausverkauft: kein Preis und kein Streichpreis in der Leiste, dort fehlt der Satz, dass die Plätze vergeben sind */}
           <p className="campaign-mono min-w-0 uppercase">

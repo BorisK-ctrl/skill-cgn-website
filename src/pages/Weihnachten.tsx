@@ -12,6 +12,7 @@ import { utmParams } from "@/lib/events";
 import { berlinToday } from "@/lib/datum";
 import { GIFT, GIFT_TIERS, GIFT_ON_SALE, cleanGiftText, giftSaleState, thekeOpen, type GiftTier } from "@/lib/weihnachten";
 import GiftVoucherCard from "@/components/GiftVoucherCard";
+import { zusammen } from "@/lib/umbruch";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const label = "campaign-mono mb-2 block text-[10px] uppercase tracking-[0.2em] text-white/60";
@@ -22,10 +23,10 @@ const DELIVERY: { id: Delivery; title: string; text: string; icon: typeof Mail }
   { id: "theke", title: "Karte an der Theke", text: "Gedruckt im Umschlag, ab dem nächsten Öffnungstag zum Abholen in der Herzogstraße. Bis 22.12. bestellen, dann liegt sie vor Heiligabend bereit.", icon: Store },
 ];
 const FAQ = [
-  ["Wie lange gilt der Gutschein?", `${GIFT.validity}. Am besten startet man bis ${GIFT.startRecommendedBy}, dann ist der Januar noch frisch.`],
+  ["Wie lange gilt der Gutschein?", `${zusammen(GIFT.validity)}. Am besten startet man bis ${GIFT.startRecommendedBy}, dann ist der Januar noch frisch.`],
   ["Wie wird er eingelöst?", "Code auf skill-studios.com/einloesen eingeben, Termin für den 3D Körperscan wählen, danach geht es in die erste Class. Weitere Kurse bucht man selbst in der App."],
   ["Ist das ein Abo?", "Nein. Der Gutschein endet von allein. Wer danach weitermachen will, bekommt am Ende ein Gespräch und ein Angebot, ohne Pflicht."],
-  ["Für wen passt der Gutschein?", "Für alle, die SKILL kennenlernen wollen: 3 Kurse mit Coach und ein 3D Körperscan zum Start, für 39 €."],
+  ["Für wen passt der Gutschein?", "Für alle, die SKILL kennenlernen wollen: 3 Kurse mit Coach und ein 3D Körperscan zum Start, für 39\u00a0€."],
   ["Kann ich auch im Studio kaufen?", "Ja, an der Theke in der Herzogstraße 16-20 kaufen wir ihn mit dir zusammen am iPad. Online geht es mit Karte, Apple Pay oder Google Pay."],
 ] as const;
 
@@ -84,7 +85,7 @@ export default function Weihnachten() {
         <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-14 md:px-8 md:py-20 lg:grid-cols-[1fr_1.05fr] lg:items-center">
           <div>
             <p className={kicker}>Weihnachtsgutschein · bis 24.12., 12&nbsp;Uhr</p>
-            <h1 className="campaign-display mt-4 text-[64px] uppercase leading-[0.85] sm:text-[88px] md:text-[112px]">Training<br /><span className="text-[#FBFF00]">unter den Baum.</span></h1>
+            <h1 className="campaign-display mt-4 text-[64px] uppercase leading-[0.85] sm:text-[88px] md:text-[112px]">Training<br /><span className="text-[#FBFF00]">unter den&nbsp;Baum.</span></h1>
             <p className="mt-5 max-w-xl text-lg text-white/85">Ein Gutschein mit Namen und deiner Widmung. Der Beschenkte startet mit 3D Körperscan und Coach, dann geht es direkt in die erste Class.</p>
             <ul className="mt-6 space-y-2">
               {["Personalisiert mit Name und Widmung", "Per Mail, zum Wunschtermin oder an der Theke", "Kein Abo, endet von allein"].map(p => <li key={p} className="flex items-center gap-3 font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{p}</li>)}
@@ -102,8 +103,8 @@ export default function Weihnachten() {
             <button type="button" key={id} onClick={() => setTier(id)} aria-pressed={on} className={`campaign-button border-2 p-6 text-left ${on ? "border-[#FBFF00] bg-[#FBFF00]/5" : "border-white/15 hover:border-white/40"}`}>
               <p className="campaign-mono text-[10px] uppercase tracking-[0.2em] text-white/60">{x.short}</p>
               <p className="campaign-display mt-2 text-4xl uppercase leading-none">{x.title}</p>
-              <p className="campaign-mono mt-2 text-2xl text-[#FBFF00]">{x.price} €</p>
-              <ul className="mt-4 space-y-1.5 text-sm text-white/80">{x.items.map(i => <li key={i} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" />{i}</li>)}</ul>
+              <p className="campaign-mono mt-2 text-2xl text-[#FBFF00]">{x.price}&nbsp;€</p>
+              <ul className="mt-4 space-y-1.5 text-sm text-white/80">{x.items.map(i => <li key={i} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" />{zusammen(i)}</li>)}</ul>
             </button>); })}
         </div>
 
@@ -125,17 +126,17 @@ export default function Weihnachten() {
         </div>
         {delivery === "recipient" && <div className="mt-5 grid gap-5 md:grid-cols-2">
           <label><span className={label}>E-Mail des Beschenkten</span><input type="email" className="campaign-field" value={recipientEmail} onChange={e => setRecipientEmail(e.target.value)} placeholder="name@beispiel.de" required /></label>
-          <label><span className={label}>Versand am</span><input type="date" className="campaign-field campaign-date" value={sendDate} min={today} max="2027-01-31" onChange={e => setSendDate(e.target.value)} /><span className="mt-1 block text-xs text-white/50">Um 8 Uhr. Heute gewählt: sofort nach der Zahlung.</span></label>
+          <label><span className={label}>Versand am</span><input type="date" className="campaign-field campaign-date" value={sendDate} min={today} max="2027-01-31" onChange={e => setSendDate(e.target.value)} /><span className="mt-1 block text-xs text-white/50">Um 8&nbsp;Uhr. Heute gewählt: sofort nach der Zahlung.</span></label>
         </div>}
 
         <div className="mt-12 grid gap-6 border-t border-white/10 pt-10 md:grid-cols-[1fr_auto] md:items-center">
           <div><p className="campaign-display text-3xl uppercase leading-none">{t.title}, {`${t.price}\u00a0€`}</p><p className="mt-2 text-sm text-white/60">Bezahlen mit Karte, Apple Pay oder Google Pay. Preis inkl. MwSt. Kein Abo.</p></div>
           <button type="submit" disabled={busy || state === "before"} className="btn-primary min-h-16 gap-3 px-5 py-4 text-base tracking-[0.14em] sm:px-8">
-            <Gift className="h-5 w-5" />{state === "before" ? "Verkauf ab 7.12." : busy ? "Einen Moment" : `Jetzt verschenken, ${t.price}\u00a0€`}
+            <Gift className="h-5 w-5" />{state === "before" ? "Verkauf ab 7.12." : busy ? "Einen Moment" : `Jetzt verschenken,\u00a0${t.price}\u00a0€`}
           </button>
         </div>
         {err && <p role="alert" className="mt-4 border border-[#FBFF00] p-4 text-sm">{err}</p>}
-        <p className="mt-4 text-[11px] leading-relaxed text-white/50">Gutschein gültig {GIFT.validity}. Einlösung bei SKILL CGN, Herzogstraße 16-20, 50667 Köln. {GIFT.closedText} Keine Barauszahlung. Es gelten die <a href="/agb" className="underline">AGB</a> und die <a href="/datenschutz" className="underline">Datenschutzerklärung</a>.</p>
+        <p className="mt-4 text-[11px] leading-relaxed text-white/50">Gutschein gültig {zusammen(GIFT.validity)}. Einlösung bei SKILL CGN, Herzogstraße 16-20, 50667&nbsp;Köln. {GIFT.closedText} Keine Barauszahlung. Es gelten die <a href="/agb" className="underline">AGB</a> und die <a href="/datenschutz" className="underline">Datenschutzerklärung</a>.</p>
       </form>
 
       <section className="border-t border-white/10 bg-[#2A3133]/40">

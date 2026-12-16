@@ -26,7 +26,7 @@ export default function ScanDanke() {
         <h1 className="campaign-display mt-3 text-[52px] uppercase leading-[0.88] sm:text-7xl">Danke{name ? ` ${name}` : ""}, Boris meldet sich per WhatsApp.</h1>
         <p className="mt-5 text-base leading-relaxed text-white/75">Schreib ihm jetzt kurz Hallo, dann landet dein Termin direkt in seinem Chat und du bekommst sofort eine Antwort.</p>
         <WhatsAppButton text={text} name="whatsapp_scan_danke" className="mt-8"><MessageCircle className="h-5 w-5" /> Schick mir jetzt kurz Hallo auf WhatsApp</WhatsAppButton>
-        {start39 && <p className="mt-6 text-sm text-white/60">Oder <Link to="/start39" className="font-bold text-[#FBFF00] underline">direkt starten für 39 € im Monat</Link> <ArrowRight className="inline h-3.5 w-3.5 text-[#FBFF00]" /></p>}
+        {start39 && <p className="mt-6 text-sm text-white/60">Oder <Link to="/start39" className="font-bold text-[#FBFF00] underline">direkt starten für 39&nbsp;€ im Monat</Link> <ArrowRight className="inline h-3.5 w-3.5 text-[#FBFF00]" /></p>}
       </div>
     </main>
   );

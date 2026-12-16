@@ -10,7 +10,7 @@ import OnboardingNext from "@/components/OnboardingNext";
 import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
 
-const DEFAULT = "Dein Vertrag ist angelegt. Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.";
+const DEFAULT = "Dein Vertrag ist angelegt. Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per\u00a0E-Mail.";
 
 /* Start "YYYY-MM-DD" mittags lesen: sonst zeigt ein Gerät westlich von UTC den Vortag (Prüfung 27.11.2026) */
 const startDe = (s: unknown) => { if (typeof s !== "string" || !s) return ""; const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + "T12:00:00" : s); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE"); };
@@ -34,7 +34,7 @@ export default function Danke() {
     if (!pendingKey) return;
     let p: any = null; try { p = JSON.parse(sessionStorage.getItem("skill-contract-pending") || "null"); } catch {}
     if (expressToken) p = { ...(p || {}), token: expressToken };
-    if (!p?.token) { setWaiting(false); setText("Deine Zahlung ist eingegangen. Dein Vertrag wird gerade angelegt, die Bestätigung kommt per E-Mail."); return; }
+    if (!p?.token) { setWaiting(false); setText("Deine Zahlung ist eingegangen. Dein Vertrag wird gerade angelegt, die Bestätigung kommt per\u00a0E-Mail."); return; }
     let tries = 0; let t = 0; let stopped = false;
     const poll = async () => {
       try {
@@ -49,7 +49,7 @@ export default function Danke() {
         }
       } catch {}
       if (++tries < 20 && !stopped) t = window.setTimeout(poll, 2000);
-      else if (!stopped) { setWaiting(false); setText(`${p.name ? `Hey ${p.name}, deine` : "Deine"} Zahlung ist eingegangen. Dein ${p.offer || "START 39"} Vertrag wird gerade angelegt, die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.`); }
+      else if (!stopped) { setWaiting(false); setText(`${p.name ? `Hey ${p.name}, deine` : "Deine"} Zahlung ist eingegangen. Dein ${p.offer || "START 39"} Vertrag wird gerade angelegt, die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per\u00a0E-Mail.`); }
     };
     poll();
     return () => { stopped = true; window.clearTimeout(t); };
@@ -59,7 +59,7 @@ export default function Danke() {
     try {
       const c = JSON.parse(sessionStorage.getItem("skill-contract") || "null");
       if (c) setWa({ name: c.name || "", offer: c.offer || "", t: typeof c.t === "string" ? c.t : undefined, cid: c.cid ? String(c.cid) : undefined });
-      if (c?.cid) setText(`${c.name ? `Hey ${c.name}, dein` : "Dein"} ${c.offer} Vertrag ist angelegt (Vertragsnummer ${c.cid}).${startDe(c.start) ? ` Start am ${startDe(c.start)}.` : ""} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.`);
+      if (c?.cid) setText(`${c.name ? `Hey ${c.name}, dein` : "Dein"} ${c.offer} Vertrag ist angelegt (Vertragsnummer ${c.cid}).${startDe(c.start) ? ` Start am ${startDe(c.start)}.` : ""} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per\u00a0E-Mail.`);
     } catch {}
   }, [ready]);
 

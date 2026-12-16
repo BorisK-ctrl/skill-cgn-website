@@ -58,10 +58,10 @@ export default function Brand() {
         </ul>
 
         <h2>03 Farben</h2>
-        <p><b>70 Prozent Dunkel, 20 Prozent Weiß, 10 Prozent Gelb.</b> Gelb ist ein Skalpell, kein Pinsel. Es markiert genau eine Priorität pro Komposition. Nie als Fläche, nie als Hintergrund, nie zweimal auf einem Bild.</p>
+        <p><b>70&nbsp;Prozent Dunkel, 20&nbsp;Prozent Weiß, 10&nbsp;Prozent Gelb.</b> Gelb ist ein Skalpell, kein Pinsel. Es markiert genau eine Priorität pro Komposition. Nie als Fläche, nie als Hintergrund, nie zweimal auf einem Bild.</p>
         <div className="sw">
           <div className="bg-yellow text-black"><b>#FBFF00</b><small>SKILL Yellow. Der einzige Akzent.</small></div>
-          <div className="bg-black text-white"><b>#000000</b><small>Deep Black. Grundfläche für 90 Prozent aller Assets.</small></div>
+          <div className="bg-black text-white"><b>#000000</b><small>Deep Black. Grundfläche für 90&nbsp;Prozent aller Assets.</small></div>
           <div className="bg-white text-black"><b>#FFFFFF</b><small>Pure White. Headlines und Logo auf Dunkel.</small></div>
           <div className="bg-anthracite text-white"><b>#2A3133</b><small>Anthracite. Karten, Boxen, zweite Fläche.</small></div>
           <div className="bg-grey text-black"><b>#B0B8BC</b><small>Grau. Zweittext und Labels.</small></div>
@@ -79,7 +79,7 @@ export default function Brand() {
         <div className="type">
           <div><span className="d">Bebas Neue</span><br /><small className="mute">Display. Headlines, Claims, Zahlen im Hero. Immer Versalien. Zeilenabstand 0,9.</small></div>
           <div><span className="b">Space Grotesk. Strukturiertes Training. Professionelles Coaching. Messbare Ergebnisse.</span><br /><small className="mute">Body. Fließtext, UI, Buttons. Regular für Text, Bold für Buttons und Zwischentitel.</small></div>
-          <div><span className="m">#FBFF00 · 39 € / 4 WOCHEN · 18:00 UHR · 0 € STARTGEBÜHR</span><br /><small className="mute">IBM Plex Mono. Preise, Zeiten, Laufzeiten, technische Angaben, Labels.</small></div>
+          <div><span className="m">#FBFF00 · 39&nbsp;€ / 4 WOCHEN · 18:00 UHR · 0&nbsp;€ STARTGEBÜHR</span><br /><small className="mute">IBM Plex Mono. Preise, Zeiten, Laufzeiten, technische Angaben, Labels.</small></div>
         </div>
         <h3>Regeln</h3>
         <ul>
@@ -98,7 +98,7 @@ export default function Brand() {
         <ul>
           <li><b>Primär</b> Wortmarke SKILL CGN in Weiß auf Schwarz. Gelb nur, wenn sonst kein Gelb im Bild ist.</li>
           <li><b>Sekundär</b> Wortmarke in Schwarz auf Weiß, für Druck und helle Flächen.</li>
-          <li><b>S Icon</b> allein auf Textilien, Favicon, App. Als Hintergrund mit 5 bis 15 Prozent Deckkraft, nie zentriert, immer angeschnitten oder versetzt.</li>
+          <li><b>S Icon</b> allein auf Textilien, Favicon, App. Als Hintergrund mit 5 bis 15&nbsp;Prozent Deckkraft, nie zentriert, immer angeschnitten oder versetzt.</li>
           <li><b>Schutzraum</b> mindestens die Höhe des S auf allen Seiten.</li>
           <li><b>Mindestgröße</b> Wortmarke 120 Pixel breit, S Icon 24 Pixel.</li>
         </ul>
@@ -107,7 +107,7 @@ export default function Brand() {
         <p><b>Autoritär. Direkt. Coachlike.</b> Wir bitten nicht um Mitglieder. Wir fordern Leistung. Du wird klein geschrieben, wir duzen immer.</p>
         <div className="dd">
           <div className="col col-yes"><h3>So klingen wir</h3><ul>
-            <li>Show up.</li><li>Earn it.</li><li>Put in the work.</li><li>Race day prep.</li><li>Not just access.</li><li>Strukturiertes Training. Professionelles Coaching.</li><li>Messbare Ergebnisse.</li><li>39 € alle vier Wochen, monatlich kündbar, keine Gebühr.</li><li>Dein Startplan übersetzt deinen Startpunkt in klare nächste Schritte.</li>
+            <li>Show up.</li><li>Earn it.</li><li>Put in the work.</li><li>Race day prep.</li><li>Not just access.</li><li>Strukturiertes Training. Professionelles Coaching.</li><li>Messbare Ergebnisse.</li><li>39&nbsp;€ alle vier Wochen, monatlich kündbar, keine Gebühr.</li><li>Dein Startplan übersetzt deinen Startpunkt in klare nächste Schritte.</li>
           </ul></div>
           <div className="col col-no"><h3>So nie</h3><ul>
             <li>Wir freuen uns auf dich!</li><li>Komm vorbei und probiere es aus</li><li>Deine Fitness Reise beginnt hier</li><li>Werde Teil unserer Community</li><li>Jetzt durchstarten</li><li>Struktur statt planlos</li><li>Ausrufezeichen. Mehr als eins pro Text ist eins zu viel.</li><li>Emojis in Anzeigen, Headlines und auf der Website.</li>
@@ -124,12 +124,12 @@ export default function Brand() {
         <h2>07 Angebotsarchitektur</h2>
         <p>{offerIntro} Mehr nicht. Jedes weitere Angebot verwässert.</p>
         <ul>
-          {start39 && <li><b>START 39.</b> Der einzige Einstieg für Neukunden. 39 € je 4 Wochen, 4 Classes im Monat, monatlich kündbar, keine Gebühr. Nur online, nur Neukunden. Jede Anzeige führt hierhin.</li>}
-          {neu ? <li><b>GYM, SKILL.</b> Zwei Tarife. GYM ist monatlich kündbar, SKILL monatlich kündbar oder 12 Monate. SKILL ist der Haupttarif. Der Unterschied sind die Kurse und der Check-up, nie die Ausstattung.</li>
-            : <li><b>SKILL Mitgliedschaft, SKILL Unlimited.</b> Zwei Tarife, zwei Laufzeiten (12 Monate oder monatlich). Der Unterschied ist die Anzahl der Classes, Scan-Rhythmus, Coach Gespräch und Parken, nie die Ausstattung.</li>}
+          {start39 && <li><b>START 39.</b> Der einzige Einstieg für Neukunden. 39&nbsp;€ je 4&nbsp;Wochen, 4 Classes im Monat, monatlich kündbar, keine Gebühr. Nur online, nur Neukunden. Jede Anzeige führt hierhin.</li>}
+          {neu ? <li><b>GYM, SKILL.</b> Zwei Tarife. GYM ist monatlich kündbar, SKILL monatlich kündbar oder 12&nbsp;Monate. SKILL ist der Haupttarif. Der Unterschied sind die Kurse und der Check-up, nie die Ausstattung.</li>
+            : <li><b>SKILL Mitgliedschaft, SKILL Unlimited.</b> Zwei Tarife, zwei Laufzeiten (12&nbsp;Monate oder monatlich). Der Unterschied ist die Anzahl der Classes, Scan-Rhythmus, Coach Gespräch und Parken, nie die Ausstattung.</li>}
           {back39 && <li><b>BACK 39.</b> Rückholung ehemaliger Mitglieder. Gleiche Mechanik wie START 39, plus kostenloser Scan.</li>}
           <li><b>Urban Sports.</b> Zugang zu den Kursen, nicht zum Gym. Wird nie beworben, nie schlecht gemacht, immer als Weg zur Mitgliedschaft behandelt.</li>
-          <li><b>Day Pass.</b> 25 € für Besucher von außerhalb, inklusive Kurs. Nicht für Kölner, die bekommen das Probetraining.</li>
+          <li><b>Day Pass.</b> 25&nbsp;€ für Besucher von außerhalb, inklusive Kurs. Nicht für Kölner, die bekommen das Probetraining.</li>
         </ul>
 
         <h2>08 Fotografie</h2>
@@ -146,7 +146,7 @@ export default function Brand() {
           <li><b>Raster.</b> Maximalbreite 1180 Pixel, Innenabstand 20 Pixel mobil, Sektionen mit 72 Pixel Luft, Trennung durch 1 Pixel Linien, nicht durch Farbe.</li>
           <li><b>Buttons.</b> Primär Gelb mit schwarzer Schrift. Sekundär Weiß umrandet. Nie zwei gelbe Buttons nebeneinander.</li>
           <li><b>Bewegung.</b> Keine Einflug Animationen. Bewegung nur als Antwort auf eine Aktion.</li>
-          <li><b>Mobil zuerst.</b> Über 80 Prozent der Besucher kommen vom Handy, meist aus Instagram. Jede Seite wird zuerst auf 390 Pixel Breite geprüft.</li>
+          <li><b>Mobil zuerst.</b> Über 80&nbsp;Prozent der Besucher kommen vom Handy, meist aus Instagram. Jede Seite wird zuerst auf 390 Pixel Breite geprüft.</li>
           <li><b>Jede Seite hat ein Ziel.</b> {start39 ? "Startseite führt zu START 39 oder Probetraining." : neu ? "Startseite führt zu SKILL oder zum Probetraining." : "Startseite führt zum Probetraining."} Nichts anderes bekommt einen gelben Button.</li>
         </ul>
 
@@ -167,7 +167,7 @@ export default function Brand() {
         <ul>
           <li><b>Ein Angebot pro Kampagne.</b> {start39 && "START 39 für Neukunden. "}Nichts, was über Urban Sports auch zu haben ist.</li>
           <li><b>Nie Zugang bewerben.</b> Beworben wird Coaching, Scan, Plan, Programm. Zugang ist durch Urban Sports entwertet.</li>
-          <li><b>Bezahlt vor gratis.</b> Kein Gratis Lead Formular. Wer nicht bereit ist, 39 € zu zahlen, ist kein Lead.</li>
+          <li><b>Bezahlt vor gratis.</b> Kein Gratis Lead Formular. Wer nicht bereit ist, 39&nbsp;€ zu zahlen, ist kein Lead.</li>
           <li><b>Creative.</b> Echtes Foto oder Video aus dem Studio, ein englischer Claim, Preis in Mono.{start39 && " Landingpage ist immer start39."}</li>
           <li><b>Messung.</b> Pixel mit Einwilligung, Kauf mit Wert. Die Wahrheit steht in Magicline, nicht im Ads Manager.</li>
         </ul>
@@ -176,7 +176,7 @@ export default function Brand() {
         <h3>WhatsApp, Erstantwort auf Probetraining Anfrage</h3>
         <div className="tpl">{`Hi {Vorname}, danke für deine Nachricht.
 
-Probetraining ist kostenlos, 30 Minuten mit einem Coach. Buch dir hier direkt einen Termin: skill-studios.com/probetraining
+Probetraining ist kostenlos, 30\u00a0Minuten mit einem Coach. Buch dir hier direkt einen Termin: skill-studios.com/probetraining
 
 Trainierst du schon regelmäßig oder fängst du neu an?
 
@@ -184,7 +184,7 @@ Boris, SKILL Cologne`}</div>
         <h3>WhatsApp, Day Pass Anfrage auf Englisch</h3>
         <div className="tpl">{`Hi {Name}, thanks for reaching out.
 
-Yes, we offer a day pass. It's 25 € and includes the gym plus any class running that day.
+Yes, we offer a day pass. It's 25\u00a0€ and includes the gym plus any class running that day.
 
 Which day works for you? I'll get you set up.
 

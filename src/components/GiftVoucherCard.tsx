@@ -1,6 +1,7 @@
 /* Der Weihnachtsgutschein als Karte: Live-Vorschau auf /weihnachten, druckbar auf /gutschein/:code, klein auf /einloesen.
    Format 3:2 wie eine Postkarte. Schriften und Farben aus der SKILL CI, keine runden Ecken. */
 import { GIFT, GIFT_TIERS, type GiftTier } from "@/lib/weihnachten";
+import { zusammen } from "@/lib/umbruch";
 
 export interface VoucherData { tier: GiftTier; recipientName: string; dedication: string; fromName: string; code?: string }
 
@@ -32,7 +33,7 @@ export default function GiftVoucherCard({ v, size = "md" }: { v: VoucherData; si
         <div className="mt-auto flex flex-col gap-1 pt-5">
           <div>
             <p className={`campaign-mono tracking-[0.12em] text-[#FBFF00] ${small ? "text-sm" : "text-base md:text-xl"}`}>{v.code || "SKILL-XXXX-XXXX"}</p>
-            <p className="mt-1 text-[11px] text-white/60">Einlösen auf skill-studios.com/einloesen · gültig {GIFT.validity}</p>
+            <p className="mt-1 text-[11px] text-white/60">Einlösen auf skill-studios.com/einloesen · gültig {zusammen(GIFT.validity)}</p>
           </div>
           {!small && <p className="campaign-mono text-[10px] uppercase tracking-[0.2em] text-white/50">SKILL CGN · Herzogstraße 16-20 · Köln</p>}
         </div>

@@ -39,14 +39,14 @@ const RATING_LABEL = GOOGLE_RATING_TEXT.startsWith(GOOGLE_RATING) ? GOOGLE_RATIN
 /* So startest du: gilt für GYM und SKILL. Schritte wie auf /gym29 (src/pages/Gym29.tsx), die Sätze darunter aus dem Kleingedruckten der
    Tarife (src/components/TariffCards.tsx) und aus der Liste zum Scan-Termin der Dankeseite (SCAN_EXPECT in src/pages/MitgliedschaftDanke.tsx). */
 const START_STEPS = [
-  { title: "Online abschließen.", text: "14 Tage Widerruf beim Onlineabschluss." },
+  { title: "Online abschließen.", text: "14\u00a0Tage Widerruf beim Onlineabschluss." },
   { title: "Termin für Körperscan und Trainingsplan wählen.", text: "Dein Startpunkt in Zahlen. Muskeln, Körperfett und Haltung." },
   { title: "Bändchen abholen und loslegen.", text: "Damit kommst du ab dem Tag ins Gym." },
 ] as const;
 
 /* Personal Training: Texte und Foto von /personal-training (src/pages/PersonalTraining.tsx), ohne Preis. Die Preise der Karten stehen nur dort. */
 const PT_INCLUDED = ["Komplettes Assessment", "Anamnese", "Dein Trainingsprogramm", "Erfolgsversprechen", "Geld-zurück-Garantie"] as const;
-const PT_FACTS = ["Termin auf Anfrage", "45 oder 60 Minuten"] as const;
+const PT_FACTS = ["Termin auf Anfrage", "45 oder 60\u00a0Minuten"] as const;
 const PT_PHOTO = "/img/manus/boris-portrait-800.webp";
 const PT_SRCSET = "/img/manus/boris-portrait-480.webp 480w, /img/manus/boris-portrait-800.webp 800w";
 
@@ -58,12 +58,12 @@ const bis = (s: string) => s.replace(/\s*–\s*/g, " bis ");
    abgeleitet (GYM "Du trainierst allein.", SKILL "Dein Coach bleibt dran.", src/config/offers.ts) und wartet auf die Freigabe durch Boris.
    Adresse mit "bis" statt Strich wie in der Antwort davor. */
 const FAQ: { q: string; a: string }[] = [
-  { q: "Was passiert beim Probetraining?", a: "Du wählst online einen Termin, kommst ins Gym und trainierst 30 Minuten mit einem Coach. Der 3D Körperscan ist inklusive, du siehst deinen Startpunkt in Zahlen. Kostenlos und unverbindlich." },
+  { q: "Was passiert beim Probetraining?", a: "Du wählst online einen Termin, kommst ins Gym und trainierst 30\u00a0Minuten mit einem Coach. Der 3D Körperscan ist inklusive, du siehst deinen Startpunkt in Zahlen. Kostenlos und unverbindlich." },
   { q: "Ist SKILL CGN für Anfänger geeignet?", a: "Ja. Du musst nicht fit sein, um anzufangen. Der Coach passt jede Class an dein Level an. Wichtig ist nur, dass du anfängst." },
   { q: "Welcher Tarif passt zu mir?", a: "Du trainierst lieber allein? Dann GYM. Du willst Kurse und einen Coach, der dranbleibt? Dann SKILL." },
   { q: "Kann ich monatlich kündigen?", a: "Ja. Jeder Tarif ist monatlich kündbar. Preise und Laufzeiten siehst du bei den Tarifen." },
   { q: "Hat SKILL Cologne geschlossen?", a: "Nein. Wir sind im Mai in die Herzogstraße 16 bis 20 umgezogen, zwei Minuten vom Neumarkt, und haben täglich geöffnet." },
-  { q: "Wie erreiche ich euch?", a: `Telefon ${PHONE}, per WhatsApp oder E-Mail an info@skill-studios.com. Herzogstraße 16 bis 20, 50667 Köln, Bahn Neumarkt oder Rudolfplatz.` },
+  { q: "Wie erreiche ich euch?", a: `Telefon ${PHONE}, per WhatsApp oder E-Mail an info@skill-studios.com. Herzogstraße 16 bis 20, 50667\u00a0Köln, Bahn Neumarkt oder Rudolfplatz.` },
 ];
 
 /* Dachzeile über jeder Überschrift, Knöpfe und Überschriften nach DESIGN.md */
@@ -121,8 +121,9 @@ export default function Home() {
     <div className="min-h-screen bg-background text-foreground">
       <FaqJsonLd items={FAQ} />
 
-      {/* ── AKTIONSLEISTE: immer nur ein Angebot (usePromo: bis 24.12. der Weihnachtsgutschein, danach SKILL). Unverändert, auch die Schrift:
-          die Tage bis zum Ende kommen erst im Browser dazu, mit 12 px bräche die Zeile am Handy dann um und schöbe die Seite (CLS). ── */}
+      {/* ── AKTIONSLEISTE: immer nur ein Angebot (usePromo: bis 24.12. der Weihnachtsgutschein, danach SKILL). Unverändert, auch die Schrift.
+          Die Tage bis zum Ende kommen erst im Browser dazu. Bei manchen Breiten wird die Leiste dann eine Zeile höher und schiebt die Seite
+          (CLS, gemessene Breiten in DESIGN.md, noch offen), mit 12 px am Handy auch bei 412 px, der Breite von Lighthouse mobil. ── */}
       {!blackMonth && <Link data-home="aktion" to={promo.path} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button btn-bar relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
         <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
         <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <> · <span className="whitespace-nowrap font-black">{daysLeft}</span></>}</span>
@@ -275,7 +276,7 @@ export default function Home() {
           <div className="mt-8 grid gap-12 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <ul className="space-y-6">
-                <li className="flex items-start gap-4"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><div><p className="font-sans text-base font-bold text-foreground">Herzogstraße 16 bis 20, 50667 Köln</p><p className="mt-1 font-sans text-body text-grey-light">Zwei Minuten vom Neumarkt. Bahn Neumarkt oder Rudolfplatz.</p></div></li>
+                <li className="flex items-start gap-4"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><div><p className="font-sans text-base font-bold text-foreground">Herzogstraße 16 bis 20, 50667&nbsp;Köln</p><p className="mt-1 font-sans text-body text-grey-light">Zwei Minuten vom Neumarkt. Bahn Neumarkt oder Rudolfplatz.</p></div></li>
                 <li className="flex items-start gap-4"><ParkingSquare className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><p className="font-sans text-body text-grey-light">Das Parkhaus Brückenstraße liegt zwei Minuten zu Fuß entfernt.</p></li>
                 <li className="flex items-start gap-4"><Phone className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><p className="flex flex-wrap gap-x-6 font-sans text-base"><a href={PHONE_HREF} onClick={() => trackCta("cta_anrufen")} className="inline-flex min-h-[44px] items-center font-bold text-foreground underline-offset-4 hover:text-primary hover:underline">{PHONE}</a><a href={WHATSAPP} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("cta_whatsapp")} className="inline-flex min-h-[44px] items-center font-bold text-foreground underline-offset-4 hover:text-primary hover:underline">WhatsApp</a></p></li>
               </ul>
@@ -309,7 +310,7 @@ export default function Home() {
           <div data-reveal>
             <p className={badge}>Probetraining</p>
             <h2 className="font-display text-display-xl uppercase tracking-tight">Put in<br /><span className="text-primary">the work.</span></h2>
-            <p className="mx-auto mt-6 max-w-xl font-sans text-body-lg text-grey-light">30 Minuten mit Coach, 3D Scan inklusive. Kostenlos, ohne Bindung.</p>
+            <p className="mx-auto mt-6 max-w-xl font-sans text-body-lg text-grey-light">30&nbsp;Minuten mit Coach, 3D Scan inklusive. Kostenlos, ohne Bindung.</p>
           </div>
           <Link data-promo-cta={probe || undefined} to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className={`${trialBtn(probe)} mt-8`}>Kostenloses Probetraining mit&nbsp;3D&nbsp;Scan <ArrowRight className="h-4 w-4" /></Link>
         </div>

@@ -256,3 +256,141 @@ test("prefers-reduced-motion: alle Bewegungen aus", async () => {
   const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
   for (const lib of ["framer-motion", "motion", "gsap", "animejs", "react-spring", "@react-spring/web", "aos", "lottie-web"]) assert.ok(!deps.includes(lib), `Animationsbibliothek ${lib} im Projekt`);
 });
+
+// ─── Umbruch, Platzhalter, feste Leisten unten (DESIGN.md, Schrift und Fokus) ──────────
+
+const ts = (await import("typescript")).default;
+const { EINHEITEN, zusammen, ohneEinzelwort } = await import(pathToFileURL(path.join(root, "src/lib/umbruch.ts")).href);
+const NB = String.fromCharCode(0xa0);
+const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+const lineOf = (sf, n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+
+test("Umbruch: zusammen() und ohneEinzelwort() aus src/lib/umbruch.ts", () => {
+  assert.equal(zusammen("Check-up alle 8 Wochen. 30 Minuten 1:1"), `Check-up alle 8${NB}Wochen. 30${NB}Minuten 1:1`);
+  assert.equal(zusammen("Extra-Kurs, normal 20 €"), `Extra-Kurs, normal 20${NB}€`);
+  assert.equal(zusammen("12 Monate, 1 Monat geschenkt"), `12${NB}Monate, 1${NB}Monat geschenkt`);
+  assert.equal(zusammen("07:00 bis 22:00 Uhr, gültig 3 Jahre"), `07:00 bis 22:00${NB}Uhr, gültig 3${NB}Jahre`);
+  assert.equal(zusammen("4 Kurse im Monat, 3 Tagebuch"), "4 Kurse im Monat, 3 Tagebuch", "nur ganze Einheiten nach einer Zahl");
+  assert.equal(ohneEinzelwort("1 Mal im Monat"), `1${NB}Mal im${NB}Monat`);
+  assert.equal(ohneEinzelwort("normal 20 €"), `normal 20${NB}€`);
+});
+
+/* Seiten, die nicht mehr ausgeliefert werden (beendete Aktionen), und Rechtstexte (ändern nur Boris und der Anwalt) */
+const UMBRUCH_SKIP = /^src\/(pages\/(Impressum|Datenschutz|Agb|Start39|Back39|BlackWeek|BlackMonth|Checkout|Memberships)\.tsx|components\/(CampaignLanding|Start39Notice)\.tsx)$/;
+const ZAHL_LEER_EINHEIT = new RegExp(`\\d (?:${EINHEITEN})(?![\\p{L}\\d])`, "u");
+const LEER_EINHEIT = new RegExp(`^ (?:${EINHEITEN})(?![\\p{L}\\d])`, "u");
+/* Texte, die nicht auf der Seite stehen: Kopf der Seite (usePageMeta, dieselben Texte stehen in src/routes.ts), Notizen an Magicline (notes,
+   note), Vertrag (contract), Vorlagen für Mails (Variable mit MAIL im Namen), Vorlesetexte (aria-*), strukturierte Daten (…JsonLd). */
+function notShown(n) {
+  for (let p = n.parent; p; p = p.parent) {
+    if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) return true;
+    if (ts.isCallExpression(p) && p.expression.getText() === "usePageMeta") return true;
+    if (ts.isPropertyAssignment(p) && /^(notes|note|contract)$/.test(p.name.getText())) return true;
+    if (ts.isVariableDeclaration(p) && /MAIL/.test(p.name.getText())) return true;
+    if (ts.isJsxAttribute(p) && /^aria-/.test(p.name.getText())) return true;
+    if ((ts.isJsxOpeningElement(p) || ts.isJsxSelfClosingElement(p)) && /JsonLd$/.test(p.tagName.getText())) return true;
+  }
+  return false;
+}
+
+test("Umbruch: Zahl und Einheit mit geschütztem Leerzeichen in den Texten der Seiten und Komponenten", async () => {
+  const files = (await walk(path.join(root, "src"))).filter(p => /^src\/(pages|components)\/.+\.tsx?$/.test(rel(p)) && !UMBRUCH_SKIP.test(rel(p)));
+  assert.ok(files.length > 40, "Seiten und Komponenten gefunden");
+  const hits = [];
+  for (const file of files) {
+    const text = await readFile(file, "utf8"), sf = parse(file, text);
+    const visit = n => {
+      let raw = null, lead = false;
+      if (n.kind === ts.SyntaxKind.JsxText) {
+        raw = text.slice(n.pos, n.end);
+        const sib = n.parent.children, i = sib ? sib.indexOf(n) : -1;
+        lead = i > 0 && sib[i - 1].kind === ts.SyntaxKind.JsxExpression;
+      } else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n)) raw = n.text;
+      else if (ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) { raw = n.text; lead = true; }
+      if (raw && (ZAHL_LEER_EINHEIT.test(raw) || (lead && LEER_EINHEIT.test(raw))) && !notShown(n)) hits.push(`${rel(file)}:${lineOf(sf, n)} ${raw.trim().slice(0, 70)}`);
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  assert.deepEqual(hits, [], "Zwischen Zahl und Einheit ein geschütztes Leerzeichen: &nbsp; in JSX, U+00A0 als Escape in Zeichenketten, zusammen() für Texte aus Daten");
+});
+
+test("Platzhalter: nur die Regeln in src/styles/index.css (Weiß 55 %), keine Klassen placeholder: in den Seiten", async () => {
+  const bad = [];
+  for (const f of (await walk(path.join(root, "src"))).filter(p => /\.(tsx?|m?js)$/.test(p))) {
+    const t = stripComments(await readFile(f, "utf8"));
+    for (const m of t.matchAll(/(?<![\w-])placeholder:[\w[]/g)) bad.push(`${rel(f)}: ${t.slice(m.index, m.index + 40)}`);
+  }
+  assert.deepEqual(bad, [], "Klasse placeholder: überschreibt die Regel aus index.css");
+  const css = stripComments(await read("src/styles/index.css"));
+  const rules = [...css.matchAll(/::placeholder\s*\{([^}]*)\}/g)].map(m => m[1]);
+  assert.ok(rules.length >= 2, "Regeln für ::placeholder fehlen");
+  for (const r of rules) assert.match(r, /color:\s*rgb\(255 255 255 \/ 0\.55\)/, "Platzhalter nicht Weiß 55 %");
+});
+
+test("Feste Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), damit der Fokus nicht dahinter landet", async () => {
+  /* Feste Leiste unten: ein Element mit den Klassen fixed und bottom-0. Die Klassen stehen als Text direkt am Element (className="…" oder
+     className={`…${…}`}), sonst kann der Test den ref nicht zuordnen. Der ref ist ein Name, der in einer umgebenden Komponente direkt als
+     const <Name> = useBottomBar() steht, importiert aus @/lib/bottomBar. Dazu data-mobile-bar oder data-cookie-banner für index.css.
+     Über den Syntaxbaum, Kommentare zählen also nicht. */
+  const BAR = s => /(^|\s)fixed(\s|$)/.test(s) && /(^|\s)bottom-0(\s|$)/.test(s);
+  const bars = [], missing = [], loose = [];
+  for (const file of (await walk(path.join(root, "src"))).filter(p => /\.tsx?$/.test(p))) {
+    const text = await readFile(file, "utf8"), sf = parse(file, text);
+    const where = n => `${rel(file)}:${lineOf(sf, n)}`;
+    const imported = sf.statements.some(st => ts.isImportDeclaration(st) && st.moduleSpecifier.text === "@/lib/bottomBar"
+      && st.importClause?.namedBindings && ts.isNamedImports(st.importClause.namedBindings)
+      && st.importClause.namedBindings.elements.some(e => e.name.text === "useBottomBar" && !e.propertyName));
+    const hookIn = (n, name) => {
+      for (let p = n.parent; p; p = p.parent) {
+        if (!(ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isArrowFunction(p)) || !p.body || !ts.isBlock(p.body)) continue;
+        for (const st of p.body.statements) {
+          if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) continue;
+          for (const d of st.declarationList.declarations) {
+            const init = d.initializer;
+            if (ts.isIdentifier(d.name) && d.name.text === name && init && ts.isCallExpression(init) && ts.isIdentifier(init.expression)
+              && init.expression.text === "useBottomBar" && init.arguments.length === 0) return true;
+          }
+        }
+      }
+      return false;
+    };
+    const used = new Set();
+    const visit = n => {
+      if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
+        const attrs = n.attributes.properties.filter(a => ts.isJsxAttribute(a));
+        const attr = name => attrs.find(a => a.name.getText() === name);
+        let init = attr("className")?.initializer, parts = [];
+        if (init && ts.isJsxExpression(init)) init = init.expression;
+        if (init && (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))) parts = [init];
+        else if (init && ts.isTemplateExpression(init)) parts = [init.head, ...init.templateSpans.map(s => s.literal)];
+        if (BAR(parts.map(p => p.text).join(" "))) {
+          parts.forEach(p => used.add(p));
+          bars.push(where(n));
+          const ref = attr("ref")?.initializer, id = ref && ts.isJsxExpression(ref) ? ref.expression : null;
+          const ok = id && ts.isIdentifier(id) && imported && hookIn(n, id.text) && (attr("data-mobile-bar") || attr("data-cookie-banner"));
+          if (!ok) missing.push(where(n));
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    /* fixed und bottom-0 in einem Text, der nicht direkt am Element steht (Variable, cn(), Liste von Klassen) */
+    const scan = n => {
+      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n))
+        && BAR(n.text) && !used.has(n)) loose.push(where(n));
+      ts.forEachChild(n, scan);
+    };
+    scan(sf);
+  }
+  assert.ok(bars.length >= 6, `feste Leisten gefunden: ${bars.join(", ")}`);
+  assert.deepEqual(loose, [], "Klassen fixed und bottom-0 nicht direkt am Element, der Test kann den ref nicht prüfen");
+  assert.deepEqual(missing, [], "feste Leiste unten ohne ref aus const … = useBottomBar() in derselben Komponente, oder ohne data-mobile-bar oder data-cookie-banner");
+  assert.match(await read("src/lib/bottomBar.ts"), /\.observe\(el,\s*\{\s*box:\s*"border-box"\s*\}\)/, "Höhe ohne Innenabstand gemessen, der Abstand zur Home-Leiste am iPhone fehlt dann");
+  const css = stripComments(await read("src/styles/index.css"));
+  assert.match(css, /html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar/, "scroll-padding-bottom aus --bottom-bar fehlt");
+  assert.match(await read("src/lib/bottomBar.ts"), /ResizeObserver/, "Höhe wird nicht nachgemessen");
+  /* Fokusrahmen auch ohne Leiste ganz im Bild: 14 px Ersatz in index.css, derselbe Platz in bottomBar.ts auch bei Höhe 0 */
+  assert.match(css, /html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar,\s*14px\)/, "ohne Leiste fehlt der Platz für den Fokusrahmen");
+  assert.match(await read("src/lib/bottomBar.ts"), /const FOCUS_ROOM = 14;[\s\S]*`\$\{h \+ FOCUS_ROOM\}px`/, "bottomBar.ts setzt den Platz für den Rahmen nicht immer");
+});

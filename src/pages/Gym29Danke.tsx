@@ -97,7 +97,7 @@ export default function Gym29Danke() {
 
         <div className="mt-12 border-t border-[#3a4547] pt-8">
           <p className={kicker}>So findest du uns</p>
-          <p className="mt-4 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-white" aria-hidden="true" />SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</p>
+          <p className="mt-4 flex items-start gap-3 text-base font-bold text-white"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-white" aria-hidden="true" />SKILL CGN, Herzogstraße 16 bis 20, 50667&nbsp;Köln</p>
           <ul className="mt-6 border border-[#3a4547]">
             {OPENING_HOURS.map(o => <li key={o.days} className="flex items-center justify-between gap-3 border-b border-[#3a4547] px-4 py-3 last:border-0"><span className="text-sm font-bold uppercase tracking-wide text-[#d4d9db]">{bis(o.days)}</span><span className="campaign-mono whitespace-nowrap text-sm text-white">{bis(o.hours)}</span></li>)}
           </ul>

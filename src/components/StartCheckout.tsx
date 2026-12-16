@@ -39,7 +39,7 @@ const cookie = (n: string) => { try { return document.cookie.split("; ").find(c 
 const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 
 /** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). */
-export const MINOR_TEXT = "Onlineabschluss nur ab 18 Jahren";
+export const MINOR_TEXT = "Onlineabschluss nur ab 18\u00a0Jahren";
 export function MinorNotice({ offerName }: { offerName: string }) {
   return (
     <div className="mt-2 border border-[#FBFF00] bg-black p-4">
@@ -354,7 +354,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       /* Sofort: immer heute, auch wenn die Seite über Mitternacht offen war. Später: ab morgen bis höchstens 8 Wochen */
       if (later) {
         if (!form.startDate || form.startDate <= today()) e.startDate = "Startdatum ab morgen wählen, oder sofort starten";
-        else if (form.startDate > maxStart()) e.startDate = "Start höchstens 8 Wochen im Voraus";
+        else if (form.startDate > maxStart()) e.startDate = "Start höchstens 8\u00a0Wochen im Voraus";
       }
     }
     if (s === 3 && payMethod === "sepa") {
@@ -441,7 +441,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     /* Angebot beendet (Tab über Mitternacht offen): kein Vertrag, createContract wird nicht aufgerufen */
     if (blockIfEnded()) return;
     /* Start noch einmal prüfen: blieb die Seite über Nacht offen, kann ein gewähltes späteres Datum inzwischen vorbei sein (Prüfung 27.11.2026) */
-    if (later && (form.startDate <= today() || form.startDate > maxStart())) { setStep(2); setErrors({ startDate: form.startDate <= today() ? "Dein Startdatum ist inzwischen vorbei. Bitte neu wählen oder sofort starten." : "Start höchstens 8 Wochen im Voraus" }); return; }
+    if (later && (form.startDate <= today() || form.startDate > maxStart())) { setStep(2); setErrors({ startDate: form.startDate <= today() ? "Dein Startdatum ist inzwischen vorbei. Bitte neu wählen oder sofort starten." : "Start höchstens 8\u00a0Wochen im Voraus" }); return; }
     const e = validate(3); setErrors(e); setSigError(strokes.current.length ? "" : "Bitte unterschreibe im Feld");
     if (Object.keys(e).length || !strokes.current.length) {
       /* Fehler stehen oft weit oberhalb des Knopfs (IBAN, Kontoinhaber): Hinweis direkt am Knopf und zum ersten Fehler springen */
@@ -595,7 +595,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
           <div ref={stepRef} className="scroll-mt-4 space-y-4">
             {cardAvailable && (
               <div className="grid grid-cols-2 gap-px bg-white/15" role="radiogroup" aria-label="Zahlart">
-                {([["sepa", "SEPA-Lastschrift", "IBAN, Abbuchung alle 4 Wochen"], ["card", "Karte · Apple Pay · Google Pay", "Sicher über Stripe"]] as const).map(([k, t, sub]) => { const active = payMethod === k; return (
+                {([["sepa", "SEPA-Lastschrift", "IBAN, Abbuchung alle 4\u00a0Wochen"], ["card", "Karte · Apple Pay · Google Pay", "Sicher über Stripe"]] as const).map(([k, t, sub]) => { const active = payMethod === k; return (
                   <button key={k} type="button" role="radio" aria-checked={active} onClick={() => { setPayMethod(k); setErrors({}); }} className={`campaign-button flex min-h-[64px] flex-col items-start justify-center p-3 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-black text-white"}`}>
                     <span className="text-xs font-bold uppercase tracking-[0.08em]">{t}</span><span className={`mt-1 text-xs ${active ? "text-black/70" : "text-grey"}`}>{sub}</span>
                   </button>
@@ -630,7 +630,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
             )}
             {submitHint && <p role="alert" className="flex items-start gap-2 border-l-4 border-[#FBFF00] bg-[#FBFF00]/10 px-3 py-2.5 text-sm font-bold text-[#FBFF00]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> Bitte prüfen: {submitHint}</p>}
             <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? (priceSuffix ? `Weiter zur Kartenzahlung, ${priceSuffix}` : "Weiter zur Kartenzahlung") : (priceSuffix ? `Vertrag abschließen für ${priceSuffix}` : "Vertrag abschließen")}</button>
-            <p className="text-center text-xs text-grey">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
+            <p className="text-center text-xs text-grey">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12\u00a0Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
             {trust}
           </div>
         )}

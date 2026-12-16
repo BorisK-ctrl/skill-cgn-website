@@ -42,7 +42,7 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
     </>
   ) : (
     <div className="mt-6 border-2 border-[#FBFF00] bg-anthracite p-5">
-      <p className="flex items-start gap-3 text-sm leading-relaxed text-white/80"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Schreib Boris kurz, wann es dir passt. Er meldet sich innerhalb von 24 Stunden mit deinem Termin.</p>
+      <p className="flex items-start gap-3 text-sm leading-relaxed text-white/80"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Schreib Boris kurz, wann es dir passt. Er meldet sich innerhalb von 24&nbsp;Stunden mit deinem Termin.</p>
       <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-primary mt-4 flex min-h-14 w-full gap-3 px-4 py-4 tracking-[0.1em]"><MessageCircle className="h-4 w-4 shrink-0" /> Termin per WhatsApp</a>
     </div>
   );
@@ -53,7 +53,7 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
     <section className="mt-12 min-w-0" aria-labelledby="onboarding-h">
       <p className={kicker}>{booked ? "Gebucht" : "Dein nächster Schritt"}</p>
       <h2 id="onboarding-h" className="campaign-display mt-3 text-5xl uppercase leading-[0.88] md:text-6xl">{booked ? "Dein" : "Buch deinen"}<br /><span className="text-[#FBFF00]">{title}</span></h2>
-      <p className="mt-4 text-base leading-relaxed text-white/75">90 Minuten mit Coach, bei uns in der Herzogstraße. Danach trainierst du, wann es dir passt.</p>
+      <p className="mt-4 text-base leading-relaxed text-white/75">90&nbsp;Minuten mit Coach, bei uns in der Herzogstraße. Danach trainierst du, wann es dir passt.</p>
 
       {booking ? booking(lastResort, setBooked) : <OnboardingBooking token={token} checkoutToken={checkoutToken} contractId={contractId} waText={waText} fallback={fallback} onBooked={setBooked} />}
 

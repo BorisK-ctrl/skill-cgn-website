@@ -136,9 +136,11 @@ export default function Classes() {
             <div className={badge}>Alle Formate</div>
             <h2 className="text-4xl md:text-5xl font-black uppercase tracking-tight leading-none">Know what<br />you're <span className="text-primary">signing up for.</span></h2>
           </div>
+          {/* Zeilen reichen mit -mx so weit wie der Seitenrand des Containers: 1rem, erst ab 1400 px 2rem (tailwind.config.js). Mit md:-mx-8
+              ragten sie zwischen 768 und 1399 px 16 px über das Fenster, die Seite ließ sich seitlich schieben. */}
           <div className="space-y-0">
             {formats.map(f => (
-              <div key={f.id} id={`format-${f.anchor}`} className="border-b border-foreground/10 py-10 md:py-12 group hover:bg-card/50 transition-colors px-4 md:px-8 -mx-4 md:-mx-8 scroll-mt-24">
+              <div key={f.id} id={`format-${f.anchor}`} className="border-b border-foreground/10 py-10 md:py-12 group hover:bg-card/50 transition-colors px-4 -mx-4 min-[1400px]:px-8 min-[1400px]:-mx-8 scroll-mt-24">
                 {f.anchor === "hyrox" && (
                   <div id="hyrox" className="scroll-mt-24 mb-8 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
                     <div><p className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary">HYROX Official Gym Köln</p><p className="mt-1 text-sm text-foreground/70">Race Day Prep mit Coach: acht Stationen, Running, offizielle Schlitten. Erst testen, dann entscheiden.</p></div>

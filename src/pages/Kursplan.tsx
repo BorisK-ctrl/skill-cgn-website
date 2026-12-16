@@ -17,7 +17,7 @@ const TZ = "Europe/Berlin";
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: TZ });
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const badge = "inline-block bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest px-4 py-1.5 mb-5";
-const input = "w-full bg-card border-2 border-foreground/10 px-4 py-3 text-foreground placeholder:text-foreground/30 focus:border-primary focus:outline-none transition-colors";
+const input = "w-full bg-card border-2 border-foreground/10 px-4 py-3 text-foreground focus:border-primary focus:outline-none transition-colors";
 
 export default function Kursplan() {
   usePageMeta("Kursplan & Buchung — SKILL CGN Köln", "Alle Classes der nächsten sieben Tage. Platz sichern mit E-Mail und Handynummer, ohne Login.", "noindex,nofollow");
@@ -87,7 +87,7 @@ export default function Kursplan() {
                       <div className="font-mono text-2xl font-bold text-primary md:w-32 flex-shrink-0">{timeOf(s.start)}<span className="block text-xs text-foreground/40 font-normal">bis {timeOf(s.end)}</span></div>
                       <div className="flex-1 min-w-0">
                         <h3 className="text-xl md:text-2xl font-black uppercase tracking-tight">{s.name}</h3>
-                        <p className="text-xs text-foreground/50 mt-1 flex flex-wrap gap-x-4 gap-y-1"><span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-primary" /> 60 Min</span><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5 text-primary" /> {full ? "Ausgebucht" : `${s.free} von ${s.max} Plätzen frei`}</span><span>{s.trainer}</span></p>
+                        <p className="text-xs text-foreground/50 mt-1 flex flex-wrap gap-x-4 gap-y-1"><span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-primary" /> 60&nbsp;Min</span><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5 text-primary" /> {full ? "Ausgebucht" : `${s.free} von ${s.max}\u00a0Plätzen frei`}</span><span>{s.trainer}</span></p>
                       </div>
                       <button type="button" disabled={full || past} onClick={() => { setSlot(s); setResult(null); }} className={`inline-flex items-center justify-center gap-2 font-black uppercase tracking-widest text-xs px-6 py-3.5 transition-all ${full || past ? "bg-foreground/10 text-foreground/30 cursor-not-allowed" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}>{past ? "Vorbei" : full ? "Voll" : <>Buchen <ArrowRight className="w-4 h-4" /></>}</button>
                     </li>
@@ -111,15 +111,15 @@ export default function Kursplan() {
         <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 p-0 md:p-6" role="dialog" aria-modal="true" onClick={close}>
           <div className="w-full max-w-lg bg-background border-2 border-primary p-6 md:p-8 max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 mb-6">
-              <div><p className="text-xs font-black uppercase tracking-widest text-primary mb-1">{dayLabel(day)} · {timeOf(slot.start)} Uhr</p><h3 className="text-2xl font-black uppercase tracking-tight">{slot.name}</h3></div>
+              <div><p className="text-xs font-black uppercase tracking-widest text-primary mb-1">{dayLabel(day)} · {timeOf(slot.start)}&nbsp;Uhr</p><h3 className="text-2xl font-black uppercase tracking-tight">{slot.name}</h3></div>
               <button type="button" onClick={close} aria-label="Schließen" className="w-9 h-9 border border-foreground/20 flex items-center justify-center hover:border-primary"><X className="w-4 h-4" /></button>
             </div>
             {result && "ok" in result ? (
               <div>
                 <div className="w-14 h-14 bg-primary flex items-center justify-center mb-5"><Check className="w-7 h-7 text-primary-foreground" /></div>
                 <h4 className="text-xl font-black uppercase tracking-tight mb-2">{result.status === "confirmed" ? "Platz reserviert." : "Anfrage angekommen."}</h4>
-                <p className="text-sm text-foreground/60 mb-4">{result.status === "confirmed" ? "Bestätigung kommt per E-Mail. Komm 10 Minuten vorher, Handtuch und Wasser gibt es bei uns." : "Wir konnten dich keinem Vertrag oder Ticket zuordnen. Das Team meldet sich kurz per WhatsApp oder E-Mail."}{typeof result.creditsLeft === "number" ? ` Du hast noch ${result.creditsLeft} Kurse auf deinem Ticket.` : ""}</p>
-                <p className="text-xs text-foreground/40">Stornieren bis 4 Stunden vor Beginn über den Link in der E-Mail.</p>
+                <p className="text-sm text-foreground/60 mb-4">{result.status === "confirmed" ? "Bestätigung kommt per E-Mail. Komm 10\u00a0Minuten vorher, Handtuch und Wasser gibt es bei uns." : "Wir konnten dich keinem Vertrag oder Ticket zuordnen. Das Team meldet sich kurz per WhatsApp oder E-Mail."}{typeof result.creditsLeft === "number" ? ` Du hast noch ${result.creditsLeft} Kurse auf deinem Ticket.` : ""}</p>
+                <p className="text-xs text-foreground/40">Stornieren bis 4&nbsp;Stunden vor Beginn über den Link in der E-Mail.</p>
                 <button type="button" onClick={close} className="mt-6 w-full bg-primary text-primary-foreground font-black uppercase tracking-widest text-sm py-4">Fertig</button>
               </div>
             ) : (

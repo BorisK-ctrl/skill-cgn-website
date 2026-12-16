@@ -13,7 +13,7 @@ export default function Gym29Footer({ className = "" }: { className?: string }) 
   return (
     <footer className={`bg-black ${className}`.trim()}>
       <div className="mx-auto flex max-w-[1480px] flex-col gap-4 px-5 py-8 text-[11px] text-[#b0b8bc] md:flex-row md:items-center md:justify-between md:px-10">
-        <span className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-[#b0b8bc]" aria-hidden="true" /> SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</span>
+        <span className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-[#b0b8bc]" aria-hidden="true" /> SKILL CGN, Herzogstraße 16 bis 20, 50667&nbsp;Köln</span>
         <nav aria-label="Rechtliches" className="campaign-mono flex flex-wrap gap-x-5 gap-y-3 uppercase tracking-[0.16em]">
           <Link to="/impressum" className="py-1 hover:text-white">Impressum</Link>
           <Link to="/datenschutz" className="py-1 hover:text-white">Datenschutz</Link>

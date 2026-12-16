@@ -32,15 +32,15 @@ export const START39_RULE = "Nur für Neukunden. 1 Monat Mindestlaufzeit, verlä
 
 /** Parken, eine Quelle für alle Seiten. */
 export const PARKING = {
-  garage: "Parkhaus Brückenstraße", address: "Ludwigstraße 1", walk: "2 Minuten zu Fuß", perVisit: "1 Stunde je Besuch, wir zahlen",
+  garage: "Parkhaus Brückenstraße", address: "Ludwigstraße 1", walk: "2\u00a0Minuten zu Fuß", perVisit: "1\u00a0Stunde je Besuch, wir zahlen",
   mitgliedschaft: 2, unlimited: 3,
   faqQ: "Kann ich bei euch parken?",
-  faqA: "Ja, in der Mitgliedschaft 2 mal pro Woche, bei Unlimited 3 mal, je 1 Stunde im Parkhaus Brückenstraße. Ticket ziehen, trainieren, beim Rausgehen an der Rezeption entwerten lassen.",
-  smallPrint: "Gilt im Parkhaus Brückenstraße, Ludwigstraße 1. Entwertung nur mit Check-in. Mehr als 1 Stunde zahlst du selbst. Gilt, solange die Kooperation besteht.",
+  faqA: "Ja, in der Mitgliedschaft 2 mal pro Woche, bei Unlimited 3 mal, je 1\u00a0Stunde im Parkhaus Brückenstraße. Ticket ziehen, trainieren, beim Rausgehen an der Rezeption entwerten lassen.",
+  smallPrint: "Gilt im Parkhaus Brückenstraße, Ludwigstraße 1. Entwertung nur mit Check-in. Mehr als 1\u00a0Stunde zahlst du selbst. Gilt, solange die Kooperation besteht.",
   steps: [
     { title: "Einfahren und Ticket ziehen.", text: "Parkhaus Brückenstraße, Einfahrt Ludwigstraße 1." },
     { title: "Trainieren und einchecken.", text: "Check-in am Empfang wie immer, das ist die Bedingung." },
-    { title: "Ticket entwerten.", text: "Beim Rausgehen an der Rezeption entwerten lassen, 1 Stunde ist drin." },
+    { title: "Ticket entwerten.", text: "Beim Rausgehen an der Rezeption entwerten lassen, 1\u00a0Stunde ist drin." },
   ],
 } as const;
-export const parkingLabel = (perWeek: 0 | 2 | 3) => perWeek === 0 ? "Kein Parken" : `Parken ${perWeek} mal pro Woche, je 1 Stunde`;
+export const parkingLabel = (perWeek: 0 | 2 | 3) => perWeek === 0 ? "Kein Parken" : `Parken ${perWeek} mal pro Woche, je 1\u00a0Stunde`;

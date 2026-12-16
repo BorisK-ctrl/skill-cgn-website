@@ -7,7 +7,7 @@ export default function BlackMonthBanner() {
   return (
     <Link to="/blackmonth" onClick={() => trackCta("cta_blackmonth_banner")} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
       <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-      <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">Black Month:</span> 6 Monate Gym für 149 €, nur im November</span>
+      <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">Black Month:</span> 6&nbsp;Monate Gym für 149&nbsp;€, nur im November</span>
       <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
     </Link>
   );

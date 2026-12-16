@@ -10,6 +10,7 @@ import { openCookieSettings } from "@/lib/pixel";
 import GymGallery from "@/components/GymGallery";
 import PromoVideo from "@/components/PromoVideo";
 import { scrollMotion } from "@/lib/motion";
+import { useBottomBar } from "@/lib/bottomBar";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
 const V1_VIDEO = "/img/manus/v1-layered-offer-stack-9x16_v2.mp4";   // v2: Zeile "12 weeks, then 49 €" durch "Monatlich kündbar" ersetzt (2026-10-22)
@@ -81,6 +82,7 @@ export interface LandingProps {
 export default function CampaignLanding(p: LandingProps) {
   const formRef = useRef<HTMLElement>(null);
   const [formVisible, setFormVisible] = useState(true);
+  const barRef = useBottomBar();
   /* Feste Leiste (Handy) nur, wenn weder der erste Knopf im Hero noch das Formular im Bild ist: nie zwei "Jetzt sichern" übereinander */
   const heroCtaRef = useRef<HTMLButtonElement>(null);
   const [heroCtaVisible, setHeroCtaVisible] = useState(true);
@@ -248,8 +250,8 @@ export default function CampaignLanding(p: LandingProps) {
         </div>
       </footer>
 
-      {/* 3. Feste Leiste, nur mobil und nur solange das Formular nicht im Bild ist */}
-      <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 md:hidden ${stickyHidden ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={stickyHidden}>
+      {/* 3. Feste Leiste, nur mobil und nur solange das Formular nicht im Bild ist. data-mobile-bar und useBottomBar wie auf /gym29. */}
+      <div ref={barRef} data-mobile-bar className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 md:hidden ${stickyHidden ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={stickyHidden}>
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
           <span className="campaign-mono min-w-0 text-[11px] uppercase tracking-[0.12em] text-white">{p.stickyLabel ?? "39 € alle vier Wochen"}{p.countdown && <span className="block text-[10px] text-[#FBFF00]">{p.countdown}</span>}</span>
           <button type="button" onClick={() => toForm()} tabIndex={stickyHidden ? -1 : 0} className="btn-primary flex min-h-11 shrink-0 gap-2 whitespace-nowrap px-4 py-2.5 text-xs tracking-[0.14em]">{p.stickyLabel ? p.cta : "Jetzt starten"} <ArrowDown className="h-3.5 w-3.5" /></button>

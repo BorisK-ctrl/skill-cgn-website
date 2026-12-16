@@ -19,7 +19,7 @@ function ProductCard({ product, onSelect, selected }: { product: ShopProduct; on
     <div onClick={() => onSelect(product.id)} role="radio" aria-checked={selected} tabIndex={0} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(product.id); } }}
       className={`relative cursor-pointer border-2 transition-all duration-200 p-6 md:p-8 group ${selected ? "border-primary bg-primary/5" : "border-foreground/10 hover:border-primary/50 bg-card"}`}>
       {product.popular && <div className="absolute -top-3 left-6 bg-primary text-primary-foreground text-[10px] font-black uppercase tracking-widest px-3 py-1">Beliebt</div>}
-      {product.oneTimeOnly && <div className="absolute -top-3 left-6 bg-primary text-primary-foreground text-[10px] font-black uppercase tracking-widest px-3 py-1">Einmalig, 52 % Ersparnis</div>}
+      {product.oneTimeOnly && <div className="absolute -top-3 left-6 bg-primary text-primary-foreground text-[10px] font-black uppercase tracking-widest px-3 py-1">Einmalig, 52&nbsp;% Ersparnis</div>}
       <div className="flex items-start justify-between mb-4">
         <div>
           <h3 className="text-2xl md:text-3xl font-black uppercase tracking-tight">{product.name}</h3>
@@ -100,14 +100,14 @@ export default function Shop() {
           {/* Wortlaut wie im Gutschein (src/lib/weihnachten.ts), Entscheidung Boris 15.12.2026 */}
           {xmas && <Link to="/weihnachten" className="campaign-button mb-14 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 md:flex-row md:items-center md:justify-between md:p-8 hover:bg-primary/10">
             <div><p className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">Weihnachtsgutschein · bis 24.12., 12&nbsp;Uhr</p>
-              <p className="mt-2 flex items-center gap-3 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl"><Gift className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />Training unter den Baum.</p>
+              <p className="mt-2 flex items-center gap-3 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl"><Gift className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />Training unter den&nbsp;Baum.</p>
               <p className="mt-3 text-sm text-foreground/70">3 Kurse mit Coach, dazu Check-up zum Start mit 3D Körperscan und Trainingsplan. Mit Namen und deiner Widmung.</p></div>
             <span className="inline-flex shrink-0 items-center gap-3 bg-primary px-6 py-4 text-sm font-black uppercase tracking-widest text-primary-foreground">39&nbsp;€ verschenken <ArrowRight className="h-4 w-4" /></span>
           </Link>}
           <h2 className="text-xs font-black uppercase tracking-widest text-primary mb-6">Kurse</h2>
           {grid(tickets)}
           <div className="mt-14 mb-6 flex flex-wrap items-end justify-between gap-3"><h2 className="text-xs font-black uppercase tracking-widest text-primary">Personal Training</h2><Link to="/personal-training" className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-widest text-foreground/70 hover:text-primary">Alles zum Personal Training <ArrowRight className="h-3.5 w-3.5" /></Link></div>
-          <p className="mb-6 text-sm text-foreground/55">Einzelstunde 60 Minuten, 5er- und 10er-Karte je 45 Minuten. Assessment, Anamnese, Programm und Geld-zurück-Garantie immer inklusive. Termin auf Anfrage per WhatsApp.</p>
+          <p className="mb-6 text-sm text-foreground/55">Einzelstunde 60&nbsp;Minuten, 5er- und 10er-Karte je 45&nbsp;Minuten. Assessment, Anamnese, Programm und Geld-zurück-Garantie immer inklusive. Termin auf Anfrage per WhatsApp.</p>
           {grid(pt)}
 
           <div className="sticky bottom-4 z-20 mt-12">
@@ -116,7 +116,7 @@ export default function Shop() {
               {product ? (product.paymentLink ? <>{product.name}, {shopPrice(product.price)}, zur Zahlung <ArrowRight className="w-5 h-5" /></> : <>{product.name}, {shopPrice(product.price)}, per WhatsApp buchen <MessageCircle className="w-5 h-5" /></>) : <>Ticket auswählen <ArrowRight className="w-5 h-5" /></>}
             </button>
           </div>
-          <p className="text-center text-foreground/30 text-xs mt-4">Sichere Zahlung über Stripe. Apple Pay, Kreditkarte, SEPA, Klarna. Rechnung kommt per E-Mail.</p>
+          <p className="text-center text-foreground/30 text-xs mt-4">Sichere Zahlung über Stripe. Apple Pay, Kreditkarte, SEPA, Klarna. Rechnung kommt per&nbsp;E-Mail.</p>
         </div>
       </section>
 
@@ -124,7 +124,7 @@ export default function Shop() {
       <section className="py-16 bg-card border-t border-foreground/10">
         <div className="container max-w-3xl text-center">
           <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight mb-4">Regelmäßig trainieren?</h2>
-          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" || promo.key === "weihnachten" ? "Neu hier? Starte mit SKILL, dein Coach bleibt dran." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
+          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4\u00a0Wochen, monatlich kündbar." : promo.key === "skill" || promo.key === "weihnachten" ? "Neu hier? Starte mit SKILL, dein Coach bleibt dran." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             {promo.key !== "weihnachten" && <Link to={promo.formPath} className="inline-flex items-center justify-center gap-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary/90 transition-all">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
             <Link to={neu ? "/mitgliedschaft" : "/memberships"} className="inline-flex items-center justify-center gap-3 border-2 border-primary text-primary font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary hover:text-primary-foreground transition-all">{neu ? "Mitgliedschaft ansehen" : "Memberships ansehen"} <ArrowRight className="w-4 h-4" /></Link>

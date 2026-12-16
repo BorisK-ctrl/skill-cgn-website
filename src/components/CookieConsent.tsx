@@ -8,12 +8,17 @@ import { consent, setConsent, loadPixel, OPEN_COOKIE_SETTINGS_EVENT } from "@/li
 import { syncOaiq, markConsentVersion, oaiqNeedsConsent } from "@/lib/oaiq";
 import { syncGads, gadsNeedsConsent } from "@/lib/gads";
 import { setCookieBannerOpen } from "@/lib/cookieBanner";
+import { useBottomBar } from "@/lib/bottomBar";
 
 type Choice = "accepted" | "denied";
 
 export default function CookieConsent() {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [isVisible, setIsVisible] = useState(false);
+  /* Fokus mit der Tastatur landet nicht hinter dem offenen Banner (scroll-padding in seiner Höhe, src/lib/bottomBar.ts). Solange er offen ist,
+     bekommt die Seite unten Platz in seiner Höhe (data-cookie-banner in src/styles/index.css), sonst blieben Footer und Cookie-Einstellungen
+     am Ende der Seite darunter. */
+  const barRef = useBottomBar();
 
   useEffect(() => {
     const stored = consent();
@@ -46,7 +51,7 @@ export default function CookieConsent() {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 animate-slide-in-from-bottom">
+    <div ref={barRef} data-cookie-banner className="fixed bottom-0 left-0 right-0 z-50 animate-slide-in-from-bottom">
       <div className="border-t-2 border-[#FBFF00] bg-[#2A3133] px-4 py-4 md:px-8 md:py-5">
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">

@@ -14,6 +14,7 @@ import { consent, trackOnce, CONSENT_EVENT } from "@/lib/pixel";
 import { utmParams } from "@/lib/events";
 import { utmSource } from "@/components/StartCheckout";
 import { scrollMotion } from "@/lib/motion";
+import { useBottomBar } from "@/lib/bottomBar";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
 const GOOGLE_REVIEWS_URL = "https://www.google.com/maps/place/Skill+Cologne/@50.9371,6.9497,17z/data=!4m8!3m7!1s0x47bf259a5f555b25:0xa5bcfa4e61b6fe6!8m2!3d50.9371!4d6.9497!9m1!1b1!16s%2Fg%2F11j2y0ggb8";
@@ -46,6 +47,7 @@ export default function Scan() {
   const [apiError, setApiError] = useState("");
   const formRef = useRef<HTMLElement>(null);
   const [formVisible, setFormVisible] = useState(true);
+  const barRef = useBottomBar();
 
   /* ViewContent (Scan) nur mit Zustimmung, einmal je Sitzung */
   useEffect(() => {
@@ -96,8 +98,8 @@ export default function Scan() {
           {/* 1. Erster Bildschirm */}
           <section className="campaign-grid -mx-5 px-5 md:mx-0 md:px-0">
             <h1 className="campaign-display text-[64px] uppercase leading-[0.85] sm:text-[88px] md:text-[112px]">Wo stehst du <span className="text-[#FBFF00]">wirklich.</span></h1>
-            <p className="mt-4 text-base leading-relaxed text-white/80 md:text-lg">Kostenloser 3D Körperscan in 15 Minuten. Muskelmasse, Körperfett, Haltung, in Zahlen. Danach dein Plan mit Coach.</p>
-            <ul className="mt-5 space-y-2">{["15 Minuten.", "Keine Kosten.", "Keine Verpflichtung."].map(check)}</ul>
+            <p className="mt-4 text-base leading-relaxed text-white/80 md:text-lg">Kostenloser 3D Körperscan in 15&nbsp;Minuten. Muskelmasse, Körperfett, Haltung, in Zahlen. Danach dein Plan mit Coach.</p>
+            <ul className="mt-5 space-y-2">{["15\u00a0Minuten.", "Keine Kosten.", "Keine Verpflichtung."].map(check)}</ul>
           </section>
 
           {/* 2. Formular direkt darunter, ein Schritt */}
@@ -142,7 +144,7 @@ export default function Scan() {
               <div>
                 <p className={kicker}>Was du bekommst</p>
                 <h2 className="campaign-display mt-2 text-4xl uppercase leading-[0.9] md:text-5xl">Zahlen statt Gefühl.</h2>
-                <p className="mt-4 text-sm leading-relaxed text-white/75 md:text-base">Der Scaneca 3D Scan misst dich in 15 Minuten von Kopf bis Fuß: Muskelmasse, Körperfett, Umfänge und Haltung. Du bekommst die Auswertung ausgedruckt und erklärt. Daraus macht dein Coach einen Plan, der zu deinem Startpunkt passt.</p>
+                <p className="mt-4 text-sm leading-relaxed text-white/75 md:text-base">Der Scaneca 3D Scan misst dich in 15&nbsp;Minuten von Kopf bis Fuß: Muskelmasse, Körperfett, Umfänge und Haltung. Du bekommst die Auswertung ausgedruckt und erklärt. Daraus macht dein Coach einen Plan, der zu deinem Startpunkt passt.</p>
               </div>
             </div>
             <div className="mt-6 grid gap-px bg-white/15 sm:grid-cols-2">
@@ -150,7 +152,7 @@ export default function Scan() {
             </div>
             <div className="mt-6 flex items-start gap-3 border border-white/10 bg-[#2A3133] p-4">
               <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" />
-              <div><p className="text-sm font-bold text-white">SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln</p><p className="mt-1 text-xs text-white/60">Zwei Minuten vom Neumarkt. <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">Route in Google Maps</a></p></div>
+              <div><p className="text-sm font-bold text-white">SKILL CGN, Herzogstraße 16 bis 20, 50667&nbsp;Köln</p><p className="mt-1 text-xs text-white/60">Zwei Minuten vom Neumarkt. <a href={MAPS_URL} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">Route in Google Maps</a></p></div>
             </div>
             <div className="mt-8">
               <p className={kicker}>Fragen</p>
@@ -163,10 +165,11 @@ export default function Scan() {
         <aside className="hidden lg:block"><div className="sticky top-8"><img src="/img/scan-scaneca.jpg" alt="" width={943} height={1400} loading="lazy" decoding="async" className="w-full max-w-md border border-white/10" /><p className="campaign-display mt-5 text-5xl uppercase leading-none text-white/85">Show up.<br /><span className="text-[#FBFF00]">Earn it.</span></p></div></aside>
       </div>
 
-      {/* Feste Leiste unten (mobil), bis das Formular im Bild ist */}
-      <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 md:hidden ${formVisible ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={formVisible}>
+      {/* Feste Leiste unten (mobil), bis das Formular im Bild ist. data-mobile-bar und useBottomBar: Fokus mit der Tastatur landet nicht hinter
+          der Leiste (scroll-padding in ihrer Höhe, src/lib/bottomBar.ts). */}
+      <div ref={barRef} data-mobile-bar className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 md:hidden ${formVisible ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={formVisible}>
         <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <p className="campaign-mono text-[10px] uppercase tracking-[0.16em] text-white">Scan gratis, 15 Minuten</p>
+          <p className="campaign-mono text-[10px] uppercase tracking-[0.16em] text-white">Scan gratis, 15&nbsp;Minuten</p>
           <button type="button" onClick={toForm} tabIndex={formVisible ? -1 : 0} className="btn-primary flex min-h-11 gap-2 whitespace-nowrap px-5 py-2.5 text-xs tracking-[0.14em]">Termin anfragen <ArrowDown className="h-3.5 w-3.5" /></button>
         </div>
       </div>

@@ -43,6 +43,7 @@ import type { ResolvedTariff, ResolvedTerm } from "@/lib/tariffs";
 import { BUNDLE_ENV } from "@/lib/useTariffs";
 import { GYM29_ENV } from "@/lib/gym29Env";
 import { posChoice } from "@/lib/posOffers";
+import { zusammen } from "@/lib/umbruch";
 import { cancelText, closingNote, euroText, freeMonth, laterHint, priceLine as tariffPriceLine, termName, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
@@ -83,9 +84,9 @@ const tariffTermSub = (rt: ResolvedTerm) => { const v = [cancelText(rt.term), rt
 const FREQ: Record<string, readonly [string, string, string]> = { DAY: ["am Tag", "jeden Tag", "Tage"], WEEK: ["in der Woche", "jede Woche", "Wochen"], MONTH: ["im Monat", "jeden Monat", "Monate"], YEAR: ["im Jahr", "jedes Jahr", "Jahre"] };
 const freqOf = (t: RateBundleTerm) => { const n = Number(t.paymentFrequencyValue), u = FREQ[String(t.paymentFrequencyUnit ?? "").toUpperCase()]; return u && Number.isInteger(n) && n > 0 ? { n, u } : null; };
 /** Nach dem Preis, etwa "alle 4 Wochen" oder "im Monat" */
-const freqShort = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? "" : f.n === 1 ? f.u[0] : `alle ${f.n} ${f.u[2]}`; };
+const freqShort = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? "" : f.n === 1 ? f.u[0] : `alle ${f.n}\u00a0${f.u[2]}`; };
 /** Im Satz zum SEPA-Mandat, etwa "alle vier Wochen" (wie bisher) oder "jeden Monat" */
-const freqSepa = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? undefined : f.n === 1 ? f.u[1] : f.n === 4 && f.u[2] === "Wochen" ? "alle vier Wochen" : `alle ${f.n} ${f.u[2]}`; };
+const freqSepa = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? undefined : f.n === 1 ? f.u[1] : f.n === 4 && f.u[2] === "Wochen" ? "alle vier Wochen" : `alle ${f.n}\u00a0${f.u[2]}`; };
 const withFreq = (price: string, t: RateBundleTerm) => { const f = freqShort(t); return f ? `${price} ${f}` : price; };
 
 export default function VorOrt() {
@@ -130,7 +131,7 @@ export default function VorOrt() {
   /* Gewählter Start, immer im Fenster heute bis 8 Wochen (auch wenn die Seite über Mitternacht offen war) */
   const start = clampStart(startDate);
   const fee = term ? termFees(term) : "";
-  const priceLine = rt ? tariffPriceLine(rt) : term ? `${withFreq(`${fmtPrice(term.price)} €`, term)}, ${termLabel(term)}, ${termFees(term) === "keine" ? "0 € Aufnahmegebühr" : "Gebühr: " + termFees(term)}` : "";
+  const priceLine = rt ? tariffPriceLine(rt) : term ? `${withFreq(`${fmtPrice(term.price)}\u00a0€`, term)}, ${termLabel(term)}, ${termFees(term) === "keine" ? "0\u00a0€ Aufnahmegebühr" : "Gebühr: " + termFees(term)}` : "";
 
   /* Das iPad bleibt tagelang offen. Neuer Tag (Köln): im Team-Modus neu laden, damit Angebote, Black-Week-Ende und Starttag stimmen.
      Kundenansicht ohne Eingabe: nach 10 Minuten zurück ins Team (Daten weg), an einem neuen Tag oder nach Ende der Black Week schon nach 1 Minute.
@@ -173,9 +174,9 @@ export default function VorOrt() {
             <p className={kicker}>{bw ? `Black Week Deal · nur bis ${BW_END.slice(0, 6)}` : "Dein Angebot"}</p>
             <h1 className="campaign-display mt-3 text-6xl uppercase leading-[0.85] md:text-7xl">{bw ? "Gym Only" : offer.name}</h1>
             {tariff && <p className="mt-3 text-lg font-bold text-white/80">{tariff.claim}</p>}
-            <p className="mt-5 flex items-baseline gap-2"><span className="campaign-display text-7xl leading-none text-[#FBFF00] md:text-8xl">{fmtPrice(term.price)} €</span><span className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/60">{rt ? TARIFF_TEXT.perMonth : freqShort(term)}</span></p>
+            <p className="mt-5 flex items-baseline gap-2"><span className="campaign-display text-7xl leading-none text-[#FBFF00] md:text-8xl">{fmtPrice(term.price)}&nbsp;€</span><span className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/60">{rt ? TARIFF_TEXT.perMonth : freqShort(term)}</span></p>
             <ul className="mt-6 space-y-3">
-              {(tariff ? tariff.items : benefits(bundle)).map(b => <li key={b} className="flex items-center gap-3 text-lg font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{b}</li>)}
+              {(tariff ? tariff.items : benefits(bundle)).map(b => <li key={b} className="flex items-center gap-3 text-lg font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{zusammen(b)}</li>)}
             </ul>
             {!tariff && GYM_ONLY.test(bundle.name) && <p className="mt-4 text-sm text-white/70"><span className="font-bold text-white">Nicht drin: Kurse und Coaching.</span></p>}
             <dl className="mt-6 grid gap-px bg-white/15 text-sm">
@@ -226,7 +227,7 @@ export default function VorOrt() {
           <div className="flex items-center gap-3">
             <label className="campaign-mono text-[10px] uppercase tracking-[0.16em] text-white/50" htmlFor="pos-staff">Berater:in</label>
             <input id="pos-staff" value={staff} onChange={e => setStaff(e.target.value)} placeholder="Kürzel" className="campaign-field !w-28 !py-2 text-center text-sm" />
-            <span className="campaign-mono hidden text-[10px] uppercase tracking-[0.16em] text-white/40 md:inline">{count} heute</span>
+            <span className="campaign-mono hidden text-[10px] uppercase tracking-[0.16em] text-white/40 md:inline">{count}&nbsp;heute</span>
           </div>
         </div>
       </header>
@@ -243,7 +244,7 @@ export default function VorOrt() {
               <button key={o.id} type="button" onClick={() => setOfferId(o.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#3a4547]"}`}>
                 {isBW(o.bundle) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>Black Week · bis {BW_END.slice(0, 6)}</span>}
                 <span className="campaign-display text-2xl uppercase leading-none">{o.name}</span>
-                <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>{o.tariff ? `${min === max ? "" : "ab "}${fmtPrice(min)} € ${TARIFF_TEXT.perMonth}` : cheapest ? withFreq(`ab ${fmtPrice(min)} €`, cheapest) : `ab ${fmtPrice(min)} €`}</span>
+                <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>{o.tariff ? `${min === max ? "" : "ab "}${fmtPrice(min)}\u00a0€ ${TARIFF_TEXT.perMonth}` : cheapest ? withFreq(`ab ${fmtPrice(min)}\u00a0€`, cheapest) : `ab ${fmtPrice(min)}\u00a0€`}</span>
               </button>
             ); })}
           </div>
@@ -265,15 +266,15 @@ export default function VorOrt() {
             <div>
               <p className={kicker}>3. Start</p>
               <input type="date" value={start} min={today()} max={maxStart()} onChange={e => setStartDate(clampStart(e.target.value))} className="campaign-field campaign-date mt-3 min-h-[52px] text-base" aria-label="Startdatum" />
-              <p className="mt-2 text-xs text-white/45">Heute vorbelegt, wählbar bis {fmtDe(maxStart())} (8 Wochen).{bw ? ` Abschluss nur bis ${BW_END.slice(0, 6)}, der Start darf später liegen.` : ""}{freeMonth(rt) ? " Der erste Monat kostet 0\u00a0€." : " Erste Abbuchung zum Startdatum."}</p>
+              <p className="mt-2 text-xs text-white/45">Heute vorbelegt, wählbar bis {fmtDe(maxStart())} (8&nbsp;Wochen).{bw ? ` Abschluss nur bis ${BW_END.slice(0, 6)}, der Start darf später liegen.` : ""}{freeMonth(rt) ? " Der erste Monat kostet 0\u00a0€." : " Erste Abbuchung zum Startdatum."}</p>
             </div>
           </div>
         )}
         {term && (
           <div className="mt-10 border-2 border-[#FBFF00] bg-[#2A3133] p-6 md:flex md:items-center md:justify-between md:gap-6">
             <div><p className={kicker}>Bereit zur Übergabe</p><p className="mt-2 text-lg font-bold">{rt
-                ? [offer?.name, `${fmtPrice(term.price)} € ${TARIFF_TEXT.perMonth}`, picked?.label, `Start ${start === today() ? "heute" : fmtDe(start)}`, ...(prefill ? [`für ${prefill.firstName} ${prefill.lastName}`] : [])].join(", ")
-                : <>{bundle?.name} · {withFreq(`${fmtPrice(term.price)} €`, term)} · {termLabel(term)} · Start {start === today() ? "heute" : fmtDe(start)}{prefill ? ` · für ${prefill.firstName} ${prefill.lastName}` : ""}</>}</p><p className="mt-1 text-sm text-white/55">Der Kunde sieht nur dieses Angebot und die drei Schritte. Dreifach-Tipp auf das Logo holt dich zurück.</p></div>
+                ? [offer?.name, `${fmtPrice(term.price)}\u00a0€ ${TARIFF_TEXT.perMonth}`, picked?.label, `Start ${start === today() ? "heute" : fmtDe(start)}`, ...(prefill ? [`für ${prefill.firstName} ${prefill.lastName}`] : [])].join(", ")
+                : <>{bundle?.name} · {withFreq(`${fmtPrice(term.price)}\u00a0€`, term)} · {termLabel(term)} · Start {start === today() ? "heute" : fmtDe(start)}{prefill ? ` · für ${prefill.firstName} ${prefill.lastName}` : ""}</>}</p><p className="mt-1 text-sm text-white/55">Der Kunde sieht nur dieses Angebot und die drei Schritte. Dreifach-Tipp auf das Logo holt dich zurück.</p></div>
             <button type="button" onClick={handover} className="btn-primary mt-5 min-h-16 w-full gap-3 px-8 py-4 text-base tracking-[0.14em] md:mt-0 md:w-auto"><Tablet className="h-5 w-5" /> iPad an Kunden übergeben <ArrowRight className="h-5 w-5" /></button>
           </div>
         )}

@@ -18,6 +18,7 @@ import { ArrowRight, Check, Dumbbell, ScanLine, X } from "lucide-react";
 import { COMPARE_ROWS, MEMBER_PRICE_ROWS, MOBILE_ORDER, RECOMMENDED_LABEL, TARIFFS, TARIFF_TEXT, tariffPath, type CompareValue, type TariffKey, type TermSlot } from "@/config/offers";
 import { priceText, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
 import { termName, feeLine } from "@/lib/tariffText";
+import { ohneEinzelwort, zusammen } from "@/lib/umbruch";
 import type { TariffsState } from "@/lib/useTariffs";
 import { trackCta } from "@/lib/events";
 
@@ -94,12 +95,12 @@ function TariffCard({ t, place, promoCta, surface }: { t: ResolvedTariff; place:
         ) : rt ? (
           <p className="mt-5 flex min-h-[52px] items-center border border-line px-3 font-sans text-xs font-bold uppercase tracking-wide text-grey-light">{termLabel(rt)}</p>
         ) : <div className="mt-5 h-[52px] border border-line" aria-hidden="true" />}
-        <p className="mt-3 min-h-[1.25rem] font-mono text-xs font-medium uppercase tracking-[0.14em] text-primary">{rt?.slot === "m12" && rt.freeFirstMonth ? TARIFF_TEXT.freeFirstMonth : ""}</p>
+        <p className="mt-3 min-h-[1.25rem] font-mono text-xs font-medium uppercase tracking-[0.14em] text-primary">{rt?.slot === "m12" && rt.freeFirstMonth ? zusammen(TARIFF_TEXT.freeFirstMonth) : ""}</p>
         <p className="min-h-[1.25rem] font-mono text-xs uppercase tracking-[0.14em] text-grey">{rt ? feeLabel(rt) : ""}</p>
       </div>
 
       <ul className="flex-1 space-y-3">
-        {t.items.map(i => <li key={i} className="flex items-start gap-3"><span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center ${hi ? "bg-primary/20 text-primary" : "border border-line text-grey-light"}`} aria-hidden="true"><Check className="h-3 w-3" /></span><span className="font-sans text-sm text-grey-light md:text-base">{i}</span></li>)}
+        {t.items.map(i => <li key={i} className="flex items-start gap-3"><span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center ${hi ? "bg-primary/20 text-primary" : "border border-line text-grey-light"}`} aria-hidden="true"><Check className="h-3 w-3" /></span><span className="font-sans text-sm text-grey-light md:text-base">{zusammen(i)}</span></li>)}
       </ul>
 
       <Link to={tariffPath(t.key, rt?.slot)} data-promo-cta={promoCta && hi ? true : undefined} onClick={() => trackCta(`cta_${t.key}_${place === "home" ? "startseite" : "karte"}`)}
@@ -155,7 +156,7 @@ export function TariffNotes({ state }: { state: TariffsState }) {
   return (
     <div className="mt-12 text-center">
       <p className="min-h-[1.75rem] font-sans text-base font-bold text-foreground/85 md:text-lg">{parts.join(" ")}</p>
-      <p className="mt-2 font-sans text-xs text-grey">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. 14 Tage Widerruf beim Onlineabschluss.</p>
+      <p className="mt-2 font-sans text-xs text-grey">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. 14&nbsp;Tage Widerruf beim Onlineabschluss.</p>
     </div>
   );
 }
@@ -163,7 +164,7 @@ export function TariffNotes({ state }: { state: TariffsState }) {
 function Cell({ v }: { v: CompareValue }) {
   if (v === true) return <><Check className="mx-auto h-5 w-5 text-primary" aria-hidden="true" /><span className="sr-only">Ja</span></>;
   if (v === false) return <span className="inline-flex items-center gap-1 font-sans text-xs font-bold text-grey"><X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Nein</span>;
-  return <span className="block font-sans text-xs font-bold leading-tight text-foreground md:text-sm">{v}</span>;
+  return <span className="block font-sans text-xs font-bold leading-tight text-foreground md:text-sm">{zusammen(v)}</span>;
 }
 const th = (hi: boolean) => `border-b-2 px-1 py-4 text-center font-display text-base font-normal uppercase tracking-wide sm:px-3 sm:text-xl md:text-2xl ${hi ? "border-primary bg-primary/10 text-primary" : "border-line text-foreground/80"}`;
 
@@ -213,8 +214,8 @@ export function MemberPricesTable({ state }: { state: TariffsState }) {
           <tbody>
             {MEMBER_PRICE_ROWS.map(r => { const [main, ...rest] = r.label.split(", "); return (
               <tr key={r.key} className="border-b border-line">
-                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-xs uppercase tracking-[0.14em] text-grey">{rest.join(", ")}</span>}</th>
-                {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center font-mono text-xs font-bold sm:px-3 sm:text-sm ${t.highlight ? "bg-primary/10 text-primary" : "text-foreground"}`}>{t.memberPrices[r.key]}</td>)}
+                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{zusammen(main)}{rest.length > 0 && <span className="mt-0.5 block font-mono text-xs uppercase tracking-[0.14em] text-grey">{ohneEinzelwort(rest.join(", "))}</span>}</th>
+                {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center font-mono text-xs font-bold sm:px-3 sm:text-sm ${t.highlight ? "bg-primary/10 text-primary" : "text-foreground"}`}>{zusammen(t.memberPrices[r.key])}</td>)}
               </tr>
             ); })}
           </tbody>

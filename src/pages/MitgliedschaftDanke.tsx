@@ -84,7 +84,7 @@ export default function MitgliedschaftDanke() {
   const name = c?.tariff || "";
   const waText = scanWhatsAppText(name || "meine Mitgliedschaft");
   const start = startDe(c?.start);
-  const facts = c ? [c.cid && `Vertragsnummer ${c.cid}`, c.months && (c.months === 12 ? "12 Monate" : "monatlich kündbar"), start && `Start am ${start}`].filter(Boolean).join(", ") : "";
+  const facts = c ? [c.cid && `Vertragsnummer ${c.cid}`, c.months && (c.months === 12 ? "12\u00a0Monate" : "monatlich kündbar"), start && `Start am ${start}`].filter(Boolean).join(", ") : "";
   /* Terminbuchung erst, wenn klar ist, ob es ein Test ist. Im Test nur der Platzhalter. */
   const booking = c === undefined ? () => <Waiting /> : c.test ? () => <TestBooking /> : undefined;
 
@@ -97,7 +97,7 @@ export default function MitgliedschaftDanke() {
           <p className={kicker}>{name ? `Mitgliedschaft ${name}` : "Mitgliedschaft"}</p>
         </div>
         <h1 className="mt-5 font-display text-6xl uppercase leading-[0.85] tracking-tight md:text-8xl">Du bist dabei{c?.first ? "," : "."}{c?.first && <><br /><span className="text-primary">{c.first}.</span></>}</h1>
-        <p className="mt-5 font-sans text-lg leading-relaxed text-foreground/80">{name ? `Dein Vertrag für ${name} ist angelegt.` : "Dein Vertrag ist angelegt."} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.</p>
+        <p className="mt-5 font-sans text-lg leading-relaxed text-foreground/80">{name ? `Dein Vertrag für ${name} ist angelegt.` : "Dein Vertrag ist angelegt."} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per&nbsp;E-Mail.</p>
         {facts && <p className="mt-3 font-mono text-xs uppercase tracking-[0.16em] text-grey">{facts}</p>}
 
         <div className="mt-8 flex flex-col gap-4 border-l-4 border-primary bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -108,8 +108,8 @@ export default function MitgliedschaftDanke() {
         <OnboardingNext checkoutToken={c?.t} contractId={c?.cid || undefined} waText={waText} title="Scan-Termin." expectTitle="Das erwartet dich beim Scan-Termin" expect={SCAN_EXPECT} booking={booking} noTrack={c === undefined || c.test} />
 
         <div className="mt-12 space-y-2 border-t border-line pt-6 font-sans text-sm text-grey-light">
-          <p><strong className="text-foreground">So findest du uns.</strong> SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln, zwei Minuten vom Neumarkt.</p>
-          <p>14 Tage Widerruf ab Abschluss, mehr dazu in den <Link to="/agb" className="text-primary underline">AGB</Link>.</p>
+          <p><strong className="text-foreground">So findest du uns.</strong> SKILL CGN, Herzogstraße 16 bis 20, 50667&nbsp;Köln, zwei Minuten vom Neumarkt.</p>
+          <p>14&nbsp;Tage Widerruf ab Abschluss, mehr dazu in den <Link to="/agb" className="text-primary underline">AGB</Link>.</p>
         </div>
       </div>
     </section>

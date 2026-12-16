@@ -37,13 +37,13 @@ const FOR = [
 ] as const;
 const STEPS = [
   ["Schreib mir", "Eine Nachricht per WhatsApp. Ich antworte persönlich, du bekommst einen Termin für das Assessment."],
-  ["Assessment und Anamnese", "60 Minuten im Gym. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
+  ["Assessment und Anamnese", "60\u00a0Minuten im Gym. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
   ["Dein Programm", "Ich schreibe dein Programm. Du siehst vor der ersten Einheit, was in den nächsten Wochen passiert."],
   ["Training und Kontrolle", "Deine Einheiten mit mir, Check-ins dazwischen, Scan zur Kontrolle. Bis das Ziel steht."],
 ] as const;
 const FAQ = [
   ["Wie buche ich einen Termin?", "Per WhatsApp, Termin auf Anfrage. Du schreibst, ich antworte persönlich mit freien Zeiten. Die Karten kannst du direkt online kaufen oder nach dem Assessment."],
-  ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60 Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45 Minuten, fokussiert und ohne Leerlauf."],
+  ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60\u00a0Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45\u00a0Minuten, fokussiert und ohne Leerlauf."],
   ["Was ist im Preis enthalten?", "Immer: Kennenlernen mit komplettem Assessment, Anamnese, dein Trainingsprogramm und das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
   ["Wie funktioniert die Geld-zurück-Garantie?", "Im Assessment legen wir dein Ziel messbar fest. Hast du alle Einheiten deiner Karte absolviert und das Ziel ist nicht erreicht, bekommst du den Kartenpreis zurück."],
   ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
@@ -79,7 +79,7 @@ export default function PersonalTraining() {
               <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="btn-primary gap-2 px-6 py-4 text-xs tracking-widest"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
               <a href="#preise" className="btn-secondary gap-2 px-6 py-4 text-xs tracking-widest">Preise <ArrowRight className="h-4 w-4" /></a>
             </div>
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten · Herzogstraße 16–20,&nbsp;Köln</p>
+            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60&nbsp;Minuten · Herzogstraße 16–20,&nbsp;Köln</p>
           </div>
           <div className="md:col-span-5">
             <div className="campaign-hero-creative relative">
@@ -141,7 +141,7 @@ export default function PersonalTraining() {
               return (
                 <div key={p.id} className={`relative flex flex-col p-7 md:p-8 ${hi ? "border-t-4 border-primary bg-primary/10" : "bg-background"}`}>
                   {hi && <span className="absolute right-4 top-4 bg-primary px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-primary-foreground">Empfohlen</span>}
-                  <h3 className="pr-24 text-2xl font-black uppercase tracking-tight">{p.name}</h3>
+                  <h3 className={`${hi ? "pr-24 " : ""}text-2xl font-black uppercase tracking-tight`}>{p.name}</h3>
                   <p className="mt-1 text-xs font-black uppercase tracking-widest text-primary">{p.description}</p>
                   <div className="mt-5"><span className="font-mono text-5xl font-black">{shopPrice(p.price)}</span>{p.perUnit && <p className="mt-1 text-xs text-foreground/50">{p.perUnit}</p>}</div>
                   <ul className="mt-5 flex-1 space-y-2">{p.features.map(f => <li key={f} className="flex items-start gap-2 text-sm text-foreground/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{f}</li>)}</ul>

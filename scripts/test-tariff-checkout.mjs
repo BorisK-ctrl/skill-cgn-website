@@ -46,7 +46,7 @@ test("Zusammenfassung monatlich kündbar: Zeilen wie im Auftrag, Preis aus dem T
   assert.equal(rows[1].value, "Monatlich kündbar");
   assert.equal(rows[2].value, "50 €");
   assert.equal(rows[3].value, "0 €");
-  assert.equal(rows[4].value, "1 Monat Frist zum Laufzeitende");
+  assert.equal(rows[4].value, "1\u00a0Monat Frist zum Laufzeitende");
   assert.equal(closingNote(s.m1), "Monatlich kündbar. Erste Abbuchung zum Startdatum.");
   assert.equal(priceLine(s.m1), "50 € im Monat, monatlich kündbar, keine Aufnahmegebühr");
   assert.equal(trustLine(s.m1), "Sicher bezahlen per SEPA-Lastschrift, keine Aufnahmegebühr");
@@ -65,15 +65,15 @@ test("GYM: nur monatlich kündbar, auch wenn Magicline 12 Monate liefert", () =>
 test("12 Monate: Erster Monat 0 € nur mit Bestätigung aus Magicline", () => {
   const plain = skill([term(11), term(12, { termValue: 12 })]);
   assert.equal(summaryRows(plain, plain.m12).some(r => r.label === "Erster Monat"), false);
-  assert.equal(termName(plain.m12), "12 Monate");
-  assert.equal(closingNote(plain.m12, true), "12 Monate Laufzeit. Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail.");
+  assert.equal(termName(plain.m12), "12\u00a0Monate");
+  assert.equal(closingNote(plain.m12, true), "12\u00a0Monate Laufzeit. Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail.");
   const free = skill([term(11), term(12, { termValue: 12, rateBonusPeriods: [{ termValue: 1, termUnit: "MONTH" }] })]);
   const rows = summaryRows(free, free.m12);
   assert.deepEqual(rows.map(r => r.label), ["Tarif", "Laufzeit", "Preis im Monat", "Erster Monat", "Aufnahmegebühr", "Kündigung"]);
-  assert.equal(rows[1].value, "12 Monate");
+  assert.equal(rows[1].value, "12\u00a0Monate");
   assert.equal(rows[3].value, "0 €");
-  assert.equal(termName(free.m12), "12 Monate, 1 Monat geschenkt");
-  assert.equal(closingNote(free.m12), "12 Monate Laufzeit. Der erste Monat kostet 0 €.");
+  assert.equal(termName(free.m12), "12\u00a0Monate, 1\u00a0Monat geschenkt");
+  assert.equal(closingNote(free.m12), "12\u00a0Monate Laufzeit. Der erste Monat kostet 0 €.");
 });
 
 test("Aufnahmegebühr und Kündigung nur aus den Daten, nichts erfunden", () => {
@@ -83,8 +83,8 @@ test("Aufnahmegebühr und Kündigung nur aus den Daten, nichts erfunden", () => 
   assert.equal(rows.some(r => r.label === "Kündigung"), false, "ohne Frist in Magicline keine Zeile");
   assert.equal(feeLine(s.m1), "Aufnahmegebühr 39,50 €");
   assert.equal(trustLine(s.m1), "Sicher bezahlen per SEPA-Lastschrift");
-  assert.equal(cancelText({ cancellationPeriod: 3, cancellationPeriodUnit: "month" }), "3 Monate Frist zum Laufzeitende");
-  assert.equal(periodText(2, "WEEK"), "2 Wochen");
+  assert.equal(cancelText({ cancellationPeriod: 3, cancellationPeriodUnit: "month" }), "3\u00a0Monate Frist zum Laufzeitende");
+  assert.equal(periodText(2, "WEEK"), "2\u00a0Wochen");
   assert.equal(periodText(0, "MONTH"), "");
   assert.equal(periodText(1, "QUARTER"), "");
 });
@@ -94,7 +94,7 @@ test("Später starten: ohne Deal, mit Gratismonat ohne Erste Abbuchung zum Start
   assert.equal(LATER_LABEL, "Später starten");
   assert.equal(laterHint(free.m1, "24.1.2027"), "Du schließt den Vertrag heute ab. Erste Abbuchung zum Startdatum, spätestens 24.1.2027.");
   assert.equal(laterHint(free.m12, "24.1.2027"), "Du schließt den Vertrag heute ab. Start spätestens 24.1.2027. Der erste Monat kostet 0\u00a0€.");
-  assert.equal(closingNote(free.m12), "12 Monate Laufzeit. Der erste Monat kostet 0\u00a0€.");
+  assert.equal(closingNote(free.m12), "12\u00a0Monate Laufzeit. Der erste Monat kostet 0\u00a0€.");
   const plain = skill([term(11), term(12, { termValue: 12 })]);
   assert.match(laterHint(plain.m12, "24.1.2027"), /Erste Abbuchung zum Startdatum/, "ohne Bestätigung wie bisher");
   for (const t of [LATER_LABEL, laterHint(free.m1, "x"), laterHint(free.m12, "x"), laterHint(plain.m12, "x")]) assert.doesNotMatch(t, /Deal/, t);
