@@ -167,7 +167,7 @@ export default function Scan() {
       <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-transform duration-200 md:hidden ${formVisible ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={formVisible}>
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <p className="campaign-mono text-[10px] uppercase tracking-[0.16em] text-white">Scan gratis, 15 Minuten</p>
-          <button type="button" onClick={toForm} tabIndex={formVisible ? -1 : 0} className="btn-primary flex min-h-11 gap-2 px-5 py-2.5 text-xs tracking-[0.14em]">Termin anfragen <ArrowDown className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={toForm} tabIndex={formVisible ? -1 : 0} className="btn-primary flex min-h-11 gap-2 whitespace-nowrap px-5 py-2.5 text-xs tracking-[0.14em]">Termin anfragen <ArrowDown className="h-3.5 w-3.5" /></button>
         </div>
       </div>
     </main>

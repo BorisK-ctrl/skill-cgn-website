@@ -129,9 +129,9 @@ export default function Weihnachten() {
         </div>}
 
         <div className="mt-12 grid gap-6 border-t border-white/10 pt-10 md:grid-cols-[1fr_auto] md:items-center">
-          <div><p className="campaign-display text-3xl uppercase leading-none">{t.title}, {t.price} €</p><p className="mt-2 text-sm text-white/60">Bezahlen mit Karte, Apple Pay oder Google Pay. Preis inkl. MwSt. Kein Abo.</p></div>
-          <button type="submit" disabled={busy || state === "before"} className="btn-primary min-h-16 gap-3 px-8 py-4 text-base tracking-[0.14em]">
-            <Gift className="h-5 w-5" />{state === "before" ? "Verkauf ab 7.12." : busy ? "Einen Moment" : `Jetzt verschenken, ${t.price} €`}
+          <div><p className="campaign-display text-3xl uppercase leading-none">{t.title}, {`${t.price}\u00a0€`}</p><p className="mt-2 text-sm text-white/60">Bezahlen mit Karte, Apple Pay oder Google Pay. Preis inkl. MwSt. Kein Abo.</p></div>
+          <button type="submit" disabled={busy || state === "before"} className="btn-primary min-h-16 gap-3 px-5 py-4 text-base tracking-[0.14em] sm:px-8">
+            <Gift className="h-5 w-5" />{state === "before" ? "Verkauf ab 7.12." : busy ? "Einen Moment" : `Jetzt verschenken, ${t.price}\u00a0€`}
           </button>
         </div>
         {err && <p role="alert" className="mt-4 border border-[#FBFF00] p-4 text-sm">{err}</p>}

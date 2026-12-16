@@ -459,8 +459,9 @@ export default function Gym29() {
       <Gym29Footer />
 
       {/* 12. Feste Leiste, nur Handy: Name und Streichpreis, darunter der Preis, rechts der Knopf, mit Safe Area. Versteckt gleitet sie nach unten
-          und ist danach unsichtbar, so blitzt sie auch beim Nachfedern am Seitenende nicht auf. */}
-      <div className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-[transform,visibility] duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "invisible translate-y-full" : "visible translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>
+          und ist danach unsichtbar, so blitzt sie auch beim Nachfedern am Seitenende nicht auf. data-mobile-bar: Fokus mit der Tastatur landet
+          nicht hinter der Leiste (scroll-padding in src/styles/index.css). */}
+      <div data-mobile-bar className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-[#FBFF00] bg-black transition-[transform,visibility] duration-200 motion-reduce:transition-none md:hidden ${barHidden ? "invisible translate-y-full" : "visible translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={barHidden}>
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
           {/* Ausverkauft: kein Preis und kein Streichpreis in der Leiste, dort fehlt der Satz, dass die Plätze vergeben sind */}
           <p className="campaign-mono min-w-0 uppercase">
