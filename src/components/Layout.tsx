@@ -6,6 +6,7 @@ import MobileContactBar from "@/components/MobileContactBar";
 import CookieConsent from "@/components/CookieConsent";
 import BlackMonthBanner from "@/components/BlackMonthBanner";
 import { useBlackMonthActive } from "@/lib/blackmonth";
+import { chromeHidden, normPath } from "@/lib/path";
 
 /* Navbar, Footer und feste Leiste je in eigener Suspense-Grenze. Weicht ihr Stand vom vorgerenderten HTML ab (HTML von einem Build vor
    dem Ende eines Angebots, src/lib/campaigns.ts, etwa "Black Week" statt "Probetraining buchen"), rendert React nur sie neu. Ohne eigene
@@ -13,13 +14,12 @@ import { useBlackMonthActive } from "@/lib/blackmonth";
    Keiner der drei lädt etwas nach, der Fallback null erscheint also nie. */
 const Own = ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense>;
 
-/* Wie in manus-src/client/src/App.tsx: auf /start39 ohne Navbar, Footer und Mobile-Leiste. Ebenso GYM 29 (/gym29 und /gym29/danke, Auftrag vom
-   15.12.2026, B-D5): ohne Menü, WhatsApp-Knopf und Mobile-Leiste, der Cookie-Banner bleibt. Beide Seiten haben einen eigenen Fuß mit den
-   Rechtstexten und den Cookie-Einstellungen (src/components/Gym29Footer.tsx).
+/* Seiten ohne Navbar, Footer und Mobile-Leiste (/start39, /gym29, /vor-ort und weitere): chromeHidden in src/lib/path.ts, für jede
+   Schreibweise des Pfads (/GYM29, /Vor-Ort/). Auf /vor-ort auch ohne Cookie-Banner.
    Black-Month-Banner auf allen Seiten mit Navbar (bis 30.11.2026); er sitzt unter der festen Navbar und ersetzt so lange das pt-20 der Seite. */
 export default function Layout() {
-  const pathname = useLocation().pathname.replace(/\/+$/, "") || "/";
-  const hideChrome = pathname === "/start39" || pathname === "/back39" || pathname === "/blackmonth" || pathname === "/blackmonth/danke" || pathname === "/blackweek" || pathname === "/blackweek/danke" || pathname === "/cyberweek" || pathname === "/cyberweek/danke" || pathname === "/vor-ort" || pathname === "/scan" || pathname === "/scan/danke" || pathname === "/onboarding" || pathname === "/gym29" || pathname === "/gym29/danke";
+  const pathname = normPath(useLocation().pathname);
+  const hideChrome = chromeHidden(pathname);
   const blackMonth = useBlackMonthActive();
   const ownTopPadding = pathname === "/" || hideChrome || blackMonth;
   return (
