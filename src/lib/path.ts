@@ -6,8 +6,9 @@
 /** Wie React Router jeden Abschnitt dekodieren, ein kodierter Schrägstrich bleibt kodiert (%2F), eine kaputte Kodierung bleibt, wie sie ist. */
 const decode = (p: string) => { try { return p.split("/").map(s => decodeURIComponent(s).replace(/\//g, "%2F")).join("/"); } catch { return p; } };
 
-/** Pfad dekodiert, in Kleinbuchstaben, ohne Schrägstriche am Ende, die Startseite als "/". */
-export const normPath = (pathname: string) => decode(pathname).toLowerCase().replace(/\/+$/, "") || "/";
+/** Pfad dekodiert, A bis Z klein, ohne Schrägstriche am Ende, die Startseite als "/". Nur A bis Z, wie React Router (RegExp mit i, ohne u).
+    toLowerCase machte aus dem Kelvin-Zeichen (U+212A) ein k, React Router zeigt dort die Fehlerseite. */
+export const normPath = (pathname: string) => decode(pathname).replace(/[A-Z]+/g, s => s.toLowerCase()).replace(/\/+$/, "") || "/";
 
 /* Seiten ohne Navbar, Footer und feste Leiste. Wie in manus-src/client/src/App.tsx auf /start39, ebenso die übrigen beendeten Kampagnenseiten
    (eigene Leiste in src/components/CampaignLanding.tsx), Studio-iPad, Scan und Onboarding. GYM 29 (/gym29 und /gym29/danke, Auftrag vom

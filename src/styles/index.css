@@ -46,6 +46,8 @@
   /* Umbruch: kein einzelnes kurzes Wort allein in der letzten Zeile einer Überschrift oder eines Absatzes, sonst normaler Umbruch (DESIGN.md,
      Schrift). Nur die Langform text-wrap-style, die Kurzform text-wrap höbe ein geerbtes whitespace-nowrap auf. */
   h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, figcaption, button, summary, label { text-wrap-style: pretty; }
+  /* außer im Cookie-Banner: Er ist die Einwilligung und bricht um wie im Live-Stand, eine Änderung nur mit dem Anwalt */
+  [data-cookie-banner] :is(p, button) { text-wrap-style: auto; }
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [type="button"]:not(:disabled), [type="submit"]:not(:disabled), a[href], select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled) { @apply cursor-pointer; }
   :focus-visible { outline: 3px solid #FBFF00; outline-offset: 3px; }
   summary::-webkit-details-marker { display: none; }
