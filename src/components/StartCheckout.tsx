@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
+import { scrollMotion } from "@/lib/motion";
 import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
@@ -319,7 +320,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   useEffect(() => {
     if (!userNav.current) return;
     const el = stepRef.current?.querySelector<HTMLInputElement>("input:not([type=checkbox])");
-    const t = window.setTimeout(() => { el?.focus({ preventScroll: true }); stepRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+    const t = window.setTimeout(() => { el?.focus({ preventScroll: true }); stepRef.current?.scrollIntoView({ behavior: scrollMotion(), block: "start" }); }, 60);
     return () => window.clearTimeout(t);
   }, [step]);
   /* Kontoinhaber aus Schritt 1 vorbelegen */
@@ -446,7 +447,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       /* Fehler stehen oft weit oberhalb des Knopfs (IBAN, Kontoinhaber): Hinweis direkt am Knopf und zum ersten Fehler springen */
       const missing = [...Object.values(e), ...(strokes.current.length ? [] : ["Unterschrift fehlt"])];
       setSubmitHint(missing.join(" · "));
-      window.setTimeout(() => { const el = document.querySelector<HTMLElement>("[data-err]"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); } }, 50);
+      window.setTimeout(() => { const el = document.querySelector<HTMLElement>("[data-err]"); if (el) { el.scrollIntoView({ behavior: scrollMotion(), block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); } }, 50);
       return;
     }
     setSubmitHint("");

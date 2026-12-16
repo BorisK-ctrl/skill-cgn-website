@@ -39,6 +39,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, MapPin, Minus, type LucideIcon } from "lucide-react";
 import StartCheckout from "@/components/StartCheckout";
+import { scrollMotion } from "@/lib/motion";
 import Gym29Footer from "@/components/Gym29Footer";
 import { OPENING_HOURS } from "@/components/Footer";
 import { GYM_IMAGES } from "@/components/GymGallery";
@@ -73,7 +74,6 @@ const STEPS = ["Online abschließen.", "Termin für Körperscan und Trainingspla
 /* Bewertung als große Zahl, daneben der Rest des Satzes, beides aus src/lib/reviews.ts. Keine Sterne als Zeichen oder Grafik. */
 const RATING_LABEL = GOOGLE_RATING_TEXT.startsWith(GOOGLE_RATING) ? GOOGLE_RATING_TEXT.slice(GOOGLE_RATING.length).trim() : GOOGLE_RATING_TEXT;
 const HOURS = OPENING_HOURS[0];
-const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
 
 /** Kleingedrucktes unter dem ersten Knopf und im Abschluss (B1), Preis aus dem rate-bundle */
 const finePrint = (rt: ResolvedTerm) => `Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${euroText(rt.price)} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.`;
@@ -215,7 +215,7 @@ export default function Gym29() {
   /* Knöpfe "Jetzt starten": ins erste leere Eingabefeld, Feld mittig im Bild und fokussiert. Lädt das Formular noch, kurz darauf warten. */
   const toForm = () => {
     const sec = formRef.current; if (!sec) return;
-    const behavior: ScrollBehavior = reducedMotion() ? "auto" : "smooth";
+    const behavior = scrollMotion();
     const go = (i: HTMLInputElement) => { i.scrollIntoView({ behavior, block: "center" }); i.focus({ preventScroll: true }); };
     const first = () => [...sec.querySelectorAll<HTMLInputElement>("input:not([type=hidden])")].find(i => !i.value) || sec.querySelector<HTMLInputElement>("input:not([type=hidden])");
     const input = first();
