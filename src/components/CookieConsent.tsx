@@ -47,7 +47,7 @@ export default function CookieConsent() {
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50 animate-slide-in-from-bottom">
-      <div className="border-t-2 border-[#FBFF00] bg-[#2A3133] px-4 py-4 shadow-[0_-4px_20px_rgba(0,0,0,0.5)] md:px-8 md:py-5">
+      <div className="border-t-2 border-[#FBFF00] bg-[#2A3133] px-4 py-4 md:px-8 md:py-5">
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
             <p className="text-xs leading-relaxed text-white/90 md:text-sm">
@@ -57,9 +57,9 @@ export default function CookieConsent() {
             </p>
           </div>
           <div className="flex w-full flex-shrink-0 items-center gap-3 md:w-auto">
-            <button type="button" onClick={() => choose("denied")} className="flex-1 border border-white/20 px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-white/80 transition-colors hover:border-white/40 md:flex-none">Nur notwendige</button>
-            <button type="button" onClick={() => choose("accepted")} className="flex-1 bg-[#FBFF00] px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-black transition-colors hover:bg-[#FBFF00]/90 md:flex-none">Marketing akzeptieren</button>
-            <button type="button" onClick={() => choose("denied")} className="p-2 text-white/50 transition-colors hover:text-white md:hidden" aria-label="Cookie-Banner schließen und nur notwendige Cookies verwenden"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={() => choose("denied")} className="btn-secondary btn-sm flex-1 px-3 tracking-wider md:flex-none md:px-5">Nur notwendige</button>
+            <button type="button" onClick={() => choose("accepted")} className="btn-primary btn-sm flex-1 px-3 tracking-wider md:flex-none md:px-5">Marketing akzeptieren</button>
+            <button type="button" onClick={() => choose("denied")} className="flex h-11 w-11 shrink-0 items-center justify-center text-grey transition-colors hover:text-white md:hidden" aria-label="Cookie-Banner schließen und nur notwendige Cookies verwenden"><X className="h-4 w-4" /></button>
           </div>
         </div>
       </div>

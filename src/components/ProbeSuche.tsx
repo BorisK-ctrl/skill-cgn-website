@@ -73,7 +73,7 @@ export default function ProbeSuche({ value, onChange }: { value: Prefill | null;
 
   if (!st?.ready) return null;
   return (
-    <section className="mb-8 border border-white/15 bg-[#1a2224] p-5" aria-label="Interessent aus Magicline">
+    <section className="mb-8 border border-white/15 bg-[#2A3133] p-5" aria-label="Interessent aus Magicline">
       <p className={kicker}>Schon beim Probetraining? Daten übernehmen</p>
       {!st.search ? (
         <p className="mt-2 text-sm text-white/55">Suche noch nicht eingerichtet: in Netlify fehlt der Magicline-Schlüssel.</p>
@@ -87,7 +87,7 @@ export default function ProbeSuche({ value, onChange }: { value: Prefill | null;
         <form onSubmit={login} className="mt-3 flex flex-wrap items-center gap-3">
           <Lock className="h-4 w-4 text-white/50" />
           <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="Team-Passwort" autoComplete="current-password" aria-label="Team-Passwort" className="campaign-field !w-64 !py-2 text-base" />
-          <button type="submit" disabled={busy || !pw} className="campaign-button inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 text-sm font-bold uppercase tracking-[0.12em] text-black disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Entsperren</button>
+          <button type="submit" disabled={busy || !pw} className="btn-primary min-h-11 gap-2 px-5 text-sm tracking-[0.12em]">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Entsperren</button>
           <span className="text-xs text-white/45">Einmal am Tag je iPad.</span>
         </form>
       ) : (
@@ -101,7 +101,7 @@ export default function ProbeSuche({ value, onChange }: { value: Prefill | null;
             <ul className="mt-3 grid gap-px bg-white/15">
               {hits.map(h => (
                 <li key={h.id}>
-                  <button type="button" onClick={() => pick(h)} disabled={h.mitglied || picking !== null} className={`campaign-button flex w-full items-center justify-between gap-3 p-3 text-left ${h.mitglied ? "cursor-not-allowed bg-[#2A3133] text-white/45" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
+                  <button type="button" onClick={() => pick(h)} disabled={h.mitglied || picking !== null} className={`campaign-button flex w-full items-center justify-between gap-3 p-3 text-left ${h.mitglied ? "cursor-not-allowed bg-black text-white/45" : "bg-black text-white hover:bg-[#3a4547]"}`}>
                     <span className="min-w-0">
                       <span className="block truncate font-bold">{h.name}{h.ort ? <span className="font-normal text-white/60"> · {h.ort}</span> : null}</span>
                       <span className="block truncate text-xs text-white/55">{[h.seit && `seit ${h.seit}`, h.email, h.tel && `Handy ${h.tel}`].filter(Boolean).join(" · ")}</span>

@@ -19,8 +19,8 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0b0f10] px-6 text-white">
-        <div className="w-full max-w-md border-l-4 border-[#FBFF00] bg-[#1a2224] p-6">
+      <div className="flex min-h-screen items-center justify-center bg-black px-6 text-white">
+        <div className="w-full max-w-md border-l-4 border-[#FBFF00] bg-[#2A3133] p-6">
           <p className="text-lg font-bold">Hier ist etwas schiefgelaufen.</p>
           <p className="mt-2 text-sm leading-relaxed text-white/70">Die Seite konnte nicht angezeigt werden. Lade sie einmal neu. Wenn du gerade einen Vertrag abgeschlossen hast: Es wurde nichts doppelt angelegt, schreib Boris kurz, er prüft das.</p>
           <div className="mt-5 flex flex-col gap-2">

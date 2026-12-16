@@ -73,7 +73,6 @@ export default function Shop() {
       {/* Hero */}
       <section className="relative overflow-hidden py-16 md:py-20 border-b-4 border-primary">
         <div className="absolute inset-0 opacity-[0.04]" style={{ backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 40px, #fbff00 40px, #fbff00 41px), repeating-linear-gradient(90deg, transparent, transparent 40px, #fbff00 40px, #fbff00 41px)" }} />
-        <div className="absolute -top-20 -left-20 w-80 h-80 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
         <div className="container relative">
           <Link to="/" className="inline-flex items-center gap-2 text-primary hover:text-primary/80 transition-colors mb-10 font-black uppercase text-xs tracking-widest"><ArrowLeft className="w-4 h-4" /> Zurück</Link>
           <div className="max-w-3xl">
@@ -113,7 +112,7 @@ export default function Shop() {
 
           <div className="sticky bottom-4 z-20 mt-12">
             <button type="button" onClick={buy} disabled={!product}
-              className={`w-full flex items-center justify-center gap-3 font-black uppercase tracking-widest text-sm py-5 transition-all duration-200 ${product ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:scale-[1.01] shadow-xl" : "bg-foreground/10 text-foreground/30 cursor-not-allowed"}`}>
+              className="btn-primary w-full gap-3 py-5 text-sm tracking-widest">
               {product ? (product.paymentLink ? <>{product.name}, {shopPrice(product.price)}, zur Zahlung <ArrowRight className="w-5 h-5" /></> : <>{product.name}, {shopPrice(product.price)}, per WhatsApp buchen <MessageCircle className="w-5 h-5" /></>) : <>Ticket auswählen <ArrowRight className="w-5 h-5" /></>}
             </button>
           </div>

@@ -15,6 +15,7 @@ import BlackWeekCard from "@/components/BlackWeekCard";
 import { useBlackWeekActive, blackWeekPrices } from "@/lib/blackweek";
 import { useStart39Active } from "@/lib/useCampaigns";
 import { ParkingLine, ParkingSteps } from "@/components/Parking";
+import { scrollMotion } from "@/lib/motion";
 
 type Tier = "12months" | "monthly";
 const tierLabels: Record<Tier, string> = { "12months": "12 Monate", monthly: "Monatlich kündbar" };
@@ -103,7 +104,7 @@ function Carousel({ tarife, tier, priceOf }: { tarife: Tarif[]; tier: Tier; pric
     const idx = Math.max(0, Math.min(tarife.length - 1, Math.round((c - w / 2) / w)));
     if (idx !== activeIdx) setActiveIdx(idx);
   }, [activeIdx, tarife.length]);
-  const scrollTo = (idx: number) => { const el = scrollRef.current; if (!el) return; isScrolling.current = true; const w = el.scrollWidth / tarife.length; el.scrollTo({ left: w * idx - (el.clientWidth - w) / 2, behavior: "smooth" }); setActiveIdx(idx); setTimeout(() => { isScrolling.current = false; }, 400); };
+  const scrollTo = (idx: number) => { const el = scrollRef.current; if (!el) return; isScrolling.current = true; const w = el.scrollWidth / tarife.length; el.scrollTo({ left: w * idx - (el.clientWidth - w) / 2, behavior: scrollMotion() }); setActiveIdx(idx); setTimeout(() => { isScrolling.current = false; }, 400); };
   const arrow = "absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 bg-background/80 border border-foreground/20 flex items-center justify-center text-foreground/70 hover:text-primary hover:border-primary transition-all";
   return (
     <div className="md:hidden">

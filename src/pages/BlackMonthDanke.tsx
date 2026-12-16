@@ -61,7 +61,7 @@ export default function BlackMonthDanke() {
         <div className="mt-10 border-2 border-[#FBFF00] bg-[#1a2224] p-6">
           <p className="text-sm font-bold uppercase tracking-[0.12em]">Nächster Schritt: dein Starttermin</p>
           {BOOKING_URL ? (
-            <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" className="campaign-button mt-4 inline-flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><CalendarDays className="h-4 w-4" /> Starttermin wählen</a>
+            <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" className="btn-primary mt-4 min-h-14 w-full gap-3 px-6 py-4 text-sm tracking-[0.14em]"><CalendarDays className="h-4 w-4" /> Starttermin wählen</a>
           ) : (
             <p className="mt-3 text-sm leading-relaxed text-white/75">Schreib Boris per WhatsApp an 0176 10877603 mit deinem Wunschtag.</p>
           )}

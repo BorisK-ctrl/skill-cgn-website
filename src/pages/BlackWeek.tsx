@@ -117,7 +117,7 @@ export default function BlackWeek() {
       faqs={faqs}
       form={error ? placeholder("Angebot gerade nicht erreichbar", <>Das Mitgliedersystem antwortet nicht. Lade die Seite neu oder schreib uns per <a href={WHATSAPP} className="underline">WhatsApp</a>.</>)
         : ended ? placeholder(endedTitle("Black Week"), endedText(BLACK_WEEK.end),
-            <Link to="/probetraining" className="campaign-button mt-5 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>)
+            <Link to="/probetraining" className="btn-primary mt-5 min-h-12 gap-3 px-6 py-3 text-sm tracking-[0.16em]">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>)
         : (
           <>
             <StartCheckout term={term} offerName={BLACK_WEEK.offer} path="/blackweek" priceLine={`${p} € alle 4 Wochen, monatlich kündbar, keine Aufnahmegebühr`} resume={resume}

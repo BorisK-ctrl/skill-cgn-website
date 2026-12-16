@@ -1,0 +1,1 @@
+Lies vor jeder Änderung CLAUDE.md (Regeln, Fachliches, Messung, Texte) und DESIGN.md (Gestaltung: Farben, Schrift, Abstände, Knöpfe, Bewegung, Bilder), beide gelten für jeden Agenten in diesem Repo, CLAUDE.md geht vor.

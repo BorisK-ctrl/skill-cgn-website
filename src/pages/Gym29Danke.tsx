@@ -10,7 +10,7 @@
  * (src/components/OnboardingNext.tsx als Scan-Termin wie auf /mitgliedschaft/danke, ohne dessen Block Mitbringen), dann Adresse,
  * Öffnungszeiten und was mitbringen in einem Satz. Kein Link zum Probetraining und kein Satz zu Kursen.
  * Aussehen wie /gym29 (Boris 15.12.2026): Linien #3a4547, feines Korn (skill-noise), Adresse und Zeiten ohne Gelb, mit
- * prefers-reduced-motion keine Bewegung (skill-calm, src/styles/index.css).
+ * prefers-reduced-motion keine Bewegung (Regel für die ganze Website in src/styles/index.css).
  * Messung am echten Erfolgspunkt, nur mit Zustimmung, sofort oder beim Erteilen auf dieser Seite, je Vertrag einmal: Meta Purchase (value =
  * Monatsbeitrag aus dem rate-bundle, beim Abschluss gespeichert, EUR, content_name "GYM 29"), Google Ads "Kauf" (src/lib/gads.ts) und OpenAI
  * subscription_created (plan_enrollment, Betrag in Cent, src/lib/oaiq.ts). Kennung jeweils purchaseId aus dem Checkout-Schlüssel
@@ -35,11 +35,11 @@ import { purchaseId } from "@/lib/trackerId";
 import { readTariffContract, type TariffContract } from "@/lib/tariffContract";
 import { GYM29, onlyGym29 } from "@/config/offers";
 
-const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
+const kicker = "eyebrow";
 const bis = (s: string) => s.replace(/\s*–\s*/g, " bis ");
 
 function TestBooking() {
-  return <div className="mt-6 border-2 border-dashed border-[#FBFF00] bg-[#1a2224] p-5"><p className="text-sm leading-relaxed text-white/80">{TEST_LABEL}. Hier steht sonst die Terminbuchung.</p></div>;
+  return <div className="mt-6 border-2 border-dashed border-[#FBFF00] bg-anthracite p-5"><p className="text-sm leading-relaxed text-white/80">{TEST_LABEL}. Hier steht sonst die Terminbuchung.</p></div>;
 }
 const Waiting = () => <div className="mt-6 min-h-[120px]" aria-hidden="true" />;
 
@@ -74,7 +74,7 @@ export default function Gym29Danke() {
   const booking = c === undefined ? () => <Waiting /> : c.test ? () => <TestBooking /> : undefined;
 
   return (
-    <main className="skill-calm skill-noise campaign-page bg-black text-white">
+    <main className="skill-noise campaign-page bg-black text-white">
       <header className="border-b border-[#3a4547] bg-black">
         <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-4 px-5 py-4 md:px-10">
           <img src="/img/logo-white.svg" alt="SKILL CGN" className="h-5 w-auto md:h-7" width={160} height={28} />
@@ -91,7 +91,7 @@ export default function Gym29Danke() {
         <h1 className="campaign-display mt-5 text-6xl uppercase leading-[0.85] md:text-8xl">Du bist drin.</h1>
         {/* Wie auf /mitgliedschaft/danke: der Satz immer, die Vertragsnummer nur aus dem Abschluss oder der Übergabe (readTariffContract) */}
         <p className="mt-5 text-lg leading-relaxed text-white/80">Dein Vertrag ist angelegt. Die Bestätigung kommt per Mail.</p>
-        <p className="campaign-mono mt-2 min-h-[1rem] text-[10px] uppercase tracking-[0.16em] text-white/55">{c?.cid ? `Vertragsnummer ${c.cid}` : ""}</p>
+        <p className="campaign-mono mt-2 min-h-[1rem] text-xs uppercase tracking-[0.16em] text-grey">{c?.cid ? `Vertragsnummer ${c.cid}` : ""}</p>
 
         <OnboardingNext checkoutToken={c?.t} contractId={c?.cid || undefined} waText={waText} title="Scan-Termin." expectTitle="Das erwartet dich beim Scan-Termin" expect={SCAN_EXPECT} booking={booking} noTrack={c === undefined || c.test} bring={false} />
 

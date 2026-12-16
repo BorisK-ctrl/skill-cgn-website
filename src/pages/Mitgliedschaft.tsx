@@ -27,7 +27,8 @@ import { afterConsent, track } from "@/lib/pixel";
 const MITGLIEDSCHAFT_TITLE = "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN";
 const MITGLIEDSCHAFT_DESCRIPTION = "Zwei Tarife im Fitnessstudio Köln Neumarkt. GYM und SKILL mit Gym, Kursen, 3D Körperscan und Check-up. Preise live, Abschluss online.";
 
-const badge = "block font-mono text-[10px] uppercase tracking-[0.22em] text-primary mb-4";
+/* Dachzeile über jeder Überschrift (DESIGN.md) */
+const badge = "eyebrow mb-4";
 
 /* ── FAQ: Fragen aus dem Auftrag, Antworten aus dem Auftrag oder aus den Magicline-Daten, nichts dazu erfunden ── */
 const unitText = (n: number, unit?: string) => {
@@ -76,7 +77,7 @@ function faqFor(s: TariffsState): { q: string; a: string }[] {
 function FaqItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={`border-l-4 transition-all duration-200 ${open ? "border-primary bg-primary/5" : "border-foreground/20 hover:border-primary/60"}`}>
+    <div className={`border-l-4 transition-all duration-200 ${open ? "border-primary bg-primary/5" : "border-line hover:border-primary/60"}`}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} className="flex w-full items-center justify-between px-6 py-5 text-left">
         <span className="pr-4 font-sans text-sm font-black uppercase tracking-wide md:text-base">{q}</span>
         <ChevronDown className={`h-5 w-5 shrink-0 text-primary transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -108,15 +109,15 @@ export default function Mitgliedschaft() {
         <div className="container relative">
           <div className="max-w-3xl">
             <p className={badge}>Mitgliedschaft</p>
-            <h1 className="font-display text-6xl uppercase leading-[0.86] tracking-tight md:text-8xl lg:text-[112px]">{head[0]}<br /><span className="text-primary">{head[1]}</span><span className="mt-4 block font-mono text-xs font-bold normal-case tracking-[0.22em] text-foreground/50 md:text-sm">Mitgliedschaft im Fitnessstudio Köln</span></h1>
+            <h1 className="font-display text-6xl uppercase leading-[0.88] tracking-tight md:text-8xl lg:text-[112px]">{head[0]}<br /><span className="text-primary">{head[1]}</span><span className="mt-4 block font-mono text-xs font-bold normal-case tracking-[0.22em] text-grey md:text-sm">Mitgliedschaft im Fitnessstudio Köln</span></h1>
             <p className="mt-6 max-w-xl font-sans text-lg leading-relaxed text-foreground/70 md:text-xl">GYM, wenn du allein trainierst. SKILL, wenn dein Coach dranbleiben soll. Such dir aus, was zu dir passt.</p>
-            <a href="#tarife" className="campaign-button mt-8 inline-flex items-center gap-2 border-2 border-primary px-6 py-4 font-sans text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Zu den Tarifen <ArrowDown className="h-4 w-4" /></a>
+            <a href="#tarife" className="btn-secondary mt-8">Zu den Tarifen <ArrowDown className="h-4 w-4" /></a>
           </div>
         </div>
       </section>
 
       {/* ── KARTEN ── */}
-      <section id="tarife" className="scroll-mt-24 bg-background py-16 md:py-20">
+      <section id="tarife" className="section-black scroll-mt-24 border-b-0">
         <div className="container">
           <TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
           <TariffNotes state={state} />
@@ -126,49 +127,52 @@ export default function Mitgliedschaft() {
 
       {/* ── VERGLEICH UND MITGLIEDERPREISE ── */}
       {hasTable && (
-        <section id="vergleich" className="scroll-mt-24 border-t border-foreground/10 bg-card py-16 md:py-20">
+        <section id="vergleich" className="section-anthracite scroll-mt-24 border-t border-line">
           <div className="container">
-            <div className="mb-8"><p className={badge}>Vergleich</p><h2 className="font-display text-4xl uppercase leading-none tracking-tight md:text-6xl">Was ist drin?</h2></div>
+            <div className="mb-8" data-reveal><p className={badge}>Vergleich</p><h2 className="font-display text-display-lg uppercase tracking-tight">Was ist drin?</h2></div>
             <TariffCompare state={state} />
-            <div className="mb-6 mt-14"><p className={badge}>Für Mitglieder</p><h3 className="font-display text-3xl uppercase leading-none tracking-tight md:text-5xl">Mitgliederpreise</h3><p className="mt-3 font-sans text-sm text-foreground/60">Das zahlst du als Mitglied für Extras.</p></div>
+            <div className="mb-6 mt-14"><p className={badge}>Für Mitglieder</p><h3 className="font-display text-3xl uppercase leading-[0.95] tracking-tight md:text-5xl">Mitgliederpreise</h3><p className="mt-3 font-sans text-sm text-grey">Das zahlst du als Mitglied für Extras.</p></div>
             <MemberPricesTable state={state} />
           </div>
         </section>
       )}
 
       {/* ── DEIN FORTSCHRITT. GEMESSEN. ── */}
-      <section className="border-t border-foreground/10 bg-background py-16 md:py-20">
+      <section className="section-black">
         <div className="container grid gap-10 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] md:items-center">
-          <div className="md:order-2">
+          <div className="md:order-2" data-reveal>
             <p className={badge}>3D Körperscan</p>
             <h2 className="font-display text-5xl uppercase leading-[0.88] tracking-tight md:text-7xl">Dein Fortschritt.<br /><span className="text-primary">Gemessen.</span></h2>
             <p className="mt-5 max-w-xl font-sans text-base leading-relaxed text-foreground/70 md:text-lg">Der 3D Körperscan misst Muskeln, Körperfett, Umfänge und Haltung. So siehst du in Zahlen, was sich bei dir verändert.</p>
-            <ul className="mt-6 grid gap-px bg-foreground/10">
+            <ul className="skill-lines mt-6 grid">
               {scanLines.map(l => <li key={l.key} className="flex flex-col gap-1 bg-background py-3 sm:flex-row sm:items-baseline sm:gap-4"><span className={`w-36 shrink-0 font-display text-2xl uppercase leading-none ${l.hi ? "text-primary" : "text-foreground"}`}>{l.name}</span><span className="font-sans text-sm text-foreground/75">{l.text}</span></li>)}
             </ul>
           </div>
-          <div className="md:order-1"><img src="/img/scan-scaneca.jpg" alt="3D Körperscan mit Umfängen in Zentimetern" width={943} height={1400} loading="lazy" decoding="async" className="mx-auto w-full max-w-[320px] border border-foreground/10" /></div>
+          <div className="md:order-1"><picture><source type="image/webp" srcSet="/img/scan-scaneca-640.webp 640w, /img/scan-scaneca.webp 943w" sizes="320px" /><img src="/img/scan-scaneca.jpg" alt="3D Körperscan mit Umfängen in Zentimetern" width={943} height={1400} loading="lazy" decoding="async" className="mx-auto block aspect-[943/1400] h-auto w-full max-w-[320px] border border-line object-cover" /></picture></div>
         </div>
       </section>
 
       {/* ── FAQ ── */}
-      <section className="border-t border-foreground/10 bg-card py-16 md:py-20" id="faq">
+      <section className="section-anthracite" id="faq">
         <div className="container grid items-start gap-10 md:grid-cols-[1fr_2fr] md:gap-16">
-          <div className="md:sticky md:top-28">
+          <div className="md:sticky md:top-28" data-reveal>
             <p className={badge}>FAQ</p>
-            <h2 className="font-display text-4xl uppercase leading-none tracking-tight md:text-5xl">Häufige<br />Fragen.</h2>
-            <p className="mt-4 font-sans text-sm leading-relaxed text-foreground/60">Noch Fragen? Schreib uns an <a href="mailto:info@skill-studios.com" className="font-bold text-primary hover:underline">info@skill-studios.com</a></p>
+            <h2 className="font-display text-display-lg uppercase tracking-tight">Häufige<br />Fragen.</h2>
+            <p className="mt-4 font-sans text-sm leading-relaxed text-grey-light">Noch Fragen? Schreib uns an <a href="mailto:info@skill-studios.com" className="font-bold text-primary hover:underline">info@skill-studios.com</a></p>
           </div>
           <div className="space-y-2">{faqs.map(f => <FaqItem key={f.q} q={f.q} a={f.a} />)}</div>
         </div>
       </section>
 
       {/* ── SCHLUSS ── */}
-      <section className="relative overflow-hidden bg-primary py-20 md:py-24">
-        <div className="container relative text-center">
-          <h2 className="font-display text-4xl uppercase leading-none tracking-tight text-primary-foreground md:text-6xl">Unsicher,<br />welcher Tarif?</h2>
-          <p className="mx-auto mb-10 mt-4 max-w-xl font-sans text-lg text-primary-foreground/70">Komm zum kostenlosen Probetraining mit 3D Scan, danach weißt du es.</p>
-          <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_mitgliedschaft")} className="campaign-button inline-flex items-center bg-primary-foreground px-10 py-5 font-sans text-sm font-black uppercase tracking-widest text-primary hover:bg-white hover:text-black md:px-12 md:py-6 md:text-base">Probetraining buchen <ArrowRight className="ml-3 h-5 w-5" /></Link>
+      {/* Schluss ohne gelbe Fläche (DESIGN.md, Farbbudget). Der Knopf ist ein Rahmenknopf: am Handy steht unten schon der gelbe Knopf der
+          festen Leiste (src/components/MobileContactBar.tsx), so bleibt es bei einem gelben Knopf je Bildschirm. */}
+      <section className="section-black border-b-0">
+        <div className="container relative text-center" data-reveal>
+          <p className={badge}>Probetraining</p>
+          <h2 className="font-display text-display-lg uppercase tracking-tight">Unsicher,<br /><span className="text-primary">welcher Tarif?</span></h2>
+          <p className="mx-auto mb-10 mt-4 max-w-xl font-sans text-lg text-grey-light">Komm zum kostenlosen Probetraining mit 3D Scan, danach weißt du es.</p>
+          <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_mitgliedschaft")} className="btn-secondary btn-lg">Probetraining buchen <ArrowRight className="h-5 w-5" /></Link>
         </div>
       </section>
     </div>

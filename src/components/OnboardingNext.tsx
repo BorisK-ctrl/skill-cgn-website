@@ -15,7 +15,7 @@ import { trackCta } from "@/lib/events";
 import OnboardingBooking from "@/components/OnboardingBooking";
 import ProbetrainingBooking from "@/components/ProbetrainingBooking";
 
-const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
+const kicker = "eyebrow";
 export interface ExpectItem { icon: typeof ScanLine; t: string; d: string }
 const EXPECT: readonly ExpectItem[] = [
   { icon: ScanLine, t: "3D-Körperscan und Assessment", d: "Dein Startpunkt in Zahlen: Muskeln, Körperfett, Haltung." },
@@ -36,14 +36,14 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
     <>
       <div className="mt-6 border-2 border-[#FBFF00] bg-white">
         <iframe src={embed} title="Onboarding-Termin buchen" className="block h-[640px] w-full" loading="eager" />
-        <a href={ONBOARDING_BOOKING_URL} target="_blank" rel="noopener noreferrer" className="campaign-button flex min-h-12 items-center justify-center gap-2 bg-[#FBFF00] px-4 py-3 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><ExternalLink className="h-4 w-4" /> Kalender groß öffnen</a>
+        <a href={ONBOARDING_BOOKING_URL} target="_blank" rel="noopener noreferrer" className="btn-primary flex w-full"><ExternalLink className="h-4 w-4" /> Kalender groß öffnen</a>
       </div>
       <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Kein passender Termin? Schreib Boris</a>
     </>
   ) : (
-    <div className="mt-6 border-2 border-[#FBFF00] bg-[#1a2224] p-5">
+    <div className="mt-6 border-2 border-[#FBFF00] bg-anthracite p-5">
       <p className="flex items-start gap-3 text-sm leading-relaxed text-white/80"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Schreib Boris kurz, wann es dir passt. Er meldet sich innerhalb von 24 Stunden mit deinem Termin.</p>
-      <a href={wa} target="_blank" rel="noopener noreferrer" className="campaign-button mt-4 flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-4 py-4 text-sm font-bold uppercase tracking-[0.1em] text-black hover:bg-white"><MessageCircle className="h-4 w-4 shrink-0" /> Termin per WhatsApp</a>
+      <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-primary mt-4 flex min-h-14 w-full gap-3 px-4 py-4 tracking-[0.1em]"><MessageCircle className="h-4 w-4 shrink-0" /> Termin per WhatsApp</a>
     </div>
   );
   /* Solange die Google-Anbindung fehlt (oder der persönliche Link nicht geht): Kalender mit Wunschterminen. Ein eingebetteter Google-Terminplan
@@ -77,11 +77,11 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
       </>}
 
       {/* Letzter Schritt: Technogym App (Boris, 19.11.2026) */}
-      <div className="mt-10 border-2 border-[#FBFF00] bg-[#1a2224] p-5">
+      <div className="mt-10 border-2 border-[#FBFF00] bg-anthracite p-5">
         <p className={kicker}>Deine App</p>
         <p className="mt-3 flex items-start gap-3 text-base font-bold text-white"><Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Lade dir unsere App von Technogym herunter.</p>
         <p className="mt-2 text-sm leading-relaxed text-white/70">Am besten gleich, dann ist zum Onboarding alles startklar.</p>
-        <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" onClick={() => { if (!noTrack) trackCta("cta_app_danke"); }} className="campaign-button mt-4 flex min-h-14 w-full items-center justify-center gap-2 border-2 border-[#FBFF00] px-4 text-sm font-bold uppercase tracking-[0.1em] text-[#FBFF00] hover:bg-[#FBFF00] hover:text-black">App herunterladen <ArrowRight className="h-4 w-4 shrink-0" /></a>
+        <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" onClick={() => { if (!noTrack) trackCta("cta_app_danke"); }} className="btn-secondary mt-4 flex min-h-14 w-full px-4 tracking-[0.1em]">App herunterladen <ArrowRight className="h-4 w-4 shrink-0" /></a>
       </div>
     </section>
   );

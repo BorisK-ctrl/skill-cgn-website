@@ -74,7 +74,7 @@ export default function Weihnachten() {
       <p className={kicker}>Weihnachtsgutschein</p>
       <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">Der Verkauf ist vorbei.</h1>
       <p className="mt-6 text-lg text-white/80">Du hast einen Gutschein bekommen? Hier einlösen.</p>
-      <a href="/einloesen" className="campaign-button mt-8 inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Gutschein einlösen <ArrowRight className="h-5 w-5" /></a>
+      <a href="/einloesen" className="btn-primary mt-8 min-h-14 gap-3 px-6 py-4 tracking-[0.14em]">Gutschein einlösen <ArrowRight className="h-5 w-5" /></a>
     </div></main>
   );
 
@@ -130,7 +130,7 @@ export default function Weihnachten() {
 
         <div className="mt-12 grid gap-6 border-t border-white/10 pt-10 md:grid-cols-[1fr_auto] md:items-center">
           <div><p className="campaign-display text-3xl uppercase leading-none">{t.title}, {t.price} €</p><p className="mt-2 text-sm text-white/60">Bezahlen mit Karte, Apple Pay oder Google Pay. Preis inkl. MwSt. Kein Abo.</p></div>
-          <button type="submit" disabled={busy || state === "before"} className="campaign-button inline-flex min-h-16 items-center justify-center gap-3 bg-[#FBFF00] px-8 py-4 text-base font-bold uppercase tracking-[0.14em] text-black hover:bg-white disabled:opacity-50">
+          <button type="submit" disabled={busy || state === "before"} className="btn-primary min-h-16 gap-3 px-8 py-4 text-base tracking-[0.14em]">
             <Gift className="h-5 w-5" />{state === "before" ? "Verkauf ab 7.12." : busy ? "Einen Moment" : `Jetzt verschenken, ${t.price} €`}
           </button>
         </div>

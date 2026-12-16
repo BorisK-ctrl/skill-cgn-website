@@ -96,7 +96,7 @@ export default function WeihnachtenDanke() {
           <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">Schon <span className="text-[#FBFF00]">eingelöst.</span></h1>
           <p className="mt-5 text-lg text-white/85">Der Gutschein {gift.title} ist eingelöst. Danke, dass du Training verschenkst.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="/weihnachten" className="campaign-button inline-flex min-h-14 items-center gap-3 border-2 border-white/30 px-6 py-4 font-bold uppercase tracking-[0.14em] hover:border-[#FBFF00] hover:text-[#FBFF00]">Noch einen verschenken <ArrowRight className="h-5 w-5" /></a>
+            <a href="/weihnachten" className="btn-secondary min-h-14 gap-3 px-6 py-4 tracking-[0.14em]">Noch einen verschenken <ArrowRight className="h-5 w-5" /></a>
           </div>
         </> : <>
           <h1 className="campaign-display mt-4 text-6xl uppercase leading-[0.9] md:text-8xl">Geschenk <span className="text-[#FBFF00]">fertig.</span></h1>
@@ -106,8 +106,8 @@ export default function WeihnachtenDanke() {
             : "Der Gutschein ist in deinem Postfach. Hier kannst du ihn direkt drucken oder als PDF speichern."}</p>
           <div className="mt-8"><GiftVoucherCard v={gift} size="md" /></div>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href={`/gutschein/${gift.code}`} className="campaign-button inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><Printer className="h-5 w-5" /> Drucken oder PDF</a>
-            <a href="/weihnachten" className="campaign-button inline-flex min-h-14 items-center gap-3 border-2 border-white/30 px-6 py-4 font-bold uppercase tracking-[0.14em] hover:border-[#FBFF00] hover:text-[#FBFF00]">Noch einen verschenken <ArrowRight className="h-5 w-5" /></a>
+            <a href={`/gutschein/${gift.code}`} className="btn-primary min-h-14 gap-3 px-6 py-4 tracking-[0.14em]"><Printer className="h-5 w-5" /> Drucken oder PDF</a>
+            <a href="/weihnachten" className="btn-secondary min-h-14 gap-3 px-6 py-4 tracking-[0.14em]">Noch einen verschenken <ArrowRight className="h-5 w-5" /></a>
           </div>
           <p className="mt-6 text-sm text-white/60">Sobald {gift.recipientName} den Gutschein einlöst, bekommst du eine Mail. Die Rechnung kommt separat von Stripe.</p>
         </>}

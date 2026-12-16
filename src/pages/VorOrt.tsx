@@ -179,16 +179,16 @@ export default function VorOrt() {
             </ul>
             {!tariff && GYM_ONLY.test(bundle.name) && <p className="mt-4 text-sm text-white/70"><span className="font-bold text-white">Nicht drin: Kurse und Coaching.</span></p>}
             <dl className="mt-6 grid gap-px bg-white/15 text-sm">
-              <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Laufzeit</dt><dd className="font-bold">{picked?.label ?? termLabel(term)}</dd></div>
+              <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Laufzeit</dt><dd className="font-bold">{picked?.label ?? termLabel(term)}</dd></div>
               {/* Tarife: Kündigungsfrist nur, wenn Magicline sie nennt, Aufnahmegebühr als Summe der flatFees, erster Monat 0 € nur bestätigt */}
-              {rt ? (cancelText(term) && <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{cancelText(term)}</dd></div>)
-                : <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{termCancel(term)}</dd></div>}
-              {rt ? <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className="font-bold">{euroText(rt.fee)}</dd></div>
+              {rt ? (cancelText(term) && <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{cancelText(term)}</dd></div>)
+                : <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{termCancel(term)}</dd></div>}
+              {rt ? <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className="font-bold">{euroText(rt.fee)}</dd></div>
                 : fee === "keine"
-                ? <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className={`font-bold ${bw ? "text-[#FBFF00]" : ""}`}>0&nbsp;€</dd></div>
-                : <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Gebühr</dt><dd className="font-bold">{fee}</dd></div>}
-              {freeMonth(rt) && <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Erster Monat</dt><dd className="font-bold text-[#FBFF00]">0&nbsp;€</dd></div>}
-              <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Start</dt><dd className="font-bold">{(custStart || start) === today() ? "Heute, " : ""}{fmtDe(custStart || start)}</dd></div>
+                ? <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className={`font-bold ${bw ? "text-[#FBFF00]" : ""}`}>0&nbsp;€</dd></div>
+                : <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Gebühr</dt><dd className="font-bold">{fee}</dd></div>}
+              {freeMonth(rt) && <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Erster Monat</dt><dd className="font-bold text-[#FBFF00]">0&nbsp;€</dd></div>}
+              <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Start</dt><dd className="font-bold">{(custStart || start) === today() ? "Heute, " : ""}{fmtDe(custStart || start)}</dd></div>
             </dl>
             {bw && <p className="mt-4 text-xs text-white/55">Nur bis {BW_END}. Nicht für Mitglieder mit laufendem Vertrag. Preis inkl. MwSt.</p>}
             <p className="mt-5 flex items-center gap-2 text-xs text-white/45"><Lock className="h-3.5 w-3.5" /> Deine Daten gehen direkt in unser Mitgliedersystem, nichts wird auf diesem iPad gespeichert.</p>
@@ -211,7 +211,7 @@ export default function VorOrt() {
           <h1 className="campaign-display mt-8 text-7xl uppercase leading-[0.85] md:text-8xl">Willkommen,<br /><span className="text-[#FBFF00]">{done.firstName || "im Team"}.</span></h1>
           <p className="mt-6 text-lg text-white/75">Dein Vertrag ist angelegt. Die Unterlagen kommen per E-Mail. Jetzt machen wir deinen Scan-Termin aus.</p>
           <p className="campaign-mono mt-6 text-[10px] uppercase tracking-[0.18em] text-white/40">Kunde {done.r.customerNumber} · Vertrag {done.r.contractId}</p>
-          <button type="button" onClick={backToTeam} className="campaign-button mt-10 inline-flex min-h-14 items-center gap-3 border-2 border-white/30 px-8 py-4 text-sm font-bold uppercase tracking-[0.14em] text-white hover:border-[#FBFF00] hover:text-[#FBFF00]"><RotateCcw className="h-4 w-4" /> Nächster Kunde</button>
+          <button type="button" onClick={backToTeam} className="btn-secondary mt-10 min-h-14 gap-3 px-8 py-4 text-sm tracking-[0.14em]"><RotateCcw className="h-4 w-4" /> Nächster Kunde</button>
         </div>
       </main>
     );
@@ -240,7 +240,7 @@ export default function VorOrt() {
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-px bg-white/15 md:grid-cols-4">
             {list.map(o => { const active = o.id === offerId; const prices = o.terms.map(p => p.term.price), min = Math.min(...prices), max = Math.max(...prices), cheapest = o.terms.find(p => p.term.price === min)?.term; return (
-              <button key={o.id} type="button" onClick={() => setOfferId(o.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
+              <button key={o.id} type="button" onClick={() => setOfferId(o.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#3a4547]"}`}>
                 {isBW(o.bundle) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>Black Week · bis {BW_END.slice(0, 6)}</span>}
                 <span className="campaign-display text-2xl uppercase leading-none">{o.name}</span>
                 <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>{o.tariff ? `${min === max ? "" : "ab "}${fmtPrice(min)} € ${TARIFF_TEXT.perMonth}` : cheapest ? withFreq(`ab ${fmtPrice(min)} €`, cheapest) : `ab ${fmtPrice(min)} €`}</span>
@@ -254,7 +254,7 @@ export default function VorOrt() {
               <p className={kicker}>2. Laufzeit</p>
               <div className="mt-3 grid gap-px bg-white/15" role="radiogroup" aria-label="Laufzeit">
                 {terms.map(({ term: t, label, rt: r }) => { const active = t.id === termId; return (
-                  <button key={t.id} type="button" role="radio" aria-checked={active} onClick={() => setTermId(t.id)} className={`campaign-button flex min-h-[64px] items-center gap-3 p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
+                  <button key={t.id} type="button" role="radio" aria-checked={active} onClick={() => setTermId(t.id)} className={`campaign-button flex min-h-[64px] items-center gap-3 p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#3a4547]"}`}>
                     <span className={`flex h-5 w-5 shrink-0 items-center justify-center border-2 ${active ? "border-black bg-black text-[#FBFF00]" : "border-white/40"}`}>{active && <Check className="h-3 w-3" />}</span>
                     <span className="min-w-0 flex-1"><span className="block text-sm font-bold uppercase tracking-[0.08em]">{label}</span><span className={`block text-xs ${active ? "text-black/70" : "text-white/55"}`}>{r ? tariffTermSub(r) : `${termCancel(t)} · Gebühr: ${termFees(t)}`}</span></span>
                     <span className="campaign-display text-2xl leading-none">{euro(t.price)}</span>
@@ -270,11 +270,11 @@ export default function VorOrt() {
           </div>
         )}
         {term && (
-          <div className="mt-10 border-2 border-[#FBFF00] bg-[#1a2224] p-6 md:flex md:items-center md:justify-between md:gap-6">
+          <div className="mt-10 border-2 border-[#FBFF00] bg-[#2A3133] p-6 md:flex md:items-center md:justify-between md:gap-6">
             <div><p className={kicker}>Bereit zur Übergabe</p><p className="mt-2 text-lg font-bold">{rt
                 ? [offer?.name, `${fmtPrice(term.price)} € ${TARIFF_TEXT.perMonth}`, picked?.label, `Start ${start === today() ? "heute" : fmtDe(start)}`, ...(prefill ? [`für ${prefill.firstName} ${prefill.lastName}`] : [])].join(", ")
                 : <>{bundle?.name} · {withFreq(`${fmtPrice(term.price)} €`, term)} · {termLabel(term)} · Start {start === today() ? "heute" : fmtDe(start)}{prefill ? ` · für ${prefill.firstName} ${prefill.lastName}` : ""}</>}</p><p className="mt-1 text-sm text-white/55">Der Kunde sieht nur dieses Angebot und die drei Schritte. Dreifach-Tipp auf das Logo holt dich zurück.</p></div>
-            <button type="button" onClick={handover} className="campaign-button mt-5 inline-flex min-h-16 w-full items-center justify-center gap-3 bg-[#FBFF00] px-8 py-4 text-base font-bold uppercase tracking-[0.14em] text-black hover:bg-white md:mt-0 md:w-auto"><Tablet className="h-5 w-5" /> iPad an Kunden übergeben <ArrowRight className="h-5 w-5" /></button>
+            <button type="button" onClick={handover} className="btn-primary mt-5 min-h-16 w-full gap-3 px-8 py-4 text-base tracking-[0.14em] md:mt-0 md:w-auto"><Tablet className="h-5 w-5" /> iPad an Kunden übergeben <ArrowRight className="h-5 w-5" /></button>
           </div>
         )}
       </div>

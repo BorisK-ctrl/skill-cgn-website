@@ -31,7 +31,7 @@ const feeLabel = feeLine;
  *  beide Laufzeiten gültig sind (t.m1 und t.m12). Karten und Formularseite /mitgliedschaft/<tarif>. */
 export function TermSwitch({ t, value, onChange, className = "mt-5" }: { t: ResolvedTariff; value: TermSlot | undefined; onChange: (s: TermSlot) => void; className?: string }) {
   return (
-    <div className={`${className} grid grid-cols-2 gap-1 border-2 border-foreground/20 bg-background p-1`} role="radiogroup" aria-label={`Laufzeit ${t.name}`}>
+    <div className={`${className} grid grid-cols-2 gap-1 border-2 border-line bg-background p-1`} role="radiogroup" aria-label={`Laufzeit ${t.name}`}>
       {(["m1", "m12"] as const).map(s => { const on = value === s; const rt = t[s]; return rt ? (
         <button key={s} type="button" role="radio" aria-checked={on} onClick={() => onChange(s)} className={`min-h-[44px] px-2 py-2 font-sans text-[11px] font-black uppercase leading-tight tracking-wider transition-colors duration-200 ${on ? "bg-primary text-primary-foreground" : "text-foreground/60 hover:text-foreground"}`}>{termLabel(rt)}</button>
       ) : null; })}
@@ -56,17 +56,20 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
   const hi = t.highlight;
   const Icon = ICONS[t.key];
   const both = !!(t.m1 && t.m12);
+  /* Auf /mitgliedschaft folgen die Karten direkt auf die h1, dort ist der Tarifname eine h2 (Reihenfolge der Überschriften), auf der Startseite steht
+     davor die h2 des Abschnitts */
+  const Name = place === "mitgliedschaft" ? "h2" : "h3";
   return (
-    <article aria-labelledby={`tarif-${place}-${t.key}`} className={`relative flex h-full flex-col border-2 bg-card p-6 ${hi ? "border-primary md:px-10 md:py-12" : "border-foreground/15 md:p-8"}`}>
+    <article aria-labelledby={`tarif-${place}-${t.key}`} className={`skill-lift relative flex h-full flex-col border-2 bg-card p-6 ${hi ? "border-primary md:px-10 md:py-12" : "border-line md:p-8"}`}>
       {hi && <div className="absolute -top-px left-0 right-0 h-1 bg-primary" aria-hidden="true" />}
       {hi && <p className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-primary px-5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-primary-foreground">{RECOMMENDED_LABEL}</p>}
       <div className="mb-5">
         <span className={`mb-3 inline-flex h-10 w-10 items-center justify-center ${hi ? "bg-primary text-primary-foreground" : "bg-foreground/10 text-foreground/60"}`} aria-hidden="true"><Icon className="h-5 w-5" /></span>
-        <h3 id={`tarif-${place}-${t.key}`} className={`font-display uppercase leading-none tracking-tight ${hi ? "text-5xl" : "text-4xl"}`}>{t.name}</h3>
+        <Name id={`tarif-${place}-${t.key}`} className={`font-display uppercase leading-none tracking-tight ${hi ? "text-5xl" : "text-4xl"}`}>{t.name}</Name>
         <p className="mt-2 font-sans text-sm font-bold text-foreground/80 md:text-base">{t.claim}</p>
       </div>
 
-      <div className="mb-6 border-b border-foreground/10 pb-6">
+      <div className="mb-6 border-b border-line pb-6">
         {rt ? (
           <p className="flex items-end gap-2">
             <span className={`font-mono font-black leading-none tracking-tight ${hi ? "text-6xl text-primary" : "text-5xl text-foreground"}`}>{priceText(rt.price)}</span>
@@ -79,10 +82,10 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
         {both ? (
           <TermSwitch t={t} value={rt?.slot} onChange={setWant} />
         ) : rt ? (
-          <p className="mt-5 flex min-h-[48px] items-center border-2 border-foreground/10 px-3 font-sans text-[11px] font-black uppercase tracking-wider text-foreground/70">{termLabel(rt)}</p>
-        ) : <div className="mt-5 h-12 border-2 border-foreground/10" aria-hidden="true" />}
+          <p className="mt-5 flex min-h-[48px] items-center border-2 border-line px-3 font-sans text-[11px] font-black uppercase tracking-wider text-foreground/70">{termLabel(rt)}</p>
+        ) : <div className="mt-5 h-12 border-2 border-line" aria-hidden="true" />}
         <p className="mt-3 min-h-[1.25rem] font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{rt?.slot === "m12" && rt.freeFirstMonth ? TARIFF_TEXT.freeFirstMonth : ""}</p>
-        <p className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{rt ? feeLabel(rt) : ""}</p>
+        <p className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.14em] text-grey">{rt ? feeLabel(rt) : ""}</p>
       </div>
 
       <ul className="flex-1 space-y-3">
@@ -90,7 +93,7 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
       </ul>
 
       <Link to={tariffPath(t.key, rt?.slot)} data-promo-cta={promoCta && hi ? true : undefined} onClick={() => trackCta(`cta_${t.key}_${place === "home" ? "startseite" : "karte"}`)}
-        className={`campaign-button mt-8 inline-flex w-full items-center justify-center gap-2 font-sans font-black uppercase tracking-widest ${hi ? "bg-primary py-5 text-sm text-primary-foreground hover:bg-white" : "border-2 border-primary py-4 text-xs text-primary hover:bg-primary hover:text-primary-foreground"}`}>
+        className={`mt-8 w-full ${hi ? "btn-primary btn-lg" : "btn-secondary"}`}>
         {TARIFF_TEXT.cta} <ArrowRight className="h-4 w-4" />
       </Link>
     </article>
@@ -101,12 +104,12 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
 export function TariffFallback({ reason, className = "" }: { reason: "error" | "none"; className?: string }) {
   return (
     <div className={`mx-auto max-w-2xl border-2 border-primary bg-card p-6 md:p-8 ${className}`} role="status">
-      <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-primary">Mitgliedschaft</p>
+      <p className="eyebrow">Mitgliedschaft</p>
       <h3 className="mt-3 font-display text-3xl uppercase leading-none md:text-4xl">{reason === "error" ? "Die Preise laden gerade nicht." : "Gerade nicht online buchbar."}</h3>
       <p className="mt-3 font-sans text-sm leading-relaxed text-foreground/70 md:text-base">{reason === "error"
         ? "Lade die Seite gleich noch einmal. Oder komm zum kostenlosen Probetraining, dort zeigen wir dir alles."
         : "Komm zum kostenlosen Probetraining, dort zeigen wir dir alles und beraten dich zum Tarif."}</p>
-      <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_tarife")} className="campaign-button mt-6 inline-flex min-h-12 items-center gap-3 bg-primary px-6 py-3 font-sans text-sm font-black uppercase tracking-widest text-primary-foreground hover:bg-white">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>
+      <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_tarife")} className="btn-primary mt-6 gap-3">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );
 }
@@ -140,17 +143,17 @@ export function TariffNotes({ state }: { state: TariffsState }) {
   return (
     <div className="mt-12 text-center">
       <p className="min-h-[1.75rem] font-sans text-base font-bold text-foreground/85 md:text-lg">{parts.join(" ")}</p>
-      <p className="mt-2 font-sans text-xs text-foreground/45">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. 14 Tage Widerruf beim Onlineabschluss.</p>
+      <p className="mt-2 font-sans text-xs text-grey">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. 14 Tage Widerruf beim Onlineabschluss.</p>
     </div>
   );
 }
 
 function Cell({ v }: { v: CompareValue }) {
   if (v === true) return <><Check className="mx-auto h-5 w-5 text-primary" aria-hidden="true" /><span className="sr-only">Ja</span></>;
-  if (v === false) return <span className="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-foreground/45 sm:text-xs"><X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Nein</span>;
+  if (v === false) return <span className="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-grey sm:text-xs"><X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Nein</span>;
   return <span className="block font-sans text-[11px] font-bold leading-tight text-foreground sm:text-xs md:text-sm">{v}</span>;
 }
-const th = (hi: boolean) => `border-b-2 px-1 py-4 text-center font-display text-base font-normal uppercase tracking-wide sm:px-3 sm:text-xl md:text-2xl ${hi ? "border-primary bg-primary/10 text-primary" : "border-foreground/10 text-foreground/80"}`;
+const th = (hi: boolean) => `border-b-2 px-1 py-4 text-center font-display text-base font-normal uppercase tracking-wide sm:px-3 sm:text-xl md:text-2xl ${hi ? "border-primary bg-primary/10 text-primary" : "border-line text-foreground/80"}`;
 
 /** Laufzeit im Vergleich, nur aus den Laufzeiten im rate-bundle: "Monatlich kündbar", mit 12 Monaten "Monatlich kündbar oder 12 Monate",
  *  mit bestätigtem Geschenk "Monatlich kündbar oder 12 Monate, 1 Monat geschenkt". Vor dem Laden leer. */
@@ -165,12 +168,12 @@ export function TariffCompare({ state }: { state: TariffsState }) {
       <table className="w-full min-w-[340px] table-fixed border-collapse text-sm">
         <caption className="sr-only">Vergleich der Tarife</caption>
         <thead><tr>
-          <th scope="col" className="w-[30%] border-b-2 border-foreground/10 py-4 pr-2 text-left font-mono text-[10px] font-normal uppercase tracking-[0.22em] text-foreground/50 sm:pr-4">Leistung</th>
+          <th scope="col" className="w-[30%] border-b-2 border-line py-4 pr-2 text-left font-mono text-xs font-normal uppercase tracking-[0.2em] text-grey sm:pr-4">Leistung</th>
           {cols.map(t => <th key={t.key} scope="col" className={th(t.highlight)}>{t.name}</th>)}
         </tr></thead>
         <tbody>
           {COMPARE_ROWS.map(r => (
-            <tr key={r.label} className="border-b border-foreground/[0.08]">
+            <tr key={r.label} className="border-b border-line">
               <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{r.label}</th>
               {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center sm:px-3 ${t.highlight ? "bg-primary/10" : ""}`}><Cell v={r.values === "laufzeit" ? compareTermText(t) : r.values[t.key]} /></td>)}
             </tr>
@@ -192,13 +195,13 @@ export function MemberPricesTable({ state }: { state: TariffsState }) {
         <table className="w-full min-w-[340px] table-fixed border-collapse text-sm">
           <caption className="sr-only">Mitgliederpreise</caption>
           <thead><tr>
-            <th scope="col" className="w-[30%] border-b-2 border-foreground/10 py-4 pr-2 text-left font-mono text-[10px] font-normal uppercase tracking-[0.22em] text-foreground/50 sm:pr-4">Extra</th>
+            <th scope="col" className="w-[30%] border-b-2 border-line py-4 pr-2 text-left font-mono text-xs font-normal uppercase tracking-[0.2em] text-grey sm:pr-4">Extra</th>
             {cols.map(t => <th key={t.key} scope="col" className={th(t.highlight)}>{t.name}</th>)}
           </tr></thead>
           <tbody>
             {MEMBER_PRICE_ROWS.map(r => { const [main, ...rest] = r.label.split(", "); return (
-              <tr key={r.key} className="border-b border-foreground/[0.08]">
-                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-foreground/45">{rest.join(", ")}</span>}</th>
+              <tr key={r.key} className="border-b border-line">
+                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.14em] text-grey">{rest.join(", ")}</span>}</th>
                 {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center font-mono text-xs font-bold sm:px-3 sm:text-sm ${t.highlight ? "bg-primary/10 text-primary" : "text-foreground"}`}>{t.memberPrices[r.key]}</td>)}
               </tr>
             ); })}

@@ -25,7 +25,7 @@ export default function CampaignEnded({ name, end }: { name: string; end: string
               <div>
                 <h1 className="font-sans text-base font-bold uppercase tracking-[0.12em]">{endedTitle(name)}</h1>
                 <p className="mt-3 text-sm leading-relaxed text-white/60">{endedText(end)}</p>
-                <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_beendet")} className="campaign-button mt-6 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>
+                <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_beendet")} className="btn-primary mt-6 min-h-12 gap-3 px-6 py-3 text-sm tracking-[0.16em]">Probetraining buchen <ArrowRight className="h-4 w-4" /></Link>
               </div>
             </div>
           </div>

@@ -42,10 +42,10 @@ const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_
 export const MINOR_TEXT = "Onlineabschluss nur ab 18 Jahren";
 export function MinorNotice({ offerName }: { offerName: string }) {
   return (
-    <div className="mt-2 border border-[#FBFF00] bg-[#2A3133] p-4">
+    <div className="mt-2 border border-[#FBFF00] bg-black p-4">
       <p className="text-sm font-bold text-white">Unter 18? Dann geht es persönlich weiter.</p>
       <p className="mt-1 text-xs leading-relaxed text-white/70">Für den Vertrag brauchen wir die Unterschrift eines Erziehungsberechtigten. Komm mit ihm ins Studio, wir machen den Rest vor Ort.</p>
-      <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi, ich bin unter 18 und möchte ${offerName} abschließen. Wann kann ich mit meinen Eltern vorbeikommen?`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Termin per WhatsApp</a>
+      <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi, ich bin unter 18 und möchte ${offerName} abschließen. Wann kann ich mit meinen Eltern vorbeikommen?`)}`} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm mt-3">Termin per WhatsApp</a>
     </div>
   );
 }
@@ -88,9 +88,9 @@ const formatIban = (raw: string) => raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase
 function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: React.ReactNode }) {
   return (
     <div data-err={error ? "1" : undefined}>
-      <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">{label}</label>
+      <label className="mb-1.5 block text-xs font-bold uppercase tracking-[0.14em] text-grey">{label}</label>
       {children}
-      {error ? <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-[#FBFF00]"><AlertCircle className="h-3 w-3" /> {error}</p> : hint ? <p className="mt-1.5 text-[11px] text-white/40">{hint}</p> : null}
+      {error ? <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-[#FBFF00]"><AlertCircle className="h-3 w-3" /> {error}</p> : hint ? <p className="mt-1.5 text-xs text-grey">{hint}</p> : null}
     </div>
   );
 }
@@ -98,17 +98,17 @@ function Input(p: { value: string; onChange: (v: string) => void; placeholder?: 
   return (
     <div className="relative">
       <input type={p.type || "text"} inputMode={p.inputMode} autoComplete={p.autoComplete} value={p.value} min={p.min} max={p.max} onFocus={p.onFocus} onChange={e => p.onChange(e.target.value)} placeholder={p.placeholder}
-        className={`campaign-field min-h-[52px] text-base ${p.className || ""} ${p.hasError ? "!border-[#FBFF00]" : p.ok ? "!border-emerald-400" : ""}`} />
-      {p.ok && <Check className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-400" />}
+        className={`campaign-field min-h-[52px] text-base ${p.className || ""} ${p.hasError ? "!border-[#FBFF00]" : p.ok ? "!border-white" : ""}`} />
+      {p.ok && <Check className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white" />}
     </div>
   );
 }
 function DoneCard({ n, title, summary, onEdit, wrap }: { n: number; title: string; summary: string; onEdit: () => void; wrap?: boolean }) {
   return (
-    <div className="flex items-start gap-3 border border-white/10 bg-[#141a1b] px-4 py-3">
+    <div className="flex items-start gap-3 border border-line bg-black px-4 py-3">
       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-3 w-3 text-black" /></span>
-      <div className="min-w-0 flex-1"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/50">Schritt {n} · {title}</p><p className={`mt-0.5 text-sm text-white/80 ${wrap ? "break-words" : "truncate"}`}>{summary}</p></div>
-      <button type="button" onClick={onEdit} className="flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#FBFF00] hover:text-white"><Pencil className="h-3 w-3" /> Bearbeiten</button>
+      <div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[0.14em] text-grey">Schritt {n} · {title}</p><p className={`mt-0.5 text-sm text-white/80 ${wrap ? "break-words" : "truncate"}`}>{summary}</p></div>
+      <button type="button" onClick={onEdit} className="flex shrink-0 items-center gap-1 text-xs font-bold uppercase tracking-[0.12em] text-[#FBFF00] hover:text-white"><Pencil className="h-3 w-3" /> Bearbeiten</button>
     </div>
   );
 }
@@ -517,28 +517,28 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     } finally { setPending(false); }
   };
 
-  const btn = "campaign-button flex min-h-14 w-full items-center justify-center gap-2 bg-[#FBFF00] px-4 py-4 text-center text-sm font-bold uppercase leading-snug tracking-[0.1em] text-black sm:px-6 sm:tracking-[0.14em] hover:bg-white disabled:opacity-60";
-  const trust = <p className="campaign-mono mt-3 text-center text-[10px] uppercase tracking-[0.16em] text-white/45">{trustNote ?? (cardAvailable ? "Sicher bezahlen per Karte, Apple Pay, Google Pay oder SEPA · keine Gebühr" : "Sicher bezahlen per SEPA-Lastschrift · keine Gebühr")}</p>;
-  const contactNote = <p className="mt-2 text-center text-[11px] text-white/45">Wir melden uns bei Fragen per WhatsApp oder E-Mail. <Link to="/datenschutz" target="_blank" className="underline hover:text-white">Datenschutz</Link></p>;
+  const btn = "btn-primary flex min-h-14 w-full px-4 py-4 leading-snug tracking-[0.1em] sm:px-6 sm:tracking-[0.14em]";
+  const trust = <p className="campaign-mono mt-3 text-center text-xs uppercase tracking-[0.16em] text-grey">{trustNote ?? (cardAvailable ? "Sicher bezahlen per Karte, Apple Pay, Google Pay oder SEPA · keine Gebühr" : "Sicher bezahlen per SEPA-Lastschrift · keine Gebühr")}</p>;
+  const contactNote = <p className="mt-2 text-center text-xs text-grey">Wir melden uns bei Fragen per WhatsApp oder E-Mail. <Link to="/datenschutz" target="_blank" className="underline hover:text-white">Datenschutz</Link></p>;
   const ibanOk = ibanValid(form.iban);
 
   /* Angebot beim Absenden schon beendet: statt der Schritte nur der Hinweis. Am iPad ohne Link nach außen, dort übernimmt das Team. */
   if (ended) return (
-    <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
-      <div ref={endedRef} role="alert" tabIndex={-1} className="border-2 border-[#FBFF00] bg-[#2A3133] p-5 focus:outline-none">
+    <div ref={rootRef} className="border border-line bg-anthracite p-5 md:p-7">
+      <div ref={endedRef} role="alert" tabIndex={-1} className="border-2 border-[#FBFF00] bg-black p-5 focus:outline-none">
         <p className="font-bold uppercase tracking-[0.12em] text-white">{endedTitle(ended.name)}</p>
         <p className="mt-3 text-sm leading-relaxed text-white/70">{isPos ? `${endedSince(ended.end)} Bitte gib das iPad an das Team zurück.` : endedText(ended.end)} Es wurde kein Vertrag angelegt und nichts abgebucht.</p>
-        {!isPos && <Link to="/probetraining" className="campaign-button mt-5 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">Probetraining buchen</Link>}
+        {!isPos && <Link to="/probetraining" className="btn-primary mt-5 gap-3">Probetraining buchen</Link>}
       </div>
     </div>
   );
 
   return (
-    <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
-      {dryLabel && <p role="status" className="campaign-mono mb-4 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
+    <div ref={rootRef} className="border border-line bg-anthracite p-5 md:p-7">
+      {dryLabel && <p role="status" className="campaign-mono mb-4 inline-block border border-[#FBFF00] px-2 py-1 text-xs uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
       <div className="mb-5 flex items-end justify-between gap-4">
-        <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p>{strikePrice && <p className="campaign-mono mt-1 text-[11px] text-white/50">statt <s className="decoration-2">{strikePrice}</s>{priceUnit ? ` ${priceUnit}` : ""}</p>}</div>
-        <p className="campaign-mono shrink-0 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{step} von 3</p>
+        <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-grey">{offerName} · {priceLine}</p>{strikePrice && <p className="campaign-mono mt-1 text-xs text-grey">statt <s className="decoration-2">{strikePrice}</s>{priceUnit ? ` ${priceUnit}` : ""}</p>}</div>
+        <p className="campaign-mono shrink-0 text-xs uppercase tracking-[0.16em] text-[#FBFF00]">{step} von 3</p>
       </div>
       <div className="mb-6 flex gap-1" aria-hidden="true">{[1, 2, 3].map(i => <div key={i} className={`h-1 flex-1 ${i <= step ? "bg-[#FBFF00]" : "bg-white/10"}`} />)}</div>
 
@@ -573,13 +573,13 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
               <Field label="Ort" error={errors.city}><Input value={form.city} onChange={set("city")} autoComplete="address-level2" placeholder="Köln" hasError={!!errors.city} /></Field>
             </div>
             {/* Start: sofort oder später mit Wunschdatum bis 8 Wochen, "Deal sichern" (Boris 27.11.2026). Tarife ohne "Deal" (laterLabel, laterHint) */}
-            {onlyNow ? <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] px-4 py-3 text-xs leading-relaxed text-white/75">Dein Vertrag startet heute, am Tag des Abschlusses.</p> : (
+            {onlyNow ? <p className="border-l-4 border-[#FBFF00] bg-black px-4 py-3 text-xs leading-relaxed text-white/75">Dein Vertrag startet heute, am Tag des Abschlusses.</p> : (
               <div>
-                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Start</p>
+                <p className="mb-1.5 text-xs font-bold uppercase tracking-[0.14em] text-grey">Start</p>
                 <div className="grid gap-px bg-white/15 sm:grid-cols-2" role="radiogroup" aria-label="Start">
                   {([[false, "Sofort starten", `Heute, ${fmtLong(today())}`], [true, laterLabel, `Wunschtermin bis ${fmtLong(maxStart())}`]] as const).map(([v, t, sub]) => { const active = later === v; return (
-                    <button key={t} type="button" role="radio" aria-checked={active} onClick={() => chooseStart(v)} className={`campaign-button flex min-h-[64px] flex-col items-start justify-center p-3 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
-                      <span className="text-xs font-bold uppercase tracking-[0.08em]">{t}</span><span className={`mt-1 text-[11px] ${active ? "text-black/70" : "text-white/55"}`}>{sub}</span>
+                    <button key={t} type="button" role="radio" aria-checked={active} onClick={() => chooseStart(v)} className={`campaign-button flex min-h-[64px] flex-col items-start justify-center p-3 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-black text-white hover:bg-[#2A3133]"}`}>
+                      <span className="text-xs font-bold uppercase tracking-[0.08em]">{t}</span><span className={`mt-1 text-xs ${active ? "text-black/70" : "text-grey"}`}>{sub}</span>
                     </button>
                   ); })}
                 </div>
@@ -596,8 +596,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
             {cardAvailable && (
               <div className="grid grid-cols-2 gap-px bg-white/15" role="radiogroup" aria-label="Zahlart">
                 {([["sepa", "SEPA-Lastschrift", "IBAN, Abbuchung alle 4 Wochen"], ["card", "Karte · Apple Pay · Google Pay", "Sicher über Stripe"]] as const).map(([k, t, sub]) => { const active = payMethod === k; return (
-                  <button key={k} type="button" role="radio" aria-checked={active} onClick={() => { setPayMethod(k); setErrors({}); }} className={`campaign-button flex min-h-[64px] flex-col items-start justify-center p-3 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white"}`}>
-                    <span className="text-xs font-bold uppercase tracking-[0.08em]">{t}</span><span className={`mt-1 text-[11px] ${active ? "text-black/70" : "text-white/55"}`}>{sub}</span>
+                  <button key={k} type="button" role="radio" aria-checked={active} onClick={() => { setPayMethod(k); setErrors({}); }} className={`campaign-button flex min-h-[64px] flex-col items-start justify-center p-3 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-black text-white"}`}>
+                    <span className="text-xs font-bold uppercase tracking-[0.08em]">{t}</span><span className={`mt-1 text-xs ${active ? "text-black/70" : "text-grey"}`}>{sub}</span>
                   </button>
                 ); })}
               </div>
@@ -606,38 +606,38 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
             {payMethod === "sepa" && <Field label="Kontoinhaber" error={errors.accountHolder}><Input value={form.accountHolder} onChange={set("accountHolder")} autoComplete="name" placeholder="Max Muster" hasError={!!errors.accountHolder} /></Field>}
             {/* Zusammenfassung mit dem gewählten Start, auch auf Seiten ohne eigene Zeilen (/back39): der Kunde sieht den Start vor der Unterschrift */}
             {(
-              <div className="border-l-4 border-[#FBFF00] bg-[#2A3133] p-4">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Zusammenfassung</p>
-                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">{[...(summary || []).filter(r => r.label !== "Start"), { label: "Start", value: startLabel }].map(r => <div key={r.label} className="contents"><dt className="text-white/50">{r.label}</dt><dd className="font-bold text-white">{r.value}</dd></div>)}</dl>
+              <div className="border-l-4 border-[#FBFF00] bg-black p-4">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-grey">Zusammenfassung</p>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">{[...(summary || []).filter(r => r.label !== "Start"), { label: "Start", value: startLabel }].map(r => <div key={r.label} className="contents"><dt className="text-grey">{r.label}</dt><dd className="font-bold text-white">{r.value}</dd></div>)}</dl>
               </div>
             )}
-            {payMethod === "card" && <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] p-4 text-xs leading-relaxed text-white/70">Nach der Unterschrift geht es zu Stripe. Dort zahlst du das Abo per Karte, Apple Pay oder Google Pay, {priceLine}. Danach kommst du automatisch zurück.</p>}
+            {payMethod === "card" && <p className="border-l-4 border-[#FBFF00] bg-black p-4 text-xs leading-relaxed text-white/70">Nach der Unterschrift geht es zu Stripe. Dort zahlst du das Abo per Karte, Apple Pay oder Google Pay, {priceLine}. Danach kommst du automatisch zurück.</p>}
             <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? `erteilst du SKILL CGN das SEPA-Lastschriftmandat für den Beitrag ${billing} von diesem Konto, akzeptierst` : `schließt du den Vertrag ab, zahlst den Beitrag ${billing} per Karte über Stripe, akzeptierst`} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
             <div>
-              <div className="mb-1.5 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Unterschrift</p><button type="button" onClick={clearSig} className="flex items-center gap-1 text-[11px] text-white/45 hover:text-white"><Eraser className="h-3 w-3" /> Löschen</button></div>
+              <div className="mb-1.5 flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-[0.14em] text-grey">Unterschrift</p><button type="button" onClick={clearSig} className="flex items-center gap-1 text-xs text-grey hover:text-white"><Eraser className="h-3 w-3" /> Löschen</button></div>
               <div className={`relative border bg-black ${sigError ? "border-[#FBFF00]" : "border-white/45"}`}>
                 <canvas ref={canvasRef} className={`block w-full touch-none ${isPos ? "h-64" : "h-44"}`} aria-label="Unterschriftsfeld" />
-                <p className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-white/35">Mit dem Finger unterschreiben</p>
+                <p className="pointer-events-none absolute bottom-2 left-3 text-xs text-grey">Mit dem Finger unterschreiben</p>
               </div>
               {sigError && <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-[#FBFF00]"><AlertCircle className="h-3 w-3" /> {sigError}</p>}
-              <p className="mt-1.5 text-[11px] text-white/40">Eine Unterschrift für Vertrag und SEPA-Mandat.</p>
+              <p className="mt-1.5 text-xs text-grey">Eine Unterschrift für Vertrag und SEPA-Mandat.</p>
             </div>
             {apiError && (
               <div className="border-2 border-[#FBFF00] bg-[#FBFF00]/5 px-4 py-4">
                 <div className="flex items-start gap-3"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /><div><p className="text-sm font-bold text-white">Der Vertrag wurde nicht angelegt.</p><p className="mt-1 text-xs leading-relaxed text-white/70">Magicline meldet: {apiError}{apiErrorCustomer ? ` Deine Daten sind als Interessent gespeichert (${apiErrorCustomer}), es wurde nichts abgebucht.` : " Es wurde nichts abgebucht."}</p></div></div>
-                {!isPos && <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Abschluss ${offerName} auf der Website hat nicht geklappt: ${apiError}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>}
+                {!isPos && <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Abschluss ${offerName} auf der Website hat nicht geklappt: ${apiError}`)}`} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm mt-3">Boris per WhatsApp schreiben</a>}
               </div>
             )}
             {submitHint && <p role="alert" className="flex items-start gap-2 border-l-4 border-[#FBFF00] bg-[#FBFF00]/10 px-3 py-2.5 text-sm font-bold text-[#FBFF00]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> Bitte prüfen: {submitHint}</p>}
             <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? (priceSuffix ? `Weiter zur Kartenzahlung, ${priceSuffix}` : "Weiter zur Kartenzahlung") : (priceSuffix ? `Vertrag abschließen für ${priceSuffix}` : "Vertrag abschließen")}</button>
-            <p className="text-center text-[11px] text-white/45">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
+            <p className="text-center text-xs text-grey">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
             {trust}
           </div>
         )}
       </div>
 
       {idle && step >= 2 && !isPos && (
-        <p className="mt-5 border-t border-white/10 pt-4 text-xs text-white/55">Hakt etwas? Schreib Boris kurz per <a href={`${WHATSAPP}?text=${encodeURIComponent("Hi Boris, ich hänge beim Start fest.")}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">WhatsApp</a>.</p>
+        <p className="mt-5 border-t border-line pt-4 text-xs text-grey">Hakt etwas? Schreib Boris kurz per <a href={`${WHATSAPP}?text=${encodeURIComponent("Hi Boris, ich hänge beim Start fest.")}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">WhatsApp</a>.</p>
       )}
       {/* InitiateCheckout, Lead, AddPaymentInfo, Schritt2, Schritt3 feuern hier je einmal pro Sitzung (Tarif-Formulare: InitiateCheckout in Schritt 1, im Testmodus nichts); ViewContent auf der Seite, Purchase auf der Dankeseite. */}
     </div>

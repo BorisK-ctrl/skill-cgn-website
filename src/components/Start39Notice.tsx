@@ -31,7 +31,7 @@ export function Start39Hint({ className = "" }: { className?: string }) {
   return (
     <div className={`mx-auto mt-8 flex max-w-3xl flex-col gap-4 border-2 border-primary bg-card p-5 sm:flex-row sm:items-center sm:justify-between md:p-6 ${className}`}>
       <p className="font-sans text-sm font-bold leading-relaxed text-foreground md:text-base">Noch bis {ddmm(START39.end)} gibt es START 39, Gym plus 4 Classes für {priceText(price)}&nbsp;€ dauerhaft.</p>
-      <Link to="/start39" onClick={() => trackCta("cta_start39_hinweis")} className="campaign-button inline-flex shrink-0 items-center justify-center gap-2 border-2 border-primary px-5 py-3 font-sans text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Zu START 39 <ArrowRight className="h-4 w-4" /></Link>
+      <Link to="/start39" onClick={() => trackCta("cta_start39_hinweis")} className="btn-secondary btn-sm shrink-0">Zu START 39 <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );
 }

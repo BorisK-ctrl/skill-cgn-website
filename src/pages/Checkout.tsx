@@ -17,6 +17,7 @@ import { OFFERS, WHATSAPP, type OfferKey } from "@/lib/magicline";
 import { useRateBundles, offerBundle, offerTerm, offerPrice, fmtPrice } from "@/lib/useRateBundles";
 import { tarif, parkingLabel } from "@/lib/tarife";
 import { start39Active } from "@/lib/campaigns";
+import { scrollMotion } from "@/lib/motion";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
 type Months = 1 | 12;
@@ -57,7 +58,7 @@ export default function Checkout() {
     { months: 12, title: "12 Monate", copy: `${fmtPrice(offerPrice(bundles, key, 12) ?? offer.prices.year ?? 0)} € alle vier Wochen · danach monatlich kündbar` },
     { months: 1, title: "Monatlich", copy: `${fmtPrice(offerPrice(bundles, key, 1) ?? offer.prices.monthly)} € alle vier Wochen · 1 Monat Kündigungsfrist` },
   ];
-  const toForm = () => document.getElementById("formular")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const toForm = () => document.getElementById("formular")?.scrollIntoView({ behavior: scrollMotion(), block: "start" });
 
   return (
     <main className="campaign-page bg-black text-white">
@@ -88,7 +89,7 @@ export default function Checkout() {
           <ul className="mt-6 space-y-2">
             {[t.gym, t.classes, t.scan, t.plan, ...(t.coachTalk ? [t.coachTalk] : []), parkingLabel(t.parkingPerWeek), "Keine Gebühr"].map(b => <li key={b} className="flex items-center gap-3 text-sm font-bold text-white/90 md:text-base"><span className="flex h-5 w-5 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-3 w-3 text-black" /></span>{b}</li>)}
           </ul>
-          <button type="button" onClick={toForm} className="campaign-button mt-6 flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white lg:hidden">Jetzt abschließen <ArrowDown className="h-4 w-4" /></button>
+          <button type="button" onClick={toForm} className="btn-primary mt-6 flex min-h-14 w-full gap-3 px-6 py-4 text-sm tracking-[0.14em] lg:hidden">Jetzt abschließen <ArrowDown className="h-4 w-4" /></button>
           <p className="mt-6 text-xs leading-relaxed text-white/45">Sofort starten oder bis zu 8 Wochen später, Preis heute sichern. 14 Tage Widerruf beim Onlineabschluss. Fragen? <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">WhatsApp</a>. <Link to="/memberships" className="underline hover:text-white">Alle Tarife vergleichen</Link>.</p>
         </div>
 
@@ -99,7 +100,7 @@ export default function Checkout() {
             <div className="border-2 border-[#FBFF00] bg-[#2A3133] p-6 md:p-8"><div className="flex items-start gap-4"><ShieldCheck className="h-7 w-7 shrink-0 text-[#FBFF00]" /><div>
               <p className="font-bold uppercase tracking-[0.12em]">Angebot wird gerade eingerichtet</p>
               <p className="mt-3 text-sm leading-relaxed text-white/60">{offer.title} wird gerade im Mitgliedersystem angelegt. Bis dahin schließen wir deinen Vertrag persönlich ab: Schreib uns per WhatsApp mit dem Tarif und deiner Wunschlaufzeit, wir melden uns am selben Tag.</p>
-              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo, ich möchte ${offer.title} (${laufzeit}) abschließen.`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-6 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">{offer.title} per WhatsApp anfragen</a>
+              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo, ich möchte ${offer.title} (${laufzeit}) abschließen.`)}`} target="_blank" rel="noopener noreferrer" className="btn-primary mt-6 min-h-12 gap-3 px-6 py-3 text-sm tracking-[0.16em]">{offer.title} per WhatsApp anfragen</a>
             </div></div></div>
           ) : (
             <>

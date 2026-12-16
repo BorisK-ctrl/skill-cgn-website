@@ -30,7 +30,7 @@ import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
 import { readTariffContract, type TariffContract } from "@/lib/tariffContract";
 
-const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
+const kicker = "eyebrow";
 
 /* Was beim Scan-Termin passiert, der Termin zum Start mit Körperscan und Trainingsplan. Beide Tarife versprechen den Plan zum Start (GYM
    "Körperscan und Trainingsplan zum Start.", SKILL "Alles aus GYM.", src/config/offers.ts), deshalb steht er in der Liste, Wortlaut wie auf
@@ -51,7 +51,7 @@ const startDe = (s: unknown) => { if (typeof s !== "string" || !/^\d{4}-\d{2}-\d
 
 /** Platzhalter statt der Terminbuchung im Testmodus: nichts wird geladen oder gebucht */
 function TestBooking() {
-  return <div className="mt-6 border-2 border-dashed border-[#FBFF00] bg-[#1a2224] p-5"><p className="text-sm leading-relaxed text-white/80">{TEST_LABEL}. Hier steht sonst die Terminbuchung.</p></div>;
+  return <div className="mt-6 border-2 border-dashed border-[#FBFF00] bg-anthracite p-5"><p className="text-sm leading-relaxed text-white/80">{TEST_LABEL}. Hier steht sonst die Terminbuchung.</p></div>;
 }
 const Waiting = () => <div className="mt-6 min-h-[120px]" aria-hidden="true" />;
 
@@ -91,23 +91,23 @@ export default function MitgliedschaftDanke() {
   return (
     <section className="container py-12 md:py-20">
       <div className="mx-auto w-full min-w-0 max-w-2xl">
-        {c?.test && <p role="status" className="campaign-mono mb-6 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
+        {c?.test && <p role="status" className="campaign-mono mb-6 inline-block border border-[#FBFF00] px-2 py-1 text-xs uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-primary" aria-hidden="true"><Check className="h-6 w-6 text-primary-foreground" strokeWidth={3} /></span>
           <p className={kicker}>{name ? `Mitgliedschaft ${name}` : "Mitgliedschaft"}</p>
         </div>
         <h1 className="mt-5 font-display text-6xl uppercase leading-[0.85] tracking-tight md:text-8xl">Du bist dabei{c?.first ? "," : "."}{c?.first && <><br /><span className="text-primary">{c.first}.</span></>}</h1>
         <p className="mt-5 font-sans text-lg leading-relaxed text-foreground/80">{name ? `Dein Vertrag für ${name} ist angelegt.` : "Dein Vertrag ist angelegt."} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.</p>
-        {facts && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-foreground/45">{facts}</p>}
+        {facts && <p className="mt-3 font-mono text-xs uppercase tracking-[0.16em] text-grey">{facts}</p>}
 
         <div className="mt-8 flex flex-col gap-4 border-l-4 border-primary bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-sans text-sm leading-relaxed text-foreground/80">Lieber kurz schreiben? Dann finden wir per WhatsApp einen Termin für deinen Scan.</p>
-          <a href={`${WHATSAPP}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className="campaign-button inline-flex min-h-12 shrink-0 items-center justify-center gap-2 bg-primary px-5 py-3 font-sans text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" aria-hidden="true" /> Scan-Termin per WhatsApp</a>
+          <a href={`${WHATSAPP}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm shrink-0"><MessageCircle className="h-4 w-4" aria-hidden="true" /> Scan-Termin per WhatsApp</a>
         </div>
 
         <OnboardingNext checkoutToken={c?.t} contractId={c?.cid || undefined} waText={waText} title="Scan-Termin." expectTitle="Das erwartet dich beim Scan-Termin" expect={SCAN_EXPECT} booking={booking} noTrack={c === undefined || c.test} />
 
-        <div className="mt-12 space-y-2 border-t border-foreground/10 pt-6 font-sans text-sm text-foreground/60">
+        <div className="mt-12 space-y-2 border-t border-line pt-6 font-sans text-sm text-grey-light">
           <p><strong className="text-foreground">So findest du uns.</strong> SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln, zwei Minuten vom Neumarkt.</p>
           <p>14 Tage Widerruf ab Abschluss, mehr dazu in den <Link to="/agb" className="text-primary underline">AGB</Link>.</p>
         </div>

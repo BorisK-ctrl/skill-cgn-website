@@ -15,6 +15,7 @@ import { WHATSAPP, GOOGLE_BOOKING } from "@/lib/magicline";
 import { parseCode, giverNote, STARTMONAT, type Giver } from "@/lib/startmonat";
 import { linkValue } from "@/lib/urlSecrets";
 import ProbetrainingBooking from "@/components/ProbetrainingBooking";
+import { scrollMotion } from "@/lib/motion";
 
 const LOGO = "/img/logo-white.svg";
 const CSS = `
@@ -74,7 +75,7 @@ export default function Startmonat() {
   const name = giver?.name || "";
   usePageMeta("Dein Startmonat bei SKILL CGN", "Ein Monat Training mit Coach, 3D-Körperscan und Plan nach Maß. Schon im Dezember zusammen starten.", "noindex,nofollow");
   const bookRef = useRef<HTMLElement>(null);
-  const toBook = () => bookRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const toBook = () => bookRef.current?.scrollIntoView({ behavior: scrollMotion(), block: "start" });
   const wa = `${WHATSAPP}?text=${encodeURIComponent(`Hi, ich möchte meinen Startmonat${name ? ` von ${name}` : ""} einlösen${giver ? `. Code ${giver.code}` : ""}.`)}`;
 
   return (
@@ -87,7 +88,7 @@ export default function Startmonat() {
             <p className="text-lg text-[#FBFF00]">{name ? `Ein Geschenk von ${name}` : "Ein Geschenk für dich"}</p>
             <h1 className="campaign-display mt-2 text-[64px] uppercase leading-[0.9] sm:text-[88px] md:text-[112px]">Zu zweit fit <span className="text-[#FBFF00]">ins neue Jahr.</span></h1>
             <p className="mt-5 max-w-[34ch] text-lg leading-relaxed text-white/90 md:text-xl">{name ? `${name} schenkt dir einen Monat bei SKILL.` : "Dein Monat bei SKILL."} Schon im Dezember gemeinsam trainieren, vor Neujahr starten.</p>
-            <button type="button" onClick={toBook} className="campaign-button mt-7 inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-7 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Geschenk annehmen <ArrowDown className="h-5 w-5" /></button>
+            <button type="button" onClick={toBook} className="btn-primary mt-7 min-h-14 gap-3 px-7 py-4 text-sm tracking-[0.14em]">Geschenk annehmen <ArrowDown className="h-5 w-5" /></button>
           </div>
           <Gift name={name} />
         </div>
@@ -104,7 +105,7 @@ export default function Startmonat() {
         <h2 className="campaign-display text-5xl uppercase leading-none md:text-6xl">Wann <span className="text-[#FBFF00]">startest</span> du?</h2>
         <p className="mt-3 text-white/80">Wähl deinen Termin für Scan und Einweisung mit Coach. Ab dem Termin läuft dein Monat.</p>
         <ProbetrainingBooking referral={giver ? { code: giver.code, note: giverNote(giver) } : undefined}
-          fallback={<a href={giver ? wa : GOOGLE_BOOKING} target="_blank" rel="noopener noreferrer" className="campaign-button mt-6 inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black"><MessageCircle className="h-5 w-5" /> Termin per WhatsApp</a>} />
+          fallback={<a href={giver ? wa : GOOGLE_BOOKING} target="_blank" rel="noopener noreferrer" className="btn-primary mt-6 min-h-14 gap-3 px-6 py-4 text-sm tracking-[0.14em]"><MessageCircle className="h-5 w-5" /> Termin per WhatsApp</a>} />
         <p className="mt-8 text-sm text-white/60">Einlösen bis {STARTMONAT.until}. Einmal pro Person, für alle, die noch nicht bei SKILL trainieren. Fragen? <a href={wa} target="_blank" rel="noopener noreferrer" className="text-[#FBFF00] underline">WhatsApp</a></p>
       </section>
     </main>

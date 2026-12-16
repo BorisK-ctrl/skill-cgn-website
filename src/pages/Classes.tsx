@@ -7,6 +7,7 @@ import { usePageMeta } from "@/lib/meta";
 import { COURSE_SHORT_DESCRIPTIONS } from "@/lib/courseDescriptions";
 /* Formate liegen seit 8.12.2026 in src/lib/classFormats.ts, gemeinsam mit /hyrox. Inhalt unverändert. */
 import { CLASS_FORMATS as formats } from "@/lib/classFormats";
+import { reducedMotion } from "@/lib/motion";
 
 const WIDGET_URL = "https://widgets.mywellness.com/facility/gymzzkoeln";
 
@@ -45,7 +46,8 @@ export default function Classes() {
       {/* ── CINEMATIC HERO ── */}
       <section className="relative overflow-hidden min-h-[85vh] md:min-h-[90vh] flex flex-col justify-end">
         <div className="absolute inset-0 z-0">
-          <video className="w-full h-full object-cover object-center" autoPlay muted loop playsInline preload="auto">
+          {/* Bei reduzierter Bewegung (DESIGN.md) bleibt das Video auf dem ersten Bild stehen */}
+          <video ref={v => { if (v && reducedMotion()) { v.removeAttribute("autoplay"); v.pause(); } }} className="w-full h-full object-cover object-center" autoPlay muted loop playsInline preload="auto">
             <source src="/img/manus/0626-v4_605a539c.mp4" type="video/mp4" />
             <source src="/img/manus/0626-v4_51a810bf.mov" type="video/quicktime" />
           </video>
@@ -67,7 +69,7 @@ export default function Classes() {
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 md:gap-3">
               {formats.map(f => (
-                <a key={f.id} href={`#format-${f.anchor}`} className="relative bg-black/60 backdrop-blur-md border border-white/10 p-4 md:p-5 hover:border-primary hover:bg-black/70 transition-all duration-300 group cursor-pointer no-underline">
+                <a key={f.id} href={`#format-${f.anchor}`} className="relative bg-black border border-white/10 p-4 md:p-5 hover:border-primary transition-colors duration-300 group cursor-pointer no-underline">
                   <div className="flex items-center justify-between mb-3">
                     <div className="w-9 h-9 bg-primary/15 flex items-center justify-center group-hover:bg-primary/25 transition-colors"><f.icon className="w-4 h-4 text-primary" /></div>
                     <span className="text-[9px] font-black uppercase tracking-[0.3em] text-white/30 group-hover:text-primary/60 transition-colors">{f.id}</span>
@@ -195,7 +197,7 @@ export default function Classes() {
           </div>
           <div className="flex flex-wrap items-center gap-4 mb-5 p-4 bg-card border border-foreground/10">
             <div className="flex items-center gap-2 text-xs text-foreground/50 font-bold uppercase tracking-wide"><CalendarDays className="w-4 h-4 text-primary" /> Immer aktuell — direkt aus unserem System</div>
-            <div className="ml-auto flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" /><span className="text-xs font-black uppercase tracking-widest text-green-500">Live</span></div>
+            <div className="ml-auto flex items-center gap-1.5"><span className="w-2 h-2 bg-white animate-pulse" /><span className="text-xs font-black uppercase tracking-widest text-white">Live</span></div>
           </div>
           <ClassesWidget />
           <p className="text-center text-xs text-foreground/30 mt-4">Probleme beim Laden? <a href={WIDGET_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-bold">Kursplan direkt öffnen →</a></p>

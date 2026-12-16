@@ -24,6 +24,7 @@ import { track } from "@/lib/pixel";
 import { oaiqMeasure } from "@/lib/oaiq";
 import { landingSource, trackEvent } from "@/lib/events";
 import { gadsLead } from "@/lib/gads";
+import { scrollMotion } from "@/lib/motion";
 
 interface Free { start: string; end: string }
 interface Booked extends Free { coach?: string; google?: string; ics?: string }
@@ -91,7 +92,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
   const phaseRef = useRef<Phase>("loading"); phaseRef.current = phase;
   const lastLoad = useRef(0), autoCount = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const toCalendar = () => window.setTimeout(() => (rootRef.current?.closest("section") || rootRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  const toCalendar = () => window.setTimeout(() => (rootRef.current?.closest("section") || rootRef.current)?.scrollIntoView({ behavior: scrollMotion(), block: "start" }), 50);
 
   /* Freie Zeiten laden. silent = im Hintergrund: Fehler lassen die Liste stehen */
   const load = useCallback(async (silent = false) => {
@@ -135,7 +136,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
   const free = byDay[day] || [];
   const choose = (f: Free) => {
     const firstPick = !showForm; setPick(f); setShowForm(true); setNote(null); setFormNote(null);
-    if (firstPick) window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    if (firstPick) window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: scrollMotion(), block: "start" }), 50);
   };
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -231,7 +232,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     <div className="mt-6 border-l-4 border-primary bg-card p-5 text-sm text-foreground/80" role="alert">
       <p>{note}</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={() => { setNote(null); setPhase("loading"); load(); }} className="btn">Noch einmal laden</button>
+        <button type="button" onClick={() => { setNote(null); setPhase("loading"); load(); }} className="btn-ghost">Noch einmal laden</button>
         {cfg.google && !referral ? <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>
           : <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>}
       </div>

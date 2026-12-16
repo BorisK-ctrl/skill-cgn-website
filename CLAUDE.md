@@ -6,6 +6,8 @@ Die optische Referenz ist ab jetzt der Ordner manus-src, das ist die frühere We
 - Schriften: Bebas Neue (Headlines, Versalien), Space Grotesk (Text, Buttons), IBM Plex Mono (Preise, Zeiten, Labels).
 - Deutsch für Website-Text, Englisch nur für Claims (Show up. Earn it. Put in the work.).
 
+Gestaltungsregeln für alle Seiten (Farbrollen und Farbbudget, Schriftstufen, Abstände, Knöpfe, Bewegung, Bilder, Liste Nie) stehen in DESIGN.md. Solange manus-src fehlt, gelten DESIGN.md und der Look von Startseite und /mitgliedschaft.
+
 Projekt: Marketing-Website für SKILL CGN, HYROX Official Gym, Köln. Vite + React + TypeScript + Tailwind. Deploy auf Netlify (dist/).
 
 ## 21st.dev Bausteine

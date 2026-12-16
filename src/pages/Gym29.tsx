@@ -32,8 +32,9 @@
  * Messung (B6, B-D8): PageView und page_viewed kommen von den Pixeln, ViewContent "GYM 29" über afterConsent, InitiateCheckout und OpenAI
  * checkout_started beim Absenden von Schritt 1 (StartCheckout). Im Testmodus und auf dem Studio-Gerät nichts.
  * Bewegung: ein Auftritt beim Laden im Hero (skill-enter, nie das Bild, es ist das LCP-Element), die Leiste gleitet. Mit
- * prefers-reduced-motion bewegt sich nichts (skill-calm am main), das Springen zum Formular ist dann ohne Animation. Die Hilfsklassen
- * skill-noise, skill-lines, skill-shade, skill-enter, skill-cta, skill-cta-second und skill-calm stehen in src/styles/index.css.
+ * prefers-reduced-motion bewegt sich nichts (Regel für die ganze Website in src/styles/index.css), das Springen zum Formular ist dann ohne
+ * Animation. Die Hilfsklassen skill-noise, skill-lines, skill-shade, skill-enter, skill-cta, skill-cta-second, eyebrow und btn-secondary
+ * stehen in src/styles/index.css (DESIGN.md).
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -55,15 +56,15 @@ import { GYM29, TARIFF_TEXT } from "@/config/offers";
 import type { ResolvedTerm } from "@/lib/tariffs";
 
 /** Kurze gelbe Zeile über jeder Überschrift */
-const eyebrow = "campaign-mono text-[11px] uppercase tracking-[0.22em] text-[#FBFF00]";
+const eyebrow = "eyebrow";
 const h2 = "campaign-display text-5xl uppercase leading-[0.88] md:text-7xl";
 const cta = "skill-cta flex min-h-14 w-full items-center justify-center gap-3 px-6 py-4 text-sm font-bold uppercase tracking-[0.14em]";
 /** Knopf in Dein Start und im Abschluss: auf hohen Bildschirmen weiß umrandet statt gelb (skill-cta-second in src/styles/index.css), dort
  *  steht sonst der gelbe Knopf des Formulars mit im Bild. Der Rahmen ist sonst durchsichtig, so bleibt die Größe gleich. */
-const cta2 = `${cta} skill-cta-second border border-transparent`;
+const cta2 = `${cta} skill-cta-second border-2 border-transparent`;
 const barCta = "skill-cta flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-bold uppercase tracking-[0.14em]";
 /** Zweiter Knopf ohne Gelb (ausverkauft im Formularbereich, dort steht der gelbe Knopf aus Dein Start oft im selben Bild) */
-const ghost = "flex min-h-14 w-full items-center justify-center gap-3 border border-white px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-white hover:bg-white hover:text-black active:bg-[#d4d9db] active:text-black";
+const ghost = "btn-secondary flex min-h-14 w-full gap-3 py-4";
 const label = "campaign-mono block text-[11px] uppercase leading-snug tracking-[0.14em] text-[#b0b8bc]";
 /** Platz im Auftritt des Hero (skill-enter): je Schritt 70 ms später */
 const at = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -236,7 +237,7 @@ export default function Gym29() {
   const startButton = (cls: string, Icon: LucideIcon) => (soldOut ? allMemberships(cls) : <button type="button" onClick={toForm} className={cls}>{TARIFF_TEXT.cta} <Icon className="h-4 w-4" aria-hidden="true" /></button>);
 
   return (
-    <main className="skill-calm campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
+    <main className="campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
       {preview && (
         <p role="status" className="campaign-mono border-b-2 border-[#FBFF00] bg-[#2A3133] px-5 py-3 text-[11px] uppercase leading-relaxed tracking-[0.12em] text-[#FBFF00]">Vorschau. Das Angebot GYM 29 fehlt noch in Magicline. Preis und Plätze sind Platzhalter, es wird nichts gesendet.</p>
       )}
@@ -260,7 +261,8 @@ export default function Gym29() {
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/10 lg:hidden" aria-hidden="true" />
           </div>
           <div className="px-5 pb-8 pt-36 md:px-10 md:pt-64 lg:order-1 lg:px-0 lg:py-0">
-            <p className={`${eyebrow} skill-enter`} style={at(0)}>HYROX Official Gym</p>
+            {/* Am Handy steht die Dachzeile auf dem Foto: schwarzer Grund für den Kontrast, am Rechner steht das Foto daneben */}
+            <p className={`${eyebrow} skill-enter w-fit bg-black px-2 py-1 lg:bg-transparent lg:p-0`} style={at(0)}>HYROX Official Gym</p>
             {/* Streichpreis rechts in der Zeile "GYM.", über dem Ende der Preiszeile, außerhalb der h1. Weiß, weil er am Handy über dem hellen
                 oberen Teil des Fotos steht (Kontrast). Ab lg 112 px, ab xl 120 px: so bleibt die Preiszeile von 1024 px an einzeilig und der
                 Streichpreis steht über ihrem Ende. */}
@@ -377,7 +379,7 @@ export default function Gym29() {
               notes={{ lead: `${GYM29.name} Website, Schritt 1 abgeschickt`, contract: `Onlineabschluss ${GYM29.name}, monatlich kündbar` }}
               billing={TARIFF_BILLING} priceUnit={TARIFF_TEXT.perMonth} strikePrice={strike || undefined} trustNote={trustLine(rt)} laterLabel={LATER_LABEL} laterHint={latest => laterHint(rt, latest)} />
           ) : (
-            <div className="border border-white/10 bg-[#1a2224] p-5 md:p-7" aria-busy="true">
+            <div className="border border-line bg-anthracite p-5 md:p-7" aria-busy="true">
               <span className="sr-only">Formular wird geladen</span>
               <div className="h-9 w-3/4 bg-white/10" aria-hidden="true" />
               <div className="mt-3 h-3 w-1/2 bg-white/5" aria-hidden="true" />

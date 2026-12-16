@@ -64,8 +64,8 @@ export default function Brand() {
           <div className="bg-black text-white"><b>#000000</b><small>Deep Black. Grundfläche für 90 Prozent aller Assets.</small></div>
           <div className="bg-white text-black"><b>#FFFFFF</b><small>Pure White. Headlines und Logo auf Dunkel.</small></div>
           <div className="bg-anthracite text-white"><b>#2A3133</b><small>Anthracite. Karten, Boxen, zweite Fläche.</small></div>
-          <div className="bg-muted text-white"><b>#4A4F54</b><small>Muted. Zweittext, Rahmen, Labels.</small></div>
-          <div className="bg-line text-white"><b>#1E2224</b><small>Border. Trennlinien.</small></div>
+          <div className="bg-grey text-black"><b>#B0B8BC</b><small>Grau. Zweittext und Labels.</small></div>
+          <div className="bg-line text-white"><b>#3A4547</b><small>Linie. Rahmen und Trennlinien.</small></div>
         </div>
         <h3>Verboten</h3>
         <ul>

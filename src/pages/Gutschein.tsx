@@ -38,7 +38,7 @@ function Voucher({ code }: { code: string }) {
               <p className="mt-2">Code auf skill-studios.com/einloesen eingeben, Termin für den 3D Körperscan wählen, danach geht es in die erste Class.</p>
               <p className="mt-2 text-sm text-white/60">Drin ist: {GIFT_TIERS[gift.tier].afterRedeem}.</p>
             </div>
-            <button type="button" onClick={() => window.print()} className="campaign-button inline-flex min-h-14 items-center gap-3 bg-[#FBFF00] px-6 py-4 font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><Printer className="h-5 w-5" /> Drucken oder PDF</button>
+            <button type="button" onClick={() => window.print()} className="btn-primary min-h-14 gap-3 px-6 py-4 tracking-[0.14em]"><Printer className="h-5 w-5" /> Drucken oder PDF</button>
           </div>
           <p className="no-print mt-4 text-xs text-white/50">Tipp: Im Druckfenster "Als PDF sichern" wählen und Hintergrundgrafiken einschalten.</p>
         </>}
