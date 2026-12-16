@@ -47,7 +47,7 @@ export const XMAS_DAYS = { start: "2026-12-06", end: "2026-12-24" } as const;
 export const xmasDay = (today = campaignToday()) => today >= XMAS_DAYS.start && today <= XMAS_DAYS.end;
 export const useXmasDay = () => xmasDay(useCampaignToday());
 const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", formPath: "/weihnachten", label: "Weihnachtsgutschein:", banner: "3 Kurse und Körperscan verschenken, 39\u00a0€",
-  cta: "Gutschein verschenken", line: "39\u00a0€, mit Namen und Widmung, bis 24.12., 12 Uhr", sticky: "Weihnachtsgutschein verschenken", nav: "Gutschein", ends: XMAS_DAYS.end };
+  cta: "Gutschein verschenken", line: "39\u00a0€, mit Namen und Widmung, bis\u00a024.12.,\u00a012\u00a0Uhr", sticky: "Weihnachtsgutschein verschenken", nav: "Gutschein", ends: XMAS_DAYS.end };
 export function usePromo(): Promo {
   const today = useCampaignToday();
   return xmasDay(today) ? WEIHNACHTEN_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;

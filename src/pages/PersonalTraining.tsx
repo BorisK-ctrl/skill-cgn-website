@@ -79,7 +79,7 @@ export default function PersonalTraining() {
               <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="btn-primary gap-2 px-6 py-4 text-xs tracking-widest"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
               <a href="#preise" className="btn-secondary gap-2 px-6 py-4 text-xs tracking-widest">Preise <ArrowRight className="h-4 w-4" /></a>
             </div>
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten · Herzogstraße 16–20, Köln</p>
+            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten · Herzogstraße 16–20,&nbsp;Köln</p>
           </div>
           <div className="md:col-span-5">
             <div className="campaign-hero-creative relative">

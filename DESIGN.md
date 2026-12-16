@@ -39,6 +39,7 @@ Es gibt genau diese Farben. Neue Farben gibt es nicht. Zwischentöne gibt es nur
 - Space Grotesk (font-sans) für Text und Knöpfe.
 - IBM Plex Mono (font-mono, campaign-mono) für Preise, Zeiten, Kennzahlen, Labels und Dachzeilen.
 - Keine weiteren Schriften.
+- Umbruch: Überschriften, Absätze, Beschriftungen und Knöpfe (h1 bis h6, p, li, dt, dd, blockquote, figcaption, button, summary, label) haben text-wrap-style: pretty. Kein einzelnes kurzes Wort allein in der letzten Zeile, sonst normaler Umbruch. Zahl und Einheit stehen mit geschütztem Leerzeichen (\u00a0 oder &nbsp;): 39 €, 12 Uhr, 8 Tage. Ein Browser ohne pretty bricht normal um, deshalb gilt die Regel mit dem geschützten Leerzeichen trotzdem.
 
 Stufen mit clamp, Headlines sehr groß und eng gesetzt:
 

@@ -32,7 +32,7 @@ export default function Probetraining() {
 
   return (
     <>
-      <Hero kick="Kostenlos und unverbindlich" title={<>Probe-<br />training <span className="text-primary">in Köln.</span></>}
+      <Hero kick="Kostenlos und unverbindlich" title={<>Probe-<br />training <span className="text-primary">in&nbsp;Köln.</span></>}
         lead="30 Minuten mit Coach, 3D Körperscan inklusive. Du siehst deinen Startpunkt in Zahlen und bekommst einen Plan, der zu dir passt. Keine Zahlung, keine Bindung.">
         <div className="btns"><a className="btn" href="#buchen">Termin wählen</a><a className="btn-ghost" href={`${WHATSAPP}?text=${encodeURIComponent("Hallo, ich möchte ein Probetraining buchen.")}`} rel="noopener">Per WhatsApp anfragen</a></div>
       </Hero>

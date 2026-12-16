@@ -83,7 +83,7 @@ export default function Weihnachten() {
       <section className="campaign-grid border-b border-white/10">
         <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-14 md:px-8 md:py-20 lg:grid-cols-[1fr_1.05fr] lg:items-center">
           <div>
-            <p className={kicker}>Weihnachtsgutschein · bis 24.12., 12 Uhr</p>
+            <p className={kicker}>Weihnachtsgutschein · bis 24.12., 12&nbsp;Uhr</p>
             <h1 className="campaign-display mt-4 text-[64px] uppercase leading-[0.85] sm:text-[88px] md:text-[112px]">Training<br /><span className="text-[#FBFF00]">unter den Baum.</span></h1>
             <p className="mt-5 max-w-xl text-lg text-white/85">Ein Gutschein mit Namen und deiner Widmung. Der Beschenkte startet mit 3D Körperscan und Coach, dann geht es direkt in die erste Class.</p>
             <ul className="mt-6 space-y-2">
