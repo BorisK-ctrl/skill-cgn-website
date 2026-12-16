@@ -2,6 +2,7 @@
 import { START39, BACK39, start39Active, back39Active, endedTitle, endedText } from "./lib/campaigns";
 import { berlinToday } from "./lib/datum";
 import { tarifeActive, TARIFFS } from "./config/offers";
+import { GYM29_BUILD } from "./lib/gym29Env";
 
 /* START 39 und BACK 39 enden am 30.11.2026 (src/lib/campaigns.ts). Ein Build danach schreibt in den Kopf von /start39 und /back39 den
    beendeten Stand (noindex) und nennt START 39 nicht mehr bei /memberships. Ein Build bis 30.11. bleibt wie bisher. Stand ist der Tag des Builds.
@@ -11,14 +12,17 @@ import { tarifeActive, TARIFFS } from "./config/offers";
    Description setzt usePageMeta. */
 const BUILD_DAY = berlinToday();
 const START39_ON = start39Active(BUILD_DAY), BACK39_ON = back39Active(BUILD_DAY);
-/* Tarifleiter GYM, SKILL, PERFORMANCE ab 1.12.2026 (src/config/offers.ts). Ein Build ab diesem Tag schreibt bei /blackweek, /blackmonth und
-   /memberships noindex in den Kopf (die Adressen leiten dann per Edge Function und im Browser auf /mitgliedschaft, src/lib/redirects.ts) und
-   nimmt "Parken inklusive" aus der Description der Startseite (Parken gibt es dann nur in PERFORMANCE). Ein Build davor bleibt wie bisher. */
+/* Tarifleiter ab 1.12.2026 (src/config/offers.ts), seit der Entscheidung von Boris am 14. und 15.12.2026 nur GYM und SKILL. Ein Build ab
+   1.12.2026 schreibt bei /blackweek, /blackmonth und /memberships noindex in den Kopf (die Adressen leiten dann per Edge Function und im
+   Browser auf /mitgliedschaft, src/lib/redirects.ts) und nimmt "Parken inklusive" aus der Description der Startseite (kein Tarif im Verkauf
+   enthält Parken). Ein Build davor bleibt wie bisher. /mitgliedschaft/performance hat keine Seite mehr, die Adresse leitet auf
+   /mitgliedschaft (GONE in src/lib/redirects.ts). */
 const TARIFE_ON = tarifeActive(BUILD_DAY);
-const moved = { title: "Mitgliedschaft bei SKILL CGN", description: "Unsere Tarife GYM, SKILL und PERFORMANCE findest du unter Mitgliedschaft.", robots: "noindex,nofollow" };
+const moved = { title: "Mitgliedschaft bei SKILL CGN", description: "Unsere Tarife GYM und SKILL findest du unter Mitgliedschaft.", robots: "noindex,nofollow" };
 const ended = (name: string, end: string) => ({ title: `${endedTitle(name)}, SKILL CGN`, description: endedText(end), robots: "noindex,nofollow" });
 
-export interface RouteMeta { path: string; title: string; description: string; robots?: string; priority?: number; /** OG-Bild, Standard /img/og.jpg */ image?: string }
+export interface RouteMeta { path: string; title: string; description: string; robots?: string; priority?: number; /** OG-Bild, Standard /img/og.jpg */ image?: string;
+  /** Vorgerendert als sofortige Weiterleitung auf diesen Pfad, ohne Seiteninhalt (scripts/prerender.mjs, nur /gym29 ohne Angebot) */ redirect?: string }
 export const SITE_URL = "https://skill-studios.com";
 export const ROUTES: RouteMeta[] = [
   { path: "/", title: "SKILL CGN, Dein Coach. Dein Plan. Training mit System in der Kölner Innenstadt", description: TARIFE_ON
@@ -35,10 +39,16 @@ export const ROUTES: RouteMeta[] = [
   TARIFE_ON ? { path: "/memberships", ...moved } : { path: "/memberships", title: "Fitnessstudio Mitgliedschaft in Köln — SKILL CGN", description: START39_ON
     ? "Mitgliedschaft im Fitnessstudio Köln Neumarkt: START 39, SKILL Mitgliedschaft, SKILL Unlimited. 12 Monate oder monatlich kündbar, keine Gebühr, Parken inklusive. Online abschließen."
     : "Mitgliedschaft im Fitnessstudio Köln Neumarkt. SKILL Mitgliedschaft und SKILL Unlimited, 12 Monate oder monatlich kündbar, keine Gebühr, Parken inklusive. Online abschließen.", priority: 0.9 },
-  /* Tarifleiter ab 1.12.2026: Übersicht indexierbar (public/sitemap.xml), Formulare und Dankeseite noindex. Texte wie in den Seiten. */
-  { path: "/mitgliedschaft", title: "Mitgliedschaft in Köln, GYM, SKILL, PERFORMANCE, SKILL CGN", description: "Drei Tarife im Fitnessstudio Köln Neumarkt. GYM, SKILL und PERFORMANCE mit Gym, Kursen, 3D Körperscan und Coach. Preise live, Abschluss online.", priority: 0.9 },
+  /* Tarifleiter ab 1.12.2026: Übersicht indexierbar (public/sitemap.xml), Formulare und Dankeseite noindex. Texte wie in den Seiten
+     (src/pages/Mitgliedschaft.tsx). Formulare nur für die Tarife im Verkauf (TARIFFS), also GYM und SKILL. */
+  { path: "/mitgliedschaft", title: "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN", description: "Zwei Tarife im Fitnessstudio Köln Neumarkt. GYM und SKILL mit Gym, Kursen, 3D Körperscan und Check-up. Preise live, Abschluss online.", priority: 0.9 },
   ...TARIFFS.map(t => ({ path: `/mitgliedschaft/${t.key}`, title: `${t.name} abschließen, SKILL CGN`, description: `Mitgliedschaft ${t.name} online abschließen. Drei Schritte, alle Bedingungen vorher sichtbar.`, robots: "noindex,nofollow" })),
   { path: "/mitgliedschaft/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
+  /* GYM 29 (Auftrag Boris vom 15.12.2026, Teil B): Ziel der Anzeigen, noindex, nicht in der Sitemap (kein priority), von keiner Seite verlinkt.
+     Ohne VITE_BUNDLE_GYM29_1M beim Build ist /gym29 eine sofortige Weiterleitung auf /mitgliedschaft (redirect, scripts/prerender.mjs).
+     Titel und Description ohne Preis: der kommt nur live aus dem rate-bundle. */
+  { path: "/gym29", title: "GYM 29 bei SKILL CGN in Köln", description: "GYM bei SKILL CGN, HYROX Official Gym in der Kölner Innenstadt. Monatlich kündbar, online abschließen.", robots: "noindex,nofollow", ...(GYM29_BUILD ? {} : { redirect: "/mitgliedschaft" }) },
+  { path: "/gym29/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/probetraining", title: "Kostenloses Probetraining in Köln mit 3D Scan — SKILL CGN", description: "Probetraining im Fitnessstudio Köln Neumarkt: 30 Minuten mit Coach, 3D Körperscan inklusive. Kostenlos, unverbindlich. Jetzt Termin wählen.", priority: 0.8 },
   { path: "/personal-training", title: "Personal Training in Köln mit Boris — SKILL CGN", description: "1:1 Training in der Kölner Innenstadt. Assessment, Anamnese und Programm immer inklusive. Erfolgsversprechen mit Geld-zurück-Garantie. Termin auf Anfrage per WhatsApp.", priority: 0.8 },
   /* Ungelistet: nicht in der Sitemap (kein priority), noindex. Nur über den direkten Link. */

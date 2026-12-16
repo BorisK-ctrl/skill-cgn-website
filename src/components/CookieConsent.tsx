@@ -7,12 +7,20 @@ import { Link } from "react-router-dom";
 import { consent, setConsent, loadPixel, OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/pixel";
 import { syncOaiq, markConsentVersion, oaiqNeedsConsent } from "@/lib/oaiq";
 import { syncGads, gadsNeedsConsent } from "@/lib/gads";
+import { setCookieBannerOpen } from "@/lib/cookieBanner";
+import { useBottomBar } from "@/lib/bottomBar";
 
 type Choice = "accepted" | "denied";
 
 export default function CookieConsent() {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [isVisible, setIsVisible] = useState(false);
+  /* Fokus mit der Tastatur landet nicht hinter dem offenen Banner (scroll-padding in seiner Höhe, src/lib/bottomBar.ts). Solange er offen ist,
+     bekommt die Seite unten Platz in seiner Höhe (data-cookie-banner in src/styles/index.css), sonst blieben Footer und Cookie-Einstellungen
+     am Ende der Seite darunter. Der Banner ist die Einwilligung. Text, Knöpfe und Aussehen bleiben wie im Live-Stand, eine Änderung nur mit
+     dem Anwalt (npm run test:design hält Klassen und Texte fest). Neu sind nur ref und data-cookie-banner, am Banner selbst sieht man sie
+     nicht, sie geben der Seite unten den Platz in seiner Höhe. */
+  const barRef = useBottomBar();
 
   useEffect(() => {
     const stored = consent();
@@ -39,10 +47,13 @@ export default function CookieConsent() {
     return () => window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
   }, []);
 
+  /* Offen oder zu melden (src/lib/cookieBanner.ts): Die feste Leiste auf /gym29 bleibt weg, solange der Banner offen ist (Auftrag vom 15.12.2026) */
+  useEffect(() => { setCookieBannerOpen(isVisible); return () => setCookieBannerOpen(false); }, [isVisible]);
+
   if (!isVisible) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 animate-slide-in-from-bottom">
+    <div ref={barRef} data-cookie-banner className="fixed bottom-0 left-0 right-0 z-50 animate-slide-in-from-bottom">
       <div className="border-t-2 border-[#FBFF00] bg-[#2A3133] px-4 py-4 shadow-[0_-4px_20px_rgba(0,0,0,0.5)] md:px-8 md:py-5">
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">

@@ -10,7 +10,7 @@ import { afterConsent, track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
 
 const PROBETRAINING_FAQ: [string, string][] = [
-  ["Wann soll ich da sein?", "Zu deiner gebuchten Uhrzeit. In den 30 Minuten machen wir das Erstgespräch und den 3D Scan."],
+  ["Wann soll ich da sein?", "Zu deiner gebuchten Uhrzeit. In den 30\u00a0Minuten machen wir das Erstgespräch und den 3D Scan."],
   ["Was passiert beim 3D Scan?", "Der Scaneca Scan dauert wenige Minuten. Du bekommst Körperfett, Muskelmasse und Haltung als Zahlen, der Coach erklärt dir, was sie bedeuten."],
   ["Was soll ich mitbringen?", "Sportkleidung und saubere Sportschuhe. Handtuch und Getränke bekommst du von uns."],
   ["Ich habe keine Erfahrung. Geht das?", "Ja. Das Probetraining ist genau dafür da. Der Coach passt alles an dein Level an."],
@@ -32,8 +32,8 @@ export default function Probetraining() {
 
   return (
     <>
-      <Hero kick="Kostenlos und unverbindlich" title={<>Probe-<br />training <span className="text-primary">in Köln.</span></>}
-        lead="30 Minuten mit Coach, 3D Körperscan inklusive. Du siehst deinen Startpunkt in Zahlen und bekommst einen Plan, der zu dir passt. Keine Zahlung, keine Bindung.">
+      <Hero kick="Kostenlos und unverbindlich" title={<>Probe-<br />training <span className="text-primary">in&nbsp;Köln.</span></>}
+        lead="30&nbsp;Minuten mit Coach, 3D Körperscan inklusive. Du siehst deinen Startpunkt in Zahlen und bekommst einen Plan, der zu dir passt. Keine Zahlung, keine Bindung.">
         <div className="btns"><a className="btn" href="#buchen">Termin wählen</a><a className="btn-ghost" href={`${WHATSAPP}?text=${encodeURIComponent("Hallo, ich möchte ein Probetraining buchen.")}`} rel="noopener">Per WhatsApp anfragen</a></div>
       </Hero>
 

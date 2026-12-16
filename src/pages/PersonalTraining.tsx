@@ -37,19 +37,19 @@ const FOR = [
 ] as const;
 const STEPS = [
   ["Schreib mir", "Eine Nachricht per WhatsApp. Ich antworte persönlich, du bekommst einen Termin für das Assessment."],
-  ["Assessment und Anamnese", "60 Minuten im Gym. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
+  ["Assessment und Anamnese", "60\u00a0Minuten im Gym. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
   ["Dein Programm", "Ich schreibe dein Programm. Du siehst vor der ersten Einheit, was in den nächsten Wochen passiert."],
   ["Training und Kontrolle", "Deine Einheiten mit mir, Check-ins dazwischen, Scan zur Kontrolle. Bis das Ziel steht."],
 ] as const;
 const FAQ = [
   ["Wie buche ich einen Termin?", "Per WhatsApp, Termin auf Anfrage. Du schreibst, ich antworte persönlich mit freien Zeiten. Die Karten kannst du direkt online kaufen oder nach dem Assessment."],
-  ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60 Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45 Minuten, fokussiert und ohne Leerlauf."],
+  ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60\u00a0Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45\u00a0Minuten, fokussiert und ohne Leerlauf."],
   ["Was ist im Preis enthalten?", "Immer: Kennenlernen mit komplettem Assessment, Anamnese, dein Trainingsprogramm und das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
   ["Wie funktioniert die Geld-zurück-Garantie?", "Im Assessment legen wir dein Ziel messbar fest. Hast du alle Einheiten deiner Karte absolviert und das Ziel ist nicht erreicht, bekommst du den Kartenpreis zurück."],
   ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
 ] as const;
 
-/* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE, src/config/offers.ts) ohne den alten Tarifnamen */
+/* Ab 1.12.2026 (Tarifleiter, seit 15.12.2026 GYM und SKILL, src/config/offers.ts) ohne den alten Tarifnamen */
 const FAQ_TARIFE: Record<string, string> = { "Brauche ich eine Mitgliedschaft?": "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu." };
 
 export default function PersonalTraining() {
@@ -76,10 +76,10 @@ export default function PersonalTraining() {
             <h1 className="mt-5 font-display text-6xl uppercase leading-[0.85] tracking-tight sm:text-7xl md:text-8xl lg:text-9xl">Dein Ziel.<br /><span className="text-primary">Mein Plan.</span><br />Garantiert.<span className="mt-4 block font-mono text-xs font-bold tracking-[0.22em] text-foreground/50 md:text-sm">Personal Training in Köln</span></h1>
             <p className="mt-6 max-w-xl text-lg font-bold leading-snug md:text-2xl">Assessment, Anamnese und dein Programm sind immer drin. Du erreichst dein Ziel, oder du bekommst dein Geld zurück.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
-              <a href="#preise" className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Preise <ArrowRight className="h-4 w-4" /></a>
+              <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="btn-primary gap-2 px-6 py-4 text-xs tracking-widest"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
+              <a href="#preise" className="btn-secondary gap-2 px-6 py-4 text-xs tracking-widest">Preise <ArrowRight className="h-4 w-4" /></a>
             </div>
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten · Herzogstraße 16–20, Köln</p>
+            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60&nbsp;Minuten · Herzogstraße 16–20,&nbsp;Köln</p>
           </div>
           <div className="md:col-span-5">
             <div className="campaign-hero-creative relative">
@@ -141,18 +141,18 @@ export default function PersonalTraining() {
               return (
                 <div key={p.id} className={`relative flex flex-col p-7 md:p-8 ${hi ? "border-t-4 border-primary bg-primary/10" : "bg-background"}`}>
                   {hi && <span className="absolute right-4 top-4 bg-primary px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-primary-foreground">Empfohlen</span>}
-                  <h3 className="pr-24 text-2xl font-black uppercase tracking-tight">{p.name}</h3>
+                  <h3 className={`${hi ? "pr-24 " : ""}text-2xl font-black uppercase tracking-tight`}>{p.name}</h3>
                   <p className="mt-1 text-xs font-black uppercase tracking-widest text-primary">{p.description}</p>
                   <div className="mt-5"><span className="font-mono text-5xl font-black">{shopPrice(p.price)}</span>{p.perUnit && <p className="mt-1 text-xs text-foreground/50">{p.perUnit}</p>}</div>
                   <ul className="mt-5 flex-1 space-y-2">{p.features.map(f => <li key={f} className="flex items-start gap-2 text-sm text-foreground/75"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{f}</li>)}</ul>
-                  <a href={p.paymentLink || WA} target={p.paymentLink ? undefined : "_blank"} rel={p.paymentLink ? undefined : "noopener noreferrer"} onClick={() => buy(p)} className={`campaign-button mt-6 inline-flex items-center justify-center gap-2 px-5 py-4 text-xs font-black uppercase tracking-widest ${hi ? "bg-primary text-primary-foreground hover:bg-white" : "border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground"}`}>Jetzt kaufen <ArrowRight className="h-3.5 w-3.5" /></a>
+                  <a href={p.paymentLink || WA} target={p.paymentLink ? undefined : "_blank"} rel={p.paymentLink ? undefined : "noopener noreferrer"} onClick={() => buy(p)} className={`mt-6 gap-2 px-5 py-4 text-xs tracking-widest ${hi ? "btn-primary" : "btn-secondary"}`}>Jetzt kaufen <ArrowRight className="h-3.5 w-3.5" /></a>
                 </div>
               );
             })}
           </div>
           <div className="mt-6 flex flex-col items-start gap-3 border border-foreground/15 bg-background p-6 md:flex-row md:items-center md:justify-between">
             <p className="text-sm font-bold">Lieber erst reden? Termin auf Anfrage, ich melde mich persönlich.</p>
-            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("preise")} className="campaign-button inline-flex items-center gap-2 bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
+            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("preise")} className="btn-secondary gap-2 px-5 py-3 text-xs tracking-widest"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
           </div>
           <p className="mt-4 text-xs text-foreground/45">Alle Preise inklusive Mehrwertsteuer. Bezahlung sicher über Stripe mit Apple Pay, Karte, SEPA oder Klarna.</p>
         </div>
@@ -167,7 +167,7 @@ export default function PersonalTraining() {
             <h2 className={`mt-4 ${h2}`}>Ich trainiere<br /><span className="text-primary">dich selbst.</span></h2>
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-foreground/80">Ich bin Boris, Gründer von SKILL CGN. Personal Training bei uns heißt: Ich stehe neben dir, nicht ein Trainer aus dem Dienstplan. Ich sehe deine Technik, ich kenne deine Zahlen aus dem Scan, und ich schreibe dein Programm selbst. Das Versprechen gebe ich, weil ich die Ergebnisse jeden Tag im Gym sehe.</p>
             <p className="mt-4 max-w-2xl text-lg leading-relaxed text-foreground/80">Wenn du es ernst meinst, meine ich es auch ernst. Schreib mir.</p>
-            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("coach")} className="campaign-button mt-8 inline-flex items-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
+            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("coach")} className="btn-primary mt-8 gap-2 px-6 py-4 text-xs tracking-widest"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
           </div>
         </div>
       </section>
@@ -201,8 +201,8 @@ export default function PersonalTraining() {
         <div className="container text-center">
           <h2 className={h2}>Schreib mir.<br /><span className="text-primary">Der Rest ist mein Job.</span></h2>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("ende")} className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
-            <Link to="/shop" className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Alle Tickets im Shop <ArrowRight className="h-4 w-4" /></Link>
+            <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("ende")} className="btn-primary gap-2 px-6 py-4 text-xs tracking-widest"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
+            <Link to="/shop" className="btn-secondary gap-2 px-6 py-4 text-xs tracking-widest">Alle Tickets im Shop <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </div>
       </section>

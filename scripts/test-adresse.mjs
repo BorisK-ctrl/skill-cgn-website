@@ -544,7 +544,9 @@ test("Build: Räumung läuft vor Pixeln, Google-Tag und App-Code, kein fremder S
   const pages = [];
   const walkHtml = async (dir) => { for (const e of await readdir(new URL(dir, ROOT), { withFileTypes: true })) { const f = `${dir}/${e.name}`; if (e.isDirectory()) { if (e.name !== "assets") await walkHtml(f); } else if (e.name.endsWith(".html")) pages.push(f); } };
   await walkHtml("dist");
-  assert.ok(pages.length >= 40, `${pages.length} Seiten`);
+  /* 39 Seiten seit 15.12.2026: /mitgliedschaft/performance gibt es nicht mehr (PERFORMANCE nicht mehr im Verkauf, leitet auf /mitgliedschaft) */
+  assert.ok(pages.length >= 39, `${pages.length} Seiten`);
+  assert.ok(!pages.some(f => /^dist\/mitgliedschaft\/performance/.test(f)), "keine Seite für PERFORMANCE");
   /* Einzige Ausnahme: der Live-Kursplan auf /classes (Einbettung von mywellness). Keine persönliche Seite, und durch strict-origin erfährt
      der Anbieter nur die Domain. */
   const EMBEDS = { "dist/classes.html": /^https:\/\/widgets\.mywellness\.com\// };

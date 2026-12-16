@@ -45,40 +45,44 @@ export default function Navbar() {
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-b-2 border-primary">
+    <nav className="fixed top-0 left-0 right-0 z-50 bg-background border-b-2 border-primary">
       <div className="container flex items-center justify-between h-20">
         <Link to="/" className="inline-block hover:opacity-80 transition-opacity">
-          <img src="/img/logo-white.svg" alt="SKILL CGN — Performance Training Köln" className="h-7 md:h-10 w-auto max-w-[180px] md:max-w-none" />
+          <img src="/img/logo-white.svg" alt="SKILL CGN — Performance Training Köln" className="h-7 md:h-10 xl:h-8 min-[1400px]:h-10 w-auto max-w-[180px] md:max-w-none" />
         </Link>
 
-        <div className="hidden md:flex items-center gap-10 ml-12">
+        {/* Die ganze Leiste braucht mit Logo etwa 1230 px. Darunter gilt das Menü wie am Handy, sonst fielen Shop, WhatsApp und das Angebot
+            rechts aus dem Bild (Prüfung 16.12.2026, vorher schon ab 768 px und bei 1440 px abgeschnitten). Ab 1400 px ist der Container breit
+            genug für das große Logo. */}
+        <div className="hidden xl:flex items-center gap-6 ml-8 min-[1400px]:ml-10">
           {desktopLinks.map(item => (
             <Link key={item.href} to={item.href} className="text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase whitespace-nowrap">{item.label}</Link>
           ))}
-          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
+          {/* Beide als Rahmenknopf (DESIGN.md, Knöpfe): Die Leiste steht am Rechner in jedem Bild, der eine gelbe Knopf je Bildschirm gehört der Seite */}
+          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm whitespace-nowrap">
             <MessageCircle className="w-4 h-4" /> WhatsApp
           </a>
-          <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
+          <Link to={promo.path} className="btn-secondary btn-sm whitespace-nowrap">
             {promo.nav} <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="md:hidden flex items-center gap-3">
-          <button className="p-2 hover:bg-foreground/10 rounded transition-colors" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Menü öffnen" aria-expanded={mobileMenuOpen}>
+        <div className="xl:hidden flex items-center gap-3">
+          <button className="flex h-11 w-11 items-center justify-center hover:bg-foreground/10 transition-colors" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Menü öffnen" aria-expanded={mobileMenuOpen}>
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
         </div>
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden bg-background border-t-2 border-primary">
+        <div className="xl:hidden bg-background border-t-2 border-primary">
           <div className="container py-4 space-y-1">
             {navLinks.map(item => (
-              <a key={item.href} href={item.href} onClick={e => { e.preventDefault(); go(item.href); }} className="block text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase py-3 border-b border-foreground/10">{item.label}</a>
+              <a key={item.href} href={item.href} onClick={e => { e.preventDefault(); go(item.href); }} className="block text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase py-3 border-b border-line">{item.label}</a>
             ))}
             <div className="pt-4 flex flex-col gap-3">
-              <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-4 hover:bg-white transition-all"><MessageCircle className="w-4 h-4" /> WhatsApp</a>
-              <a href={promo.path} onClick={e => { e.preventDefault(); go(promo.path); }} className="block w-full bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-4 hover:bg-white transition-all text-center">{promo.nav}</a>
+              <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="btn-secondary w-full"><MessageCircle className="w-4 h-4" /> WhatsApp</a>
+              <a href={promo.path} onClick={e => { e.preventDefault(); go(promo.path); }} className="btn-primary w-full">{promo.nav}</a>
             </div>
           </div>
         </div>

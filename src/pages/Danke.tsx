@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Hero from "@/components/Hero";
 import { usePageMeta } from "@/lib/meta";
-import { WHATSAPP, OFFERS } from "@/lib/magicline";
+import { WHATSAPP } from "@/lib/magicline";
 import { CONSENT_EVENT, consentForServer, marketingAllowed, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { utmParams } from "@/lib/events";
@@ -10,7 +10,7 @@ import OnboardingNext from "@/components/OnboardingNext";
 import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
 
-const DEFAULT = "Dein Vertrag ist angelegt. Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.";
+const DEFAULT = "Dein Vertrag ist angelegt. Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per\u00a0E-Mail.";
 
 /* Start "YYYY-MM-DD" mittags lesen: sonst zeigt ein Gerät westlich von UTC den Vortag (Prüfung 27.11.2026) */
 const startDe = (s: unknown) => { if (typeof s !== "string" || !s) return ""; const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + "T12:00:00" : s); return isNaN(d.getTime()) ? "" : d.toLocaleDateString("de-DE"); };
@@ -34,7 +34,7 @@ export default function Danke() {
     if (!pendingKey) return;
     let p: any = null; try { p = JSON.parse(sessionStorage.getItem("skill-contract-pending") || "null"); } catch {}
     if (expressToken) p = { ...(p || {}), token: expressToken };
-    if (!p?.token) { setWaiting(false); setText("Deine Zahlung ist eingegangen. Dein Vertrag wird gerade angelegt, die Bestätigung kommt per E-Mail."); return; }
+    if (!p?.token) { setWaiting(false); setText("Deine Zahlung ist eingegangen. Dein Vertrag wird gerade angelegt, die Bestätigung kommt per\u00a0E-Mail."); return; }
     let tries = 0; let t = 0; let stopped = false;
     const poll = async () => {
       try {
@@ -49,7 +49,7 @@ export default function Danke() {
         }
       } catch {}
       if (++tries < 20 && !stopped) t = window.setTimeout(poll, 2000);
-      else if (!stopped) { setWaiting(false); setText(`${p.name ? `Hey ${p.name}, deine` : "Deine"} Zahlung ist eingegangen. Dein ${p.offer || "START 39"} Vertrag wird gerade angelegt, die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.`); }
+      else if (!stopped) { setWaiting(false); setText(`${p.name ? `Hey ${p.name}, deine` : "Deine"} Zahlung ist eingegangen. Dein ${p.offer || "START 39"} Vertrag wird gerade angelegt, die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per\u00a0E-Mail.`); }
     };
     poll();
     return () => { stopped = true; window.clearTimeout(t); };
@@ -59,7 +59,7 @@ export default function Danke() {
     try {
       const c = JSON.parse(sessionStorage.getItem("skill-contract") || "null");
       if (c) setWa({ name: c.name || "", offer: c.offer || "", t: typeof c.t === "string" ? c.t : undefined, cid: c.cid ? String(c.cid) : undefined });
-      if (c?.cid) setText(`${c.name ? `Hey ${c.name}, dein` : "Dein"} ${c.offer} Vertrag ist angelegt (Vertragsnummer ${c.cid}).${startDe(c.start) ? ` Start am ${startDe(c.start)}.` : ""} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.`);
+      if (c?.cid) setText(`${c.name ? `Hey ${c.name}, dein` : "Dein"} ${c.offer} Vertrag ist angelegt (Vertragsnummer ${c.cid}).${startDe(c.start) ? ` Start am ${startDe(c.start)}.` : ""} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per\u00a0E-Mail.`);
     } catch {}
   }, [ready]);
 
@@ -70,12 +70,13 @@ export default function Danke() {
   useEffect(() => {
     if (!ready) return;
     let c: any = null; try { c = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
-    /* Echter Vertragswert aus dem Abschluss (39, 89, 109, 129 oder 149); fehlt er, Listenpreis des Tarifs aus OFFERS. */
-    const listPrice = Object.values(OFFERS).find(o => o.title === c?.offer)?.value ?? 39;
-    const value = typeof c?.price === "number" && c.price > 0 ? c.price : listPrice;
+    /* Echter Monatsbeitrag aus dem Abschluss (rate-bundle, beim Abschluss gespeichert). Fehlt er, gehen Meta und Google ohne value und
+       currency raus, nie mit einem Listen- oder Ersatzpreis (Entscheidung 15.12.2026, wie src/components/StartCheckout.tsx). */
+    const value = typeof c?.price === "number" && Number.isFinite(c.price) && c.price > 0 ? c.price : undefined;
+    const money = value === undefined ? {} : { value, currency: "EUR" };
     const cid: string | undefined = c?.cid || undefined;
     const eid = purchaseId(c?.t);
-    const stopGads = eid ? gadsPurchase({ value, currency: "EUR", transactionId: eid }) : undefined;
+    const stopGads = eid ? gadsPurchase({ ...money, transactionId: eid }) : undefined;
     let fired = false;
     const fire = () => {
       if (fired || !cid || !marketingAllowed()) return; fired = true;
@@ -86,7 +87,7 @@ export default function Danke() {
         let tries = 0;
         const send = () => {
           /* eventID aus dem Checkout-Schlüssel (Dublettenschutz bei Meta, gleiche Kennung wie transaction_id bei Google) */
-          if (window.fbq) { track("Purchase", { value, currency: "EUR", content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
+          if (window.fbq) { track("Purchase", { ...money, content_name: c?.offer || "SKILL Mitgliedschaft", content_type: "product", ...utmParams() }, eid ? { eventID: eid } : undefined); try { sessionStorage.setItem(key, "1"); } catch {} }
           else if (++tries < 20) setTimeout(send, 300);
         };
         send();

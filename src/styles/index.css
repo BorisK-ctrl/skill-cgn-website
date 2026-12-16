@@ -13,18 +13,41 @@
   :root {
     color-scheme: dark;
     --primary: #fbff00; --primary-foreground: #000000; --background: #000000; --foreground: #ffffff;
-    --card: #2A3133; --secondary: #4a5a5f; --muted: #5a6a6f; --muted-foreground: #b0b8bc;
-    --accent: #fbff00; --destructive: #ff4444; --border: #3a4547; --input: #3a4547; --ring: #fbff00; --radius: 0;
+    --card: #2A3133; --secondary: #2A3133; --muted: #3a4547; --muted-foreground: #b0b8bc;
+    --accent: #fbff00; --destructive: #fbff00; --border: #3a4547; --input: #3a4547; --ring: #fbff00; --radius: 0;
+    --line: #3a4547; --grey: #b0b8bc; --grey-light: #d4d9db;
   }
-  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  /* Leisten unten (MobileContactBar, /gym29, /scan, Cookie-Banner, Kaufknopf auf /shop): Was den Fokus bekommt, scrollt der Browser ganz
+     über die Leiste statt darunter (Tab am Handy, Rechner mit 200 % Zoom). --bottom-bar ist die Höhe der höchsten eingeblendeten Leiste
+     (auch eine weggeschobene zählt) samt Abstand zur Home-Leiste am iPhone und zum unteren Rand, plus 14 px für den Fokusrahmen, gemessen in
+     src/lib/bottomBar.ts. Ohne Leiste bleiben die 14 px für den Rahmen am unteren Bildschirmrand. Grenze: Was höher ist als der freie
+     Bereich zwischen Navbar und Leiste (Karten auf /shop am Handy quer oder bei 200 % Zoom), steht nur zum Teil im Bild (DESIGN.md, Knöpfe). */
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; scroll-padding-bottom: var(--bottom-bar, 14px); }
   /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
   html:has([data-no-fixed-header]) { scroll-padding-top: 0; }
+  /* Bis das Skript misst: Seiten mit einer Leiste am Handy (data-mobile-bar) nehmen die höchste Leiste (/gym29 bei 320 px, 75 px) plus Rahmen */
+  @media (max-width: 1023px) { html:has([data-mobile-bar]) { scroll-padding-bottom: var(--bottom-bar, calc(90px + env(safe-area-inset-bottom))); } }
+  /* Kaufknopf auf /shop (data-buy-bar, auf jeder Breite): 64 px Knopf, 16 px Abstand zum Rand, 14 px Rahmen */
+  html:has([data-buy-bar]) { scroll-padding-bottom: var(--bottom-bar, calc(94px + env(safe-area-inset-bottom))); }
+  /* Offener Cookie-Banner: Platz in seiner Höhe plus 14 px am Ende der Seite, damit auch der Footer per Tab über den Banner scrollt. Die
+     Leisten der Seiten haben diesen Platz schon selbst (Gym29.tsx und Scan.tsx mit pb, der Footer am Handy mit 3,5rem plus Abstand zur
+     Home-Leiste für die MobileContactBar, Footer.tsx). */
+  body:has([data-cookie-banner]) { padding-bottom: var(--bottom-bar, 0px); }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   * { @apply border-border; }
+  /* Beispieltext in Feldern (placeholder): Weiß 55 %, klar dunkler als eine Eingabe in Weiß, damit "Max" oder "max@beispiel.de" nicht wie
+     schon ausgefüllt aussieht. Kontrast 6,2:1 auf Schwarz und 5,2:1 auf Anthrazit (DESIGN.md, Farben). Nur diese Regel, keine Klassen
+     placeholder:… in den Seiten (npm run test:design). */
+  input::placeholder, textarea::placeholder { color: rgb(255 255 255 / 0.55); }
   /* Look der Landingpage auf der ganzen Seite: keine Rundungen, keine Schatten */
   *, *::before, *::after { border-radius: 0 !important; }
   body { @apply bg-background text-foreground; font-family: 'Space Grotesk', system-ui, sans-serif; letter-spacing: .01em; -webkit-font-smoothing: antialiased; }
   h1, h2, h3, h4, h5, h6 { font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: .02em; }
+  /* Umbruch: kein einzelnes kurzes Wort allein in der letzten Zeile einer Überschrift oder eines Absatzes, sonst normaler Umbruch (DESIGN.md,
+     Schrift). Nur die Langform text-wrap-style, die Kurzform text-wrap höbe ein geerbtes whitespace-nowrap auf. */
+  h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, figcaption, button, summary, label { text-wrap-style: pretty; }
+  /* außer im Cookie-Banner: Er ist die Einwilligung und bricht um wie im Live-Stand, eine Änderung nur mit dem Anwalt */
+  [data-cookie-banner] :is(p, button) { text-wrap-style: auto; }
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [type="button"]:not(:disabled), [type="submit"]:not(:disabled), a[href], select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled) { @apply cursor-pointer; }
   :focus-visible { outline: 3px solid #FBFF00; outline-offset: 3px; }
   summary::-webkit-details-marker { display: none; }
@@ -33,7 +56,6 @@
 /* ── Manus Utilities (index.css der alten Seite) ───────────────────────────── */
 .clip-diagonal-top { clip-path: polygon(0 8%, 100% 0, 100% 100%, 0 100%); margin-top: -5rem; padding-top: 8rem; }
 .clip-diagonal-bottom { clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%); margin-bottom: -5rem; padding-bottom: 8rem; }
-.shadow-brutal, .shadow-brutal-sm { box-shadow: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -41,7 +63,7 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 
 /* ── START 39 Kampagne (campaigns/start39.css der alten Seite) ─────────────── */
 .campaign-page, .campaign-page * { border-radius: 0 !important; }
-.campaign-page { --skill-yellow: #fbff00; --skill-black: #000000; --skill-white: #ffffff; --skill-anthracite: #2a3133; --skill-muted: #4a4f54; min-height: 100vh; overflow-x: hidden; background: var(--skill-black); color: var(--skill-white); font-family: 'Space Grotesk', sans-serif; }
+.campaign-page { --skill-yellow: #fbff00; --skill-black: #000000; --skill-white: #ffffff; --skill-anthracite: #2a3133; --skill-muted: #b0b8bc; min-height: 100vh; overflow-x: hidden; background: var(--skill-black); color: var(--skill-white); font-family: 'Space Grotesk', sans-serif; }
 .campaign-display { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: -0.025em; }
 .campaign-mono { font-family: 'IBM Plex Mono', monospace; }
 .campaign-grid { background-image: linear-gradient(rgb(251 255 0 / 0.045) 1px, transparent 1px), linear-gradient(90deg, rgb(251 255 0 / 0.045) 1px, transparent 1px); background-size: 52px 52px; }
@@ -54,7 +76,7 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 .campaign-outline-word { position: absolute; right: -0.08em; top: -0.25em; z-index: 20; writing-mode: vertical-rl; font-family: 'Bebas Neue', sans-serif; font-size: clamp(5rem, 10vw, 9rem); line-height: 0.8; letter-spacing: 0.02em; color: transparent; -webkit-text-stroke: 1px rgb(251 255 0 / 0.72); text-transform: uppercase; pointer-events: none; }
 .campaign-field { width: 100%; border: 1px solid rgb(255 255 255 / 0.22); background: #000; color: #fff; padding: 0.9rem 1rem; font-family: 'Space Grotesk', sans-serif; font-size: 0.9rem; outline: none; transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1); }
 .campaign-field:focus { border-color: #fbff00; }
-.campaign-field::placeholder { color: #4a4f54; }
+.campaign-field::placeholder { color: rgb(255 255 255 / 0.55); }
 /* Datumsfeld: iOS gibt input[type=date] eine Mindestbreite und lässt es rechts aus dem Rahmen laufen; volle Containerbreite erzwingen, heller 1px Rahmen. */
 .campaign-date { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; border-color: rgb(255 255 255 / 0.45); text-align: left; }
 .campaign-date::-webkit-date-and-time-value { text-align: left; }
@@ -67,10 +89,10 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 
 @layer components {
   .wrap { @apply mx-auto w-[min(1180px,100%-2.5rem)]; }
-  .btn { @apply inline-flex items-center gap-2 bg-yellow text-black font-bold px-6 py-4 min-h-[52px] hover:bg-white transition-colors; }
-  .btn-ghost { @apply inline-flex items-center gap-2 border-2 border-white text-white font-bold px-6 py-4 min-h-[52px] hover:bg-white hover:text-black transition-colors; }
+  /* .btn und .btn-ghost: alte Namen für .btn-primary und .btn-secondary (Knöpfe weiter unten, DESIGN.md) */
   .btns { @apply flex flex-wrap gap-3 mt-8; }
-  .kick { @apply font-mono text-yellow text-xs tracking-[.14em] uppercase mb-5; }
+  /* Dachzeile über einer Abschnittsüberschrift: alter Name für .eyebrow (weiter unten) mit Abstand nach unten */
+  .kick { @apply mb-5; }
   .lead { @apply text-xl mt-5; }
   .mute { @apply text-white/60; }
 
@@ -80,7 +102,7 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
   .hero::after { content: ""; position: absolute; right: -6%; top: 6%; width: min(52vw, 560px); aspect-ratio: 199/132; background: url(/img/favicon.svg) no-repeat center/contain; opacity: .08; pointer-events: none; }
   .hero > .wrap { @apply relative z-10; }
 
-  .sec { @apply py-[4.5rem] border-b border-line; }
+  .sec { @apply py-14 md:py-24 border-b border-line; }
   .sec h2 { font-size: clamp(2.2rem, 7vw, 4rem); line-height: .9; }
   .sec-panel { @apply bg-anthracite; }
   .sec-acc { @apply bg-black border-t-4 border-yellow; }
@@ -293,11 +315,103 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 }
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
-/* Weihnachtsgutschein /gutschein/:code drucken: nur die Karte, A5 quer, Farben erzwingen */
+/* Weihnachtsgutschein /gutschein/:code drucken: nur die Karte, A5 quer, Farben erzwingen. Ohne den Rand um die Karte (gift-print-page),
+   sonst ist sie mit 3:2 knapp zu hoch für die Seite und der Drucker gibt eine zweite, fast schwarze Seite aus (gemessen 16.12.2026). */
 @media print {
   @page { size: A5 landscape; margin: 8mm; }
-  body.gift-print nav, body.gift-print footer, body.gift-print .no-print, body.gift-print [data-cookie-banner] { display: none !important; }
+  body.gift-print nav, body.gift-print footer, body.gift-print .no-print, body.gift-print [data-cookie-banner], body.gift-print [data-mobile-bar] { display: none !important; }
   body.gift-print main { padding: 0 !important; min-height: 0 !important; }
+  /* Auch ohne den Platz unter der Seite, den ein offener Cookie-Banner sonst bekommt (body:has([data-cookie-banner]) oben) */
+  body.gift-print, body.gift-print .gift-print-page { padding: 0 !important; }
+  body.gift-print .gift-print-page { max-width: none !important; }
   body.gift-print .gift-print-area { margin: 0; }
   body.gift-print, body.gift-print * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}
+
+/* ── Grundlagen nach DESIGN.md (Teil C). Hervorgegangen aus den Bausteinen der Verkaufsseite /gym29 (Boris 15.12.2026), jetzt für die ganze
+   Website. Farben nur aus der Palette, keine Rundungen, keine Schatten, Bewegung nur über transform und opacity. Regeln mit :where() haben
+   keine Spezifität, Tailwind-Klassen am Element (Abstände, Breite, Größe) gehen ihnen vor. ─── */
+
+/* Flächen. Feines Korn auf dunklen Flächen: kleine SVG-Kachel als Hintergrundbild zur Hintergrundfarbe der Fläche, weiß mit höchstens 4 %
+   Deckkraft, liegt immer unter dem Inhalt. Abschnitte: .section-black und .section-anthracite (Fläche, Korn, Linie unten, Abstand oben und
+   unten am Handy 56 px, ab 768 px 96 px). */
+.skill-noise, :where(.section-black, .section-anthracite) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -.5'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E"); background-size: 140px 140px; }
+:where(.section-black, .section-anthracite) { padding-block: 3.5rem; border-bottom: 1px solid #3a4547; }
+@media (min-width: 768px) { :where(.section-black, .section-anthracite) { padding-block: 6rem; } }
+:where(.section-black) { background-color: #000; }
+:where(.section-anthracite) { background-color: #2A3133; }
+/* Raster mit 1 px Linien in #3a4547 zwischen Karten statt weißer Lücken: die Linienfarbe als Hintergrund, 1 px Abstand. Mit grid oder flex
+   verwenden, die Karten brauchen eine eigene Hintergrundfarbe. Einen Rand rundum setzt die Seite bei Bedarf selbst (border border-line). */
+.skill-lines { gap: 1px; background-color: #3a4547; }
+/* Dunkler Verlauf am unteren Rand eines Fotos, damit eine Beschriftung auf dem Bild lesbar bleibt (Beschriftung mit z-index 1). */
+.skill-shade { position: relative; isolation: isolate; }
+.skill-shade::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgb(0 0 0 / .92) 0%, rgb(0 0 0 / .62) 34%, rgb(0 0 0 / 0) 64%); }
+
+/* Dachzeile über jeder Abschnittsüberschrift: Mono, 12 px, Versalien, gelb. .kick ist der alte Name. */
+:where(.eyebrow, .kick) { display: block; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: .75rem; line-height: 1.3; letter-spacing: .2em; text-transform: uppercase; color: #FBFF00; }
+
+/* ── Knöpfe: genau zwei Stile. .btn-primary gelb, für die eine wichtigste Handlung je Bildschirm. .btn-secondary weiß umrandet für alles
+   andere. Beide mindestens 44 px hoch (Standard 52 px, .btn-sm 44 px, .btn-lg 60 px), Zustände Hover (nur mit Maus), Fokus (Rahmen 3 px,
+   nie entfernt), Gedrückt (grau, etwas kleiner) und gesperrt oder Laden (halb deckend, aria-busy zeigt den Wartezeiger). Alte Namen: .btn
+   und .skill-cta wie .btn-primary (.skill-cta nur Farben und Zustände, Maße setzt die Seite), .btn-ghost wie .btn-secondary. .btn-bar für
+   Knöpfe über die ganze Breite (Aktionsleiste oben, feste Leiste unten): mindestens 44 px hoch, Fokusrahmen innen. ── */
+/* button:where(...) hat die Spezifität eines Elements wie die Grundregeln von Tailwind für button (padding 0, font-size 100 %, text-transform none)
+   und gewinnt gegen sie, weil sie später steht. Tailwind-Klassen am Element gehen weiter vor. */
+:where(.btn-primary, .btn, .btn-secondary, .btn-ghost), button:where(.btn-primary, .btn, .btn-secondary, .btn-ghost) { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 52px; padding: .75rem 1.5rem; border: 2px solid transparent; font-family: 'Space Grotesk', system-ui, sans-serif; font-size: .875rem; font-weight: 700; line-height: 1.25; letter-spacing: .14em; text-transform: uppercase; text-align: center; text-wrap-style: pretty; text-decoration: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:where(.btn-sm), button:where(.btn-sm) { min-height: 44px; padding: .5rem 1rem; font-size: .75rem; }
+:where(.btn-lg), button:where(.btn-lg) { min-height: 60px; padding: 1rem 2rem; }
+.btn-primary, .btn, .btn-secondary, .btn-ghost, .skill-cta { transition: background-color 150ms cubic-bezier(.23, 1, .32, 1), border-color 150ms cubic-bezier(.23, 1, .32, 1), color 150ms cubic-bezier(.23, 1, .32, 1), transform 150ms cubic-bezier(.23, 1, .32, 1); }
+.btn-primary, .btn, .skill-cta { background-color: #FBFF00; color: #000; }
+.btn-primary, .btn { border-color: #FBFF00; }
+.btn-secondary, .btn-ghost { background-color: transparent; border-color: #fff; color: #fff; }
+@media (hover: hover) {
+  .btn-primary:not(:disabled, [aria-disabled="true"]):hover, .btn:not(:disabled, [aria-disabled="true"]):hover, .skill-cta:not(:disabled, [aria-disabled="true"]):hover { background-color: #fff; border-color: #fff; }
+  .btn-secondary:not(:disabled, [aria-disabled="true"]):hover, .btn-ghost:not(:disabled, [aria-disabled="true"]):hover { background-color: #fff; color: #000; }
+}
+.btn-primary:focus-visible, .btn:focus-visible, .skill-cta:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.btn-secondary:focus-visible, .btn-ghost:focus-visible { outline: 3px solid #FBFF00; outline-offset: 3px; }
+.btn-primary:not(:disabled, [aria-disabled="true"]):active, .btn:not(:disabled, [aria-disabled="true"]):active, .skill-cta:not(:disabled, [aria-disabled="true"]):active { background-color: #d4d9db; border-color: #d4d9db; transform: scale(.98); }
+.btn-secondary:not(:disabled, [aria-disabled="true"]):active, .btn-ghost:not(:disabled, [aria-disabled="true"]):active { background-color: #d4d9db; border-color: #d4d9db; color: #000; transform: scale(.98); }
+:is(.btn-primary, .btn, .btn-secondary, .btn-ghost, .skill-cta):is(:disabled, [aria-disabled="true"]) { opacity: .6; cursor: not-allowed; transform: none; }
+.skill-cta:disabled, :is(.btn-primary, .btn, .btn-secondary, .btn-ghost, .skill-cta)[aria-busy="true"] { cursor: progress; }
+/* .btn-bar mindestens 44 px hoch (Aktionsleiste oben auf der Startseite, am Rechner eine Zeile). Ohne Spezifität, die festen Leisten unten
+   behalten ihr min-h-[56px]. */
+:where(.btn-bar) { min-height: 44px; }
+.btn-bar:focus-visible { outline: 3px solid #000; outline-offset: -7px; }
+/* Zweiter gelber Knopf einer Seite (skill-cta skill-cta-second, mit border border-transparent): Auf hohen Bildschirmen ab 1040 px Höhe
+   (QHD-Monitor, iPad Pro hochkant) stünde er mit dem gelben Hauptknopf im selben Bild. Dort sieht er aus wie .btn-secondary, so bleibt es
+   bei einem gelben Knopf je Bildschirm. Fokusring wie skill-cta. */
+@media (min-height: 1040px) {
+  .skill-cta.skill-cta-second { background-color: transparent; border-color: #fff; color: #fff; }
+  .skill-cta.skill-cta-second:active { background-color: #d4d9db; color: #000; }
+}
+@media (min-height: 1040px) and (hover: hover) { .skill-cta.skill-cta-second:hover { background-color: #fff; color: #000; } }
+
+/* Karten am Rechner: Hover macht den Rahmen gelb und hebt die Karte um 2 px (DESIGN.md, Bewegung). */
+@media (hover: hover) and (min-width: 768px) {
+  .skill-lift { transition: border-color 150ms cubic-bezier(.23, 1, .32, 1), transform 150ms cubic-bezier(.23, 1, .32, 1); }
+  .skill-lift:hover { border-color: #FBFF00; transform: translate3d(0, -2px, 0); }
+}
+
+/* ── Bewegung. Ein Auftritt beim Laden (skill-enter), gestaffelt über --i (0, 1, 2 und so weiter, je 70 ms später), 520 ms lang. fill-mode
+   backwards: nach dem Auftritt und ganz ohne Animation ist der Inhalt normal sichtbar. Nicht auf das LCP-Bild. ── */
+@keyframes skill-enter { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+.skill-enter { animation: skill-enter 520ms cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Auftritt nur mit transform, ohne Deckkraft (Headline und Text im Hero der Startseite): ab dem ersten Bild sichtbar und gemalt, so kommt das
+   LCP-Element nicht später. Gleicher Takt wie .skill-enter, gestaffelt über --i. */
+@keyframes skill-rise { from { transform: translate3d(0, 14px, 0); } }
+.skill-rise { animation: skill-rise 520ms cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Scroll-Einblendung, je Abschnitt höchstens einmal: data-reveal am Element, den Zustand setzt nur src/lib/reveal.ts in data-reveal-state.
+   "wait" bekommt nur, was beim ersten Blick des IntersectionObserver außerhalb des Bildes liegt, beim Hereinkommen "in": 16 px von unten,
+   560 ms. Ohne JavaScript, beim Drucken und bei prefers-reduced-motion ist alles sofort sichtbar. transform verschiebt kein Layout (kein CLS). */
+@keyframes skill-reveal { from { opacity: 0; transform: translate3d(0, 16px, 0); } }
+[data-reveal-state="wait"] { opacity: 0; transform: translate3d(0, 16px, 0); }
+[data-reveal-state="in"] { animation: skill-reveal 560ms cubic-bezier(.2, .7, .2, 1) backwards; }
+@media print { [data-reveal-state] { opacity: 1 !important; transform: none !important; animation: none !important; } }
+/* prefers-reduced-motion: auf der ganzen Website keine Animation und kein Übergang (auch der Cookie-Banner gleitet nicht), alles sofort
+   sichtbar, kein weiches Scrollen, kein Anheben beim Drücken oder Überfahren. Sprünge per JavaScript fragen src/lib/motion.ts. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  [data-reveal-state] { opacity: 1 !important; transform: none !important; }
+  .btn-primary:active, .btn:active, .btn-secondary:active, .btn-ghost:active, .skill-cta:active, .campaign-button:active, .skill-lift:hover { transform: none !important; }
 }

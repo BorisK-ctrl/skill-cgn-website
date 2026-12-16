@@ -194,19 +194,44 @@
   to = "/mitgliedschaft/skill"
   status = 301
   force = true
+# PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (Entscheidung Boris 14. und 15.12.2026), ein Formular dafür gibt es nicht mehr.
+# Die Edge Function leitet /mitgliedschaft/performance (auch mit Schrägstrich und .html) auf /mitgliedschaft (GONE in src/lib/redirects.ts).
+# Fällt sie aus (onError bypass), greifen diese Regeln, im Browser zusätzlich DateRedirect. Die Query geht mit, /mitgliedschaft/danke bleibt.
+[[redirects]]
+  from = "/mitgliedschaft/performance"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft/performance/"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
 [[redirects]]
   from = "/mitgliedschaft/performance.html"
-  to = "/mitgliedschaft/performance"
-  status = 301
+  to = "/mitgliedschaft"
+  status = 302
   force = true
 [[redirects]]
   from = "/mitgliedschaft/danke.html"
   to = "/mitgliedschaft/danke"
   status = 301
   force = true
+# GYM 29 (Auftrag vom 15.12.2026, Teil B): Landingpage der Anzeigen und Dankeseite, vorgerendert. Ohne VITE_BUNDLE_GYM29_1M beim Build ist
+# /gym29 eine leere Seite, die sofort auf /mitgliedschaft weiterleitet (scripts/prerender.mjs, public/js/weiter.js).
+[[redirects]]
+  from = "/gym29.html"
+  to = "/gym29"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/gym29/danke.html"
+  to = "/gym29/danke"
+  status = 301
+  force = true
 
 # Tarifleiter ab 1.12.2026: unbekannter Tarif unter /mitgliedschaft/ auf die Übersicht. Ohne force, die vorgerenderten Seiten
-# /mitgliedschaft/gym, /skill, /performance und /danke gibt es als Datei, für sie greift die Regel nicht.
+# /mitgliedschaft/gym, /skill und /danke gibt es als Datei, für sie greift die Regel nicht.
 [[redirects]]
   from = "/mitgliedschaft/*"
   to = "/mitgliedschaft"

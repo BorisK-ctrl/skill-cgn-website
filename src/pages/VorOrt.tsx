@@ -10,13 +10,19 @@
  * Black Week nur bis 30.11., der Start darf danach liegen (Magicline-Vorschau nimmt ihn an, Preis bleibt).
  * START 39 (1214568070) und BACK 39 (1214725300) enden ebenfalls am 30.11.2026 (src/lib/campaigns.ts): ab 1.12. stehen sie nicht mehr in der
  * Liste, auch wenn Magicline sie noch führt (Prüfung per ID und Name). Vorausgewählt ist dann das erste verbleibende Angebot.
- * Tarifleiter ab 1.12.2026 00:00 Berliner Zeit (Auftrag Tarife 2027, D13): nur noch GYM, SKILL, PERFORMANCE (src/config/offers.ts, gegen das
- * rate-bundle aufgelöst wie auf der Website, src/lib/tariffs.ts), je mit beiden Laufzeiten, dazu START 39, solange es läuft. Vorausgewählt
- * ist SKILL. Kundenansicht mit Satz, Inhalt und Texten der Tarife (src/lib/tariffText.ts), Abrechnung jeden Monat. Ist keiner der drei
- * Tarife buchbar, bleibt die bisherige Liste, damit der Tresen weiter verkaufen kann. Vor dem 1.12. ändert sich hier nichts.
+ * Tarifleiter ab 1.12.2026 00:00 Berliner Zeit (Auftrag Tarife 2027, D13), seit der Entscheidung von Boris am 15.12.2026 nur noch GYM und
+ * SKILL (src/config/offers.ts, gegen das rate-bundle aufgelöst wie auf der Website, src/lib/tariffs.ts). GYM nur monatlich kündbar, SKILL mit
+ * beiden Laufzeiten, dazu START 39, solange es läuft. PERFORMANCE (Angebot 1215946600) bietet das iPad nie an, auch nicht in der bisherigen
+ * Liste (LEGACY_TARIFFS, ladderBundleIds). Vorausgewählt ist SKILL. Kundenansicht mit Satz, Inhalt und Texten der Tarife
+ * (src/lib/tariffText.ts), Abrechnung jeden Monat. Ist keiner der Tarife buchbar, bleibt die bisherige Liste, damit der Tresen weiter
+ * verkaufen kann. Vor dem 1.12. ändert sich hier nichts.
  * Die Angebote der Tarifleiter stehen schon vor dem 1.12. im rate-bundle (Prüfung 29.11.2026). Sie stehen nie in der bisherigen Liste, weder
  * vorher noch im Rückfall danach (ladderBundleIds in src/lib/tariffs.ts), dort hätten sie Texte für 4 Wochen. In der bisherigen Liste kommt
  * die Abrechnung aus dem Term (paymentFrequencyValue, paymentFrequencyUnit), bei 4 Wochen wie bisher "alle 4 Wochen".
+ * GYM 29 (Auftrag Boris vom 15.12.2026, Teil B) gibt es nur online auf /gym29: das Angebot aus VITE_BUNDLE_GYM29_1M und jedes Angebot mit dem
+ * Namen GYM 29 stehen nie auf dem iPad, auch nicht in der bisherigen Liste (gym29BundleIds in src/lib/gym29.ts). Ob es am Tresen verkauft
+ * wird, entscheidet Boris.
+ * Welche Angebote in der Liste stehen, entscheidet posChoice (rein in src/lib/posOffers.ts, npm run test:gym29 prüft die Regeln).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Lock, RotateCcw, ShieldCheck, Tablet } from "lucide-react";
@@ -28,18 +34,19 @@ import { START39_TERM_ID } from "@/lib/magicline";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { TARIFE } from "@/lib/tarife";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
-import { START39, isStart39Offer, isBack39Offer, start39Active, back39Active } from "@/lib/campaigns";
+import { isStart39Offer, isBack39Offer, start39Active, back39Active } from "@/lib/campaigns";
 import { berlinToday } from "@/lib/blackmonth";
 import { campaignToday } from "@/lib/datum";
 import { tarifeActive, TARIFF_TEXT } from "@/config/offers";
 import { studioStop } from "@/lib/pixel";
-import { ladderBundleIds, resolveTariffs, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
+import type { ResolvedTariff, ResolvedTerm } from "@/lib/tariffs";
 import { BUNDLE_ENV } from "@/lib/useTariffs";
+import { GYM29_ENV } from "@/lib/gym29Env";
+import { posChoice } from "@/lib/posOffers";
+import { zusammen } from "@/lib/umbruch";
 import { cancelText, closingNote, euroText, freeMonth, laterHint, priceLine as tariffPriceLine, termName, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
-const ORDER = ["START 39", "BACK 39", "SKILL Mitgliedschaft", "SKILL Unlimited"];
-const HIDDEN = /starter|kraftwerk/i;
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const isBW = (b: { id: number } | null | undefined) => b?.id === BLACK_WEEK.rateBundleId;
@@ -77,9 +84,9 @@ const tariffTermSub = (rt: ResolvedTerm) => { const v = [cancelText(rt.term), rt
 const FREQ: Record<string, readonly [string, string, string]> = { DAY: ["am Tag", "jeden Tag", "Tage"], WEEK: ["in der Woche", "jede Woche", "Wochen"], MONTH: ["im Monat", "jeden Monat", "Monate"], YEAR: ["im Jahr", "jedes Jahr", "Jahre"] };
 const freqOf = (t: RateBundleTerm) => { const n = Number(t.paymentFrequencyValue), u = FREQ[String(t.paymentFrequencyUnit ?? "").toUpperCase()]; return u && Number.isInteger(n) && n > 0 ? { n, u } : null; };
 /** Nach dem Preis, etwa "alle 4 Wochen" oder "im Monat" */
-const freqShort = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? "" : f.n === 1 ? f.u[0] : `alle ${f.n} ${f.u[2]}`; };
+const freqShort = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? "" : f.n === 1 ? f.u[0] : `alle ${f.n}\u00a0${f.u[2]}`; };
 /** Im Satz zum SEPA-Mandat, etwa "alle vier Wochen" (wie bisher) oder "jeden Monat" */
-const freqSepa = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? undefined : f.n === 1 ? f.u[1] : f.n === 4 && f.u[2] === "Wochen" ? "alle vier Wochen" : `alle ${f.n} ${f.u[2]}`; };
+const freqSepa = (t: RateBundleTerm) => { const f = freqOf(t); return !f ? undefined : f.n === 1 ? f.u[1] : f.n === 4 && f.u[2] === "Wochen" ? "alle vier Wochen" : `alle ${f.n}\u00a0${f.u[2]}`; };
 const withFreq = (price: string, t: RateBundleTerm) => { const f = freqShort(t); return f ? `${price} ${f}` : price; };
 
 export default function VorOrt() {
@@ -87,24 +94,11 @@ export default function VorOrt() {
   const { bundles, error } = useRateBundles();
   const list = useMemo<PosOffer[]>(() => {
     if (!bundles) return [];
-    const resolved = resolveTariffs(bundles, BUNDLE_ENV);
-    /* Angebote der Tarifleiter (aufgelöst, eingetragene IDs, genauer Tarifname) nie in der bisherigen Liste: vor dem 1.12. ändert sich am iPad
-       nichts, ab 1.12. gibt es sie nur als Tarif mit eigenen Texten und monatlicher Abrechnung, auch nicht im Rückfall */
-    const ladder = ladderBundleIds(bundles, BUNDLE_ENV, resolved);
-    /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt. START 39 und BACK 39 ebenfalls nur bis 30.11.2026. */
-    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && !campaignEnded(b) && !ladder.has(b.id));
-    /* Ab 1.12.2026 (in Vorschauen auch ?datum=): Positivliste GYM, SKILL, PERFORMANCE, dazu START 39, solange es läuft (sonst fehlt es schon in
-       visible). Ohne buchbaren Tarif weiter die bisherige Liste, ohne die Angebote der Tarifleiter. */
-    if (tarifeActive(campaignToday())) {
-      const tariffs = resolved.flatMap(t => (t.available && t.main ? [fromTariff(t, t.main)] : []));
-      if (tariffs.length) {
-        const s39 = visible.find(b => b.id === START39.rateBundleId) ?? visible.find(b => isStart39Offer(b));
-        return [...tariffs, ...(s39 ? [fromBundle(s39)] : [])];
-      }
-    }
-    const known = ORDER.map(n => visible.find(b => b.name.toLowerCase() === n.toLowerCase())).filter(Boolean) as RateBundle[];
-    const rest = visible.filter(b => !known.includes(b) && !isBW(b));
-    return [...visible.filter(isBW), ...known, ...rest].map(fromBundle);
+    /* Auswahl rein in src/lib/posOffers.ts: ohne Tarifleiter und GYM 29 in der bisherigen Liste, Black Week nur bis 30.11. (Berliner Datum),
+       dann vorn und damit vorausgewählt, START 39 und BACK 39 ebenfalls nur bis 30.11.2026. Ab 1.12.2026 (in Vorschauen auch ?datum=)
+       Positivliste GYM und SKILL, dazu START 39, solange es läuft. Ohne buchbaren Tarif weiter die bisherige Liste. */
+    const pick = posChoice(bundles, { bundleEnv: BUNDLE_ENV, gym29Env: GYM29_ENV, tarifeOn: tarifeActive(campaignToday()), ended: campaignEnded, isBW });
+    return [...pick.tariffs.map(({ tariff, main }) => fromTariff(tariff, main)), ...pick.bundles.map(fromBundle)];
   }, [bundles]);
   const [offerId, setOfferId] = useState<string | null>(null);
   const [termId, setTermId] = useState<number | null>(null);
@@ -137,7 +131,7 @@ export default function VorOrt() {
   /* Gewählter Start, immer im Fenster heute bis 8 Wochen (auch wenn die Seite über Mitternacht offen war) */
   const start = clampStart(startDate);
   const fee = term ? termFees(term) : "";
-  const priceLine = rt ? tariffPriceLine(rt) : term ? `${withFreq(`${fmtPrice(term.price)} €`, term)}, ${termLabel(term)}, ${termFees(term) === "keine" ? "0 € Aufnahmegebühr" : "Gebühr: " + termFees(term)}` : "";
+  const priceLine = rt ? tariffPriceLine(rt) : term ? `${withFreq(`${fmtPrice(term.price)}\u00a0€`, term)}, ${termLabel(term)}, ${termFees(term) === "keine" ? "0\u00a0€ Aufnahmegebühr" : "Gebühr: " + termFees(term)}` : "";
 
   /* Das iPad bleibt tagelang offen. Neuer Tag (Köln): im Team-Modus neu laden, damit Angebote, Black-Week-Ende und Starttag stimmen.
      Kundenansicht ohne Eingabe: nach 10 Minuten zurück ins Team (Daten weg), an einem neuen Tag oder nach Ende der Black Week schon nach 1 Minute.
@@ -180,22 +174,22 @@ export default function VorOrt() {
             <p className={kicker}>{bw ? `Black Week Deal · nur bis ${BW_END.slice(0, 6)}` : "Dein Angebot"}</p>
             <h1 className="campaign-display mt-3 text-6xl uppercase leading-[0.85] md:text-7xl">{bw ? "Gym Only" : offer.name}</h1>
             {tariff && <p className="mt-3 text-lg font-bold text-white/80">{tariff.claim}</p>}
-            <p className="mt-5 flex items-baseline gap-2"><span className="campaign-display text-7xl leading-none text-[#FBFF00] md:text-8xl">{fmtPrice(term.price)} €</span><span className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/60">{rt ? TARIFF_TEXT.perMonth : freqShort(term)}</span></p>
+            <p className="mt-5 flex items-baseline gap-2"><span className="campaign-display text-7xl leading-none text-[#FBFF00] md:text-8xl">{fmtPrice(term.price)}&nbsp;€</span><span className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/60">{rt ? TARIFF_TEXT.perMonth : freqShort(term)}</span></p>
             <ul className="mt-6 space-y-3">
-              {(tariff ? tariff.items : benefits(bundle)).map(b => <li key={b} className="flex items-center gap-3 text-lg font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{b}</li>)}
+              {(tariff ? tariff.items : benefits(bundle)).map(b => <li key={b} className="flex items-center gap-3 text-lg font-bold"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{zusammen(b)}</li>)}
             </ul>
             {!tariff && GYM_ONLY.test(bundle.name) && <p className="mt-4 text-sm text-white/70"><span className="font-bold text-white">Nicht drin: Kurse und Coaching.</span></p>}
             <dl className="mt-6 grid gap-px bg-white/15 text-sm">
-              <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Laufzeit</dt><dd className="font-bold">{picked?.label ?? termLabel(term)}</dd></div>
+              <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Laufzeit</dt><dd className="font-bold">{picked?.label ?? termLabel(term)}</dd></div>
               {/* Tarife: Kündigungsfrist nur, wenn Magicline sie nennt, Aufnahmegebühr als Summe der flatFees, erster Monat 0 € nur bestätigt */}
-              {rt ? (cancelText(term) && <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{cancelText(term)}</dd></div>)
-                : <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{termCancel(term)}</dd></div>}
-              {rt ? <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className="font-bold">{euroText(rt.fee)}</dd></div>
+              {rt ? (cancelText(term) && <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{cancelText(term)}</dd></div>)
+                : <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Kündigung</dt><dd className="font-bold">{termCancel(term)}</dd></div>}
+              {rt ? <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className="font-bold">{euroText(rt.fee)}</dd></div>
                 : fee === "keine"
-                ? <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className={`font-bold ${bw ? "text-[#FBFF00]" : ""}`}>0&nbsp;€</dd></div>
-                : <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Gebühr</dt><dd className="font-bold">{fee}</dd></div>}
-              {freeMonth(rt) && <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Erster Monat</dt><dd className="font-bold text-[#FBFF00]">0&nbsp;€</dd></div>}
-              <div className="flex justify-between bg-[#1a2224] px-4 py-3"><dt className="text-white/55">Start</dt><dd className="font-bold">{(custStart || start) === today() ? "Heute, " : ""}{fmtDe(custStart || start)}</dd></div>
+                ? <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Aufnahmegebühr</dt><dd className={`font-bold ${bw ? "text-[#FBFF00]" : ""}`}>0&nbsp;€</dd></div>
+                : <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Gebühr</dt><dd className="font-bold">{fee}</dd></div>}
+              {freeMonth(rt) && <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Erster Monat</dt><dd className="font-bold text-[#FBFF00]">0&nbsp;€</dd></div>}
+              <div className="flex justify-between bg-[#2A3133] px-4 py-3"><dt className="text-white/55">Start</dt><dd className="font-bold">{(custStart || start) === today() ? "Heute, " : ""}{fmtDe(custStart || start)}</dd></div>
             </dl>
             {bw && <p className="mt-4 text-xs text-white/55">Nur bis {BW_END}. Nicht für Mitglieder mit laufendem Vertrag. Preis inkl. MwSt.</p>}
             <p className="mt-5 flex items-center gap-2 text-xs text-white/45"><Lock className="h-3.5 w-3.5" /> Deine Daten gehen direkt in unser Mitgliedersystem, nichts wird auf diesem iPad gespeichert.</p>
@@ -218,7 +212,7 @@ export default function VorOrt() {
           <h1 className="campaign-display mt-8 text-7xl uppercase leading-[0.85] md:text-8xl">Willkommen,<br /><span className="text-[#FBFF00]">{done.firstName || "im Team"}.</span></h1>
           <p className="mt-6 text-lg text-white/75">Dein Vertrag ist angelegt. Die Unterlagen kommen per E-Mail. Jetzt machen wir deinen Scan-Termin aus.</p>
           <p className="campaign-mono mt-6 text-[10px] uppercase tracking-[0.18em] text-white/40">Kunde {done.r.customerNumber} · Vertrag {done.r.contractId}</p>
-          <button type="button" onClick={backToTeam} className="campaign-button mt-10 inline-flex min-h-14 items-center gap-3 border-2 border-white/30 px-8 py-4 text-sm font-bold uppercase tracking-[0.14em] text-white hover:border-[#FBFF00] hover:text-[#FBFF00]"><RotateCcw className="h-4 w-4" /> Nächster Kunde</button>
+          <button type="button" onClick={backToTeam} className="btn-secondary mt-10 min-h-14 gap-3 px-8 py-4 text-sm tracking-[0.14em]"><RotateCcw className="h-4 w-4" /> Nächster Kunde</button>
         </div>
       </main>
     );
@@ -233,7 +227,7 @@ export default function VorOrt() {
           <div className="flex items-center gap-3">
             <label className="campaign-mono text-[10px] uppercase tracking-[0.16em] text-white/50" htmlFor="pos-staff">Berater:in</label>
             <input id="pos-staff" value={staff} onChange={e => setStaff(e.target.value)} placeholder="Kürzel" className="campaign-field !w-28 !py-2 text-center text-sm" />
-            <span className="campaign-mono hidden text-[10px] uppercase tracking-[0.16em] text-white/40 md:inline">{count} heute</span>
+            <span className="campaign-mono hidden text-[10px] uppercase tracking-[0.16em] text-white/40 md:inline">{count}&nbsp;heute</span>
           </div>
         </div>
       </header>
@@ -247,10 +241,10 @@ export default function VorOrt() {
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-px bg-white/15 md:grid-cols-4">
             {list.map(o => { const active = o.id === offerId; const prices = o.terms.map(p => p.term.price), min = Math.min(...prices), max = Math.max(...prices), cheapest = o.terms.find(p => p.term.price === min)?.term; return (
-              <button key={o.id} type="button" onClick={() => setOfferId(o.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
+              <button key={o.id} type="button" onClick={() => setOfferId(o.id)} className={`campaign-button flex min-h-[96px] flex-col items-start justify-between p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#3a4547]"}`}>
                 {isBW(o.bundle) && <span className={`campaign-mono mb-2 border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.16em] ${active ? "border-black text-black" : "border-[#FBFF00] text-[#FBFF00]"}`}>Black Week · bis {BW_END.slice(0, 6)}</span>}
                 <span className="campaign-display text-2xl uppercase leading-none">{o.name}</span>
-                <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>{o.tariff ? `${min === max ? "" : "ab "}${fmtPrice(min)} € ${TARIFF_TEXT.perMonth}` : cheapest ? withFreq(`ab ${fmtPrice(min)} €`, cheapest) : `ab ${fmtPrice(min)} €`}</span>
+                <span className={`campaign-mono mt-2 text-[10px] uppercase tracking-[0.14em] ${active ? "text-black/70" : "text-[#FBFF00]"}`}>{o.tariff ? `${min === max ? "" : "ab "}${fmtPrice(min)}\u00a0€ ${TARIFF_TEXT.perMonth}` : cheapest ? withFreq(`ab ${fmtPrice(min)}\u00a0€`, cheapest) : `ab ${fmtPrice(min)}\u00a0€`}</span>
               </button>
             ); })}
           </div>
@@ -261,7 +255,7 @@ export default function VorOrt() {
               <p className={kicker}>2. Laufzeit</p>
               <div className="mt-3 grid gap-px bg-white/15" role="radiogroup" aria-label="Laufzeit">
                 {terms.map(({ term: t, label, rt: r }) => { const active = t.id === termId; return (
-                  <button key={t.id} type="button" role="radio" aria-checked={active} onClick={() => setTermId(t.id)} className={`campaign-button flex min-h-[64px] items-center gap-3 p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#33403f]"}`}>
+                  <button key={t.id} type="button" role="radio" aria-checked={active} onClick={() => setTermId(t.id)} className={`campaign-button flex min-h-[64px] items-center gap-3 p-4 text-left ${active ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white hover:bg-[#3a4547]"}`}>
                     <span className={`flex h-5 w-5 shrink-0 items-center justify-center border-2 ${active ? "border-black bg-black text-[#FBFF00]" : "border-white/40"}`}>{active && <Check className="h-3 w-3" />}</span>
                     <span className="min-w-0 flex-1"><span className="block text-sm font-bold uppercase tracking-[0.08em]">{label}</span><span className={`block text-xs ${active ? "text-black/70" : "text-white/55"}`}>{r ? tariffTermSub(r) : `${termCancel(t)} · Gebühr: ${termFees(t)}`}</span></span>
                     <span className="campaign-display text-2xl leading-none">{euro(t.price)}</span>
@@ -272,16 +266,16 @@ export default function VorOrt() {
             <div>
               <p className={kicker}>3. Start</p>
               <input type="date" value={start} min={today()} max={maxStart()} onChange={e => setStartDate(clampStart(e.target.value))} className="campaign-field campaign-date mt-3 min-h-[52px] text-base" aria-label="Startdatum" />
-              <p className="mt-2 text-xs text-white/45">Heute vorbelegt, wählbar bis {fmtDe(maxStart())} (8 Wochen).{bw ? ` Abschluss nur bis ${BW_END.slice(0, 6)}, der Start darf später liegen.` : ""}{freeMonth(rt) ? " Der erste Monat kostet 0\u00a0€." : " Erste Abbuchung zum Startdatum."}</p>
+              <p className="mt-2 text-xs text-white/45">Heute vorbelegt, wählbar bis {fmtDe(maxStart())} (8&nbsp;Wochen).{bw ? ` Abschluss nur bis ${BW_END.slice(0, 6)}, der Start darf später liegen.` : ""}{freeMonth(rt) ? " Der erste Monat kostet 0\u00a0€." : " Erste Abbuchung zum Startdatum."}</p>
             </div>
           </div>
         )}
         {term && (
-          <div className="mt-10 border-2 border-[#FBFF00] bg-[#1a2224] p-6 md:flex md:items-center md:justify-between md:gap-6">
+          <div className="mt-10 border-2 border-[#FBFF00] bg-[#2A3133] p-6 md:flex md:items-center md:justify-between md:gap-6">
             <div><p className={kicker}>Bereit zur Übergabe</p><p className="mt-2 text-lg font-bold">{rt
-                ? [offer?.name, `${fmtPrice(term.price)} € ${TARIFF_TEXT.perMonth}`, picked?.label, `Start ${start === today() ? "heute" : fmtDe(start)}`, ...(prefill ? [`für ${prefill.firstName} ${prefill.lastName}`] : [])].join(", ")
-                : <>{bundle?.name} · {withFreq(`${fmtPrice(term.price)} €`, term)} · {termLabel(term)} · Start {start === today() ? "heute" : fmtDe(start)}{prefill ? ` · für ${prefill.firstName} ${prefill.lastName}` : ""}</>}</p><p className="mt-1 text-sm text-white/55">Der Kunde sieht nur dieses Angebot und die drei Schritte. Dreifach-Tipp auf das Logo holt dich zurück.</p></div>
-            <button type="button" onClick={handover} className="campaign-button mt-5 inline-flex min-h-16 w-full items-center justify-center gap-3 bg-[#FBFF00] px-8 py-4 text-base font-bold uppercase tracking-[0.14em] text-black hover:bg-white md:mt-0 md:w-auto"><Tablet className="h-5 w-5" /> iPad an Kunden übergeben <ArrowRight className="h-5 w-5" /></button>
+                ? [offer?.name, `${fmtPrice(term.price)}\u00a0€ ${TARIFF_TEXT.perMonth}`, picked?.label, `Start ${start === today() ? "heute" : fmtDe(start)}`, ...(prefill ? [`für ${prefill.firstName} ${prefill.lastName}`] : [])].join(", ")
+                : <>{bundle?.name} · {withFreq(`${fmtPrice(term.price)}\u00a0€`, term)} · {termLabel(term)} · Start {start === today() ? "heute" : fmtDe(start)}{prefill ? ` · für ${prefill.firstName} ${prefill.lastName}` : ""}</>}</p><p className="mt-1 text-sm text-white/55">Der Kunde sieht nur dieses Angebot und die drei Schritte. Dreifach-Tipp auf das Logo holt dich zurück.</p></div>
+            <button type="button" onClick={handover} className="btn-primary mt-5 min-h-16 w-full gap-3 px-8 py-4 text-base tracking-[0.14em] md:mt-0 md:w-auto"><Tablet className="h-5 w-5" /> iPad an Kunden übergeben <ArrowRight className="h-5 w-5" /></button>
           </div>
         )}
       </div>

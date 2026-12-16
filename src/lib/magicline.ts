@@ -94,21 +94,22 @@ export function ibanValid(v: string) {
   let m = 0; for (let j = 0; j < n.length; j += 7) m = parseInt(String(m) + n.substr(j, 7), 10) % 97; return m === 1;
 }
 
-/** Formatierung für Preise, Laufzeiten und Gebühren aus dem rate-bundle. */
-export const euro = (n: number) => (Math.round(n * 100) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+/** Formatierung für Preise, Laufzeiten und Gebühren aus dem rate-bundle, nur zum Anzeigen (/vor-ort): zwischen Zahl und Einheit steht ein
+ *  geschütztes Leerzeichen (src/lib/umbruch.ts), npm run test:design sieht nur feste Texte in Seiten und Komponenten. */
+export const euro = (n: number) => (Math.round(n * 100) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + "\u00a0€";
 export function termLabel(t: RateBundleTerm) {
   if (t.termValue === 1 && t.termUnit === "MONTH") return "Monatlich kündbar";
-  return `${t.termValue} ${t.termUnit === "MONTH" ? "Monate" : t.termUnit === "WEEK" ? "Wochen" : t.termUnit}`;
+  return `${t.termValue}\u00a0${t.termUnit === "MONTH" ? "Monate" : t.termUnit === "WEEK" ? "Wochen" : t.termUnit}`;
 }
 export function termFreq(t: RateBundleTerm) {
   const u = ({ WEEK: "Woche", MONTH: "Monat", DAY: "Tag", YEAR: "Jahr" } as Record<string, string>)[t.paymentFrequencyUnit] || t.paymentFrequencyUnit;
   if (t.paymentFrequencyValue === 1) return "je " + u;
-  return `alle ${t.paymentFrequencyValue} ${u === "Woche" ? "Wochen" : u === "Monat" ? "Monate" : u}`;
+  return `alle ${t.paymentFrequencyValue}\u00a0${u === "Woche" ? "Wochen" : u === "Monat" ? "Monate" : u}`;
 }
 export function termFees(t: RateBundleTerm) { return (t.flatFees || []).map(f => `${f.name} ${euro(f.price)}`).join(", ") || "keine"; }
 export function termCancel(t: RateBundleTerm) {
   const u = ({ MONTH: "Monat", WEEK: "Wochen", DAY: "Tage" } as Record<string, string>)[t.cancellationPeriodUnit || ""] || "Monat";
-  return `Kündigungsfrist ${t.cancellationPeriod || 1} ${u}`;
+  return `Kündigungsfrist ${t.cancellationPeriod || 1}\u00a0${u}`;
 }
 
 export const GOOGLE_BOOKING = "https://calendar.google.com/calendar/appointments/schedules/AcZssZ10Q9b0R58FnSdP-dGHz83yuMPl6-TThwqGT7vfjM5tQvev-5VY4cVyRr1p1uO0ZihxqkxMAWt0";

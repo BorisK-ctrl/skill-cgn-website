@@ -6,15 +6,19 @@
  */
 export type GiftTier = "39" | "75";
 export interface GiftTierInfo { id: GiftTier; price: number; cents: number; title: string; short: string; items: string[]; afterRedeem: string; staffTodo: string }
+/* Starttermin der Gutscheine (items hier, Teaser in src/pages/Shop.tsx), Entscheidung Boris 15.12.2026. Er heißt "Check-up zum Start mit
+ * 3D Körperscan und Trainingsplan", ohne "neuer", weil es der erste Plan ist. Der Gutschein sagt nicht mehr Coach-Gespräch. Weil er einen
+ * Trainingsplan verspricht, nennt staffTodo ihn dem Team (Mail beim Einlösen in netlify/functions/lib/gift.ts, die Mail setzt den Punkt nach
+ * staffTodo). Das gilt auch für schon verkaufte Gutscheine, Einlöseseite und Mail lesen beim Einlösen von hier. Test npm run test:gutschein. */
 export const GIFT_TIERS: Record<GiftTier, GiftTierInfo> = {
   "39": { id: "39", price: 39, cents: 3900, title: "3 Kurse und Körperscan", short: "Der Einstieg",
-    items: ["3 Kurse deiner Wahl, Coach in jeder Class", "3D Körperscan mit Coach-Gespräch zum Start", "Getränke, Handtuch und Dusche"],
+    items: ["3 Kurse deiner Wahl, Coach in jeder Class", "Check-up zum Start mit 3D Körperscan und Trainingsplan", "Getränke, Handtuch und Dusche"],
     afterRedeem: "3 Kurse innerhalb von 4 Wochen ab dem Scan",
-    staffTodo: "In MyWellness anlegen und 3 Kurse laden, gültig 4 Wochen ab Scan" },
+    staffTodo: "In MyWellness anlegen und 3 Kurse laden, gültig 4 Wochen ab Scan. Beim Check-up zum Start den Trainingsplan erstellen" },
   "75": { id: "75", price: 75, cents: 7500, title: "1 Monat SKILL", short: "Das große Geschenk",
-    items: ["4 Wochen Gym komplett", "4 Kurse, Coach in jeder Class", "3D Körperscan mit Coach-Gespräch zum Start und zweiter Scan am Ende", "Getränke, Handtuch und Dusche"],
+    items: ["4 Wochen Gym komplett", "4 Kurse, Coach in jeder Class", "Check-up zum Start mit 3D Körperscan und Trainingsplan, zweiter Scan am Ende", "Getränke, Handtuch und Dusche"],
     afterRedeem: "4 Wochen SKILL ab dem Scan, mit 4 Kursen",
-    staffTodo: "In MyWellness anlegen, 4 Wochen Gym und 4 Kurse laden, ab Scan. Zweiten Scan in Woche 4 einplanen" },
+    staffTodo: "In MyWellness anlegen, 4 Wochen Gym und 4 Kurse laden, ab Scan. Zweiten Scan in Woche 4 einplanen. Beim Check-up zum Start den Trainingsplan erstellen" },
 };
 /** Im Verkauf (Boris 6.12.2026, 17:29: "75 € ausschalten, wir machen nur das kleine Paket"). 75 bleibt definiert, damit Code und Anzeige alter Daten funktionieren. */
 export const GIFT_ON_SALE: GiftTier[] = ["39"];

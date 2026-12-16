@@ -1,10 +1,14 @@
 /*
  * Bildkarussell "Ein Blick ins Gym". Horizontal scrollbar mit Snap, Pfeilen und Zähler.
- * Bilder aus public/img/gym (WebP, 3:4). variant "home" nutzt die Tailwind-Tokens der Startseite,
+ * Bilder aus public/img/gym (WebP, 3:4). variant "home" nutzt die Tailwind-Tokens der Startseite (Karten mit Linie in #3a4547),
  * variant "campaign" die Kampagnen-Klassen der START 39 Landingpage.
+ * Laden: alle Bilder lazy, mit Breite, Höhe und festem Seitenverhältnis. Nur eine Galerie im ersten Bildschirm bekommt eager (dann die
+ * ersten vier sofort). Auf der Startseite liegt sie unter dem Hero: Bilder mit eager kamen dort vor dem LCP und kosteten mobil rund zwei
+ * Sekunden (Lighthouse, DESIGN.md Bilder).
  */
 import { useCallback, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { scrollMotion } from "@/lib/motion";
 
 export const GYM_IMAGES = [
   { file: "01-sprintbahn", label: "Kunstrasenbahn", text: "Kunstrasenbahn für Sled Push und Sled Pull. Race-Bedingungen, jeden Tag." },
@@ -26,13 +30,13 @@ type Variant = "home" | "campaign";
 /* Startseite: auf dem Handy etwas flachere Bilder und nur die Bildüberschrift, damit die Galerie direkt unter dem Hero kurz bleibt */
 const styles: Record<Variant, { card: string; label: string; text: string; arrow: string; counter: string; track: string; img: string }> = {
   home: {
-    card: "bg-card border border-foreground/10",
+    card: "bg-card border border-line",
     label: "font-mono text-xs uppercase tracking-widest text-primary",
-    text: "hidden sm:block text-foreground/60 text-sm leading-relaxed",
+    text: "hidden sm:block text-grey text-sm leading-relaxed",
     img: "aspect-[4/5] sm:aspect-[3/4]",
-    arrow: "w-11 h-11 bg-background/80 backdrop-blur-sm border border-foreground/20 rounded-full flex items-center justify-center text-foreground/70 hover:text-primary hover:border-primary transition-all disabled:opacity-30 disabled:hover:text-foreground/70 disabled:hover:border-foreground/20",
-    counter: "font-mono text-xs tracking-widest text-foreground/50",
-    track: "bg-foreground/10",
+    arrow: "w-11 h-11 bg-background border border-line flex items-center justify-center text-grey-light hover:text-primary hover:border-primary transition-colors disabled:opacity-30 disabled:hover:text-grey-light disabled:hover:border-line",
+    counter: "font-mono text-xs tracking-widest text-grey",
+    track: "bg-line",
   },
   campaign: {
     card: "bg-[#2A3133] border border-white/10",
@@ -40,12 +44,12 @@ const styles: Record<Variant, { card: string; label: string; text: string; arrow
     text: "text-sm leading-relaxed text-white/65",
     img: "aspect-[3/4]",
     arrow: "campaign-button w-11 h-11 border-2 border-[#FBFF00] flex items-center justify-center text-[#FBFF00] hover:bg-[#FBFF00] hover:text-black disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#FBFF00]",
-    counter: "campaign-mono text-[10px] tracking-[0.22em] text-white/40",
+    counter: "campaign-mono text-[10px] tracking-[0.22em] text-[#b0b8bc]",
     track: "bg-white/15",
   },
 };
 
-export default function GymGallery({ variant, limit }: { variant: Variant; limit?: number }) {
+export default function GymGallery({ variant, limit, eager = false }: { variant: Variant; limit?: number; eager?: boolean }) {
   const s = styles[variant];
   const images = limit ? GYM_IMAGES.slice(0, limit) : GYM_IMAGES;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -65,7 +69,7 @@ export default function GymGallery({ variant, limit }: { variant: Variant; limit
   const go = (idx: number) => {
     const el = scrollRef.current; if (!el) return;
     const i = Math.max(0, Math.min(n - 1, idx));
-    el.scrollTo({ left: cardStep(el) * i, behavior: "smooth" });
+    el.scrollTo({ left: cardStep(el) * i, behavior: scrollMotion() });
     setActive(i);
   };
 
@@ -79,7 +83,7 @@ export default function GymGallery({ variant, limit }: { variant: Variant; limit
               srcSet={`/img/gym/${img.file}-m.webp 720w, /img/gym/${img.file}.webp 1080w`}
               sizes="(min-width: 1024px) 380px, (min-width: 640px) 340px, 78vw"
               width={1080} height={1440}
-              loading={idx < 4 ? "eager" : "lazy"} decoding="async"
+              loading={eager && idx < 4 ? "eager" : "lazy"} decoding="async"
               alt={`${img.label} bei SKILL CGN in Köln`}
               className={`block ${s.img} w-full object-cover`} />
             <figcaption className="p-4">
@@ -93,8 +97,9 @@ export default function GymGallery({ variant, limit }: { variant: Variant; limit
         ))}
       </div>
       <div className="mt-6 flex items-center justify-between gap-6">
-        <div className={`relative h-px flex-1 ${s.track}`} aria-hidden="true">
-          <div className={`absolute left-0 top-0 h-px transition-all duration-300 ${variant === "home" ? "bg-primary" : "bg-[#FBFF00]"}`} style={{ width: `${((active + 1) / n) * 100}%` }} />
+        {/* Fortschritt als Streifen, bewegt nur über transform (scaleX), nicht über die Breite (DESIGN.md, Bewegung) */}
+        <div className={`relative h-px flex-1 overflow-hidden ${s.track}`} aria-hidden="true">
+          <div className={`absolute inset-0 origin-left transition-transform duration-300 ${variant === "home" ? "bg-primary" : "bg-[#FBFF00]"}`} style={{ transform: `scaleX(${(active + 1) / n})` }} />
         </div>
         <span className={s.counter}>{String(active + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}</span>
         <div className="flex gap-2">

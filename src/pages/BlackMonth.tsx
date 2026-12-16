@@ -69,8 +69,8 @@ export default function BlackMonth() {
             {POINTS.map(p => <li key={p} className="flex items-center gap-3 text-base font-bold md:text-lg"><span className="flex h-6 w-6 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-4 w-4 text-black" /></span>{p}</li>)}
           </ul>
           <div className="mt-8 max-w-xl">
-            <a href={link} onClick={buy} className="campaign-button inline-flex min-h-16 w-full items-center justify-center gap-3 bg-[#FBFF00] px-6 py-4 text-base font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Jetzt sichern, 149 € <ArrowRight className="h-5 w-5" /></a>
-            <a href={WA_LOOK} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("cta_blackmonth_whatsapp")} className="campaign-button mt-3 inline-flex min-h-14 w-full items-center justify-center gap-3 border-2 border-white/30 px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-white hover:border-[#FBFF00] hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Erst anschauen, 10 Minuten</a>
+            <a href={link} onClick={buy} className="btn-primary min-h-16 w-full gap-3 px-6 py-4 text-base tracking-[0.14em]">Jetzt sichern, 149 € <ArrowRight className="h-5 w-5" /></a>
+            <a href={WA_LOOK} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("cta_blackmonth_whatsapp")} className="btn-secondary mt-3 min-h-14 w-full gap-3 px-6 py-4 text-sm tracking-[0.14em]"><MessageCircle className="h-4 w-4" /> Erst anschauen, 10 Minuten</a>
             <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/70">
               <a href={GOOGLE_REVIEWS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-[#FBFF00]"><Star className="h-3.5 w-3.5 fill-[#FBFF00] text-[#FBFF00]" /> 4,9 Sterne bei Google</a>
               <span className="text-white/30">·</span><span>14 Tage Widerruf</span>
@@ -103,7 +103,7 @@ export default function BlackMonth() {
           <dl className="mt-6 divide-y divide-white/10 border-y border-white/10">
             {FAQ.map(([q, a]) => <div key={q} className="py-5"><dt className="text-base font-bold">{q}</dt><dd className="mt-2 text-sm leading-relaxed text-white/65">{a}</dd></div>)}
           </dl>
-          <a href={link} onClick={buy} className="campaign-button mt-8 inline-flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white md:w-auto">Jetzt sichern, 149 € <ArrowRight className="h-4 w-4" /></a>
+          <a href={link} onClick={buy} className="btn-primary mt-8 min-h-14 w-full gap-3 px-6 py-4 text-sm tracking-[0.14em] md:w-auto">Jetzt sichern, 149 € <ArrowRight className="h-4 w-4" /></a>
           <p className="mt-8 text-xs text-white/45">SKILL CGN, Impetus Kraftkonzept UG (haftungsbeschränkt), Herzogstraße 16, 50667 Köln. <Link to="/agb" className="underline">AGB und Widerruf</Link> · <Link to="/impressum" className="underline">Impressum</Link> · <Link to="/datenschutz" className="underline">Datenschutz</Link></p>
         </div>
       </section>

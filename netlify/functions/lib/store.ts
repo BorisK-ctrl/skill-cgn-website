@@ -1,6 +1,6 @@
 /* Ablage in Netlify Blobs. Lokal ohne Blobs-Kontext: In-Memory-Fallback (nur für den Dev-Server). */
 import { getStore } from "@netlify/blobs";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Booking, TicketAccount } from "./types";
 
 /* Sicherheit (Prüfung 19.11.2026): @netlify/blobs setzt den Schlüssel roh in den URL-Pfad und new URL() löst ".." und "%2e%2e" auf,
@@ -71,7 +71,7 @@ export async function markEvent(id: string) { await setJSON("stripe-events", id,
 /* Willkommensmail (Issue #2): pendingSince = Abschluss, input = Daten für die Mail, sentAt sobald raus */
 export interface WelcomeState { pendingSince: string; customerId?: number; sentAt?: string; skipped?: string; docs?: number; tries?: number; note?: string; input?: { offerName: string; price: number; startDate?: string } }
 export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign: string; path: string; firstName: string; lastName: string; email: string; phone: string; months?: number; createdAt: string; done?: boolean; doneAt?: string; mailedAt?: string; page?: string; offer?: string; maxStep?: number; leadUuid?: string; customerNumber?: string; utm?: string; abandonedStep?: number; contractId?: string; capi?: { at: string; sent: boolean; status?: number; note?: string };
-  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM, SKILL, PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
+  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM und SKILL, Altfälle PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
      und Mails, nie ein Ersatzpreis (lib/tarife.ts cleanPrice). */
   price?: number;
   /* Kartenweg: Vertragsdaten bis zur Stripe-Bestätigung (Unterschrift wird nach der Vertragsanlage gelöscht) */
@@ -114,6 +114,11 @@ export async function saveReportLedger(ledger: unknown) { await setJSON("reports
 export interface RebuildMark { at: string; status: number }
 export async function getRebuildMark(day: string): Promise<RebuildMark | null> { return getJSON<RebuildMark>("neubau", "tag/" + day); }
 export async function saveRebuildMark(day: string, mark: RebuildMark) { await setJSON("neubau", "tag/" + day, mark); }
+/* Zähler GYM 29 (gym29-plaetze.mts, Auftrag Boris vom 15.12.2026, B-D4): verkaufte Mitgliedschaften GYM 29 als Zahl mit Zeitpunkt der
+   Meldung, ohne Personendaten. Ein Eintrag, jede Meldung ersetzt ihn. */
+export interface Gym29Count { mitglieder: number; at: string }
+export async function getGym29Count(): Promise<Gym29Count | null> { return getJSON<Gym29Count>("gym29", "plaetze"); }
+export async function saveGym29Count(c: Gym29Count) { await setJSON("gym29", "plaetze", c); }
 
 /* Vertragsanlage-Protokoll, Schlüssel = Zeitstempel + Token */
 export async function saveCheckoutLog(entry: { at: string; token: string; stage: string }) { await setJSON("checkout-log", `${entry.at}_${entry.token || "anon"}_${entry.stage}`, entry); }
@@ -177,6 +182,64 @@ export async function allowHit(key: string, limit: number, windowMs: number): Pr
     cur.push(now);
     const r = got?.etag ? await s.setJSON(key, cur, { onlyIfMatch: got.etag }) : await s.setJSON(key, cur, { onlyIfNew: true });
     if (r.modified) return true;
+  }
+  return false;
+}
+
+/* ---------- Bremse vor einer Prüfung mit Freigabe (gym29-plaetze.mts, Auftrag vom 15.12.2026, B-D4) ----------
+   Code wie reserveHit und releaseHit auf dem Zweig feat/skilltool2 (Commits 49fdf21 und d55b5b4, Prüfung 21. und 22.11.2026). Wird
+   SKILLTOOL2 gemergt, bleibt nur eine Fassung. Jeder Versuch belegt vor der Prüfung einen Platz, ein richtiger Zugang gibt ihn danach frei.
+   So prüft eine Function je Schlüssel höchstens limit falsche Zugänge im Zeitfenster, auch bei vielen gleichzeitigen Anfragen (Prüfung
+   15.12.2026: mit allowHit erst nach der Prüfung und nur lesendem Blick für richtige Token kam ein richtiger Token in einer Welle paralleler
+   Anfragen durch, auch weit über der Grenze). */
+/* Einträge der Bremse: Zahl (Zeitpunkt, allowHit) oder {t, id} (reserveHit). Unlesbares zählt nicht (NaN fällt aus dem Zeitfenster). */
+const hitTime = (h: unknown) => typeof h === "number" ? h : h && typeof (h as { t?: unknown }).t === "number" ? (h as { t: number }).t : NaN;
+const isHit = (h: unknown, id: string) => !!h && typeof h === "object" && (h as { id?: unknown }).id === id;
+const hasHit = (arr: unknown, id: string) => Array.isArray(arr) && arr.some(h => isHit(h, id));
+/** Kurze zufällige Pause nach einem verlorenen Wettlauf (412), damit gleichzeitige Anfragen auseinanderlaufen statt erneut zusammenzustoßen. */
+export const backoff = () => new Promise<void>(r => setTimeout(r, 5 + Math.random() * 45));
+/* Durchläufe für reserveHit und releaseHit. Ein verlorener Durchlauf heißt: eine andere Anfrage hat in der Zwischenzeit gespeichert, und jede
+   Anfrage speichert hier höchstens zweimal (belegen, freigeben). Für eine Welle von bis zu 10 gleichzeitigen Anfragen eines Anschlusses reichen
+   24 Durchläufe. Laufen dauerhaft viele Anfragen eines Anschlusses parallel, kann eine trotzdem leer ausgehen: selten 503 (der Aufrufer
+   wiederholt) oder ein Platz bleibt bis zum Ende des Zeitfensters belegt (Logeintrag), die Bremse ist dann nur strenger. */
+const HIT_TRIES = 24;
+/** Bremse, die nie offen fallen darf: erlaubt nur, wenn der Versuch nachweislich gespeichert ist. Jeder Versuch bekommt eine zufällige
+ *  Kennung {t, id}; die Schreib-Antwort von @netlify/blobs allein beweist nichts, darum wird nachgelesen. Ist die Kennung schon gespeichert
+ *  (Antwort verloren, der Client wiederholte und bekam 412), zählt sie einmal, nicht doppelt.
+ *  Rückgabe: die Kennung (für releaseHit) oder false = Grenze erreicht. Fehler (Aufrufer lehnt mit 503 ab): Versuch nicht bestätigt,
+ *  Speicher gestört oder Dauerkonflikt. */
+export async function reserveHit(key: string, limit: number, windowMs: number): Promise<string | false> {
+  safeKey(key);
+  const now = Date.now(), id = randomBytes(12).toString("hex"), s = store("ratelimit");
+  if (!s) {
+    const m = (mem["ratelimit"] ||= new Map()), cur = ((m.get(key) as unknown[]) || []).filter(h => now - hitTime(h) < windowMs);
+    if (cur.length >= limit) return false; cur.push({ t: now, id }); m.set(key, cur); return id;
+  }
+  for (let i = 0; i < HIT_TRIES; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: unknown; etag?: string } | null;
+    if (hasHit(got?.data, id)) return id;
+    const cur = (Array.isArray(got?.data) ? got!.data as unknown[] : []).filter(h => now - hitTime(h) < windowMs);
+    if (cur.length >= limit) return false;
+    cur.push({ t: now, id });
+    const r = got?.etag ? await s.setJSON(key, cur, { onlyIfMatch: got.etag }) : await s.setJSON(key, cur, { onlyIfNew: true });
+    if (!r.modified) { await backoff(); continue; }
+    if (hasHit(await s.get(key, { type: "json" }), id)) return id;
+    throw new Error("Anmeldeversuch nicht gespeichert");
+  }
+  throw new Error("Anmeldebremse: Dauerkonflikt");
+}
+/** Eigenen Eintrag wieder freigeben (richtiger Zugang: soll die Bremse nicht füllen). Nimmt nur den Eintrag mit dieser Kennung heraus.
+ *  true = frei (oder nichts mehr da). false = aufgegeben: der Platz bleibt bis zum Ende des Zeitfensters belegt, die Bremse ist nur strenger. */
+export async function releaseHit(key: string, id: string): Promise<boolean> {
+  safeKey(key);
+  const s = store("ratelimit");
+  if (!s) { const m = mem["ratelimit"], cur = m?.get(key); if (Array.isArray(cur)) m!.set(key, cur.filter(h => !isHit(h, id))); return true; }
+  for (let i = 0; i < HIT_TRIES; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: unknown; etag?: string } | null;
+    if (!got?.etag || !hasHit(got.data, id)) return true;
+    const r = await s.setJSON(key, (got.data as unknown[]).filter(h => !isHit(h, id)), { onlyIfMatch: got.etag });
+    if (r.modified) return true;
+    await backoff();
   }
   return false;
 }

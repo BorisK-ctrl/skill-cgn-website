@@ -86,7 +86,7 @@ function Back39Offer() {
     <div className="border-2 border-[#FBFF00] bg-[#2A3133] p-6"><div className="flex items-start gap-4"><ShieldCheck className="h-7 w-7 shrink-0 text-[#FBFF00]" /><div>
       <p className="font-bold uppercase tracking-[0.12em]">Angebot wird gerade eingerichtet</p>
       <p className="mt-3 text-sm leading-relaxed text-white/60">BACK 39 wird gerade im Mitgliedersystem angelegt. Bis dahin machen wir deinen Vertrag persönlich: Schreib uns per WhatsApp mit dem Stichwort „BACK 39“ und deiner Wunschlaufzeit.</p>
-      <a href={WHATSAPP_BACK} target="_blank" rel="noopener noreferrer" className="campaign-button mt-5 inline-flex min-h-12 items-center gap-3 bg-[#FBFF00] px-6 py-3 text-sm font-bold uppercase tracking-[0.16em] text-black hover:bg-white">BACK 39 per WhatsApp anfragen <ArrowRight className="h-4 w-4" /></a>
+      <a href={WHATSAPP_BACK} target="_blank" rel="noopener noreferrer" className="btn-primary mt-5 min-h-12 gap-3 px-6 py-3 text-sm tracking-[0.16em]">BACK 39 per WhatsApp anfragen <ArrowRight className="h-4 w-4" /></a>
     </div></div></div>
   ) : (
     <>

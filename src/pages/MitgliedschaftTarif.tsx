@@ -1,8 +1,11 @@
 /*
- * /mitgliedschaft/gym, /mitgliedschaft/skill, /mitgliedschaft/performance: Formularseite je Tarif (Auftrag Tarife 2027, D5, D6, D7, D16). Noindex.
- * Unbekannter Tarif: zur Übersicht. Ohne buchbaren Tarif (oder rate-bundle nicht erreichbar) statt des Formulars der Hinweis mit dem Weg zum
- * Probetraining (TariffFallback). Daten: useTariff(key) aus src/lib/useTariffs.ts, Preise, Laufzeiten und Gebühren nur aus dem rate-bundle.
- * Laufzeit: ?laufzeit=12 (Knopf der Karte mit 12 Monaten) wählt 12 Monate, sonst monatlich kündbar. Ohne Angabe in der Adresse gilt bei
+ * /mitgliedschaft/gym, /mitgliedschaft/skill: Formularseite je Tarif (Auftrag Tarife 2027, D5, D6, D7, D16). Noindex.
+ * Unbekannter Tarif: zur Übersicht. /mitgliedschaft/performance (seit 15.12.2026 nicht mehr im Verkauf) leitet mit Query auf /mitgliedschaft
+ * (GONE in src/lib/redirects.ts, Route in src/App.tsx). Ohne buchbaren Tarif (oder rate-bundle nicht erreichbar) statt des Formulars der
+ * Hinweis mit dem Weg zum Probetraining (TariffFallback). Daten: useTariff(key) aus src/lib/useTariffs.ts, Preise, Laufzeiten und Gebühren
+ * nur aus dem rate-bundle.
+ * Laufzeit: ?laufzeit=12 (Knopf der Karte mit 12 Monaten) wählt 12 Monate, sonst monatlich kündbar. GYM gibt es nur monatlich kündbar, dort
+ * gilt ?laufzeit=12 nicht (termFor fällt auf die eine Laufzeit zurück). Ohne Angabe in der Adresse gilt bei
  * ?resume=TOKEN (Erinnerungsmail) die Laufzeit aus Schritt 1. Der Schalter auf der Seite schreibt die Wahl in die Adresse (übersteht Neuladen).
  * Formular: src/components/StartCheckout.tsx mit offerName = Tarifname, path = /mitgliedschaft/<tarif> (eigener sessionStorage und eigene
  * Tracking-Sperren je Tarif), Term = gewählte Laufzeit aus Magicline, Zusammenfassung Tarif, Laufzeit, Preis im Monat, Erster Monat 0 €
@@ -24,8 +27,9 @@ import StartCheckout from "@/components/StartCheckout";
 import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
 import { afterConsent, track } from "@/lib/pixel";
+import { zusammen } from "@/lib/umbruch";
 
-const badge = "mb-4 block font-mono text-[10px] uppercase tracking-[0.22em] text-primary";
+const badge = "eyebrow mb-4";
 
 export default function MitgliedschaftTarif() {
   const { tarif } = useParams();
@@ -64,7 +68,7 @@ function TarifForm({ tkey, laufzeit }: { tkey: TariffKey; laufzeit: string | nul
       <div className="lg:grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14">
         {/* ── TARIF ── */}
         <div className="min-w-0 lg:sticky lg:top-28 lg:self-start">
-          <Link to="/mitgliedschaft" className="mb-8 inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/55 hover:text-primary"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Alle Tarife</Link>
+          <Link to="/mitgliedschaft" className="mb-8 inline-flex min-h-11 items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-grey hover:text-primary"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Alle Tarife</Link>
           <p className={badge}>Mitgliedschaft</p>
           <h1 className="font-display text-6xl uppercase leading-[0.86] tracking-tight md:text-8xl">{base.name}</h1>
           <p className="mt-3 font-sans text-lg font-bold text-foreground/80">{base.claim}</p>
@@ -84,14 +88,14 @@ function TarifForm({ tkey, laufzeit }: { tkey: TariffKey; laufzeit: string | nul
             ) : rt ? (
               <p className="mt-5 flex min-h-[48px] max-w-md items-center border-2 border-foreground/10 px-3 font-sans text-[11px] font-black uppercase tracking-wider text-foreground/70">{termName(rt)}</p>
             ) : <div className="mt-5 h-12 max-w-md border-2 border-foreground/10" aria-hidden="true" />}
-            <p className="mt-3 min-h-[1.25rem] font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{freeMonth(rt) ? TARIFF_TEXT.freeFirstMonth : ""}</p>
-            <p className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{rt ? feeLine(rt) : ""}</p>
+            <p className="mt-3 min-h-[1.25rem] font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-primary">{freeMonth(rt) ? zusammen(TARIFF_TEXT.freeFirstMonth) : ""}</p>
+            <p className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.14em] text-grey">{rt ? feeLine(rt) : ""}</p>
           </div>
 
           <ul className="mt-6 space-y-3">
-            {base.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80 md:text-base">{i}</span></li>)}
+            {base.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80 md:text-base">{zusammen(i)}</span></li>)}
           </ul>
-          <p className="mt-6 font-sans text-xs leading-relaxed text-foreground/45">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. Du startest sofort oder bis zu 8 Wochen später. 14 Tage Widerruf beim Onlineabschluss.</p>
+          <p className="mt-6 font-sans text-xs leading-relaxed text-grey">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. Du startest sofort oder bis zu 8&nbsp;Wochen später. 14&nbsp;Tage Widerruf beim Onlineabschluss.</p>
         </div>
 
         {/* ── FORMULAR ── */}
@@ -102,7 +106,7 @@ function TarifForm({ tkey, laufzeit }: { tkey: TariffKey; laufzeit: string | nul
               notes={{ lead: `${tariff.name} Website, Schritt 1 abgeschickt`, contract: `Onlineabschluss ${tariff.name}, ${rt.slot === "m1" ? "monatlich kündbar" : "12 Monate"}` }}
               billing={TARIFF_BILLING} priceUnit={TARIFF_TEXT.perMonth} trustNote={trustLine(rt)} laterLabel={LATER_LABEL} laterHint={latest => laterHint(rt, latest)} />
           ) : (
-            <div className="border border-white/10 bg-[#1a2224] p-5 md:p-7" aria-busy="true">
+            <div className="border border-line bg-anthracite p-5 md:p-7" aria-busy="true">
               <span className="sr-only">Formular wird geladen</span>
               <div className="h-9 w-3/4 bg-white/10" aria-hidden="true" />
               <div className="mt-3 h-3 w-1/2 bg-white/5" aria-hidden="true" />

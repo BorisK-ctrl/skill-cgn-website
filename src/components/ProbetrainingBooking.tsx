@@ -24,6 +24,7 @@ import { track } from "@/lib/pixel";
 import { oaiqMeasure } from "@/lib/oaiq";
 import { landingSource, trackEvent } from "@/lib/events";
 import { gadsLead } from "@/lib/gads";
+import { scrollMotion } from "@/lib/motion";
 
 interface Free { start: string; end: string }
 interface Booked extends Free { coach?: string; google?: string; ics?: string }
@@ -36,19 +37,19 @@ const dayChip = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("de
 const longDay = (iso: string) => new Date(iso).toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: TZ });
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: TZ });
-const when = (iso: string) => `${dayChip(dayOf(iso))}, ${timeOf(iso)} Uhr`;
+const when = (iso: string) => `${dayChip(dayOf(iso))}, ${timeOf(iso)}\u00a0Uhr`;
 
 const CFG = {
   probetraining: { label: "Probetraining", slots: "/api/probetraining/slots", start: "/api/probetraining/start", anfrage: "/api/probetraining/anfrage", lead: true, google: true,
-    intro: "30 Minuten mit Coach, Erstgespräch und 3D Scan. Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
-    anfrageIntro: "30 Minuten mit Coach, Erstgespräch und 3D Scan. Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
+    intro: "30\u00a0Minuten mit Coach, Erstgespräch und 3D Scan. Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
+    anfrageIntro: "30\u00a0Minuten mit Coach, Erstgespräch und 3D Scan. Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24\u00a0Stunden per Mail.",
     wa: "Hallo, ich möchte ein Probetraining buchen." },
   onboarding: { label: "Onboarding", slots: "/api/onboarding/frei", start: "/api/onboarding/start", anfrage: "/api/onboarding/anfrage", lead: false, google: false,
     intro: "Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
-    anfrageIntro: "Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
+    anfrageIntro: "Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24\u00a0Stunden per Mail.",
     wa: "Hi Boris, ich möchte meinen Onboarding-Termin ausmachen." },
   personaltraining: { label: "Personal Training", slots: "/api/personal-training/slots", start: "/api/personal-training/start", anfrage: "/api/personal-training/anfrage", lead: false, google: false,
-    intro: "45 Minuten mit Boris. Tipp auf Tag und Uhrzeit, dann Name, E-Mail und Handynummer. Die Bestätigung kommt sofort per E-Mail. Weitere Termine kannst du danach direkt dazubuchen.",
+    intro: "45\u00a0Minuten mit Boris. Tipp auf Tag und Uhrzeit, dann Name, E-Mail und Handynummer. Die Bestätigung kommt sofort per E-Mail. Weitere Termine kannst du danach direkt dazubuchen.",
     anfrageIntro: "Die Online-Buchung ist gerade nicht erreichbar. Schreib uns, wir finden einen Termin mit Boris.",
     wa: "Hallo Boris, ich möchte Personal Training buchen." },
 } as const;
@@ -91,7 +92,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
   const phaseRef = useRef<Phase>("loading"); phaseRef.current = phase;
   const lastLoad = useRef(0), autoCount = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const toCalendar = () => window.setTimeout(() => (rootRef.current?.closest("section") || rootRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  const toCalendar = () => window.setTimeout(() => (rootRef.current?.closest("section") || rootRef.current)?.scrollIntoView({ behavior: scrollMotion(), block: "start" }), 50);
 
   /* Freie Zeiten laden. silent = im Hintergrund: Fehler lassen die Liste stehen */
   const load = useCallback(async (silent = false) => {
@@ -135,7 +136,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
   const free = byDay[day] || [];
   const choose = (f: Free) => {
     const firstPick = !showForm; setPick(f); setShowForm(true); setNote(null); setFormNote(null);
-    if (firstPick) window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    if (firstPick) window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: scrollMotion(), block: "start" }), 50);
   };
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -231,7 +232,7 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     <div className="mt-6 border-l-4 border-primary bg-card p-5 text-sm text-foreground/80" role="alert">
       <p>{note}</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={() => { setNote(null); setPhase("loading"); load(); }} className="btn">Noch einmal laden</button>
+        <button type="button" onClick={() => { setNote(null); setPhase("loading"); load(); }} className="btn-ghost">Noch einmal laden</button>
         {cfg.google && !referral ? <a href={GOOGLE_BOOKING} className="btn-ghost" onClick={() => track("Schedule", { content_name: "Probetraining" })}>Termin über Google wählen</a>
           : <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>}
       </div>
@@ -242,17 +243,17 @@ export default function ProbetrainingBooking({ fallback, kind = "probetraining",
     <div ref={rootRef} className="mt-6 max-w-2xl border-2 border-primary bg-card p-5 md:p-7" role="status" aria-live="polite">
       <div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center bg-primary"><Check className="h-5 w-5 text-primary-foreground" strokeWidth={3} /></span><p className="font-display text-4xl uppercase leading-[0.9]">Anfrage ist da{first ? `, ${first}` : ""}.</p></div>
       <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.2em] text-foreground/50">Dein Wunschtermin</p>
-      <p className="mt-1 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)} Uhr</p>
-      <p className="mt-2 text-sm leading-relaxed text-foreground/70">Wir schauen, welcher Coach Zeit hat, und bestätigen dir den Termin innerhalb von 24 Stunden per Mail. Passt die Zeit nicht, schlagen wir dir die nächste freie vor.</p>
+      <p className="mt-1 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)}&nbsp;Uhr</p>
+      <p className="mt-2 text-sm leading-relaxed text-foreground/70">Wir schauen, welcher Coach Zeit hat, und bestätigen dir den Termin innerhalb von 24&nbsp;Stunden per Mail. Passt die Zeit nicht, schlagen wir dir die nächste freie vor.</p>
     </div>
   );
 
   if (phase === "booked" && booked) return (
     <div ref={rootRef} className="mt-6 max-w-2xl border-2 border-primary bg-card p-5 md:p-7" role="status" aria-live="polite">
       <div className="flex items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center bg-primary"><Check className="h-5 w-5 text-primary-foreground" strokeWidth={3} /></span><p className="font-display text-4xl uppercase leading-[0.9]">Termin steht{first ? `, ${first}` : ""}.</p></div>
-      <p className="mt-4 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)} Uhr</p>
+      <p className="mt-4 font-mono text-lg text-primary">{longDay(booked.start)}<br />{timeOf(booked.start)} bis {timeOf(booked.end)}&nbsp;Uhr</p>
       <p className="mt-2 text-sm leading-relaxed text-foreground/70">{kind === "personaltraining"
-        ? "45 Minuten mit Boris, Herzogstraße 16 bis 20, 50667 Köln. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit."
+        ? "45\u00a0Minuten mit Boris, Herzogstraße 16 bis 20, 50667\u00a0Köln. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit."
         : `${booked.coach ? `Mit ${booked.coach}, ` : ""}Herzogstraße 16 bis 20, zwei Minuten vom Neumarkt. Die Bestätigung kommt per Mail. Bring Sportkleidung und saubere Sportschuhe mit.`}</p>
       {(booked.google || booked.ics) && (
         <div className="mt-4 grid grid-cols-2 gap-2">

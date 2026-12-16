@@ -180,6 +180,54 @@ test("Express, zweiter Versuch mit anderer Wahl (Zahlung abgebrochen, Cookie-Wah
   }
 });
 
+/* Ohne Preis aus dem Browser (rate-bundle) gibt es keinen Ersatzpreis (Entscheidung 15.12.2026): stripe-express.mts speichert 0, und
+   completeMembership nennt dann keinen Betrag und meldet nichts an Meta, auch mit Zustimmung beim Absenden und beim Abschluss. */
+const ohneBetrag = (html) => !/€|alle vier Wochen/.test(html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " "));
+test("Express ohne Preis aus dem Browser: card.price 0 statt Ersatzpreis, kein Purchase an Meta trotz Zustimmung, kein Betrag in der Mail Neuer Vertrag", async () => {
+  const sub = (t, extra) => ({ action: "subscribe", token: t, offerName: "START 39", months: 1, path: "/start39", ...person, street: "Teststraße", houseNumber: "1", zip: "50667", city: "Köln",
+    dob: "1990-05-05", signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", rateBundleTermId: 4711, startDate: "2027-01-04",
+    sourceUrl: "https://skill-studios.com/start39", fbp: "fb.1.1700000000000.1111", consent: "accepted", ...extra });
+  /* Ungültige Preise zählen wie keiner */
+  for (const [n, price] of [["p1", 0], ["p2", ""], ["p3", "abc"], ["p4", -5], ["p5", null], ["p6", 5000]]) {
+    reset();
+    assert.equal((await express(req("/api/stripe/express", sub(tok(n), { price })))).status, 200, "subscribe " + JSON.stringify(price));
+    assert.equal((await store.getCheckoutLead(tok(n))).card.price, 0, "kein Ersatzpreis bei price=" + JSON.stringify(price));
+  }
+  reset();
+  const t = tok("p0");
+  assert.equal((await express(req("/api/stripe/express", sub(t, {})))).status, 200, "subscribe ohne Feld price");
+  assert.equal((await store.getCheckoutLead(t)).card.price, 0, "ohne Preis 0, nie 39");
+  const j = await (await express(req("/api/stripe/express", { action: "complete", token: t, consent: "accepted" }))).json();
+  assert.equal(j.done, true, "Vertrag trotzdem angelegt (Trockenlauf)");
+  assert.equal(meta.length, 0, "ohne Preis kein Purchase an Meta");
+  const lead = await store.getCheckoutLead(t);
+  assert.notEqual(lead.capi?.sent, true);
+  assert.equal(lead.welcome?.input?.price, 0, "Willkommensmail ohne Betrag");
+  const staff = mails.find(m => /^Neuer Vertrag/.test(m.subject));
+  assert.ok(staff, "Teammail Neuer Vertrag");
+  assert.ok(ohneBetrag(staff.html), "kein Betrag in der Teammail, auch nicht 39 €");
+  /* Mit Preis aus dem Browser wie bisher: der Betrag aus dem rate-bundle */
+  reset();
+  assert.equal((await express(req("/api/stripe/express", sub(tok("p7"), { price: "44,50" })))).status, 200);
+  assert.equal((await store.getCheckoutLead(tok("p7"))).card.price, 44.5);
+});
+
+test("completeMembership mit Vertragsdaten ohne Preis (älterer Datensatz, Webhook): kein Betrag, kein Purchase an Meta, Vertrag ja", async () => {
+  reset();
+  const t = tok("p8");
+  await store.saveCheckoutLead({ token: t, campaign: "START 39", path: "/start39", ...person, createdAt: new Date().toISOString(), done: false,
+    card: { rateBundleTermId: 4711, startDate: "2027-01-04", dob: "1990-05-05", street: "Teststraße", houseNumber: "1", zip: "50667", city: "Köln",
+      signatureSvgBase64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=", offerName: "START 39", savedAt: new Date().toISOString(), consent: "accepted" } });
+  const r = await completeMembership(await store.getCheckoutLead(t), { sessionId: "cs_attrappe_p8" }, { consent: "accepted", userAgent: "node-test" });
+  assert.equal(r.ok, true);
+  assert.equal(meta.length, 0, "ohne Preis keine Meldung, auch mit beiden Zustimmungen");
+  const lead = await store.getCheckoutLead(t);
+  assert.equal(lead.done, true); assert.notEqual(lead.capi?.sent, true);
+  assert.equal(lead.welcome?.input?.price, 0);
+  const staff = mails.find(m => /^Neuer Vertrag/.test(m.subject));
+  assert.ok(staff && ohneBetrag(staff.html), "Teammail ohne Betrag");
+});
+
 /* Kartenweg: Schritt 1 und Vertragsdaten über /api/checkout-lead, danach legt der Stripe-Webhook den Vertrag an (completeMembership) */
 async function kartenKauf(t, card, top = {}) {
   let r = await checkoutLead(req("/api/checkout-lead", { token: t, path: "/mitgliedschaft/skill", offer: "SKILL", value: 75, months: 12, utm: "Instagram", ...person }));

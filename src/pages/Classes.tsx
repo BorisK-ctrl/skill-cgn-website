@@ -7,6 +7,7 @@ import { usePageMeta } from "@/lib/meta";
 import { COURSE_SHORT_DESCRIPTIONS } from "@/lib/courseDescriptions";
 /* Formate liegen seit 8.12.2026 in src/lib/classFormats.ts, gemeinsam mit /hyrox. Inhalt unverändert. */
 import { CLASS_FORMATS as formats } from "@/lib/classFormats";
+import { reducedMotion } from "@/lib/motion";
 
 const WIDGET_URL = "https://widgets.mywellness.com/facility/gymzzkoeln";
 
@@ -45,7 +46,8 @@ export default function Classes() {
       {/* ── CINEMATIC HERO ── */}
       <section className="relative overflow-hidden min-h-[85vh] md:min-h-[90vh] flex flex-col justify-end">
         <div className="absolute inset-0 z-0">
-          <video className="w-full h-full object-cover object-center" autoPlay muted loop playsInline preload="auto">
+          {/* Bei reduzierter Bewegung (DESIGN.md) bleibt das Video auf dem ersten Bild stehen */}
+          <video ref={v => { if (v && reducedMotion()) { v.removeAttribute("autoplay"); v.pause(); } }} className="w-full h-full object-cover object-center" autoPlay muted loop playsInline preload="auto">
             <source src="/img/manus/0626-v4_605a539c.mp4" type="video/mp4" />
             <source src="/img/manus/0626-v4_51a810bf.mov" type="video/quicktime" />
           </video>
@@ -67,7 +69,7 @@ export default function Classes() {
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 md:gap-3">
               {formats.map(f => (
-                <a key={f.id} href={`#format-${f.anchor}`} className="relative bg-black/60 backdrop-blur-md border border-white/10 p-4 md:p-5 hover:border-primary hover:bg-black/70 transition-all duration-300 group cursor-pointer no-underline">
+                <a key={f.id} href={`#format-${f.anchor}`} className="relative bg-black border border-white/10 p-4 md:p-5 hover:border-primary transition-colors duration-300 group cursor-pointer no-underline">
                   <div className="flex items-center justify-between mb-3">
                     <div className="w-9 h-9 bg-primary/15 flex items-center justify-center group-hover:bg-primary/25 transition-colors"><f.icon className="w-4 h-4 text-primary" /></div>
                     <span className="text-[9px] font-black uppercase tracking-[0.3em] text-white/30 group-hover:text-primary/60 transition-colors">{f.id}</span>
@@ -134,9 +136,11 @@ export default function Classes() {
             <div className={badge}>Alle Formate</div>
             <h2 className="text-4xl md:text-5xl font-black uppercase tracking-tight leading-none">Know what<br />you're <span className="text-primary">signing up for.</span></h2>
           </div>
+          {/* Zeilen reichen mit -mx so weit wie der Seitenrand des Containers: 1rem, erst ab 1400 px 2rem (tailwind.config.js). Mit md:-mx-8
+              ragten sie zwischen 768 und 1399 px 16 px über das Fenster, die Seite ließ sich seitlich schieben. */}
           <div className="space-y-0">
             {formats.map(f => (
-              <div key={f.id} id={`format-${f.anchor}`} className="border-b border-foreground/10 py-10 md:py-12 group hover:bg-card/50 transition-colors px-4 md:px-8 -mx-4 md:-mx-8 scroll-mt-24">
+              <div key={f.id} id={`format-${f.anchor}`} className="border-b border-foreground/10 py-10 md:py-12 group hover:bg-card/50 transition-colors px-4 -mx-4 min-[1400px]:px-8 min-[1400px]:-mx-8 scroll-mt-24">
                 {f.anchor === "hyrox" && (
                   <div id="hyrox" className="scroll-mt-24 mb-8 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
                     <div><p className="font-mono text-[11px] uppercase tracking-[0.16em] text-primary">HYROX Official Gym Köln</p><p className="mt-1 text-sm text-foreground/70">Race Day Prep mit Coach: acht Stationen, Running, offizielle Schlitten. Erst testen, dann entscheiden.</p></div>
@@ -195,7 +199,7 @@ export default function Classes() {
           </div>
           <div className="flex flex-wrap items-center gap-4 mb-5 p-4 bg-card border border-foreground/10">
             <div className="flex items-center gap-2 text-xs text-foreground/50 font-bold uppercase tracking-wide"><CalendarDays className="w-4 h-4 text-primary" /> Immer aktuell — direkt aus unserem System</div>
-            <div className="ml-auto flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" /><span className="text-xs font-black uppercase tracking-widest text-green-500">Live</span></div>
+            <div className="ml-auto flex items-center gap-1.5"><span className="w-2 h-2 bg-white animate-pulse" /><span className="text-xs font-black uppercase tracking-widest text-white">Live</span></div>
           </div>
           <ClassesWidget />
           <p className="text-center text-xs text-foreground/30 mt-4">Probleme beim Laden? <a href={WIDGET_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-bold">Kursplan direkt öffnen →</a></p>

@@ -2,6 +2,7 @@
  * Edge Function: Weiterleitungen nach Datum, unabhängig vom Zeitpunkt des Deploys (Auftrag Tarife 2027, D11).
  * Ab 1.12.2026 00:00 Berliner Zeit per 302 auf /mitgliedschaft: /blackweek, /onlygym29, /blackmonth, /blackmonth.html, /memberships,
  * /pricing, /checkout, dazu /start39 nach dem Ende von START 39 und /back39 nach dem Ende von BACK 39 (src/lib/campaigns.ts).
+ * Unabhängig vom Datum: /cyberweek und /mitgliedschaft/performance (PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft).
  * Die Entscheidung steht in src/lib/redirects.ts (rein, mit Test: npm run test:redirects), dieselbe nutzt der Browser.
  * Vorher und bei jedem anderen Pfad: context.next(), also alles wie bisher (Regeln in netlify.toml, vorgerenderte Seiten).
  * Wirft nie: jeder Fehler führt zu context.next(). onError "bypass" fängt ab, was trotzdem schiefgeht.
@@ -53,6 +54,7 @@ export const config = {
     "/start39", "/start39/", "/start39.html",
     "/back39", "/back39/", "/back39.html",
     "/cyberweek", "/cyberweek/", "/cyberweek.html",
+    "/mitgliedschaft/performance", "/mitgliedschaft/performance/", "/mitgliedschaft/performance.html",
   ],
   onError: "bypass",
 };

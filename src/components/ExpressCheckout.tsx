@@ -56,7 +56,9 @@ function missingKeys(p: Person): PKey[] {
 
 export default function ExpressCheckout({ term, offerName, path, priceLine, months }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/checkout"; priceLine: string; months?: 1 | 12 }) {
   const navigate = useNavigate();
-  const price = term?.price ?? 39;
+  /* Preis nur aus dem Term (rate-bundle). Ohne Term lädt der Block nicht und bleibt unsichtbar (Effekt und validate unten), einen
+     Ersatzpreis gibt es nicht (Entscheidung 15.12.2026). An den Server geht ohnehin der Preis des Terms (t.price). */
+  const price = term?.price ?? 0;
   const [status, setStatus] = useState<Status>("loading");
   const [errMsg, setErrMsg] = useState("");
   const [birthDate, setBirthDate] = useState("1990-01-01");
@@ -185,7 +187,7 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
   return (
     /* Bis Stripe "ready" meldet, liegt der Block unsichtbar außerhalb des Bildschirms, aber mit echter Breite: in einem Container mit Höhe 0 rendert das Element nicht fertig und meldet nie, welche Wallets verfügbar sind. */
     <div className={visible ? "mb-3" : "pointer-events-none absolute -left-[9999px] top-0 w-[640px] max-w-[92vw] opacity-0"} aria-hidden={!visible}>
-      <div className="border-2 border-[#FBFF00] bg-[#1a2224] p-5 md:p-7">
+      <div className="border-2 border-[#FBFF00] bg-[#2A3133] p-5 md:p-7">
         <p className="campaign-mono flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]"><Zap className="h-3.5 w-3.5" /> Express-Abschluss</p>
         <h2 className="campaign-display mt-2 text-3xl uppercase leading-none md:text-4xl">In einer Minute Mitglied.</h2>
         <p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p>
@@ -239,20 +241,20 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           {errMsg && (
             <div className="border-2 border-[#FBFF00] bg-[#FBFF00]/5 px-4 py-4">
               <div className="flex items-start gap-3"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /><div><p className="text-sm font-bold text-white">Das hat nicht geklappt.</p><p className="mt-1 text-xs leading-relaxed text-white/70">{errMsg} Du kannst es noch einmal versuchen oder unten das Formular nutzen.</p></div></div>
-              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Express-Abschluss ${offerName} hat nicht geklappt: ${errMsg}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>
+              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Express-Abschluss ${offerName} hat nicht geklappt: ${errMsg}`)}`} target="_blank" rel="noopener noreferrer" className="btn-primary mt-3 min-h-11 gap-2 px-5 py-2.5 text-xs tracking-[0.14em]">Boris per WhatsApp schreiben</a>
             </div>
           )}
           {/* §312j BGB: Der Wallet-Knopf ist nicht beschriftbar, deshalb steht die Zahlungspflicht direkt darüber. Startdatum wie in Magicline eingestellt
               (contractStart: am Abschlusstag oder der nächste Montag), dasselbe Datum geht als Vertragsbeginn an Magicline. */}
           <div>
-            <p className="mb-2 text-center text-xs leading-relaxed text-white/70">Erste Zahlung von {price} € sofort, deine Mitgliedschaft beginnt {startsAtConclusion(term) ? "heute" : "am Montag"}, {startLabel}.</p>
-            <p className="mb-2 text-center text-sm font-bold uppercase tracking-[0.1em] text-white">Zahlungspflichtig abschließen, {price} € alle vier Wochen</p>
+            <p className="mb-2 text-center text-xs leading-relaxed text-white/70">Erste Zahlung von {price}&nbsp;€ sofort, deine Mitgliedschaft beginnt {startsAtConclusion(term) ? "heute" : "am Montag"}, {startLabel}.</p>
+            <p className="mb-2 text-center text-sm font-bold uppercase tracking-[0.1em] text-white">Zahlungspflichtig abschließen, {price}&nbsp;€ alle vier Wochen</p>
             <div className="relative">
               <div ref={mountRef} className={status === "pending" ? "pointer-events-none opacity-40" : ""} />
               {status === "pending" && <p className="campaign-mono absolute inset-x-0 top-full mt-2 flex items-center justify-center gap-2 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Vertrag wird angelegt …</p>}
             </div>
           </div>
-          <p className={`text-center text-[11px] text-white/45 ${status === "pending" ? "pt-5" : ""}`}>Danach {price} € alle vier Wochen, monatlich kündbar.</p>
+          <p className={`text-center text-[11px] text-white/45 ${status === "pending" ? "pt-5" : ""}`}>Danach {price}&nbsp;€ alle vier Wochen, monatlich kündbar.</p>
         </div>
       </div>
       <p className="campaign-mono mt-4 mb-1 text-center text-[10px] uppercase tracking-[0.18em] text-white/40">Oder mit dem Formular: SEPA-Lastschrift oder Karte</p>

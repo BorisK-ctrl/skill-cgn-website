@@ -11,6 +11,8 @@ const loaders = {
   Scan: () => import("@/pages/Scan"), ScanDanke: () => import("@/pages/ScanDanke"), PersonalTraining: () => import("@/pages/PersonalTraining"), PersonalTrainingBuchen: () => import("@/pages/PersonalTrainingBuchen"), BlackMonth: () => import("@/pages/BlackMonth"), BlackMonthDanke: () => import("@/pages/BlackMonthDanke"), BlackWeek: () => import("@/pages/BlackWeek"), BlackWeekDanke: () => import("@/pages/BlackWeekDanke"), CyberWeekDanke: () => import("@/pages/CyberWeekDanke"), Onboarding: () => import("@/pages/Onboarding"), Startmonat: () => import("@/pages/Startmonat"), Weihnachten: () => import("@/pages/Weihnachten"), WeihnachtenDanke: () => import("@/pages/WeihnachtenDanke"), Gutschein: () => import("@/pages/Gutschein"), Einloesen: () => import("@/pages/Einloesen"),
   /* Tarifleiter ab 1.12.2026 (src/config/offers.ts): Übersicht, Formular je Tarif, Dankeseite */
   Mitgliedschaft: () => import("@/pages/Mitgliedschaft"), MitgliedschaftTarif: () => import("@/pages/MitgliedschaftTarif"), MitgliedschaftDanke: () => import("@/pages/MitgliedschaftDanke"),
+  /* GYM 29 (Auftrag vom 15.12.2026, Teil B): Landingpage der Anzeigen und Dankeseite, nicht verlinkt */
+  Gym29: () => import("@/pages/Gym29"), Gym29Danke: () => import("@/pages/Gym29Danke"),
 };
 export type PageName = keyof typeof loaders;
 const loaded: Partial<Record<PageName, ComponentType>> = {};

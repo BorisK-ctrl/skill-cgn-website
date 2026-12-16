@@ -26,8 +26,10 @@ function ScrollManager() {
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
   }, []);
   useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
+  /* Sofort nach oben, nie weich: scrollTo(0, 0) erbte html { scroll-behavior: smooth } und glitt rund eine Sekunde von der alten Stelle
+     nach oben, der Auftritt im Hero lief dabei ungesehen ab und die Einblendungen der Abschnitte zogen vorbei. */
   useEffect(() => {
-    if (!hash) { window.scrollTo(0, 0); return; }
+    if (!hash) { window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior }); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
     let tries = 0; let t = 0;
     const jump = () => { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView({ behavior: "instant" as ScrollBehavior }); return; } if (++tries < 40) t = window.setTimeout(jump, 50); };
@@ -38,7 +40,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
+  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Gym29 = page("Gym29"), Gym29Danke = page("Gym29Danke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
   return (
     <>
       <ScrollManager />
@@ -58,7 +60,12 @@ export default function App() {
           <Route path="/memberships" element={<DateRedirect><Memberships /></DateRedirect>} />
           <Route path="/mitgliedschaft" element={<Mitgliedschaft />} />
           <Route path="/mitgliedschaft/danke" element={<MitgliedschaftDanke />} />
+          {/* PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft: immer auf /mitgliedschaft (GONE in src/lib/redirects.ts) */}
+          <Route path="/mitgliedschaft/performance" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
+          {/* GYM 29: Ziel der Anzeigen, von keiner Seite verlinkt, noindex (src/pages/Gym29.tsx) */}
+          <Route path="/gym29" element={<Gym29 />} />
+          <Route path="/gym29/danke" element={<Gym29Danke />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />
           <Route path="/shop" element={<Shop />} />

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 register("data:text/javascript," + encodeURIComponent(`
 export async function resolve(spec, ctx, next) {
   if (spec === "@netlify/blobs") return { url: "data:text/javascript,export function getStore(){throw new Error('kein Blobs-Kontext')}", shortCircuit: true };
@@ -118,4 +119,43 @@ test("Mit Versand an den Beschenkten: Versandtag bis zum Einlösen, danach ohne"
   d = await (await get(`/api/gift/voucher?code=${c3}`)).json();
   assert.deepEqual([d.status, d.recipientName, d.fromName, d.dedication, d.delivery, d.sendDate], ["redeemed", "", "", "", "recipient", null]);
   assert.ok(!JSON.stringify(d).includes(tomorrow) && !JSON.stringify(d).includes("kim@"), "kein Versandtag und keine Adresse");
+});
+
+/* Wortlaut (Boris 15.12.2026, "Gespräch mit Coach passt nicht"). Der Starttermin des Gutscheins heißt Check-up zum Start mit 3D Körperscan
+   und Trainingsplan, ohne "neuer", es ist der erste Plan. Gilt für GIFT_TIERS (Seite, Einlöseseite, Mails) und den Teaser im Shop. */
+const CHECKUP = "Check-up zum Start mit 3D Körperscan und Trainingsplan";
+const { GIFT_TIERS } = await import("../src/lib/weihnachten.ts");
+test("Wortlaut: kein Text in GIFT_TIERS nennt ein Gespräch, nur Punkt, Komma und Fragezeichen", () => {
+  for (const t of Object.values(GIFT_TIERS)) for (const [k, v] of Object.entries(t)) for (const s of [v].flat().map(String)) {
+    assert.doesNotMatch(s, /Gespräch/i, `${t.id}.${k}`);
+    assert.doesNotMatch(s, /[:;!–—]|\s-\s/, `${t.id}.${k}`);
+  }
+});
+test("Wortlaut: Gutschein 39 nennt genau den Check-up zum Start, 75 dazu den zweiten Scan", () => {
+  assert.deepEqual(GIFT_TIERS["39"].items, ["3 Kurse deiner Wahl, Coach in jeder Class", CHECKUP, "Getränke, Handtuch und Dusche"]);
+  assert.deepEqual(GIFT_TIERS["75"].items, ["4 Wochen Gym komplett", "4 Kurse, Coach in jeder Class", `${CHECKUP}, zweiter Scan am Ende`, "Getränke, Handtuch und Dusche"]);
+});
+test("Wortlaut: staffTodo beider Gutscheine nennt dem Team den Trainingsplan, ohne Punkt am Ende (den setzt die Mail)", () => {
+  for (const t of Object.values(GIFT_TIERS)) {
+    assert.match(t.staffTodo, /Trainingsplan/, t.id);
+    assert.doesNotMatch(t.staffTodo, /[.,]\s*$/, t.id);
+  }
+});
+test("Wortlaut: Teaser in src/pages/Shop.tsx ohne Coach-Gespräch, nennt genau den Check-up zum Start", () => {
+  const shop = readFileSync(new URL("../src/pages/Shop.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(shop, /Coach-Gespräch/, "Shop.tsx nennt Coach-Gespräch");
+  assert.ok(shop.includes(`3 Kurse mit Coach, dazu ${CHECKUP}. Mit Namen und deiner Widmung.`), "Teaser");
+});
+test("Wortlaut: Mail ans Team beim Einlösen nennt den Trainingsplan, Satzzeichen stimmen (beide Gutscheine)", async () => {
+  const { sendGiftRedeemed } = await import(F + "lib/gift.ts");
+  for (const tier of ["39", "75"]) {
+    mails.length = 0;
+    await sendGiftRedeemed({ code: "SKILL-PLAN-TEST", tier, amount: Number(tier), recipientName: "Lena", dedication: "", fromName: "Tom", delivery: "self", status: "redeemed",
+      createdAt: new Date().toISOString(), redeemer: { firstName: "Lena", lastName: "Test", email: "lena@example.com", phone: "0151 11111111" } });
+    const staff = mails.find(m => m.subject.startsWith("Gutschein eingelöst"));
+    const todo = staff.html.match(/<p><strong>Zu tun:<\/strong> (.*?)<\/p>/)?.[1] ?? "";
+    assert.match(todo, /\. Beim Check-up zum Start den Trainingsplan erstellen\. Scan-Termin bestätigen, falls er nicht selbst bucht/, tier);
+    assert.doesNotMatch(todo, /\.\s*\.|,\s*\./, tier);
+    for (const m of mails) assert.doesNotMatch(m.html, /Gespräch/, `${tier} ${m.subject}`);
+  }
 });

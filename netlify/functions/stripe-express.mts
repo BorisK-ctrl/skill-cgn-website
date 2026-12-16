@@ -5,13 +5,16 @@
      consent: Cookie-Wahl des Browsers jetzt. Meta bekommt den Kauf nur, wenn sie wie beim Absenden "accepted" ist (lib/membership.ts).
    Idempotent: ein zweites "complete" liefert den vorhandenen Vertrag. Unterschrift wird nach der Vertragsanlage gelöscht.
    Gesperrte Schlüssel (lib/store.ts lockedKey: alter Erinnerungslink, Express-Abschluss älterer Version) bekommen 404 wie ein unbekannter.
-   Neue Abschlüsse tragen expressV 2. Express ist derzeit nicht im Angebot (src/lib/stripe.ts, nur START 39 und BACK 39, beide beendet). */
+   Neue Abschlüsse tragen expressV 2. Express ist derzeit nicht im Angebot (src/lib/stripe.ts, nur START 39 und BACK 39, beide beendet).
+   Preis nur, wie ihn der Browser aus dem rate-bundle schickt (cleanPrice in lib/tarife.ts), sonst 0 = unbekannt: kein Ersatzpreis, dann
+   nennen die Mails keinen Betrag und Meta bekommt keinen Kauf (lib/membership.ts, Entscheidung 15.12.2026). */
 import type { Config } from "@netlify/functions";
 import { json, normEmail, validEmail } from "./lib/util";
 import { getCheckoutLead, saveCheckoutLead, lockedKey, type CheckoutLead } from "./lib/store";
 import { createLeadServer } from "./lib/connect";
 import { stripe, stripeConfigured, priceFor } from "./lib/stripe";
 import { completeMembership } from "./lib/membership";
+import { cleanPrice } from "./lib/tarife";
 
 const TOKEN = /^[a-z0-9]{16,48}$/;
 const str = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -60,7 +63,7 @@ async function subscribe(b: any, token: string, req: Request) {
       console.log(`stripe-express lead ${token}: Magicline ${lead.status} ${lead.customerNumber || "-"}`);
     } catch (e) { console.log("stripe-express lead error", String(e)); }
   }
-  l.card = { rateBundleTermId: termId, startDate, dob, street, houseNumber, zip, city, signatureSvgBase64: sig, price: Number(b.price) || 39, offerName, sourceUrl: str(b.sourceUrl, 300), fbp: b.fbp ? str(b.fbp, 100) : undefined, fbc: b.fbc ? str(b.fbc, 200) : undefined, savedAt: new Date().toISOString(),
+  l.card = { rateBundleTermId: termId, startDate, dob, street, houseNumber, zip, city, signatureSvgBase64: sig, price: cleanPrice(b.price) ?? 0, offerName, sourceUrl: str(b.sourceUrl, 300), fbp: b.fbp ? str(b.fbp, 100) : undefined, fbc: b.fbc ? str(b.fbc, 200) : undefined, savedAt: new Date().toISOString(),
     consent: b.consent === "accepted" ? "accepted" : "denied" };
   /* Bestehendes, noch unbezahltes Abo weiterverwenden (zweiter Versuch), sonst Kunde + Abo anlegen */
   let subId = l.stripe?.subscriptionId || "", customerId = l.stripe?.customerId || "", clientSecret = "";

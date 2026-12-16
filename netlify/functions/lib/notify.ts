@@ -67,7 +67,7 @@ export async function sendCancelMail(b: Booking) {
 
 /* Abbrecher-Mail nach Schritt 1 ohne Vertrag. Absender info@, Link stellt die Sitzung per Token in Schritt 2 wieder her. */
 import type { CheckoutLead } from "./store";
-import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, TARIFF_TEXT } from "./tarife";
+import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, isLegacy, TARIFF_TEXT } from "./tarife";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
 const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offer);
@@ -79,16 +79,21 @@ interface ReminderContent { subject: string; preheader: string; kicker: string; 
 export type ReminderLead = Pick<CheckoutLead, "campaign" | "firstName"> & Partial<Pick<CheckoutLead, "path" | "page" | "price" | "months">>;
 export function reminderContent(l: ReminderLead): ReminderContent {
   const { campaign, firstName } = l;
-  /* Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
-     (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist. */
+  /* Tarife GYM und SKILL (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
+     (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist.
+     Altfälle PERFORMANCE bekommen keine Erinnerung (checkout-reminder.mts reminderEnded), der Inhalt hier bliebe sonst ihr eigener.
+     GYM 29 (Auftrag vom 15.12.2026, B-D7) wie die Tarife: Name GYM 29, Inhalt wie GYM, Preis aus Schritt 1, Link zurück auf /gym29. */
   const tariff = tariffOfLead(l);
   if (tariff) {
-    const price = cleanPrice(l.price), term = termText(l.months);
+    /* Laufzeit, die der Tarif nicht mehr anbietet (GYM mit 12 Monaten aus einem Schritt 1 von vor dem 15.12.2026): das Formular öffnet
+       monatlich (tariffFormPath), also hier monatlich und ohne den Preis aus Schritt 1, der zur alten Laufzeit gehört */
+    const sold = isLegacy(tariff) || l.months !== 12 || tariff.terms.includes("m12");
+    const months = sold ? l.months : 1, price = sold ? cleanPrice(l.price) : undefined, term = termText(months);
     return {
       subject: `${firstName}, deine Mitgliedschaft ${tariff.name} ist noch offen`,
       preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
       kicker: tariff.claim, product: tariff.name, price: price ? euro(price) : "", per: price ? TARIFF_TEXT.perMonth : "",
-      points: [...tariff.items, ...(term ? [`${l.months === 12 ? `${term} Laufzeit` : term}.`] : [])],
+      points: [...tariff.items, ...(term ? [`${months === 12 ? `${term} Laufzeit` : term}.`] : [])],
     };
   }
   if (isGymOnly(campaign)) return {
@@ -109,7 +114,8 @@ export function reminderContent(l: ReminderLead): ReminderContent {
 export const reminderPriceLine = (l: ReminderLead) => { const c = reminderContent({ ...l, firstName: "" }); return c.price ? `${c.product} für ${c.price} ${c.per}` : c.product; };
 export function reminderHtml(l: ReminderLead & Pick<CheckoutLead, "path" | "token"> & { abandonedStep?: number }) {
   const c = reminderContent(l);
-  /* Tarife zurück aufs Formular des Tarifs (bei 12 Monaten mit ?laufzeit=12), dort lädt ?resume= die Daten aus Schritt 1 (src/lib/useResume.ts) */
+  /* Tarife zurück aufs Formular des Tarifs (bei 12 Monaten mit ?laufzeit=12), GYM 29 auf /gym29, dort lädt ?resume= die Daten aus Schritt 1
+     (src/lib/useResume.ts) */
   const tariff = tariffOfLead(l), target = tariff ? tariffFormPath(tariff, l.months) : l.path;
   const link = `${SITE}${target}${target.includes("?") ? "&" : "?"}resume=${encodeURIComponent(l.token)}`;
   const check = (t: string) => `<tr><td width="26" valign="top" style="padding:5px 0;font-family:${F_TEXT};font-weight:700;color:#FBFF00">✓</td><td style="padding:5px 0;font-family:${F_TEXT};font-size:15px;color:#fff">${t}</td></tr>`;
@@ -173,15 +179,16 @@ export async function sendSalesReport(subject: string, html: string, text: strin
 
 /* ---------- Mitgliedschaft: "Neuer Vertrag" ans Team (Willkommensmail: lib/welcome.ts) ---------- */
 /* source: Quelle aus dem Browser (lib/events.ts landingSource), consent: Cookie-Wahl beim Abschluss, reminded: Erinnerungsmail war vorher raus.
-   price: Monatsbeitrag aus dem rate-bundle. Bei den Tarifen fehlt er nur, wenn der Browser keinen geschickt hat, dann steht kein Betrag da. */
+   price: Monatsbeitrag aus dem rate-bundle. Fehlt er, weil der Browser keinen geschickt hat, steht kein Betrag da (kein Ersatzpreis). */
 export interface ContractMail { firstName: string; lastName: string; email: string; phone: string; customerNumber?: string; contractId: string; offerName: string; price?: number; startDate?: string; payment: "sepa" | "card" | "express"; months?: number; token?: string; source?: string; consent?: string; reminded?: boolean }
-/** Zeilen zum Angebot. Tarife GYM, SKILL, PERFORMANCE (D15): Name gegen die bekannten Tarife geprüft, Tarif und Laufzeit aus
- *  src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile. */
+/** Zeilen zum Angebot. Tarife GYM und SKILL (D15) und GYM 29 (B-D7), dazu Altfälle wie PERFORMANCE mit ihrem echten Namen: Name gegen die bekannten Tarife
+ *  geprüft, Tarif und Laufzeit aus src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile, der Betrag nur,
+ *  wenn der Browser einen geschickt hat (kein Ersatzpreis). */
 function offerRows(c: ContractMail): string {
   const row = (k: string, v: string) => `<tr><td style="padding:4px 12px 4px 0;color:#888">${k}</td><td>${v}</td></tr>`;
   const tariff = knownTariff(c.offerName);
-  if (!tariff) return row("Angebot", `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}, ${c.price} € alle vier Wochen`);
   const price = cleanPrice(c.price);
+  if (!tariff) return row("Angebot", `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}${price ? `, ${euro(price)} alle vier Wochen` : ""}`);
   return row("Tarif", `<strong>${tariff.name}</strong>`) + "\n" + row("Laufzeit", termText(c.months) || "nicht übermittelt, bitte in Magicline prüfen") + "\n"
     + row("Preis", price ? `${euro(price)} ${TARIFF_TEXT.perMonth}` : "nicht übermittelt, bitte in Magicline prüfen");
 }

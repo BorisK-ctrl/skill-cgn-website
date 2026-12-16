@@ -1,6 +1,7 @@
-/* Test der Server-Seite der Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D15) in Node, ohne Netz und ohne echte Mails:
+/* Test der Server-Seite der Tarife GYM und SKILL (Auftrag Tarife 2027, D15, Umstellung 15.12.2026) in Node, ohne Netz und ohne echte Mails:
    Checkout-Datensatz und Mail "Neuer Vertrag" (netlify/functions/checkout-lead.mts), Willkommensmail (lib/welcome.ts), Erinnerung
-   (lib/notify.ts, checkout-reminder.mts) und Tagesbericht mit Zählung seit Start (lib/sales-report.ts).
+   (lib/notify.ts, checkout-reminder.mts) und Tagesbericht mit Zählung seit Start (lib/sales-report.ts). PERFORMANCE wird nicht mehr verkauft,
+   der Server kennt den Namen nur noch als Altfall (LEGACY_TARIFFS in src/config/offers.ts).
    fetch ist gesperrt: Mails an Resend werden nur mitgeschrieben, jede andere Adresse (Magicline, Meta) wirft. Speicher: der In-Memory-Ersatz
    aus lib/store.ts (ohne Netlify Blobs). Erfundene Testpersonen. Aufruf: npm run test:server */
 import { test } from "node:test";
@@ -44,7 +45,7 @@ test("Tarif nur über die Seite, Name und Laufzeit aus src/config/offers.ts, Pre
   assert.equal(tarife.tariffOfPath("/mitgliedschaft/elite"), null);
   assert.equal(tarife.tariffOfPath("/checkout"), null);
   assert.equal(tarife.tariffOfLead({ path: "/start39", page: "/checkout" }), null, "alte Angebote sind keine Tarife");
-  assert.equal(tarife.tariffOfLead({ path: "/mitgliedschaft/gym", page: "/mitgliedschaft/performance" })?.name, "PERFORMANCE", "Seite beim Abschluss zählt");
+  assert.equal(tarife.tariffOfLead({ path: "/mitgliedschaft/skill", page: "/mitgliedschaft/gym" })?.name, "GYM", "Seite beim Abschluss zählt");
   assert.equal(tarife.knownTariff(" skill ")?.name, "SKILL");
   assert.equal(tarife.knownTariff("SKILL Mitgliedschaft"), null);
   assert.equal(tarife.cleanPrice(75), 75);
@@ -54,7 +55,25 @@ test("Tarif nur über die Seite, Name und Laufzeit aus src/config/offers.ts, Pre
   assert.equal(tarife.termText(12), "12 Monate");
   assert.equal(tarife.termText(undefined), "");
   assert.equal(tarife.tariffFormPath(tarife.tariffOfPath("/mitgliedschaft/skill"), 12), "/mitgliedschaft/skill?laufzeit=12");
-  assert.deepEqual(tarife.TARIFFS.filter(tarife.hasCourses).map(t => t.key), ["skill", "performance"]);
+  assert.equal(tarife.tariffFormPath(tarife.tariffOfPath("/mitgliedschaft/gym"), 12), "/mitgliedschaft/gym", "GYM nur monatlich, nie ?laufzeit=12");
+  assert.deepEqual(tarife.TARIFFS.map(t => t.key), ["gym", "skill"]);
+  assert.deepEqual(tarife.TARIFFS.filter(tarife.hasCourses).map(t => t.key), ["skill"]);
+});
+
+test("Altfall PERFORMANCE (seit 15.12.2026 nicht mehr im Verkauf): Name aus LEGACY_TARIFFS, kein Formular, nicht unter den Tarifen", () => {
+  const perf = tarife.tariffOfPath("/mitgliedschaft/performance");
+  assert.equal(perf?.name, "PERFORMANCE"); assert.equal(tarife.isLegacy(perf), true);
+  assert.equal(tarife.tariffOfPath("/Mitgliedschaft/PERFORMANCE/")?.name, "PERFORMANCE");
+  assert.equal(tarife.tariffOfLead({ path: "/mitgliedschaft/gym", page: "/mitgliedschaft/performance" })?.name, "PERFORMANCE", "Seite beim Abschluss zählt, auch beim Altfall");
+  assert.equal(tarife.knownTariff(" performance ")?.name, "PERFORMANCE", "Namensauflösung auf dem Server kennt den Altfall");
+  assert.equal(tarife.isLegacy(tarife.knownTariff("PERFORMANCE")), true);
+  for (const n of ["GYM", "SKILL"]) assert.equal(tarife.isLegacy(tarife.knownTariff(n)), false, n);
+  assert.equal(tarife.isLegacy(null), false);
+  assert.equal(tarife.TARIFFS.some(t => t.name === "PERFORMANCE" || t.key === "performance"), false, "nicht unter den verkauften Tarifen");
+  assert.deepEqual(tarife.LEGACY_TARIFFS.map(t => [t.key, t.name, t.bundleId]), [["performance", "PERFORMANCE", 1215946600]]);
+  assert.equal(tarife.tariffFormPath(perf, 1), "/mitgliedschaft", "kein Formular mehr, die Übersicht");
+  assert.equal(tarife.tariffFormPath(perf, 12), "/mitgliedschaft");
+  assert.equal(tarife.hasCourses(perf), true);
 });
 
 test("Schritt 1 und Abschluss: Kampagne und Angebot aus der Konfiguration, Preis aus dem rate-bundle, Mail Neuer Vertrag", async () => {
@@ -94,48 +113,105 @@ test("Abschluss ohne Preis: kein Ersatzpreis, Laufzeit monatlich, Meta ohne Prei
   assert.equal(l.capi.sent, false);
 });
 
-test("Alte Aktion START 39 unverändert: Ersatzpreis 39 € wie bisher", async () => {
+test("Altfall PERFORMANCE im Checkout: offener Tab von vor der Umstellung, echter Name in Datensatz und Mail Neuer Vertrag", async () => {
+  mails.length = 0;
+  await post({ token: tok(7), path: "/mitgliedschaft/performance", offer: "PERFORMANCE", value: 150, months: 1, ...person });
+  let l = await store.getCheckoutLead(tok(7));
+  assert.equal(l.campaign, "PERFORMANCE"); assert.equal(l.offer, "PERFORMANCE"); assert.equal(l.page, "/mitgliedschaft/performance");
+  assert.equal(l.price, 150);
+  await post({ token: tok(7), done: true, contractId: "T-1007", value: 150, path: "/mitgliedschaft/performance", offer: "PERFORMANCE", months: 1, consent: "denied" });
+  l = await store.getCheckoutLead(tok(7));
+  assert.equal(l.done, true); assert.equal(l.campaign, "PERFORMANCE");
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].subject, "Neuer Vertrag: Mara Beispiel — PERFORMANCE");
+  const body = text(mails[0].html);
+  assert.match(body, /Tarif PERFORMANCE/); assert.match(body, /Laufzeit Monatlich kündbar/); assert.match(body, /Preis 150 € im Monat/);
+  assert.doesNotMatch(body, /START 39|alle vier Wochen/);
+});
+
+test("Alte Aktion START 39: kein Ersatzpreis mehr (D14), der Betrag nur, wenn das Formular ihn schickt", async () => {
   mails.length = 0;
   await post({ token: tok(3), path: "/start39", offer: "START 39", ...person });
   await post({ token: tok(3), done: true, contractId: "T-1003", path: "/start39", offer: "START 39" });
+  const body = text(mails[0].html);
+  assert.match(body, /Angebot START 39/);
+  assert.doesNotMatch(body, /€|alle vier Wochen/, "ohne Preis kein Betrag, auch nicht 39 €");
+  mails.length = 0;
+  await post({ token: tok(8), path: "/start39", offer: "START 39", value: 39, ...person });
+  await post({ token: tok(8), done: true, contractId: "T-1008", value: 39, path: "/start39", offer: "START 39" });
   assert.match(text(mails[0].html), /Angebot START 39 ?, 39 € alle vier Wochen/);
 });
 
-test("Willkommensmail: GYM ohne Kurse, SKILL mit Kursbuchung, Scan-Termin ohne Trainingsplan, Preis im Monat", () => {
+test("Willkommensmail: GYM ohne Kurse, SKILL mit Kursbuchung und Check-up, Scan-Termin mit Trainingsplan, Preis im Monat", () => {
   const base = { firstName: "Mara", email: "mara.beispiel@example.org", contractId: "T-1", startDate: "2026-12-03" };
   const gym = welcome.welcomeMail({ ...base, offerName: "GYM", price: 37, months: 1 }, { attachedDocs: 2, onboarding: {} });
   for (const t of [gym.text, text(gym.html)]) {
     assert.doesNotMatch(t, /Kurs|Class/i, "bei GYM kein Satz über Kurse oder Kursbuchung");
-    assert.doesNotMatch(t, /Trainingsplan|alle 4 Wochen|Aufnahmegebühr|geschenkt/);
+    assert.doesNotMatch(t, /alle 4 Wochen|Aufnahmegebühr|geschenkt|Check-up|Gespräch|Personal Training/);
     assert.match(t, /GYM, 37 € im Monat, monatlich kündbar/);
     assert.match(t, /Scan-Termin/);
+    /* Inhalt von GYM aus src/config/offers.ts */
+    assert.match(t, /Gym, Dusche, Getränke, Handtuch\./); assert.match(t, /Körperscan und Trainingsplan zum Start\./);
   }
+  /* Was beim Scan-Termin passiert (D3, Termin zum Start mit Körperscan und Trainingsplan): Körperscan, Bändchen, Trainingsplan, Einweisung.
+     Den Plan zum Start versprechen beide Tarife, der Check-up (alle 8 Wochen in SKILL) gehört nicht zu diesem Termin. */
+  const scanPart = gym.text.slice(gym.text.indexOf("Das erwartet dich beim Scan-Termin"), gym.text.indexOf("Das ist in GYM drin"));
+  assert.ok(scanPart.length > 0, "Abschnitt zum Scan-Termin vor dem Inhalt des Tarifs");
+  assert.match(scanPart, /^1\. 3D Körperscan\./m);
+  assert.match(scanPart, /^3\. Dein Trainingsplan\. Wir erstellen ihn für dich, passend zu deinem Scan und deinem Ziel\.$/m);
+  assert.match(scanPart, /^4\. Einweisung\./m);
+  assert.doesNotMatch(scanPart, /Check-up/);
   assert.equal(gym.subject, "Willkommen bei SKILL CGN, Mara. Deine Mitgliedschaft GYM");
   assert.match(gym.html, /Scan-Termin wählen/, "ohne Google-Anbindung die offene Terminwahl");
   const skill = welcome.welcomeMail({ ...base, offerName: "SKILL", price: 75, months: 12 }, { attachedDocs: 2, onboarding: { url: "https://skill-studios.com/onboarding?t=test" } });
   assert.match(skill.text, /SKILL, 75 € im Monat, 12 Monate Laufzeit/);
   assert.match(skill.text, /Kurse buchst du/);
+  assert.match(skill.text, /^4 Kurse im Monat\.$/m);
+  assert.match(skill.text, /^Check-up alle 8 Wochen\. 30 Minuten 1:1 mit deinem Coach\. Körperscan, Auswertung, neuer Trainingsplan\.$/m);
+  assert.doesNotMatch(skill.text, /Gespräch mit dem Coach|Coach-Gespräch|Personal Training/);
   assert.match(skill.html, new RegExp(encodeURIComponent("Hi, ich habe gerade SKILL gebucht, wann passt der Scan?").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  const noPrice = welcome.welcomeMail({ ...base, offerName: "PERFORMANCE", price: 0, months: 1 }, { attachedDocs: 0, onboarding: {} });
-  assert.match(noPrice.text, /PERFORMANCE, monatlich kündbar\. Vertrag T-1/);
+  const noPrice = welcome.welcomeMail({ ...base, offerName: "SKILL", price: 0, months: 1 }, { attachedDocs: 0, onboarding: {} });
+  assert.match(noPrice.text, /SKILL, monatlich kündbar\. Vertrag T-1/);
   assert.doesNotMatch(noPrice.text, /€ im Monat/);
+  /* Altfall PERFORMANCE (Abschluss aus einem Tab von vor der Umstellung): echter Name und Inhalt aus LEGACY_TARIFFS */
+  const perf = welcome.welcomeMail({ ...base, offerName: "PERFORMANCE", price: 0, months: 1 }, { attachedDocs: 0, onboarding: {} });
+  assert.match(perf.text, /PERFORMANCE, monatlich kündbar\. Vertrag T-1/);
+  assert.match(perf.text, /^Das ist in PERFORMANCE drin\.$/m); assert.match(perf.text, /^Alles aus SKILL\.$/m); assert.match(perf.text, /Kurse buchst du/);
+  assert.equal(perf.subject, "Willkommen bei SKILL CGN, Mara. Deine Mitgliedschaft PERFORMANCE");
+  assert.doesNotMatch(perf.text, /€ im Monat/);
   /* Alte Angebote wie bisher */
   const s39 = welcome.welcomeMail({ ...base, offerName: "START 39", price: 39, months: 1 }, { attachedDocs: 2, onboarding: {} });
   assert.match(s39.text, /Classes buchst du/); assert.match(s39.text, /Trainingsplan/); assert.match(s39.subject, /: dein START 39$/);
+});
+
+test("Scan-Termin: Liste der Willkommensmail gleich wie auf /mitgliedschaft/danke, mit Trainingsplan, ohne Check-up", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../src/pages/MitgliedschaftDanke.tsx", import.meta.url), "utf8");
+  const block = page.slice(page.indexOf("const SCAN_EXPECT"), page.indexOf("];", page.indexOf("const SCAN_EXPECT")));
+  const browser = [...block.matchAll(/\bt: "([^"]+)", d: "([^"]+)"/g)].map(m => [m[1], m[2]]);
+  assert.ok(browser.length > 0, "Liste auf der Dankeseite gefunden");
+  assert.deepEqual(browser, tarife.SCAN_EXPECT.map(([t, d]) => [t, d]), "Dankeseite und Willkommensmail nennen dasselbe, in derselben Reihenfolge");
+  assert.deepEqual(tarife.SCAN_EXPECT.map(([t]) => t), ["3D Körperscan", "Dein Bändchen", "Dein Trainingsplan", "Einweisung"]);
+  for (const [t, d] of tarife.SCAN_EXPECT) { assert.doesNotMatch(t + d, /Check-up|Gespräch|Personal Training/); assert.doesNotMatch(t + d, /[:;!()–—]/); }
 });
 
 test("Willkommensmail der Tarife: nur Punkt, Komma und Fragezeichen, alte Angebote unverändert", () => {
   const base = { firstName: "Mara", email: "mara.beispiel@example.org", contractId: "T-2", startDate: "2026-12-03" };
   /* Inhalt der Mail ohne Rahmen (Logo, Fußzeile mit Adresse), ohne Links und ohne CSS */
   const body = html => text(html.slice(html.indexOf("<body"), html.indexOf("SKILL CGN · HYROX Official Gym"))).replace(/https?:\/\/\S+/g, "");
+  const booked = { booked: { start: "2026-12-07T09:30:00Z", end: "2026-12-07T11:00:00Z" } };
   const mails = [
     welcome.welcomeMail({ ...base, offerName: "GYM", price: 37, months: 1 }, { attachedDocs: 2, onboarding: {} }),
     welcome.welcomeMail({ ...base, offerName: "SKILL", price: 75, months: 12 }, { attachedDocs: 1, onboarding: { url: "https://skill-studios.com/onboarding?t=test" } }),
-    welcome.welcomeMail({ ...base, offerName: "PERFORMANCE", price: 169, months: 1 }, { attachedDocs: 0, onboarding: { booked: { start: "2026-12-07T09:30:00Z", end: "2026-12-07T11:00:00Z" } } }),
+    welcome.welcomeMail({ ...base, offerName: "SKILL", price: 66, months: 1 }, { attachedDocs: 0, onboarding: booked }),
+    welcome.welcomeMail({ ...base, offerName: "PERFORMANCE", price: 150, months: 1 }, { attachedDocs: 0, onboarding: booked }),
   ];
-  for (const m of mails) for (const t of [m.text.replace(/https?:\/\/\S+/g, ""), body(m.html), m.subject]) {
+  /* "1:1" im Inhalt von SKILL ist der Wortlaut des Inhabers (Auftrag 15.12.2026), der einzige Doppelpunkt, der bleiben darf */
+  const ownerWording = t => t.replace(/30 Minuten 1:1 mit deinem Coach/g, "30 Minuten eins zu eins mit deinem Coach");
+  for (const m of mails) for (const t of [m.text.replace(/https?:\/\/\S+/g, ""), body(m.html), m.subject].map(ownerWording)) {
     assert.doesNotMatch(t, /[:;!()\[\]–—]|\s-\s|^- /m, t.slice(0, 400));
   }
+  assert.match(mails[1].text, /30 Minuten 1:1 mit deinem Coach/);
   assert.match(mails[0].text, /^Das ist in GYM drin\.$/m);
   assert.match(mails[0].text, /^1\. 3D Körperscan\. Dein Startpunkt in Zahlen\./m);
   assert.match(mails[0].text, /^Dein nächster Schritt ist der Scan-Termin\. Wähl ihn unter https:\/\/skill-studios\.com\/onboarding$/m);
@@ -153,16 +229,23 @@ test("Erinnerung für Tarife: Preis aus dem Datensatz, Link zurück aufs Formula
   const r = notify.reminderHtml(lead), body = text(r.html);
   assert.equal(r.subject, "Mara, deine Mitgliedschaft SKILL ist noch offen");
   assert.match(r.html, new RegExp(`/mitgliedschaft/skill\\?laufzeit=12&resume=${tok(4)}`));
-  assert.match(body, /75 € im Monat/); assert.match(body, /Wir messen deinen Fortschritt\./); assert.match(body, /12 Monate Laufzeit\./);
-  assert.doesNotMatch(body, /39|alle 4 Wochen|Aufnahmegebühr|geschenkt/);
+  assert.match(body, /75 € im Monat/); assert.match(body, /Dein Coach bleibt dran\./); assert.match(body, /12 Monate Laufzeit\./);
+  assert.match(body, /Check-up alle 8 Wochen\./);
+  assert.doesNotMatch(body, /39|alle 4 Wochen|Aufnahmegebühr|geschenkt|Gespräch mit dem Coach|PERFORMANCE/);
   const gym = notify.reminderHtml({ token: tok(5), campaign: "GYM", path: "/mitgliedschaft/gym", firstName: "Mara", months: 1 });
   assert.match(gym.html, new RegExp(`/mitgliedschaft/gym\\?resume=${tok(5)}"`));
   assert.doesNotMatch(text(gym.html), /€|Kurs/, "ohne Preis im Datensatz kein Betrag, bei GYM keine Kurse");
+  assert.match(text(gym.html), /Du trainierst allein\./);
+  /* GYM mit 12 Monaten im Datensatz (alter Link): Formular ohne ?laufzeit=12, GYM gibt es nur monatlich */
+  const gym12 = notify.reminderHtml({ token: tok(5), campaign: "GYM", path: "/mitgliedschaft/gym", firstName: "Mara", price: 33, months: 12 });
+  assert.match(gym12.html, new RegExp(`/mitgliedschaft/gym\\?resume=${tok(5)}"`));
+  assert.match(text(gym12.html), /Monatlich kündbar\./);
+  assert.doesNotMatch(text(gym12.html), /12 Monate|€/, "keine Laufzeit und kein Preis, die es für GYM nicht mehr gibt");
   /* Alte Aktion unverändert */
   assert.match(notify.reminderHtml({ token: tok(6), campaign: "START 39", path: "/start39", firstName: "Mara" }).html, /\/start39\?resume=/);
 });
 
-test("Erinnerung unterdrückt: START 39 und BACK 39 nach ihrem Ende, Black Week ab 1.12., Tarife nie", () => {
+test("Erinnerung unterdrückt: START 39 und BACK 39 nach ihrem Ende, Black Week ab 1.12., Altfall PERFORMANCE immer, GYM und SKILL nie", () => {
   const { reminderEnded } = reminderMod;
   const after = "2026-12-01", before = "2026-11-30";
   assert.equal(reminderEnded({ campaign: "START 39", path: "/start39" }, before), false);
@@ -171,24 +254,31 @@ test("Erinnerung unterdrückt: START 39 und BACK 39 nach ihrem Ende, Black Week 
   assert.equal(reminderEnded({ campaign: "START 39", path: "/start39", page: "/checkout" }, after), after > START39.end, "/checkout endet mit START 39");
   assert.equal(reminderEnded({ campaign: "BLACK WEEK 29", path: "/blackweek" }, before), false);
   assert.equal(reminderEnded({ campaign: "BLACK WEEK 29", path: "/blackweek" }, after), true);
-  for (const k of ["gym", "skill", "performance"]) for (const d of [before, after, "2027-06-01"]) assert.equal(reminderEnded({ campaign: k.toUpperCase(), path: `/mitgliedschaft/${k}` }, d), false);
+  for (const k of ["gym", "skill"]) for (const d of [before, after, "2027-06-01"]) assert.equal(reminderEnded({ campaign: k.toUpperCase(), path: `/mitgliedschaft/${k}` }, d), false);
+  for (const d of [before, after, "2027-06-01"]) {
+    assert.equal(reminderEnded({ campaign: "PERFORMANCE", path: "/mitgliedschaft/performance" }, d), true, "Altfall ohne Formular, keine Erinnerung " + d);
+    assert.equal(reminderEnded({ campaign: "PERFORMANCE", path: "/mitgliedschaft/skill", page: "/mitgliedschaft/performance" }, d), true, d);
+  }
 });
 
-test("checkout-reminder am 2.12.: Tarif-Erinnerung geht raus, START 39 und Black Week nicht", async () => {
+test("checkout-reminder am 15.12.: Tarif-Erinnerung geht raus, START 39, Black Week und Altfall PERFORMANCE nicht", async () => {
   mails.length = 0;
-  const real = Date.now, at = Date.parse("2026-12-02T10:00:00.000Z");
+  const real = Date.now, at = Date.parse("2026-12-15T10:00:00.000Z");
   const created = new Date(at - 20 * 60 * 1000).toISOString();
-  for (const [n, campaign, path] of [[10, "PERFORMANCE", "/mitgliedschaft/performance"], [11, "START 39", "/start39"], [12, "BLACK WEEK 29", "/blackweek"]])
-    await store.saveCheckoutLead({ token: tok(n), campaign, path, ...person, createdAt: created, done: false, ...(n === 10 ? { price: 169, months: 1 } : {}) });
+  for (const [n, campaign, path, extra] of [[10, "SKILL", "/mitgliedschaft/skill", { price: 66, months: 12 }], [11, "START 39", "/start39"], [12, "BLACK WEEK 29", "/blackweek"], [13, "PERFORMANCE", "/mitgliedschaft/performance", { price: 150, months: 1 }]])
+    await store.saveCheckoutLead({ token: tok(n), campaign, path, ...person, createdAt: created, done: false, ...(extra || {}) });
   Date.now = () => at;
   try { await reminderMod.default(); } finally { Date.now = real; }
   const subjects = mails.map(m => m.subject);
-  assert.ok(subjects.includes("Mara, deine Mitgliedschaft PERFORMANCE ist noch offen"), subjects.join(" | "));
-  assert.ok(!subjects.some(s => /START 39|Gym Only/.test(s)), subjects.join(" | "));
-  const perf = mails.find(m => /PERFORMANCE/.test(m.subject));
-  assert.match(text(perf.html), /169 € im Monat/);
+  assert.ok(subjects.includes("Mara, deine Mitgliedschaft SKILL ist noch offen"), subjects.join(" | "));
+  assert.ok(!subjects.some(s => /START 39|Gym Only|PERFORMANCE/.test(s)), subjects.join(" | "));
+  const skill = mails.find(m => /SKILL/.test(m.subject));
+  assert.match(text(skill.html), /66 € im Monat/);
+  assert.match(skill.html, new RegExp(`/mitgliedschaft/skill\\?laufzeit=12&resume=${tok(10)}`));
   assert.equal(!!(await store.getCheckoutLead(tok(10))).mailedAt, true);
   assert.equal((await store.getCheckoutLead(tok(11))).mailedAt, undefined);
+  assert.equal((await store.getCheckoutLead(tok(13))).mailedAt, undefined, "Altfall PERFORMANCE bekommt keine Erinnerung");
+  assert.ok(!mails.some(m => /mitgliedschaft\/performance/.test(m.html)), "kein Link auf das alte Formular");
 });
 
 /* ---------- Tagesbericht ---------- */
@@ -213,20 +303,39 @@ test("Bericht über den 30.11.: wie bisher mit Black Week und START 39, keine le
   assert.match(r.html, /Summe seit Start, gezählt ab 20\.11\./);
 });
 
-test("Bericht über den 2.12.: GYM, SKILL, PERFORMANCE in fester Reihenfolge auch mit 0, START 39 und Black Week nur in Seit Start", () => {
+test("Bericht über den 2.12.: GYM und SKILL in fester Reihenfolge auch mit 0, kein Block PERFORMANCE, START 39 und Black Week nur in Seit Start", () => {
   const r = report.buildSalesReport([...bw, ...s39, ...tariffs], new Date("2026-12-03T07:00:00.000Z"));
   assert.equal(r.day, "2026-12-02");
-  assert.deepEqual(blocksOf(r), ["GYM", "SKILL", "PERFORMANCE"], "START 39 endet am " + START39.end);
-  const perf = r.summary.campaigns.find(c => c.campaign === "PERFORMANCE") ?? null;
-  assert.equal(perf, null, "PERFORMANCE ohne Daten steht nicht in der Zählung, hat aber einen Block mit 0");
-  assert.match(r.html, />PERFORMANCE<\/h2>/);
-  const order = ["GYM", "SKILL", "PERFORMANCE"].map(n => r.html.indexOf(`>${n}</h2>`));
-  assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Reihenfolge GYM, SKILL, PERFORMANCE");
+  assert.deepEqual(blocksOf(r), ["GYM", "SKILL"], "START 39 endet am " + START39.end);
+  assert.equal(r.summary.campaigns.find(c => c.campaign === "PERFORMANCE") ?? null, null);
+  assert.doesNotMatch(r.html + r.text, /PERFORMANCE/, "ohne Altfälle kein Wort von PERFORMANCE");
+  const order = ["GYM", "SKILL"].map(n => r.html.indexOf(`>${n}</h2>`));
+  assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), "Reihenfolge GYM, SKILL");
   assert.doesNotMatch(r.html, />BLACK WEEK 29<\/h2>|>START 39<\/h2>/);
   assert.match(r.html, /<td[^>]*>BLACK WEEK 29<\/td><td[^>]*>3<\/td><td[^>]*>2<\/td>/, "Black Week 29 in Seit Start");
   assert.match(r.subject, /1 Vertrag, 2 Formulare gestartet/);
   assert.equal(r.contractsYesterday.length, 1); assert.equal(r.contractsYesterday[0].campaign, "SKILL");
   assert.equal(r.summary.sinceStart.contracts, 4);
+});
+
+test("Bericht mit Altfall PERFORMANCE: kein eigener Block und keine eigene Zeile, zählt in der Summe mit Satz darunter, Vertrag gestern mit Namen", () => {
+  const perf = [
+    L(8, { campaign: "PERFORMANCE", path: "/mitgliedschaft/performance", page: "/mitgliedschaft/performance", offer: "PERFORMANCE", price: 150, months: 1, createdAt: "2026-12-15T09:00:00.000Z", done: true, contractId: "PF-8", doneAt: "2026-12-15T09:20:00.000Z" }),
+    L(9, { campaign: "PERFORMANCE", path: "/mitgliedschaft/performance", page: "/mitgliedschaft/performance", createdAt: "2026-12-15T10:00:00.000Z" }),
+  ];
+  const r = report.buildSalesReport([...tariffs, ...perf], new Date("2026-12-16T07:00:00.000Z"));
+  assert.equal(r.day, "2026-12-15");
+  assert.deepEqual(blocksOf(r), ["GYM", "SKILL"]);
+  assert.doesNotMatch(r.html, />PERFORMANCE<\/h2>|<td[^>]*>PERFORMANCE<\/td>/, "weder Block noch Zeile in der Summe seit Start");
+  assert.equal(total(r, "PERFORMANCE").contracts, 1, "in der Zählung bleibt der Altfall");
+  assert.deepEqual([r.summary.sinceStart.starts, r.summary.sinceStart.contracts], [4, 2], "Summe mit SKILL, GYM und PERFORMANCE");
+  assert.match(r.html, /<strong>Summe<\/strong><\/td><td[^>]*><strong>4<\/strong><\/td><td[^>]*><strong>2<\/strong>/);
+  const note = "Die Summe enthält PERFORMANCE mit 2 Formularen und 1 Vertrag, der Tarif wird nicht mehr verkauft.";
+  assert.ok(text(r.html).includes(note), "Satz unter der Summe"); assert.ok(r.text.includes(note));
+  assert.doesNotMatch(note, /[:;!()–—]/);
+  assert.match(r.subject, /1 Vertrag, 2 Formulare gestartet/, "gestern zählt der Altfall mit");
+  assert.equal(r.contractsYesterday.length, 1); assert.equal(r.contractsYesterday[0].campaign, "PERFORMANCE");
+  assert.match(r.html, /PERFORMANCE, Vertrag PF-8/, "Verträge gestern mit echtem Namen");
 });
 
 test("Zählung seit Start: Black Week schrumpft nicht, wenn die Datensätze nach 30 Tagen gelöscht sind", () => {
@@ -268,6 +377,10 @@ test("Block-Regeln: START 39 bis zu seinem Ende, Tarife ab 1.12. auch mit 0", ()
   assert.equal(report.ownBlock("BLACK WEEK 29", "2026-12-01", some), false);
   assert.equal(report.ownBlock("SKILL Mitgliedschaft", "2026-12-01", some), false);
   assert.equal(report.ownBlock("SKILL Mitgliedschaft", "2026-12-01", { total: { starts: 2 }, yesterday: { starts: 0, contracts: 1 } }), true, "Vertrag gestern bleibt sichtbar");
+  for (const d of ["2026-11-30", "2026-12-01", "2026-12-15", "2027-03-01"]) {
+    assert.equal(report.ownBlock("PERFORMANCE", d, { total: { starts: 2 }, yesterday: { starts: 1, contracts: 1 } }), false, "Altfall nie als Block " + d);
+    assert.equal(report.ownBlock("SKILL", d, undefined), d >= "2026-12-01");
+  }
 });
 
 test("Neubau am Umschalttag: einmal je Tag, nur mit Build Hook, sonst nichts", async () => {

@@ -34,7 +34,7 @@ const START39_PROMO: Promo = { key: "start39", path: "/start39", formPath: "/sta
 const BLACKWEEK_PROMO: Promo = { key: "blackweek", path: "/blackweek", formPath: "/blackweek#formular", label: "Black Week:", banner: "Gym Only 29\u00a0€ alle 4 Wochen", cta: "Gym Only 29\u00a0€ sichern",
   line: "29\u00a0€ alle 4 Wochen · monatlich kündbar", sticky: "Black Week · Gym Only 29\u00a0€ sichern", nav: "Black Week", ends: BLACK_WEEK.end };
 /* Texte wie auf /probetraining (src/pages/Probetraining.tsx: "Kostenlos und unverbindlich", "30 Minuten mit Coach, 3D Körperscan inklusive"), ohne Preiszeile */
-const PROBETRAINING_PROMO: Promo = { key: "probetraining", path: "/probetraining", formPath: "/probetraining#buchen", label: "Kostenloses Probetraining.", banner: "30 Minuten mit Coach, 3D Körperscan inklusive.",
+const PROBETRAINING_PROMO: Promo = { key: "probetraining", path: "/probetraining", formPath: "/probetraining#buchen", label: "Kostenloses Probetraining.", banner: "30\u00a0Minuten mit Coach, 3D Körperscan inklusive.",
   cta: "Kostenloses Probetraining", line: "", sticky: "Kostenloses Probetraining", nav: "Probetraining buchen" };
 /* SKILL ab 1.12.2026: Name und Satz aus src/config/offers.ts, Link auf das SKILL-Formular. Gibt es SKILL in Magicline (noch) nicht,
    zeigt das Formular den Hinweis mit dem Weg zum Probetraining (src/components/TariffCards.tsx TariffFallback). */
@@ -47,7 +47,7 @@ export const XMAS_DAYS = { start: "2026-12-06", end: "2026-12-24" } as const;
 export const xmasDay = (today = campaignToday()) => today >= XMAS_DAYS.start && today <= XMAS_DAYS.end;
 export const useXmasDay = () => xmasDay(useCampaignToday());
 const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", formPath: "/weihnachten", label: "Weihnachtsgutschein:", banner: "3 Kurse und Körperscan verschenken, 39\u00a0€",
-  cta: "Gutschein verschenken", line: "39\u00a0€, mit Namen und Widmung, bis 24.12., 12 Uhr", sticky: "Weihnachtsgutschein verschenken", nav: "Gutschein", ends: XMAS_DAYS.end };
+  cta: "Gutschein verschenken", line: "39\u00a0€, mit Namen und Widmung, bis\u00a024.12.,\u00a012\u00a0Uhr", sticky: "Weihnachtsgutschein verschenken", nav: "Gutschein", ends: XMAS_DAYS.end };
 export function usePromo(): Promo {
   const today = useCampaignToday();
   return xmasDay(today) ? WEIHNACHTEN_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
@@ -72,7 +72,7 @@ export function useDaysLeft(end?: string): string {
   useEffect(() => {
     if (!end) { setTxt(""); return; }
     const days = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86400000);
-    setTxt(days > 1 ? `noch ${days} Tage` : days === 1 ? "nur noch bis morgen" : days === 0 ? "nur noch heute" : "");
+    setTxt(days > 1 ? `noch ${days}\u00a0Tage` : days === 1 ? "nur noch bis morgen" : days === 0 ? "nur noch heute" : "");
   }, [end, today]);
   return txt;
 }

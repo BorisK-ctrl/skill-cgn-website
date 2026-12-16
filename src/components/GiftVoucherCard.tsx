@@ -1,6 +1,7 @@
 /* Der Weihnachtsgutschein als Karte: Live-Vorschau auf /weihnachten, druckbar auf /gutschein/:code, klein auf /einloesen.
    Format 3:2 wie eine Postkarte. Schriften und Farben aus der SKILL CI, keine runden Ecken. */
 import { GIFT, GIFT_TIERS, type GiftTier } from "@/lib/weihnachten";
+import { zusammen } from "@/lib/umbruch";
 
 export interface VoucherData { tier: GiftTier; recipientName: string; dedication: string; fromName: string; code?: string }
 
@@ -22,7 +23,7 @@ export default function GiftVoucherCard({ v, size = "md" }: { v: VoucherData; si
         <div className="flex items-start justify-between gap-4">
           <img src="/img/logo-white.svg" alt="SKILL CGN" className={small ? "h-3" : "h-3.5 md:h-4"} />
         </div>
-        <p className="campaign-mono mt-3 text-[10px] uppercase tracking-[0.24em] text-[#FBFF00]">Frohe Weihnachten · Gutschein {t.price} €</p>
+        <p className="campaign-mono mt-3 text-[10px] uppercase tracking-[0.24em] text-[#FBFF00]">Frohe Weihnachten · Gutschein {`${t.price}\u00a0€`}</p>
         <p className={`campaign-display mt-2 uppercase leading-[0.9] ${small ? "text-3xl" : big ? "text-[44px] md:text-7xl" : "text-4xl md:text-6xl"}`}>{t.title}</p>
         <p className={`mt-3 ${small ? "text-sm" : "text-base md:text-lg"}`}>Für <strong>{v.recipientName || "Name"}</strong></p>
         {v.dedication
@@ -32,7 +33,7 @@ export default function GiftVoucherCard({ v, size = "md" }: { v: VoucherData; si
         <div className="mt-auto flex flex-col gap-1 pt-5">
           <div>
             <p className={`campaign-mono tracking-[0.12em] text-[#FBFF00] ${small ? "text-sm" : "text-base md:text-xl"}`}>{v.code || "SKILL-XXXX-XXXX"}</p>
-            <p className="mt-1 text-[11px] text-white/60">Einlösen auf skill-studios.com/einloesen · gültig {GIFT.validity}</p>
+            <p className="mt-1 text-[11px] text-white/60">Einlösen auf skill-studios.com/einloesen · gültig {zusammen(GIFT.validity)}</p>
           </div>
           {!small && <p className="campaign-mono text-[10px] uppercase tracking-[0.2em] text-white/50">SKILL CGN · Herzogstraße 16-20 · Köln</p>}
         </div>

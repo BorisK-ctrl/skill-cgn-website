@@ -3,7 +3,12 @@
    Reine Funktion ohne Speicher und Mail, damit sie sich testen lässt. Keine Namen im Bericht, nur Vertragsnummern.
 
    Tarifleiter ab 1.12.2026 (Auftrag Tarife 2027, D15):
-   - Eigene Blöcke für GYM, SKILL, PERFORMANCE in fester Reihenfolge, auch mit 0 (ab Berichtstag TARIFE_START, vorher nur mit Daten).
+   - Eigene Blöcke für GYM und SKILL in fester Reihenfolge, auch mit 0 (ab Berichtstag TARIFE_START, vorher nur mit Daten).
+   - GYM 29 von /gym29 (Auftrag Boris vom 15.12.2026, B-D7): eigener Block und eigene Zeile in der "Summe seit Start" zwischen GYM und SKILL,
+     sobald es das erste Formular gibt. Vorher nicht, solange fehlt das Angebot noch in Magicline und die Seite leitet auf /mitgliedschaft.
+   - PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (LEGACY_TARIFFS in src/config/offers.ts, Entscheidung Boris): kein eigener Block und
+     keine eigene Zeile in der "Summe seit Start", Altfälle zählen nur in der Summe (mit einem Satz darunter, damit die Summe stimmt) und in
+     den Zahlen von gestern. Unter "Verträge gestern" steht ein Altfall mit seinem Namen und seiner Vertragsnummer.
    - START 39 hat einen eigenen Block nur für Berichtstage bis START39.end (src/lib/campaigns.ts), BACK 39 bis BACK39.end, Black Week und die
      alten Angebote von /checkout bis 30.11.2026 (der Tag vor TARIFE_START). Danach stehen sie nur noch in der "Summe seit Start".
    - "Summe seit Start": je Angebot und gesamt, auch Black Week 29. Sie kommt aus der Zählung (ReportLedger): je Checkout ein Eintrag ohne
@@ -13,7 +18,7 @@
 import { createHash } from "node:crypto";
 import type { CheckoutLead } from "./store";
 import { F_MONO } from "./notify";
-import { tariffOfLead, TARIFFS } from "./tarife";
+import { tariffOfLead, GYM29, LEGACY_TARIFFS, TARIFFS } from "./tarife";
 import { START39, BACK39 } from "../../../src/lib/campaigns.ts";
 import { TARIFE_START, tarifeActive } from "../../../src/config/offers.ts";
 
@@ -51,7 +56,8 @@ export function sourceGroup(utm?: string): string {
 }
 /* Aktion für den Bericht: /checkout (Mitgliedschaften) läuft im Datensatz unter START 39 (Erinnerungslink, Meta), zählt hier aber als eigenes Angebot.
    Alte Datensätze ohne page: START 39 mit Laufzeit (months) kam von /checkout, START 39 selbst hat keine Laufzeitwahl.
-   Tarife GYM, SKILL, PERFORMANCE: über die Seite /mitgliedschaft/<tarif> (lib/tarife.ts), Name aus src/config/offers.ts. */
+   Tarife GYM und SKILL, Altfall PERFORMANCE: über die Seite /mitgliedschaft/<tarif> (lib/tarife.ts), Name aus src/config/offers.ts. GYM 29
+   ebenso über die Seite /gym29. */
 export function campaignOf(l: Pick<CheckoutLead, "campaign" | "page" | "offer" | "months"> & Partial<Pick<CheckoutLead, "path">>): string {
   const tariff = tariffOfLead(l);
   if (tariff) return tariff.name;
@@ -118,6 +124,10 @@ export interface SalesReport { day: string; hasData: boolean; subject: string; h
 
 const zero = (): Counts => ({ starts: 0, payment: 0, contracts: 0, reminders: 0, recovered: 0 });
 const TARIFF_NAMES: readonly string[] = TARIFFS.map(t => t.name);
+/** Feste Reihenfolge ab TARIFE_START: die Tarife wie in src/config/offers.ts, GYM 29 direkt nach GYM, also zwischen GYM und SKILL (B-D7) */
+const FIXED_NAMES: readonly string[] = TARIFFS.flatMap(t => (t.key === "gym" ? [t.name, GYM29.name] : [t.name]));
+/** Nicht mehr verkaufte Tarife (PERFORMANCE): nur in der Summe, nie als eigener Block oder eigene Zeile */
+const LEGACY_NAMES: readonly string[] = LEGACY_TARIFFS.map(t => t.name);
 const isBlackWeek = (c: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(c);
 
 /** Zahlen eines Angebots aus seinen Einträgen in der Zählung. day = Berichtstag (gestern). */
@@ -140,11 +150,14 @@ function reportOf(campaign: string, entries: LedgerEntry[], day: string): Campai
   return r;
 }
 
-/** Eigener Block für den Berichtstag day? Tarife ab TARIFE_START immer (auch mit 0), START 39 bis START39.end, BACK 39 bis BACK39.end,
- *  Black Week bis zum Tag vor TARIFE_START, alte Angebote (etwa von /checkout) ebenso, danach nur mit Formularen oder Verträgen gestern. */
+/** Eigener Block für den Berichtstag day? Tarife ab TARIFE_START immer (auch mit 0), GYM 29 ab dem ersten Formular, START 39 bis
+ *  START39.end, BACK 39 bis BACK39.end, Black Week bis zum Tag vor TARIFE_START, alte Angebote (etwa von /checkout) ebenso, danach nur mit
+ *  Formularen oder Verträgen gestern. */
 export function ownBlock(campaign: string, day: string, r: CampaignReport | undefined): boolean {
+  if (LEGACY_NAMES.includes(campaign)) return false;
   const hasData = !!r && r.total.starts > 0, busy = !!r && r.yesterday.starts + r.yesterday.contracts > 0;
   if (TARIFF_NAMES.includes(campaign)) return tarifeActive(day) || hasData;
+  if (campaign === GYM29.name) return hasData;
   if (campaign === START39.name) return day <= START39.end && (hasData || tarifeActive(day));
   if (campaign === BACK39.name) return day <= BACK39.end && hasData;
   if (isBlackWeek(campaign)) return !tarifeActive(day) && hasData;
@@ -171,8 +184,9 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
   for (const [campaign, entries] of byCampaign) all.set(campaign, reportOf(campaign, entries, day));
   const reportFor = (c: string) => all.get(c) || reportOf(c, [], day);
 
-  /* Blöcke: ab TARIFE_START feste Reihenfolge GYM, SKILL, PERFORMANCE, START 39, danach die übrigen nach Betrieb. Vorher wie bisher nach Betrieb. */
-  const fixed = tarifeActive(day) ? [...TARIFF_NAMES, START39.name] : [];
+  /* Blöcke: ab TARIFE_START feste Reihenfolge GYM, GYM 29 (sobald es Formulare gibt), SKILL, START 39, danach die übrigen nach Betrieb.
+     Vorher wie bisher nach Betrieb. Altfälle (PERFORMANCE) nie als Block (ownBlock). */
+  const fixed = tarifeActive(day) ? [...FIXED_NAMES, START39.name] : [];
   const campaigns: CampaignReport[] = [
     ...fixed.filter(c => ownBlock(c, day, all.get(c))).map(reportFor),
     ...[...all.values()].filter(r => !fixed.includes(r.campaign) && ownBlock(r.campaign, day, r)).sort(byActivity),
@@ -189,11 +203,15 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
   }
   contractsYesterday.sort((a, b) => a.at.localeCompare(b.at));
 
-  /* Summe seit Start: alle Angebote mit Daten (ab TARIFE_START die Tarife immer), Tarife und START 39 zuerst, dann nach Verträgen */
+  /* Summe seit Start: alle Angebote mit Daten (ab TARIFE_START die Tarife immer), Tarife, GYM 29 und START 39 zuerst, dann nach Verträgen.
+     Altfälle (PERFORMANCE) ohne eigene Zeile, sie zählen nur in der Summe. */
   const totalRows = [...fixed.map(reportFor), ...[...all.values()].filter(r => !fixed.includes(r.campaign))
     .sort((a, b) => b.total.contracts - a.total.contracts || b.total.starts - a.total.starts || a.campaign.localeCompare(b.campaign))]
-    .filter(r => r.total.starts > 0 || TARIFF_NAMES.includes(r.campaign));
+    .filter(r => (r.total.starts > 0 || TARIFF_NAMES.includes(r.campaign)) && !LEGACY_NAMES.includes(r.campaign));
   const sum = [...all.values()].reduce((s, r) => ({ starts: s.starts + r.total.starts, contracts: s.contracts + r.total.contracts }), { starts: 0, contracts: 0 });
+  /* Satz unter der Tabelle: was von den Altfällen in der Summe steckt, sonst passt die Summe nicht zu den Zeilen darüber */
+  const legacyRows = [...all.values()].filter(r => LEGACY_NAMES.includes(r.campaign) && r.total.starts > 0);
+  const legacyNote = legacyRows.map(r => `Die Summe enthält ${r.campaign} mit ${r.total.starts} ${r.total.starts === 1 ? "Formular" : "Formularen"} und ${r.total.contracts} ${r.total.contracts === 1 ? "Vertrag" : "Verträgen"}, der Tarif wird nicht mehr verkauft.`).join(" ");
   const since = ledger.since || day;
 
   /* Gestern über alle Angebote, auch die ohne eigenen Block */
@@ -230,7 +248,7 @@ ${srcRows}${c.sources.length > 8 ? `<tr><td style="${td};color:#9aa3a6">${c.sour
 <tr><td style="${td};color:#9aa3a6">Angebot</td><td style="${num};color:#9aa3a6">Formulare</td><td style="${num};color:#9aa3a6">Verträge</td></tr>
 ${totalRows.map(r => `<tr><td style="${td}">${esc(r.campaign)}</td><td style="${num}">${r.total.starts}</td><td style="${num}">${r.total.contracts}</td></tr>`).join("\n")}
 <tr><td style="${td}"><strong>Summe</strong></td><td style="${num}"><strong>${sum.starts}</strong></td><td style="${num}"><strong>${sum.contracts}</strong></td></tr>
-</table>`;
+</table>${legacyNote ? `\n<p style="margin:8px 0 0;font-size:12px;color:#9aa3a6">${esc(legacyNote)}</p>` : ""}`;
   const list = contractsYesterday.length ? `${head("Verträge gestern")}<table style="border-collapse:collapse;color:#fff;font-size:13px;width:100%">${contractsYesterday.map(c =>
     `<tr><td style="${td};font-family:${F_MONO};white-space:nowrap">${time(c.at)}</td><td style="${td}">${esc(c.campaign)}, Vertrag ${esc(c.contractId)}, ${c.payment}<br><span style="color:#9aa3a6">${esc(c.source)} · ${esc(c.meta)}</span></td></tr>`).join("")}</table>` : "";
   const html = `<h1 style="font-size:34px;margin:0 0 6px">Verkauf gestern</h1>
@@ -243,7 +261,7 @@ Verträge laut Website, maßgeblich bleibt Magicline. ${tests ? `${tests} ${test
 ${opts.ledgerError ? "Die gespeicherte Zählung war heute nicht lesbar, deshalb gelten die Summen nur für die Daten der letzten 30 Tage." : "Die Datensätze werden nach 30 Tagen gelöscht, die Zählung seit Start bleibt gespeichert."}</p>`;
   const text = [`Verkauf gestern (${label(day)}): ${y.contracts} Verträge, ${y.starts} Formulare`, ...campaigns.map(c =>
     `${c.campaign}: gestern ${c.yesterday.starts} Formulare, ${c.yesterday.payment} bis Zahlung, ${c.yesterday.contracts} Verträge. Seit ${short(c.since)}: ${c.total.starts} / ${c.total.payment} / ${c.total.contracts}. Quellen: ${c.sources.slice(0, 5).map(s => `${s.source} ${s.starts}/${s.contracts}`).join("; ")}`),
-    `Summe seit Start (ab ${short(since)}): ${sum.contracts} Verträge aus ${sum.starts} Formularen. ${totalRows.map(r => `${r.campaign} ${r.total.contracts}/${r.total.starts}`).join("; ")}`].join("\n");
+    `Summe seit Start (ab ${short(since)}): ${sum.contracts} Verträge aus ${sum.starts} Formularen. ${totalRows.map(r => `${r.campaign} ${r.total.contracts}/${r.total.starts}`).join("; ")}${legacyNote ? ` ${legacyNote}` : ""}`].join("\n");
   return { day, hasData: real.length > 0, subject, html, text, tests, contractsYesterday, ledger,
     summary: { day, createdAt: now.toISOString(), tests, campaigns: [...all.values()], blocks: campaigns.map(c => c.campaign), sinceStart: { since, ...sum } } };
 }

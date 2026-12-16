@@ -7,6 +7,7 @@ import { START39, BACK39 } from "../src/lib/campaigns.ts";
 import { TARIFE_START } from "../src/config/offers.ts";
 import handler, { config, edgeToday, locationFor } from "../netlify/edge-functions/datum-weiterleitungen.ts";
 import { SWITCH_DAYS, nextDay, rebuildDue, buildHookUrl } from "../src/lib/umschalttage.ts";
+import { readFileSync } from "node:fs";
 
 const OLD = ["/blackweek", "/onlygym29", "/blackmonth", "/blackmonth.html", "/memberships", "/pricing", "/checkout"];
 const KEEP = ["/", "/blackweek/danke", "/blackweek/danke.html", "/blackmonth/danke", "/danke", "/mitgliedschaft", "/mitgliedschaft/skill", "/probetraining", "/shop"];
@@ -23,6 +24,35 @@ test("/cyberweek nach der Cyber Week auf /mitgliedschaft, auch Großschreibung, 
     assert.equal(redirectTarget(p, d, dates), "/mitgliedschaft", `${p} ${d}`);
   for (const p of ["/cyberweek/danke", "/cyberweek/danke.html"]) assert.equal(redirectTarget(p, "2026-12-07", dates), null, p);
   assert.equal(locationFor(new Request("https://skill-studios.com/cyberweek?utm_source=meta&fbclid=x"), new Date("2026-12-07T00:00:00+01:00")), "/mitgliedschaft?utm_source=meta&fbclid=x");
+});
+
+test("/mitgliedschaft/performance (PERFORMANCE seit 15.12.2026 nicht mehr im Verkauf) immer auf /mitgliedschaft, Query bleibt, Dankeseite bleibt", async () => {
+  const variants = ["/mitgliedschaft/performance", "/Mitgliedschaft/PERFORMANCE", "/mitgliedschaft/performance/", "/mitgliedschaft/performance.html", "/MITGLIEDSCHAFT/PERFORMANCE.HTML"];
+  for (const p of variants) for (const d of ["2026-11-20", "2026-12-15", "2027-03-01"]) assert.equal(redirectTarget(p, d, dates), "/mitgliedschaft", `${p} ${d}`);
+  for (const p of ["/mitgliedschaft", "/mitgliedschaft/danke", "/mitgliedschaft/danke.html", "/mitgliedschaft/gym", "/mitgliedschaft/skill", "/mitgliedschaft/skill/", "/mitgliedschaft/performance/danke"])
+    assert.equal(redirectTarget(p, "2026-12-15", dates), null, p);
+  /* Edge Function: auf genau diesen Pfaden, 302 mit Query (Laufzeit, UTM, Klick-IDs) */
+  for (const p of ["/mitgliedschaft/performance", "/mitgliedschaft/performance/", "/mitgliedschaft/performance.html"]) assert.ok(config.path.includes(p), p);
+  assert.ok(!config.path.includes("/mitgliedschaft/danke") && !config.path.includes("/mitgliedschaft"), "Übersicht und Dankeseite ohne Edge Function");
+  assert.equal(locationFor(new Request("https://skill-studios.com/mitgliedschaft/performance?laufzeit=12&utm_source=google&gclid=x"), new Date("2026-12-15T12:00:00Z")), "/mitgliedschaft?laufzeit=12&utm_source=google&gclid=x");
+  const r = await handler(new Request("https://skill-studios.com/mitgliedschaft/performance/?utm_source=meta"), { next: async () => new Response("weiter") });
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "/mitgliedschaft?utm_source=meta");
+  /* Rückfall, wenn die Edge Function ausfällt: Regeln in netlify.toml mit force auf /mitgliedschaft, keine Regel mehr auf das alte Formular */
+  const toml = readFileSync(new URL("../netlify.toml", import.meta.url), "utf8");
+  const rules = toml.split("[[redirects]]").slice(1).map(b => ({ from: /from\s*=\s*"([^"]*)"/.exec(b)?.[1], to: /\bto\s*=\s*"([^"]*)"/.exec(b)?.[1], status: Number(/status\s*=\s*(\d+)/.exec(b)?.[1]), force: /force\s*=\s*true/.test(b) }));
+  for (const from of ["/mitgliedschaft/performance", "/mitgliedschaft/performance/", "/mitgliedschaft/performance.html"]) {
+    const rule = rules.find(x => x.from === from);
+    assert.ok(rule, `Regel für ${from}`);
+    assert.deepEqual([rule.to, rule.status, rule.force], ["/mitgliedschaft", 302, true], from);
+    assert.ok(rules.indexOf(rule) < rules.findIndex(x => x.from === "/mitgliedschaft/*"), "vor der Regel für unbekannte Tarife");
+  }
+  assert.ok(!rules.some(x => x.to === "/mitgliedschaft/performance"), "keine Regel führt mehr auf das alte Formular");
+  assert.ok(rules.filter(x => /^\/mitgliedschaft\/danke/.test(x.from || "")).every(x => x.to === "/mitgliedschaft/danke"), "die Dankeseite bleibt (nur danke.html auf danke)");
+  /* Im Browser: eigene Route mit DateRedirect vor /mitgliedschaft/:tarif (src/App.tsx) */
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /<Route path="\/mitgliedschaft\/performance" element=\{<DateRedirect>/);
+  assert.ok(app.indexOf('path="/mitgliedschaft/performance"') < app.indexOf('path="/mitgliedschaft/:tarif"'));
 });
 
 test("Bis 30.11.2026 keine Weiterleitung", () => {

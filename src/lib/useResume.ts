@@ -1,6 +1,6 @@
 /* Wiederherstellung aus der Erinnerungsmail (?resume=TOKEN, beim Laden aus der Adresse genommen, src/lib/resumeKey.ts): holt die Daten aus Schritt 1 (GET /api/checkout-lead), das Formular
-   (src/components/StartCheckout.tsx) macht dann in Schritt 2 weiter. Genutzt von /start39, /back39, /blackweek und den Tarif-Formularen
-   /mitgliedschaft/<tarif>. skip: true = nichts laden (Testmodus der Tarif-Formulare, src/lib/testmode.ts), geprüft erst im Browser. */
+   (src/components/StartCheckout.tsx) macht dann in Schritt 2 weiter. Genutzt von /start39, /back39, /blackweek, den Tarif-Formularen
+   /mitgliedschaft/<tarif> und /gym29. skip: true = nichts laden (Testmodus der Tarif-Formulare, src/lib/testmode.ts), geprüft erst im Browser. */
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import type { ResumeData } from "@/components/StartCheckout";

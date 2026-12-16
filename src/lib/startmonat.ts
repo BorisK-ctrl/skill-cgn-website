@@ -37,9 +37,9 @@ export const giverNote = (g: Giver) => `Startmonat, geschenkt von ${g.name} (Mit
 export const STARTMONAT = {
   until: "31.1.2027",
   items: [
-    ["1 Monat", "gratis trainieren"],
+    ["1\u00a0Monat", "gratis trainieren"],
     ["3D-Scan", "zum Start"],
-    ["Dein Plan nach Maß", "gemessen und perfekt für dich zugeschnitten"],
-    ["Coach-Check", "nach einem Monat"],
+    ["Dein Plan nach\u00a0Maß", "gemessen und perfekt für dich zugeschnitten"],
+    ["Coach-Check", "nach einem\u00a0Monat"],
   ] as const,
 };
