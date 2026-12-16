@@ -125,7 +125,7 @@ export default function Home() {
           die Tage bis zum Ende kommen erst im Browser dazu, mit 12 px bräche die Zeile am Handy dann um und schöbe die Seite (CLS). ── */}
       {!blackMonth && <Link data-home="aktion" to={promo.path} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button btn-bar relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
         <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-        <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <> · <span className="font-black">{daysLeft}</span></>}</span>
+        <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <> · <span className="whitespace-nowrap font-black">{daysLeft}</span></>}</span>
         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
       </Link>}
 
@@ -311,7 +311,7 @@ export default function Home() {
             <h2 className="font-display text-display-xl uppercase tracking-tight">Put in<br /><span className="text-primary">the work.</span></h2>
             <p className="mx-auto mt-6 max-w-xl font-sans text-body-lg text-grey-light">30 Minuten mit Coach, 3D Scan inklusive. Kostenlos, ohne Bindung.</p>
           </div>
-          <Link data-promo-cta={probe || undefined} to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className={`${trialBtn(probe)} mt-8`}>Kostenloses Probetraining mit 3D Scan <ArrowRight className="h-4 w-4" /></Link>
+          <Link data-promo-cta={probe || undefined} to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className={`${trialBtn(probe)} mt-8`}>Kostenloses Probetraining mit&nbsp;3D&nbsp;Scan <ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>
     </div>

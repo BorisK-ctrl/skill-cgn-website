@@ -18,7 +18,7 @@ const label = "campaign-mono mb-2 block text-[10px] uppercase tracking-[0.2em] t
 type Delivery = "self" | "recipient" | "theke";
 const DELIVERY: { id: Delivery; title: string; text: string; icon: typeof Mail }[] = [
   { id: "self", title: "An mich", text: "Du bekommst den Gutschein sofort per Mail, zum Ausdrucken oder Weiterleiten.", icon: Printer },
-  { id: "recipient", title: "Direkt verschicken", text: "Wir schicken ihn an den Beschenkten, sofort oder an einem Tag deiner Wahl um 8 Uhr.", icon: Mail },
+  { id: "recipient", title: "Direkt verschicken", text: "Wir schicken ihn an den Beschenkten, sofort oder an einem Tag deiner Wahl um\u00a08\u00a0Uhr.", icon: Mail },
   { id: "theke", title: "Karte an der Theke", text: "Gedruckt im Umschlag, ab dem nächsten Öffnungstag zum Abholen in der Herzogstraße. Bis 22.12. bestellen, dann liegt sie vor Heiligabend bereit.", icon: Store },
 ];
 const FAQ = [
