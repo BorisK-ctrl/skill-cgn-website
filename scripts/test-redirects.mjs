@@ -96,6 +96,7 @@ test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 
   assert.equal(nextDay("2026-12-31"), "2027-01-01");
   assert.ok(SWITCH_DAYS.includes(TARIFE_START));
   assert.ok(SWITCH_DAYS.includes(nextDay(START39.end)) && SWITCH_DAYS.includes(nextDay(BACK39.end)));
+  assert.ok(SWITCH_DAYS.includes("2026-12-25"), "Neubau nach der Werbung für den Weihnachtsgutschein");
   assert.deepEqual([...SWITCH_DAYS], [...new Set(SWITCH_DAYS)].sort(), "sortiert, ohne Doppelte");
   assert.equal(rebuildDue("2026-12-01"), true);
   assert.equal(rebuildDue("2026-11-30"), false);

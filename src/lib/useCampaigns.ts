@@ -30,6 +30,14 @@ export function useCampaignToday(): string {
   return today;
 }
 
+/** Zeitregel als React-Zustand, für Schalter innerhalb eines Tages (Werbung für den Weihnachtsgutschein endet am 24.12. um 12 Uhr,
+ *  src/lib/blackweek.ts). Startwert sofort, neu geprüft nach dem Mount, jede Minute und bei Rückkehr in den Tab. rule ist eine feste Funktion. */
+export function useCampaignRule(rule: () => boolean): boolean {
+  const [on, setOn] = useState(rule);
+  useEffect(() => { const check = () => setOn(rule()); check(); return watchDay(check); }, [rule]);
+  return on;
+}
+
 /** true bis einschließlich 30.11.2026 */
 export const useStart39Active = () => start39Active(useCampaignToday());
 /** true bis einschließlich 30.11.2026 */

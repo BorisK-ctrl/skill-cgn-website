@@ -4,18 +4,21 @@
  * Ein Build vor einem Umschalttag liefert danach den alten Stand an Crawler, Linkvorschauen und Nutzer ohne JavaScript, im Browser schaltet
  * erst die Hydrierung um. Deshalb baut netlify/functions/datum-neubau.mts an jedem Umschalttag kurz nach 00:00 Berliner Zeit neu.
  * Umschalttage (Berliner Datum): TARIFE_START (1.12.2026, Tag nach dem Ende der Black Week, src/config/offers.ts) und der Tag nach dem Ende
- * von START 39 und von BACK 39 (src/lib/campaigns.ts). Wird ein Ende verschoben, etwa START 39 bis 31.12.2026, wandert der Neubau mit.
+ * von START 39 und von BACK 39 (src/lib/campaigns.ts), dazu der 25.12.2026 nach der Werbung für den Weihnachtsgutschein (XMAS_DAYS in
+ * src/lib/weihnachten.ts, die Werbung endet schon am 24.12. um 12 Uhr, bis zum Neubau zeigt nur das HTML vor dem Laden von JavaScript noch
+ * den Gutschein). Wird ein Ende verschoben, etwa START 39 bis 31.12.2026, wandert der Neubau mit.
  * Ohne BUILD_HOOK_URL baut nichts von selbst, dann von Hand.
  * Rein: keine Deno-, Node- oder Browser-APIs, Imports mit Dateiendung. Test: npm run test:redirects.
  */
 import { START39, BACK39 } from "./campaigns.ts";
 import { TARIFE_START } from "../config/offers.ts";
+import { XMAS_DAYS } from "./weihnachten.ts";
 
 /** Folgetag als JJJJ-MM-TT, etwa 2026-12-01 nach 2026-11-30 */
 export const nextDay = (iso: string) => new Date(Date.parse(iso + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
 
 /** Alle Umschalttage, sortiert und ohne Doppelte */
-export const SWITCH_DAYS: readonly string[] = [...new Set([TARIFE_START, nextDay(START39.end), nextDay(BACK39.end)])].sort();
+export const SWITCH_DAYS: readonly string[] = [...new Set([TARIFE_START, nextDay(START39.end), nextDay(BACK39.end), nextDay(XMAS_DAYS.end)])].sort();
 
 /** Heute (Berliner Datum JJJJ-MM-TT) neu bauen? */
 export const rebuildDue = (today: string, days: readonly string[] = SWITCH_DAYS) => days.includes(today);

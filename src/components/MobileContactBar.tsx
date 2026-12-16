@@ -1,5 +1,5 @@
 /* Feste Leiste unten, nur mobil: ein gelber Knopf zum aktuellen Angebot (usePromo, Ereignis cta_<angebot>_sticky).
-   Anrufen und WhatsApp stehen im Footer. Auf /probetraining und /checkout ausgeblendet. Ab 1.12.2026 ist das Angebot das Probetraining
+   Anrufen und WhatsApp stehen im Footer. Auf /probetraining, /checkout und /shop ausgeblendet. Ab 1.12.2026 ist das Angebot das Probetraining
    (src/lib/blackweek.ts), auf /probetraining selbst erscheint die Leiste deshalb nie. */
 import { useEffect, useState } from "react";
 import { ArrowRight, MessageCircle } from "lucide-react";
@@ -30,6 +30,7 @@ export default function MobileContactBar() {
     let t = window.setTimeout(attach, 0);
     return () => { window.clearTimeout(t); io?.disconnect(); };
   }, [p, promo.key]);
+  if (p.toLowerCase().replace(/\/+$/, "") === "/shop") return null; // eigener gelber Kaufknopf unten (Shop.tsx), die Leiste lag am Handy darüber und führte beim Tippen auf /weihnachten (16.12.2026)
   if (p.startsWith("/checkout") || p.startsWith("/danke") || p.startsWith("/probetraining") || p === "/personal-training-buchen" || p.startsWith("/personal-training-buchen/")) return null; // Probetraining und die ungelistete PT-Buchung: gelbe Leiste sähe aus wie der Buchen-Knopf
   if (p.startsWith("/s/") || p === "/startmonat") return null; // Startmonat (Boris 6.12.2026): nichts lenkt vom Geschenk ab, nie ein Knopf zu Probetraining oder Aktion
   if (p.startsWith("/mitgliedschaft/")) return null; // Formular je Tarif und Dankeseite (Tarifleiter ab 1.12.2026): kein zweiter Knopf zu SKILL

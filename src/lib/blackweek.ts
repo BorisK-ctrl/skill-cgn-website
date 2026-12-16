@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { campaignToday, previewShiftMs } from "./datum";
 import { start39Active } from "./campaigns";
 import { tarifeActive, tariffByKey, tariffPath } from "@/config/offers";
-import { useCampaignToday } from "./useCampaigns";
+import { useCampaignRule, useCampaignToday } from "./useCampaigns";
+import { XMAS_DAYS, giftPromoOn } from "./weihnachten";
 
 export const BLACK_WEEK = { offer: "BLACK WEEK 29", pixelName: "ONLY GYM 29", rateBundleId: 1215762330, termId: 1215762340, price: 29, end: "2026-11-30", afterPrice: 34 } as const;
 export const blackWeekActive = (today = campaignToday()) => today <= BLACK_WEEK.end;
@@ -42,15 +43,19 @@ const SKILL = tariffByKey("skill");
 const SKILL_PROMO: Promo = { key: "skill", path: tariffPath("skill"), formPath: tariffPath("skill"), label: `${SKILL.name}.`, banner: SKILL.claim,
   cta: `Mit ${SKILL.name} starten`, line: `${SKILL.name}. ${SKILL.claim}`, sticky: `Mit ${SKILL.name} starten`, nav: SKILL.name };
 /* Weihnachtsgutschein 7. bis 24.12.2026 (Weihnachtsplan: "Werbung nur für den Gutschein", Boris 6.12.: nur 39 €). Banner, Knopf und feste Leiste
-   führen auf /weihnachten. Der Verkauf selbst endet am 24.12. um 12 Uhr (src/lib/weihnachten.ts), die Seite sagt das danach selbst. */
-export const XMAS_DAYS = { start: "2026-12-06", end: "2026-12-24" } as const;
-export const xmasDay = (today = campaignToday()) => today >= XMAS_DAYS.start && today <= XMAS_DAYS.end;
-export const useXmasDay = () => xmasDay(useCampaignToday());
+   führen auf /weihnachten. Die Werbung endet mit dem Verkauf am 24.12. um 12 Uhr (giftPromoOn in src/lib/weihnachten.ts), danach wirbt die Seite
+   für SKILL wie ab 25.12. Ein offener Tab schaltet spätestens eine Minute nach 12 Uhr um (useCampaignRule in src/lib/useCampaigns.ts). In einer
+   Vorschau mit ?datum= läuft die Uhr um dieselben Tage vor (previewShiftMs in src/lib/datum.ts). */
+export const xmasDay = (today = campaignToday(), now = Date.now() + previewShiftMs()) => giftPromoOn(today, now);
+const xmasNow = () => xmasDay();
+/** Werbung für den Gutschein läuft (Tage der Aktion und Verkauf offen), als React-Zustand. */
+export const useXmasDay = () => useCampaignRule(xmasNow);
 const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", formPath: "/weihnachten", label: "Weihnachtsgutschein:", banner: "3 Kurse und Körperscan verschenken, 39\u00a0€",
   cta: "Gutschein verschenken", line: "39\u00a0€, mit Namen und Widmung, bis 24.12., 12 Uhr", sticky: "Weihnachtsgutschein verschenken", nav: "Gutschein", ends: XMAS_DAYS.end };
 export function usePromo(): Promo {
   const today = useCampaignToday();
-  return xmasDay(today) ? WEIHNACHTEN_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
+  const xmas = useXmasDay();
+  return xmas ? WEIHNACHTEN_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
 }
 
 /** Reguläres Gym Only (Magicline 1215471120, Term 1215471130): 34 € alle 4 Wochen, 3 Monate Mindestlaufzeit, keine Aufnahmegebühr.

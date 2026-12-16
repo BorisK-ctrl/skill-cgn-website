@@ -119,3 +119,28 @@ test("Mit Versand an den Beschenkten: Versandtag bis zum Einlösen, danach ohne"
   assert.deepEqual([d.status, d.recipientName, d.fromName, d.dedication, d.delivery, d.sendDate], ["redeemed", "", "", "", "recipient", null]);
   assert.ok(!JSON.stringify(d).includes(tomorrow) && !JSON.stringify(d).includes("kim@"), "kein Versandtag und keine Adresse");
 });
+
+test("Werbung für den Gutschein endet mit dem Verkauf am 24.12. um 12 Uhr", async () => {
+  const { giftPromoOn, giftSaleState } = await import("../src/lib/weihnachten.ts");
+  for (const [today, iso, on] of [
+    ["2026-12-05", "2026-12-05T20:00:00+01:00", false],
+    ["2026-12-06", "2026-12-06T19:00:00+01:00", true],
+    ["2026-12-24", "2026-12-24T00:00:01+01:00", true],
+    ["2026-12-24", "2026-12-24T11:59:59+01:00", true],
+    ["2026-12-24", "2026-12-24T12:00:00+01:00", false],
+    ["2026-12-24", "2026-12-24T23:59:59+01:00", false],
+    ["2026-12-25", "2026-12-25T09:00:00+01:00", false],
+  ]) {
+    const now = Date.parse(iso);
+    assert.equal(giftPromoOn(today, now), on, iso);
+    if (today === "2026-12-24") assert.equal(giftPromoOn(today, now), giftSaleState(now) === "open", `Werbung wie Verkauf ${iso}`);
+  }
+});
+
+test("Banner, Leiste, Menü und Shop fragen die Regel mit Uhrzeit, neu geprüft jede Minute", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../src/lib/blackweek.ts", import.meta.url), "utf8");
+  assert.match(src, /export const xmasDay = \(today = campaignToday\(\), now = Date\.now\(\) \+ previewShiftMs\(\)\) => giftPromoOn\(today, now\);/);
+  assert.match(src, /export const useXmasDay = \(\) => useCampaignRule\(xmasNow\);/);
+  assert.match(src, /const xmas = useXmasDay\(\);\n\s*return xmas \? WEIHNACHTEN_PROMO/);
+});

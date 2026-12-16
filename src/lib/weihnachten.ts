@@ -33,6 +33,12 @@ export const GIFT = {
 export const thekeOpen = (now = Date.now()) => now <= Date.parse(GIFT.thekeOrderUntil);
 export const giftSaleState = (now = Date.now()): "before" | "open" | "ended" =>
   now < Date.parse(GIFT.saleStart) ? "before" : now >= Date.parse(GIFT.saleEnd) ? "ended" : "open";
+/* Werbung für den Gutschein (Banner, Knöpfe, feste Leiste und Teaser im Shop über usePromo und useXmasDay in src/lib/blackweek.ts) läuft an den
+   Tagen der Aktion und nur, solange der Verkauf offen ist. Sie endet am 24.12. um 12 Uhr mit dem Verkauf. Vorher lief sie bis Mitternacht weiter,
+   und wer dann klickte, las auf /weihnachten, dass der Verkauf vorbei ist (Prüfung 16.12.2026). today ist das Berliner Datum (JJJJ-MM-TT), now die
+   Uhrzeit in ms. Test npm run test:gutschein. */
+export const XMAS_DAYS = { start: "2026-12-06", end: "2026-12-24" } as const;
+export const giftPromoOn = (today: string, now: number) => today >= XMAS_DAYS.start && today <= XMAS_DAYS.end && now < Date.parse(GIFT.saleEnd);
 /** Emojis und Steuerzeichen raus (die Schriften im Gutschein haben keine Emojis), Leerraum glätten. */
 export const cleanGiftText = (s: unknown, max: number) => String(s ?? "")
   .replace(/[\p{Extended_Pictographic}‍️\u{1F3FB}-\u{1F3FF}]/gu, "")
