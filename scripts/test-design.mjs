@@ -328,12 +328,12 @@ test("Platzhalter: nur die Regeln in src/styles/index.css (Weiß 55 %), keine Kl
   for (const r of rules) assert.match(r, /color:\s*rgb\(255 255 255 \/ 0\.55\)/, "Platzhalter nicht Weiß 55 %");
 });
 
-test("Feste Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), damit der Fokus nicht dahinter landet", async () => {
-  /* Feste Leiste unten: ein Element mit den Klassen fixed und bottom-0. Die Klassen stehen als Text direkt am Element (className="…" oder
-     className={`…${…}`}), sonst kann der Test den ref nicht zuordnen. Der ref ist ein Name, der in einer umgebenden Komponente direkt als
-     const <Name> = useBottomBar() steht, importiert aus @/lib/bottomBar. Dazu data-mobile-bar oder data-cookie-banner für index.css.
-     Über den Syntaxbaum, Kommentare zählen also nicht. */
-  const BAR = s => /(^|\s)fixed(\s|$)/.test(s) && /(^|\s)bottom-0(\s|$)/.test(s);
+test("Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), damit der Fokus nicht dahinter landet", async () => {
+  /* Leiste unten: ein Element mit der Klasse fixed oder sticky und einer Klasse bottom-… (bottom-0, bottom-4, bottom-[…]). Die Klassen stehen
+     als Text direkt am Element (className="…" oder className={`…${…}`}), sonst kann der Test den ref nicht zuordnen. Der ref ist ein Name,
+     der in einer umgebenden Komponente direkt als const <Name> = useBottomBar() steht, importiert aus @/lib/bottomBar. Dazu data-mobile-bar,
+     data-cookie-banner oder data-buy-bar für index.css. Über den Syntaxbaum, Kommentare zählen also nicht. */
+  const BAR = s => /(^|\s)(fixed|sticky)(\s|$)/.test(s) && /(^|\s)bottom-\S/.test(s);
   const bars = [], missing = [], loose = [];
   for (const file of (await walk(path.join(root, "src"))).filter(p => /\.tsx?$/.test(p))) {
     const text = await readFile(file, "utf8"), sf = parse(file, text);
@@ -368,14 +368,14 @@ test("Feste Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), 
           parts.forEach(p => used.add(p));
           bars.push(where(n));
           const ref = attr("ref")?.initializer, id = ref && ts.isJsxExpression(ref) ? ref.expression : null;
-          const ok = id && ts.isIdentifier(id) && imported && hookIn(n, id.text) && (attr("data-mobile-bar") || attr("data-cookie-banner"));
+          const ok = id && ts.isIdentifier(id) && imported && hookIn(n, id.text) && (attr("data-mobile-bar") || attr("data-cookie-banner") || attr("data-buy-bar"));
           if (!ok) missing.push(where(n));
         }
       }
       ts.forEachChild(n, visit);
     };
     visit(sf);
-    /* fixed und bottom-0 in einem Text, der nicht direkt am Element steht (Variable, cn(), Liste von Klassen) */
+    /* fixed oder sticky und bottom-… in einem Text, der nicht direkt am Element steht (Variable, cn(), Liste von Klassen) */
     const scan = n => {
       if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n))
         && BAR(n.text) && !used.has(n)) loose.push(where(n));
@@ -383,9 +383,14 @@ test("Feste Leisten unten: Höhe gemessen (useBottomBar, src/lib/bottomBar.ts), 
     };
     scan(sf);
   }
-  assert.ok(bars.length >= 6, `feste Leisten gefunden: ${bars.join(", ")}`);
-  assert.deepEqual(loose, [], "Klassen fixed und bottom-0 nicht direkt am Element, der Test kann den ref nicht prüfen");
-  assert.deepEqual(missing, [], "feste Leiste unten ohne ref aus const … = useBottomBar() in derselben Komponente, oder ohne data-mobile-bar oder data-cookie-banner");
+  assert.ok(bars.length >= 7, `Leisten unten gefunden: ${bars.join(", ")}`);
+  assert.ok(bars.some(b => b.startsWith("src/pages/Shop.tsx:")), "Kaufknopf auf /shop nicht als Leiste unten erkannt");
+  assert.deepEqual(loose, [], "Klassen fixed oder sticky und bottom-… nicht direkt am Element, der Test kann den ref nicht prüfen");
+  assert.deepEqual(missing, [], "Leiste unten ohne ref aus const … = useBottomBar() in derselben Komponente, oder ohne data-mobile-bar, data-cookie-banner oder data-buy-bar");
+  /* Abstand zum unteren Rand zählt mit (Kaufknopf auf /shop mit bottom-4), sonst lägen 16 px des Fokus hinter dem Knopf */
+  assert.match(await read("src/lib/bottomBar.ts"), /getComputedStyle\(b\)\.bottom[\s\S]*b\.offsetHeight \+ gap\(b\)/, "Abstand der Leiste zum unteren Rand zählt nicht mit");
+  /* Auf /shop keine MobileContactBar: Sie lag am Handy über dem gelben Kaufknopf (zwei gelbe Knöpfe übereinander, DESIGN.md) */
+  assert.match(stripComments(await read("src/components/MobileContactBar.tsx")), /if \(p === "\/shop" \|\| p === "\/shop\/"\) return null;/, "MobileContactBar auf /shop über dem Kaufknopf");
   assert.match(await read("src/lib/bottomBar.ts"), /\.observe\(el,\s*\{\s*box:\s*"border-box"\s*\}\)/, "Höhe ohne Innenabstand gemessen, der Abstand zur Home-Leiste am iPhone fehlt dann");
   const css = stripComments(await read("src/styles/index.css"));
   assert.match(css, /html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar/, "scroll-padding-bottom aus --bottom-bar fehlt");

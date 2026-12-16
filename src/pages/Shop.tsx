@@ -13,6 +13,7 @@ import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
 import { OffersJsonLd } from "@/lib/jsonld";
 import { usePromo, useXmasDay } from "@/lib/blackweek";
 import { useTarifeActive } from "@/lib/useCampaigns";
+import { useBottomBar } from "@/lib/bottomBar";
 
 function ProductCard({ product, onSelect, selected }: { product: ShopProduct; onSelect: (id: string) => void; selected: boolean }) {
   return (
@@ -45,6 +46,7 @@ export default function Shop() {
   const neu = useTarifeActive();
   usePageMeta("Tickets und Pässe fürs Gym in Köln — SKILL CGN", "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.");
   const [selected, setSelected] = useState<string | null>(null);
+  const buyBar = useBottomBar();
   /* ViewContent über afterConsent, sonst fehlte es beim direkten Aufruf (Pixel lädt erst nach dem Einhängen, wie src/pages/Probetraining.tsx) */
   useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Shop", content_category: "Tickets" })), []);
 
@@ -110,9 +112,13 @@ export default function Shop() {
           <p className="mb-6 text-sm text-foreground/55">Einzelstunde 60&nbsp;Minuten, 5er- und 10er-Karte je 45&nbsp;Minuten. Assessment, Anamnese, Programm und Geld-zurück-Garantie immer inklusive. Termin auf Anfrage per WhatsApp.</p>
           {grid(pt)}
 
-          <div className="sticky bottom-4 z-20 mt-12">
+          {/* Kaufknopf klebt unten (DESIGN.md, Leisten unten): useBottomBar, damit per Tab fokussierte Karten samt Rahmen über dem Knopf stehen.
+              Der Abstand zur Home-Leiste am iPhone steht als Innenabstand in der Hülle, so misst ihn useBottomBar mit. Die Hülle lässt Tipps
+              durch (pointer-events-none), der negative Außenabstand hält den Abstand zum Text darunter wie ohne Home-Leiste. Am Handy steht
+              hier keine MobileContactBar, sie lag über dem Knopf (gemessen 16.12.2026). */}
+          <div ref={buyBar} data-buy-bar className="pointer-events-none sticky bottom-4 z-20 mb-[calc(env(safe-area-inset-bottom)*-1)] mt-12 pb-[env(safe-area-inset-bottom)]">
             <button type="button" onClick={buy} disabled={!product}
-              className="btn-primary w-full gap-3 py-5 text-sm tracking-widest">
+              className="btn-primary pointer-events-auto w-full gap-3 py-5 text-sm tracking-widest">
               {product ? (product.paymentLink ? <>{product.name}, {shopPrice(product.price)}, zur Zahlung <ArrowRight className="w-5 h-5" /></> : <>{product.name}, {shopPrice(product.price)}, per WhatsApp buchen <MessageCircle className="w-5 h-5" /></>) : <>Ticket auswählen <ArrowRight className="w-5 h-5" /></>}
             </button>
           </div>

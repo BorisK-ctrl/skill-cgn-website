@@ -17,15 +17,17 @@
     --accent: #fbff00; --destructive: #fbff00; --border: #3a4547; --input: #3a4547; --ring: #fbff00; --radius: 0;
     --line: #3a4547; --grey: #b0b8bc; --grey-light: #d4d9db;
   }
-  /* Feste Leisten unten (MobileContactBar, /gym29, /scan, Cookie-Banner): Was den Fokus bekommt, scrollt der Browser ganz über die Leiste
-     statt darunter (Tab am Handy, Rechner mit 200 % Zoom). --bottom-bar ist die Höhe der höchsten eingeblendeten Leiste (auch eine
-     weggeschobene zählt) samt Abstand zur Home-Leiste am iPhone, plus 14 px für den Fokusrahmen, gemessen in src/lib/bottomBar.ts. Ohne
-     Leiste bleiben die 14 px für den Rahmen am unteren Bildschirmrand. */
+  /* Leisten unten (MobileContactBar, /gym29, /scan, Cookie-Banner, Kaufknopf auf /shop): Was den Fokus bekommt, scrollt der Browser ganz
+     über die Leiste statt darunter (Tab am Handy, Rechner mit 200 % Zoom). --bottom-bar ist die Höhe der höchsten eingeblendeten Leiste
+     (auch eine weggeschobene zählt) samt Abstand zur Home-Leiste am iPhone und zum unteren Rand, plus 14 px für den Fokusrahmen, gemessen in
+     src/lib/bottomBar.ts. Ohne Leiste bleiben die 14 px für den Rahmen am unteren Bildschirmrand. */
   html { scroll-behavior: smooth; scroll-padding-top: 5rem; scroll-padding-bottom: var(--bottom-bar, 14px); }
   /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
   html:has([data-no-fixed-header]) { scroll-padding-top: 0; }
   /* Bis das Skript misst: Seiten mit einer Leiste am Handy (data-mobile-bar) nehmen die höchste Leiste (/gym29 bei 320 px, 75 px) plus Rahmen */
   @media (max-width: 1023px) { html:has([data-mobile-bar]) { scroll-padding-bottom: var(--bottom-bar, calc(90px + env(safe-area-inset-bottom))); } }
+  /* Kaufknopf auf /shop (data-buy-bar, auf jeder Breite): 64 px Knopf, 16 px Abstand zum Rand, 14 px Rahmen */
+  html:has([data-buy-bar]) { scroll-padding-bottom: var(--bottom-bar, calc(94px + env(safe-area-inset-bottom))); }
   /* Offener Cookie-Banner: Platz in seiner Höhe plus 14 px am Ende der Seite, damit auch der Footer per Tab über den Banner scrollt. Die
      Leisten der Seiten haben diesen Platz schon selbst (Gym29.tsx und Scan.tsx mit pb, der Footer am Handy mit 3,5rem plus Abstand zur
      Home-Leiste für die MobileContactBar, Footer.tsx). */

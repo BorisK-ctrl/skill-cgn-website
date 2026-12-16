@@ -1,5 +1,5 @@
 /* Feste Leiste unten, nur mobil: ein gelber Knopf zum aktuellen Angebot (usePromo, Ereignis cta_<angebot>_sticky).
-   Anrufen und WhatsApp stehen im Footer. Auf /probetraining und /checkout ausgeblendet. Ab 1.12.2026 ist das Angebot das Probetraining
+   Anrufen und WhatsApp stehen im Footer. Auf /probetraining, /checkout und /shop ausgeblendet. Ab 1.12.2026 ist das Angebot das Probetraining
    (src/lib/blackweek.ts), auf /probetraining selbst erscheint die Leiste deshalb nie. data-mobile-bar und useBottomBar: Seiten mit der
    Leiste bekommen unten scroll-padding in ihrer Höhe (src/lib/bottomBar.ts, src/styles/index.css), damit der Fokus nie unter der Leiste
    liegt. */
@@ -37,6 +37,7 @@ export default function MobileContactBar() {
   if (p.startsWith("/checkout") || p.startsWith("/danke") || p.startsWith("/probetraining") || p === "/personal-training-buchen" || p.startsWith("/personal-training-buchen/")) return null; // Probetraining und die ungelistete PT-Buchung: gelbe Leiste sähe aus wie der Buchen-Knopf
   if (p.startsWith("/s/") || p === "/startmonat") return null; // Startmonat (Boris 6.12.2026): nichts lenkt vom Geschenk ab, nie ein Knopf zu Probetraining oder Aktion
   if (p.startsWith("/mitgliedschaft/")) return null; // Formular je Tarif und Dankeseite (Tarifleiter ab 1.12.2026): kein zweiter Knopf zu SKILL
+  if (p === "/shop" || p === "/shop/") return null; // eigener gelber Kaufknopf unten (Shop.tsx), die Leiste lag darüber und verdeckte ihn am Handy zu zwei Dritteln (16.12.2026)
   if (p.startsWith("/personal-training")) return (
     <div ref={barRef} data-mobile-bar className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?")}`} target="_blank" rel="noopener noreferrer" onClick={() => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta("cta_pt_whatsapp_sticky"); }} className="btn-bar flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground"><MessageCircle className="h-4 w-4" /> Personal Training: Termin anfragen</a>
