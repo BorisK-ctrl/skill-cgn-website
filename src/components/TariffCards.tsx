@@ -162,8 +162,8 @@ export function TariffNotes({ state }: { state: TariffsState }) {
 
 function Cell({ v }: { v: CompareValue }) {
   if (v === true) return <><Check className="mx-auto h-5 w-5 text-primary" aria-hidden="true" /><span className="sr-only">Ja</span></>;
-  if (v === false) return <span className="inline-flex items-center gap-1 font-sans text-[11px] font-bold text-grey sm:text-xs"><X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Nein</span>;
-  return <span className="block font-sans text-[11px] font-bold leading-tight text-foreground sm:text-xs md:text-sm">{v}</span>;
+  if (v === false) return <span className="inline-flex items-center gap-1 font-sans text-xs font-bold text-grey"><X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Nein</span>;
+  return <span className="block font-sans text-xs font-bold leading-tight text-foreground md:text-sm">{v}</span>;
 }
 const th = (hi: boolean) => `border-b-2 px-1 py-4 text-center font-display text-base font-normal uppercase tracking-wide sm:px-3 sm:text-xl md:text-2xl ${hi ? "border-primary bg-primary/10 text-primary" : "border-line text-foreground/80"}`;
 
@@ -213,7 +213,7 @@ export function MemberPricesTable({ state }: { state: TariffsState }) {
           <tbody>
             {MEMBER_PRICE_ROWS.map(r => { const [main, ...rest] = r.label.split(", "); return (
               <tr key={r.key} className="border-b border-line">
-                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-[11px] uppercase tracking-[0.14em] text-grey">{rest.join(", ")}</span>}</th>
+                <th scope="row" className="py-4 pr-2 text-left font-sans text-xs font-medium text-foreground/75 sm:pr-4 sm:text-sm">{main}{rest.length > 0 && <span className="mt-0.5 block font-mono text-xs uppercase tracking-[0.14em] text-grey">{rest.join(", ")}</span>}</th>
                 {cols.map(t => <td key={t.key} className={`px-1 py-4 text-center font-mono text-xs font-bold sm:px-3 sm:text-sm ${t.highlight ? "bg-primary/10 text-primary" : "text-foreground"}`}>{t.memberPrices[r.key]}</td>)}
               </tr>
             ); })}

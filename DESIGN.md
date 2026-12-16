@@ -8,7 +8,7 @@ Kein neues Design, sondern mehr Sorgfalt im bestehenden. Die Werte hier sind die
 Schwarz, große eng gesetzte Versalien, ein gelber Akzent, echte Fotos aus dem Studio. Klar und hart, ohne Deko.
 
 ## Farben
-Es gibt genau diese Farben. Neue Farben gibt es nicht, auch keine Zwischentöne.
+Es gibt genau diese Farben. Neue Farben gibt es nicht. Zwischentöne gibt es nur als Deckkraft einer Farbe aus der Palette und nur in den Stufen unter der Tabelle.
 
 | Rolle | Wert | Tailwind (alte Namen in Klammern) |
 |---|---|---|
@@ -21,11 +21,15 @@ Es gibt genau diese Farben. Neue Farben gibt es nicht, auch keine Zwischentöne.
 | Nebeninfo, Labels, Kleingedrucktes | #b0b8bc | text-grey (text-muted-foreground) |
 | Linie | #3a4547 | border-line (border-border, bg-muted) |
 
+- Gelb mit Deckkraft nur in diesen Stufen, so wie auf Startseite und /mitgliedschaft: 5 % als Fläche hinter einem gelben Rahmen (offene FAQ-Frage, gewählte Option), 10 % als Fläche der hervorgehobenen Spalte (SKILL in Vergleich und Mitgliederpreisen) und von Hinweisen mit gelbem Balken, 20 % hinter Häkchen (Liste der empfohlenen Tarifkarte), 60 % als Rahmen beim Überfahren (FAQ-Frage). Dazu die Linien des Rasters im Hero (.campaign-grid) mit 4,5 %. npm run test:design lässt für Gelb nur diese Stufen zu, ältere Seiten mit weiteren Stufen stehen dort mit ihrer Anzahl (TINT_LEGACY), dort darf es nur weniger werden.
+- Weiß mit Deckkraft: Text von 60 bis 90 % (siehe unten), 5 bis 10 % als Platzhalter, solange ein Preis oder ein Formular lädt, und als Fläche beim Überfahren (Menüknopf der Navbar), 4 % im Korn.
+- Schwarz mit Deckkraft nur im dunklen Verlauf unter Text auf Fotos (.skill-shade, auf /gym29 der Verlauf über dem Hero-Foto am Handy).
+- Ältere Seiten haben weitere Zwischentöne, etwa border-white/10 statt border-line. Neue Stellen nehmen nur die Stufen hier.
 - Farbbudget je Bildschirm: rund 60 % Schwarz und Anthrazit, 30 % Weiß und Grau für Text, höchstens 10 % Gelb.
 - Gelb nur für den einen wichtigsten Knopf je Bildschirm, für Preise, für eine Zeile der Überschrift und für die Mono-Dachzeile (.eyebrow). Kleine Zeichen wie Häkchen und Icons dürfen gelb sein.
 - Gelb nie als große Fläche, außer in der Aktionsleiste oben und in der festen Leiste unten am Handy (MobileContactBar). Abschlüsse von Seiten sind schwarz oder anthrazit, nicht gelb.
 - Fehler und Hinweise in Gelb mit klarem Text (destructive zeigt auf Gelb), nie Rot oder Grün.
-- Grauer Text nur über text-grey und text-grey-light. Beide halten auf Schwarz und Anthrazit mindestens 4,5 zu 1 (#b0b8bc auf #2A3133 rund 6,6 zu 1). Weiß mit Deckkraft für Text erst ab 60 % (text-white/60, text-foreground/60), darunter reicht der Kontrast auf Anthrazit nicht.
+- Grauer Text nur über text-grey und text-grey-light. Beide halten auf Schwarz und Anthrazit mindestens 4,5 zu 1 (#b0b8bc auf #2A3133 rund 6,6 zu 1). Weiß mit Deckkraft für Text nur von 60 bis 90 % (text-white/60 bis /90, text-foreground/60 bis /90), darunter reicht der Kontrast auf Anthrazit nicht.
 - Text auf Gelb immer Schwarz.
 - Ältere Seiten schreiben Werte der Palette noch direkt, etwa bg-[#FBFF00] oder bg-[#2A3133]. Neue Stellen nehmen die Tokens.
 - Dieselben Werte stehen als CSS-Variablen in :root (src/styles/index.css), etwa --line, --grey, --grey-light.
@@ -52,18 +56,18 @@ Stufen mit clamp, Headlines sehr groß und eng gesetzt:
 - Abschnittsüberschrift: font-display text-display-lg uppercase tracking-tight, eine Zeile davon in text-primary.
 - Fließtext 16 bis 18 px mit Zeilenhöhe 1,5, Zeilen höchstens rund 65 Zeichen breit (max-w-xl bis max-w-2xl).
 - Neuer Text nie unter 12 px (text-xs). Bestehende 10 und 11 px Labels werden beim nächsten Umbau ihrer Seite angehoben.
+- Ausnahme: die Aktionsleiste oben auf der Startseite, am Handy 11 px (ab 640 px 12 px). Die Tage bis zum Ende des Angebots kommen erst im Browser dazu. Bei 412 bis 430 px Breite (Lighthouse mobil misst mit 412 px) bleibt die Leiste mit 11 px dabei bei zwei Zeilen, mit 12 px bekäme sie eine dritte und schöbe die Seite (CLS, Kommentar in src/pages/Home.tsx). Zwischen 360 und 390 px bekommt sie die dritte Zeile auch mit 11 px (CLS rund 0,016), das ist noch offen.
 - Preise und Kennzahlen in Mono als eigenes Gestaltungselement, die Bewertung als Zahl aus src/lib/reviews.ts, nie als Sterne.
 
 ## Abstände
 - Nur diese Stufen: 4, 8, 12, 16, 24, 32, 48, 64, 96, 128 px (Tailwind 1, 2, 3, 4, 6, 8, 12, 16, 24, 32).
 - Abschnitte mit .section-black oder .section-anthracite: am Handy 56 px oben und unten, ab 768 px 96 px. Die ältere Klasse .sec hat dieselben Werte.
-- Ausnahme: ein schmales Band mit nur einer Zeile (Formate auf der Startseite) hat 40 px.
 - Innenabstand von Karten 24 bis 32 px (p-6, p-8), die empfohlene Tarifkarte mehr.
 - Inhaltsbreite: container auf Startseite und /mitgliedschaft (bis 1400 px mit Rand), max-w-site (1180 px) auf Formular- und Kampagnenseiten.
 
 ## Kanten, Flächen, Schatten, Effekte
-- Keine Rundungen und keine Schatten. Beides ist global aus (src/styles/index.css), rounded-* und shadow-* kommen nicht in den Code.
-- Linien 1 px in #3a4547: border-line für Rahmen, .skill-lines für Raster zwischen Karten (Linienfarbe als Hintergrund, 1 px Abstand, die Karten haben eine eigene Fläche).
+- Keine Rundungen und keine Schatten. Rundungen sind global aus (src/styles/index.css). Schatten hält npm run test:design aus dem Code (keine Klassen shadow-* und drop-shadow, in CSS kein box-shadow und kein text-shadow außer none), rounded-* ebenso.
+- Linien 1 px in #3a4547: border-line für Rahmen, .skill-lines für Raster zwischen Karten (Linienfarbe als Hintergrund, 1 px Abstand, die Karten haben eine eigene Fläche). Einzige Ausnahme ist das Raster im Hintergrund des Hero (.campaign-grid), gelb mit 4,5 % (siehe Farben).
 - Hervorhebung mit 2 px Gelb (border-2 border-primary), nur für die empfohlene Tarifkarte und gewählte Optionen.
 - Feines Korn über dunklen Flächen: eine kleine SVG-Kachel (140 px, weiß, höchstens 4 % Deckkraft). Kommt mit .section-black und .section-anthracite, einzeln über .skill-noise.
 - Fotos mit festem Seitenverhältnis. Steht Text auf einem Foto, liegt mit .skill-shade ein dunkler Verlauf von unten darunter.
@@ -86,7 +90,8 @@ Genau zwei Stile, beide mit Space Grotesk 700, Versalien, Laufweite 0,14em:
 - Höhe: Standard 52 px, .btn-sm 44 px, .btn-lg 60 px. Nie unter 44 px.
 - Zustände: Hover nur mit Maus (gelb wird weiß, Rahmenknopf wird weiß gefüllt), Fokus mit sichtbarem Rahmen 3 px (weiß um Gelb, gelb um den Rahmenknopf, nie entfernt), Gedrückt (#d4d9db, leicht kleiner), gesperrt oder Laden (halb deckend, der Text sagt, was passiert, aria-busy zeigt den Wartezeiger).
 - Ein gelber Knopf je Bildschirm. Die feste Leiste unten am Handy zählt mit, sie blendet sich aus, solange ein Knopf mit data-promo-cta im Bild ist. Die Navbar steht am Rechner in jedem Bild, deshalb hat sie nur Rahmenknöpfe (im aufgeklappten Menü unter 1280 px ist das Angebot gelb). Die ganze Leiste zeigt sie erst ab 1280 px, darunter das Menü, damit nichts rechts aus dem Bild fällt. Ein neuer Menüpunkt oder ein längerer Knopftext wird bei 1280 und 1440 px geprüft.
-- .btn-bar für Knöpfe über die ganze Breite (Aktionsleiste oben, feste Leiste unten): Fokusrahmen innen.
+- .btn-bar für Knöpfe über die ganze Breite (Aktionsleiste oben, feste Leiste unten): mindestens 44 px hoch (die feste Leiste 56 px), Fokusrahmen innen.
+- Die feste Leiste unten verdeckt keinen Fokus: Seiten mit der Leiste (data-mobile-bar in src/components/MobileContactBar.tsx) haben unter 1024 px unten scroll-padding in ihrer Höhe (src/styles/index.css). So scrollt der Browser ein Element, das per Tab den Fokus bekommt, über die Leiste. /gym29 hat eine eigene Leiste.
 - Alte Namen: .btn wie .btn-primary, .btn-ghost wie .btn-secondary. .skill-cta (Verkaufsseiten wie /gym29) hat Farben und Zustände von .btn-primary, die Maße setzt die Seite. .skill-cta-second sieht auf sehr hohen Bildschirmen (ab 1040 px Höhe) wie .btn-secondary aus, damit nie zwei gelbe Knöpfe im Bild stehen.
 - Auswahlkacheln (role radio, Tarif, Laufzeit, Uhrzeit) sind keine Knöpfe in diesem Sinn. Sie zeigen die Wahl mit gelbem Rahmen oder gelber Fläche.
 - Was ein Knopf tut, sein Text und seine Messung ändern sich mit dem Stil nicht.
@@ -100,6 +105,7 @@ Genau zwei Stile, beide mit Space Grotesk 700, Versalien, Laufweite 0,14em:
 - Hover am Rechner: .skill-lift macht den Rahmen gelb und hebt die Karte um 2 px.
 - Übergänge an Knöpfen 150 ms.
 - Kein Parallax.
+- Beim Seitenwechsel in der App springt die Seite sofort nach oben (ScrollManager in src/App.tsx, behavior instant), nie weich. Sonst liefe der Auftritt im Hero ab, während die Seite noch nach oben gleitet.
 - prefers-reduced-motion: eine Regel in src/styles/index.css schaltet jede Animation und jeden Übergang aus (auch Cookie-Banner und feste Leiste), Videos mit autoplay bleiben auf dem ersten Bild stehen (/classes), alles ist sofort sichtbar. Sprünge per JavaScript nehmen scrollMotion() aus src/lib/motion.ts, nie behavior "smooth" direkt.
 
 ## Bilder

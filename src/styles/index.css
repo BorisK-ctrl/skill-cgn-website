@@ -20,6 +20,9 @@
   html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
   /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
   html:has([data-no-fixed-header]) { scroll-padding-top: 0; }
+  /* Feste Leiste unten am Handy (MobileContactBar, 58 px, lg:hidden): Was den Fokus bekommt, scrollt der Browser über die Leiste statt
+     darunter (Tab am Handy, Rechner mit 200 % Zoom). Nur auf Seiten mit der Leiste, /gym29 hat eine eigene. */
+  @media (max-width: 1023px) { html:has([data-mobile-bar]) { scroll-padding-bottom: calc(62px + env(safe-area-inset-bottom)); } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   * { @apply border-border; }
   /* Platzhalter in Feldern im Grau der Palette statt dem Tailwind-Grau (DESIGN.md, Farben) */
@@ -330,7 +333,7 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
    andere. Beide mindestens 44 px hoch (Standard 52 px, .btn-sm 44 px, .btn-lg 60 px), Zustände Hover (nur mit Maus), Fokus (Rahmen 3 px,
    nie entfernt), Gedrückt (grau, etwas kleiner) und gesperrt oder Laden (halb deckend, aria-busy zeigt den Wartezeiger). Alte Namen: .btn
    und .skill-cta wie .btn-primary (.skill-cta nur Farben und Zustände, Maße setzt die Seite), .btn-ghost wie .btn-secondary. .btn-bar für
-   Knöpfe über die ganze Breite (Aktionsleiste oben, feste Leiste unten): Fokusrahmen innen. ── */
+   Knöpfe über die ganze Breite (Aktionsleiste oben, feste Leiste unten): mindestens 44 px hoch, Fokusrahmen innen. ── */
 /* button:where(...) hat die Spezifität eines Elements wie die Grundregeln von Tailwind für button (padding 0, font-size 100 %, text-transform none)
    und gewinnt gegen sie, weil sie später steht. Tailwind-Klassen am Element gehen weiter vor. */
 :where(.btn-primary, .btn, .btn-secondary, .btn-ghost), button:where(.btn-primary, .btn, .btn-secondary, .btn-ghost) { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 52px; padding: .75rem 1.5rem; border: 2px solid transparent; font-family: 'Space Grotesk', system-ui, sans-serif; font-size: .875rem; font-weight: 700; line-height: 1.25; letter-spacing: .14em; text-transform: uppercase; text-align: center; text-decoration: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -350,6 +353,9 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 .btn-secondary:not(:disabled, [aria-disabled="true"]):active, .btn-ghost:not(:disabled, [aria-disabled="true"]):active { background-color: #d4d9db; border-color: #d4d9db; color: #000; transform: scale(.98); }
 :is(.btn-primary, .btn, .btn-secondary, .btn-ghost, .skill-cta):is(:disabled, [aria-disabled="true"]) { opacity: .6; cursor: not-allowed; transform: none; }
 .skill-cta:disabled, :is(.btn-primary, .btn, .btn-secondary, .btn-ghost, .skill-cta)[aria-busy="true"] { cursor: progress; }
+/* .btn-bar mindestens 44 px hoch (Aktionsleiste oben auf der Startseite, am Rechner eine Zeile). Ohne Spezifität, die festen Leisten unten
+   behalten ihr min-h-[56px]. */
+:where(.btn-bar) { min-height: 44px; }
 .btn-bar:focus-visible { outline: 3px solid #000; outline-offset: -7px; }
 /* Zweiter gelber Knopf einer Seite (skill-cta skill-cta-second, mit border border-transparent): Auf hohen Bildschirmen ab 1040 px Höhe
    (QHD-Monitor, iPad Pro hochkant) stünde er mit dem gelben Hauptknopf im selben Bild. Dort sieht er aus wie .btn-secondary, so bleibt es

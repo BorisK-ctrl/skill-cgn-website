@@ -26,8 +26,10 @@ function ScrollManager() {
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
   }, []);
   useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
+  /* Sofort nach oben, nie weich: scrollTo(0, 0) erbte html { scroll-behavior: smooth } und glitt rund eine Sekunde von der alten Stelle
+     nach oben, der Auftritt im Hero lief dabei ungesehen ab und die Einblendungen der Abschnitte zogen vorbei. */
   useEffect(() => {
-    if (!hash) { window.scrollTo(0, 0); return; }
+    if (!hash) { window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior }); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
     let tries = 0; let t = 0;
     const jump = () => { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView({ behavior: "instant" as ScrollBehavior }); return; } if (++tries < 40) t = window.setTimeout(jump, 50); };

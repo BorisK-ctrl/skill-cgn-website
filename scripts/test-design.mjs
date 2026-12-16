@@ -5,6 +5,8 @@
      Flächenliste SECTIONS in derselben Reihenfolge. Liegt ein Build in dist/, prüft der Test auch dist/index.html.
    - Farben nur aus der Palette (DESIGN.md): Hex, rgb und Tailwind-Klassen in src, index.html und tailwind.config.js. Ältere Seiten mit
      eigenen Farben stehen in LEGACY mit ihrer Anzahl, dort darf es nur weniger werden, nie mehr.
+   - Gelb mit Deckkraft (bg-primary/10, rgb(251 255 0 / 0.045) und so weiter) nur in den Stufen aus DESIGN.md, ältere Seiten mit weiteren
+     Stufen in TINT_LEGACY mit ihrer Anzahl.
    - Keine Rundungen, keine Schatten, kein Glas-Effekt: keine Klassen rounded-, shadow-, drop-shadow, backdrop-blur, in CSS kein
      box-shadow, text-shadow oder border-radius außer none und 0.
    - prefers-reduced-motion: die Regel in src/styles/index.css schaltet Animationen, Übergänge und Einblendungen ab, src/lib/reveal.ts
@@ -163,6 +165,37 @@ test("Farben: nur die Palette aus DESIGN.md", async () => {
     for (const m of s.matchAll(/\b(?:bg|text|border|from|via|to|ring|fill|stroke|outline|decoration|divide|placeholder|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g)) bad.push(`${name}: ${m[0]}`);
   }
   assert.deepEqual(bad, [], `Farben außerhalb der Palette:\n${bad.join("\n")}`);
+});
+
+/* Gelb mit Deckkraft, Stufen aus DESIGN.md (Farben): Fläche 5, 10 und 20 %, Rahmen 60 %, in CSS die Linien des Rasters im Hero
+   (.campaign-grid) mit 4,5 %. Ältere Seiten mit weiteren Stufen, Stand 16.12.2026, nur weniger, nie mehr. */
+const TINT_OK = ["bg/5", "bg/10", "bg/20", "border/60", "rgb/0.045"];
+const TINT_LEGACY = {
+  "src/pages/Classes.tsx": { "bg/15": 1, "bg/25": 1, "bg/90": 1, "border/30": 4, "text/30": 1, "text/60": 2, "text/80": 1 },
+  "src/pages/Kursplan.tsx": { "bg/90": 2, "text/80": 1 },
+  "src/pages/Memberships.tsx": { "text/80": 1 },
+  "src/pages/NotFound.tsx": { "bg/90": 1 },
+  "src/pages/PersonalTraining.tsx": { "border/40": 2 },
+  "src/pages/Shop.tsx": { "bg/90": 1, "border/50": 1, "text/80": 1 },
+  "src/pages/ShopDanke.tsx": { "bg/90": 1 },
+  "src/styles/index.css": { "rgb/0.55": 1, "rgb/0.72": 1 },
+};
+
+test("Farben: Gelb mit Deckkraft nur in den Stufen aus DESIGN.md", async () => {
+  const bad = [];
+  for (const file of await sourceFiles()) {
+    const name = rel(file);
+    const s = stripComments(await readFile(file, "utf8"));
+    const count = {};
+    const add = k => { if (!TINT_OK.includes(k)) count[k] = (count[k] || 0) + 1; };
+    for (const m of s.matchAll(/\b(bg|text|border|from|via|to|ring|outline|fill|stroke|decoration|divide|placeholder|accent|caret)(?:-[trblxy])?-(?:primary|yellow|accent|ring|destructive|\[#fbff00\])\/(\[[^\]]+\]|[\d.]+)/gi)) add(`${m[1].toLowerCase()}/${m[2]}`);
+    for (const m of s.matchAll(/rgba?\(\s*251[\s,]+255[\s,]+0\s*[,/]\s*([\d.]+%?)\s*\)/g)) add(`rgb/${m[1]}`);
+    for (const [k, n] of Object.entries(count)) {
+      const allowed = TINT_LEGACY[name]?.[k] ?? 0;
+      if (n > allowed) bad.push(`${name}: Gelb ${k} (${n}×${allowed ? `, erlaubt ${allowed}` : ""})`);
+    }
+  }
+  assert.deepEqual(bad, [], `Gelb mit Deckkraft außerhalb der Stufen aus DESIGN.md (Fläche 5, 10 und 20 %, Rahmen 60 %):\n${bad.join("\n")}`);
 });
 
 // ─── Kanten, Schatten, Glas ───────────────────────────────────────────────────

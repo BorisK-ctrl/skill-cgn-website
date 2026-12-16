@@ -29,7 +29,6 @@ export const offerOf = (key: OfferKey) => OFFERS[key];
 /** Regel für START 39, steht im Preisblock, im Checkout vor der Unterschrift und in der FAQ. */
 export const START39_OFFER = "39 € je 4 Wochen. 4 Classes im Monat. Monatlich kündbar. Getränke, Dusche und Handtuch inklusive.";
 export const START39_RULE = "Nur für Neukunden. 1 Monat Mindestlaufzeit, verlängert sich automatisch um jeweils 1 Monat zu 39 €, kündbar mit 1 Monat Frist zum Laufzeitende.";
-export const START39_RULE_SHORT = "monatlich kündbar, 1 Monat Mindestlaufzeit";
 
 /** Parken, eine Quelle für alle Seiten. */
 export const PARKING = {
