@@ -14,8 +14,8 @@ import { chromeHidden, normPath } from "@/lib/path";
    Keiner der drei lädt etwas nach, der Fallback null erscheint also nie. */
 const Own = ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense>;
 
-/* Seiten ohne Navbar, Footer und Mobile-Leiste (/start39, /gym29, /vor-ort und weitere): chromeHidden in src/lib/path.ts, für jede
-   Schreibweise des Pfads (/GYM29, /Vor-Ort/). Auf /vor-ort auch ohne Cookie-Banner.
+/* Welche Seiten ohne Navbar, Footer und Mobile-Leiste sind (/start39, /gym29, /vor-ort und weitere), regelt chromeHidden in src/lib/path.ts,
+   für jede Schreibweise des Pfads (/GYM29, /Vor-Ort/). Auf /vor-ort auch ohne Cookie-Banner.
    Black-Month-Banner auf allen Seiten mit Navbar (bis 30.11.2026); er sitzt unter der festen Navbar und ersetzt so lange das pt-20 der Seite. */
 export default function Layout() {
   const pathname = normPath(useLocation().pathname);

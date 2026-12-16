@@ -10,11 +10,12 @@
    Leiste bleibt der Platz für den Fokusrahmen, so steht der Rahmen auch am unteren Bildschirmrand ganz im Bild. Bis das Skript läuft, gilt
    der Wert in index.css.
    Wächst eine Leiste, während der Fokus schon steht, scrollt der Browser nicht von selbst. Beispiel: Auf /shop bekommt der Kaufknopf nach
-   der Auswahl einer Karte je nach Produkt unter etwa 400 px Breite eine zweite Zeile (Einzelstunde unter 399 px, 5 Pass unter 333 px) und
+   der Auswahl einer Karte je nach Produkt unter etwa 400 px Breite eine zweite Zeile (Einzelstunde bis 399 px, 5 Pass bis 333 px) und
    wächst von 64 auf 84 px. Dann rückt keepFocus das fokussierte Element wieder über die Leiste, nur solange sein Fokusrahmen zu sehen ist
    (:focus-visible). Nach bloßem Tippen oder Klicken auf Karten und Knöpfe bleibt die Seite stehen, Textfelder zeigen den Rahmen auch nach
-   Tippen und rücken mit. Grenze: Wer eine Karte mit der Maus anklickt und dann die Leertaste drückt, sieht den Rahmen, die Seite rückt aber
-   nicht, er kann dann bis 16 px unter dem Kaufknopf liegen. */
+   Tippen und rücken mit. Eine Grenze bleibt. Wer eine Karte mit der Maus anklickt und dann die Leertaste drückt, sieht den Rahmen, die Seite
+   rückt aber nicht. Stand die Karte vorher ganz über dem Kaufknopf, liegt der Rahmen danach bis 26 px darunter, war sie schon zum Teil
+   verdeckt, mehr. */
 import { useCallback, useRef } from "react";
 import { scrollMotion } from "@/lib/motion";
 

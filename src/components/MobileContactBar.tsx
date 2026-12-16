@@ -1,9 +1,11 @@
 /* Feste Leiste unten, nur mobil: ein gelber Knopf zum aktuellen Angebot (usePromo, Ereignis cta_<angebot>_sticky).
-   Anrufen und WhatsApp stehen im Footer. Wo sie fehlt, regelt mobileBarFor in src/lib/path.ts mit dem Grund (Probetraining, Checkout
-   und Dankeseiten, PT-Buchung, Startmonat, die Formulare unter /mitgliedschaft/ und /shop), für jede Schreibweise des Pfads. Ab
-   1.12.2026 ist das Angebot das Probetraining (src/lib/blackweek.ts), auf /probetraining selbst erscheint die Leiste deshalb nie.
+   Anrufen und WhatsApp stehen im Footer. Wo sie fehlt, regelt mobileBarFor in src/lib/path.ts mit dem Grund (Probetraining, Checkout,
+   /danke, PT-Buchung, Startmonat, die Formulare und die Dankeseite unter /mitgliedschaft/, /shop und die Seiten ohne Navbar), für jede
+   Schreibweise des Pfads. Ab 1.12.2026 ist das Angebot das Probetraining (src/lib/blackweek.ts), auf /probetraining selbst erscheint die
+   Leiste deshalb nie.
    data-mobile-bar und useBottomBar: Seiten mit der Leiste bekommen unten scroll-padding in ihrer Höhe (src/lib/bottomBar.ts,
-   src/styles/index.css), damit der Fokus nie unter der Leiste liegt. */
+   src/styles/index.css), damit der Fokus nie unter der Leiste liegt. Der Wert "kontakt" unterscheidet sie im vorgerenderten HTML von den
+   eigenen Leisten auf /gym29, /scan und den Kampagnenseiten (npm run test:design). */
 import { useEffect, useState } from "react";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -36,16 +38,17 @@ export default function MobileContactBar() {
     let t = window.setTimeout(attach, 0);
     return () => { window.clearTimeout(t); io?.disconnect(); };
   }, [p, promo.key]);
-  /* Erst nach allen Hooks: Ein return davor änderte die Zahl der Hooks beim Seitenwechsel. Wo die Leiste fehlt und warum: src/lib/path.ts. */
+  /* Erst nach allen Hooks, ein return davor änderte die Zahl der Hooks beim Seitenwechsel. Wo die Leiste fehlt und warum, steht in
+     src/lib/path.ts. */
   const bar = mobileBarFor(p);
   if (bar === "none") return null;
   if (bar === "pt") return (
-    <div ref={barRef} data-mobile-bar className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <div ref={barRef} data-mobile-bar="kontakt" className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
       <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?")}`} target="_blank" rel="noopener noreferrer" onClick={() => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta("cta_pt_whatsapp_sticky"); }} className="btn-bar flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground"><MessageCircle className="h-4 w-4" /> Personal Training: Termin anfragen</a>
     </div>
   );
   return (
-    <div ref={barRef} data-mobile-bar className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
+    <div ref={barRef} data-mobile-bar="kontakt" className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
       <Link to={promo.formPath} tabIndex={hide ? -1 : 0} onClick={() => trackCta(`cta_${promo.key}_sticky`)} className="btn-bar flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground">{promo.sticky} <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );

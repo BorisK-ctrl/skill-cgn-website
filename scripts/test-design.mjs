@@ -15,7 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -329,62 +329,187 @@ test("Platzhalter: nur die Regeln in src/styles/index.css (Weiß 55 %), keine Kl
 });
 
 /* ─── Leisten unten (DESIGN.md, Knöpfe): Jede Leiste meldet ihre Höhe, damit der Fokus nicht dahinter landet ───
-   Was diese Tests sehen: im Syntaxbaum jede Leiste unten (Klassen und style, auch über Konstanten derselben Datei, Schlüssel in cx({ … })
-   und CSS-Klassen aus src mit fixed oder sticky und bottom), bottomBar.ts im Verhalten in einer nachgebauten Seite, die CSS-Regeln, die
-   Pfadregeln aus src/lib/path.ts als Tabelle und, wenn gebaut, die vorgerenderten Seiten in dist. Was sie nicht sehen: Klassen aus anderen
-   Dateien oder aus Funktionen, Leisten, die erst im Browser entstehen, und ob im Browser wirklich nichts verdeckt ist (nachgemessen mit
-   Playwright in Chromium, nicht im Repo). */
-const POS = /(^|\s)(\S+:)?(fixed|sticky|\[position:(fixed|sticky)\])(?=\s|$)/;
-const EDGE = /(^|\s)(\S+:)?(-?bottom-\S|\[bottom:\S)/;
-const OVERLAY = /(^|\s)(\S+:)?inset-(0|y-\S+)(?=\s|$)/;
-const AT_END = /(^|\s)(\S+:)?(items-end|justify-end|content-end|place-content-end|place-items-end)(?=\s|$)/;
-const NONE = /(^|\s)(\S+:)?pointer-events-none(?=\s|$)/;
-const AUTO = /(^|\s)pointer-events-auto(?=\s|$)/;
-/* Leiste unten: fixed oder sticky mit bottom-…. Eine Hülle über den ganzen Bildschirm (inset-0) mit pointer-events-none zählt mit, wenn
-   sie ihren Inhalt nach unten schiebt (items-end, justify-end) und Bedienelemente trägt. */
-const BAR = s => POS.test(s) && EDGE.test(s);
+   Was diese Tests sehen: im Syntaxbaum jede Leiste unten in src (Tailwind-Klassen auch mit Präfix und !, style, beides auch über Konstanten,
+   ...Spread und Hilfsfunktionen derselben Datei, Schlüssel in cx({ … }), CSS-Module und Regeln aus den CSS-Dateien in src mit position fixed
+   oder sticky über Klasse, Attribut oder id), welche Seiten einen eigenen Kaufknopf unten haben (data-buy-bar, über die Routen in src/App.tsx
+   und die Importe), bottomBar.ts im Verhalten in einer nachgebauten Seite, die CSS-Regeln, die Pfadregeln aus src/lib/path.ts als Tabelle,
+   die Hooks aller Komponenten und, wenn frisch gebaut, die vorgerenderten Seiten in dist. Was sie nicht sehen: Klassen aus anderen Dateien
+   (importierte Konstanten und Funktionen), Inhalte aus {children} oder Render-Funktionen in einer Leiste, Leisten, die erst im Browser
+   entstehen, und ob im Browser wirklich nichts verdeckt ist (nachgemessen mit Playwright in Chromium, nicht im Repo). */
+
+/* Tailwind-Klassen zerlegen, "md:!fixed" ist { variants: ["md"], base: "fixed" }. Doppelpunkte in [ … ] trennen nicht, ! vorn oder hinten
+   (wichtig) zählt nicht. */
+const tokens = cls => cls.split(/\s+/).filter(Boolean).map(raw => {
+  const variants = [];
+  let depth = 0, cur = "";
+  for (const ch of raw) {
+    if (ch === "[") depth++; else if (ch === "]") depth--;
+    if (ch === ":" && depth === 0) { variants.push(cur); cur = ""; } else cur += ch;
+  }
+  return { raw, variants, base: cur.replace(/^!|!$/g, "") };
+});
+/* Varianten, die nicht das Element selbst treffen: Kinder (*:, [&>div]:, [&_a]:) und Pseudo-Elemente (after:, before: und weitere) */
+const OTHER_VARIANT = v => v === "*" || v === "**" || /^(before|after|first-letter|first-line|marker|selection|file|placeholder|backdrop)$/.test(v)
+  || (v.startsWith("[") && /&\s*[>+~_*]|::/.test(v));
+const selfTokens = cls => tokens(cls).filter(t => !t.variants.some(OTHER_VARIANT));
+const hasSelf = (cls, re) => selfTokens(cls).some(t => re.test(t.base));
+const POS_BASE = /^(fixed|sticky|\[position:(fixed|sticky)\])$/;
+const FIXED_BASE = /^(fixed|\[position:fixed\])$/;
+const EDGE_BASE = /^(-?bottom-(?!auto$)\S+|\[bottom:(?!auto\])\S+\])$/;
+const OVERLAY_BASE = /^inset-(0|y-\S+)$/;
+const AT_END_BASE = /^(items-end|justify-end|content-end|place-content-end|place-items-end)$/;
+const SCROLLER_BASE = /^overflow-(x-|y-)?(auto|scroll|hidden)$/;
+/* Leiste unten: fixed oder sticky mit bottom-… am Element selbst */
+const BAR = s => hasSelf(s, POS_BASE) && hasSelf(s, EDGE_BASE);
+const childPos = s => tokens(s).some(t => t.variants.some(OTHER_VARIANT) && POS_BASE.test(t.base));
+const noneCls = s => hasSelf(s, /^pointer-events-none$/);
+const autoCls = s => tokens(s).some(t => !t.variants.length && t.base === "pointer-events-auto");
 const has = (s, cls) => s.split(/\s+/).includes(cls);
 
-/* CSS-Klassen aus src, die selbst eine Leiste unten machen: position fixed oder sticky mit bottom oder inset, oder @apply mit solchen Klassen */
-async function cssBarClasses() {
-  const out = new Map();
+/* Regeln aus den CSS-Dateien in src mit position fixed oder sticky (auch über @apply) oder mit bottom und inset. Gemerkt wird, was das
+   Element trifft (Klasse, Attribut, id), getrennt nach Lage und Kante. Eine Regel mit position fixed oder sticky ohne Klasse, Attribut oder
+   id kann der Test keinem Element zuordnen, sie zählt als unbekannt. Pseudo-Elemente (::after) sind keine Leisten. */
+const subjectOf = sel => sel.replace(/:(has|not|is|where)\([^()]*\)/g, "").trim().split(/\s*[>+~]\s*|\s+/).pop() || "";
+async function cssPositions() {
+  const pos = new Map(), edge = new Set(), unknown = [];
   for (const f of (await walk(path.join(root, "src"))).filter(p => p.endsWith(".css"))) {
     const css = stripComments(await readFile(f, "utf8"));
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const body = m[2], applied = [...body.matchAll(/@apply\s+([^;]+);?/g)].map(x => x[1]).join(" ");
-      const decl = /(^|[\s;])position:\s*(fixed|sticky)/.test(body) && /(^|[\s;])(bottom|inset|inset-block|inset-block-end):/.test(body);
-      if (decl || BAR(applied)) for (const c of m[1].matchAll(/\.([\w-]+)/g)) out.set(c[1], rel(f));
+      const p = body.match(/(?:^|[\s;])position\s*:\s*(fixed|sticky)/)?.[1] || (hasSelf(applied, POS_BASE) ? (hasSelf(applied, FIXED_BASE) ? "fixed" : "sticky") : null);
+      const e = /(?:^|[\s;])(bottom|inset|inset-block|inset-block-end)\s*:\s*(?!auto\b)/.test(body) || hasSelf(applied, EDGE_BASE);
+      if (!p && !e) continue;
+      for (const sel of m[1].split(",")) {
+        const s = subjectOf(sel);
+        if (!s || s.includes("::")) continue;
+        const keys = [...[...s.matchAll(/\.([\w-]+)/g)].map(x => "." + x[1]), ...[...s.matchAll(/\[([\w-]+)/g)].map(x => `[${x[1]}]`), ...[...s.matchAll(/#([\w-]+)/g)].map(x => "#" + x[1])];
+        if (!keys.length) { if (p) unknown.push(`${rel(f)}: ${sel.trim()}`); continue; }
+        for (const k of keys) { if (p) pos.set(k, p); if (e) edge.add(k); }
+      }
     }
   }
-  return out;
+  return { pos, edge, unknown };
 }
 
-test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelemente darin lassen sich antippen", async () => {
-  const CSS_BARS = await cssBarClasses();
-  const bars = [], missing = [], loose = [], blocked = [], twice = [], shopBars = [];
-  for (const file of (await walk(path.join(root, "src"))).filter(p => /\.tsx?$/.test(p))) {
-    const text = await readFile(file, "utf8"), sf = parse(file, text);
+/* Alle TS- und TSX-Dateien in src, einmal gelesen und geparst */
+let srcCache;
+const srcFiles = () => (srcCache ??= (async () => {
+  const out = new Map();
+  for (const file of (await walk(path.join(root, "src"))).filter(p => /\.tsx?$/.test(p))) { const text = await readFile(file, "utf8"); out.set(file, { text, sf: parse(file, text) }); }
+  return out;
+})());
+/* Import eines Moduls aus src auflösen (@/…, ./…, ../…), sonst null */
+function resolveImport(from, spec) {
+  const base = spec.startsWith("@/") ? path.join(root, "src", spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(from), spec) : null;
+  if (!base) return null;
+  for (const ext of ["", ".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.tsx"]) { const p = base + ext; if (existsSync(p) && statSync(p).isFile()) return p; }
+  return null;
+}
+const importsOf = (file, sf) => sf.statements.filter(st => (ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) && st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier))
+  .map(st => resolveImport(file, st.moduleSpecifier.text)).filter(Boolean);
+/* alle Dateien aus src, die eine Datei über statische Importe erreicht, sie selbst eingeschlossen */
+async function reachable(start) {
+  const files = await srcFiles(), seen = new Set(), stack = [start];
+  while (stack.length) { const f = stack.pop(); if (seen.has(f) || !files.has(f)) continue; seen.add(f); stack.push(...importsOf(f, files.get(f).sf)); }
+  return seen;
+}
+/* Routen aus src/App.tsx mit den Dateien ihrer Seiten (const Shop = page("Shop") und die Lader in src/pages/registry.ts) */
+async function appRoutes() {
+  const files = await srcFiles(), appFile = path.join(root, "src/App.tsx"), regFile = path.join(root, "src/pages/registry.ts");
+  const app = files.get(appFile).sf, reg = files.get(regFile).sf;
+  const loader = new Map(), pageVar = new Map(), routes = [];
+  const visitReg = n => {
+    if (ts.isPropertyAssignment(n) && ts.isArrowFunction(n.initializer) && ts.isCallExpression(n.initializer.body) && n.initializer.body.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const a = n.initializer.body.arguments[0];
+      if (a && ts.isStringLiteral(a)) loader.set(n.name.getText(reg), resolveImport(regFile, a.text));
+    }
+    ts.forEachChild(n, visitReg);
+  };
+  visitReg(reg);
+  const visit = n => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isCallExpression(n.initializer) && n.initializer.expression.getText(app) === "page") {
+      const a = n.initializer.arguments[0];
+      if (a && ts.isStringLiteral(a)) pageVar.set(n.name.text, a.text);
+    }
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText(app) === "Route") {
+      const attr = name => n.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.getText(app) === name)?.initializer;
+      const p = attr("path"), el = attr("element");
+      if (p && ts.isStringLiteral(p) && el) {
+        const tags = [];
+        const go = x => { if (ts.isJsxOpeningElement(x) || ts.isJsxSelfClosingElement(x)) tags.push(x.tagName.getText(app)); ts.forEachChild(x, go); };
+        go(el);
+        routes.push({ path: p.text, tags });
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(app);
+  return routes.map(r => ({ path: r.path, files: r.tags.map(t => loader.get(pageVar.get(t))).filter(Boolean) }));
+}
+
+/* Zwei Leisten mit demselben ref schließen sich aus, wenn sie in verschiedenen return stehen oder in verschiedenen Zweigen von ? : und if */
+function exclusive(a, b) {
+  const up = n => { const out = []; for (let p = n; p; p = p.parent) out.push(p); return out; };
+  const ua = up(a), ub = up(b), inB = new Set(ub);
+  const common = ua.find(p => inB.has(p));
+  const below = list => list[list.indexOf(common) - 1];
+  const ca = below(ua), cb = below(ub);
+  if (ts.isConditionalExpression(common)) return ca !== cb && ca !== common.condition && cb !== common.condition;
+  if (ts.isIfStatement(common)) return ca !== cb && ca !== common.expression && cb !== common.expression;
+  const ra = ua.find(ts.isReturnStatement), rb = ub.find(ts.isReturnStatement);
+  return !!ra && !!rb && ra !== rb && !ua.slice(0, ua.indexOf(common)).some(ts.isFunctionLike);
+}
+
+const BOTTOM_BAR_FILE = path.join(root, "src/lib/bottomBar.ts");
+/* Ein Durchgang über alle Dateien, die Tests unten lesen das Ergebnis */
+let scanCache;
+const scanBars = () => (scanCache ??= (async () => {
+  const CSS = await cssPositions();
+  const r = { CSS, bars: [], missing: [], notHtml: [], loose: [], blocked: [], twice: [], childBars: [], shared: [], buyBars: [], usages: [], outletUp: [] };
+  for (const [file, { sf }] of await srcFiles()) {
     const where = n => `${rel(file)}:${lineOf(sf, n)}`;
-    /* Konstanten der Datei (Name zu Startwert), für Klassen und style aus Konstanten */
-    const consts = new Map();
+    /* Konstanten und Funktionen der Datei, für Klassen und style aus Konstanten und Hilfsfunktionen */
+    const consts = new Map(), fns = new Map();
     const collect = n => {
-      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isVariableDeclarationList(n.parent) && (n.parent.flags & ts.NodeFlags.Const)) consts.set(n.name.text, n.initializer);
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isVariableDeclarationList(n.parent) && (n.parent.flags & ts.NodeFlags.Const))
+        (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer) ? fns : consts).set(n.name.text, n.initializer);
+      if (ts.isFunctionDeclaration(n) && n.name && n.body) fns.set(n.name.text, n);
       ts.forEachChild(n, collect);
     };
     collect(sf);
+    /* CSS-Module (import styles from "./x.module.css"), Namen für useBottomBar (auch umbenannt, auch über einen relativen Pfad), Komponenten
+       aus anderen Dateien in src */
+    const cssModules = new Set(), hookNames = new Set(), compFile = new Map();
+    for (const st of sf.statements) {
+      if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+      const spec = st.moduleSpecifier.text, clause = st.importClause, target = resolveImport(file, spec);
+      if (/\.module\.(css|scss|sass|less)$/.test(spec)) {
+        if (clause?.name) cssModules.add(clause.name.text);
+        if (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)) cssModules.add(clause.namedBindings.name.text);
+      }
+      if (target && clause?.name) compFile.set(clause.name.text, target);
+      if (target && clause?.namedBindings && ts.isNamedImports(clause.namedBindings))
+        for (const e of clause.namedBindings.elements) {
+          compFile.set(e.name.text, target);
+          if (target === BOTTOM_BAR_FILE && (e.propertyName ?? e.name).text === "useBottomBar") hookNames.add(e.name.text);
+        }
+    }
+    const unwrap = e => { while (e && (ts.isAsExpression(e) || ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(e)))) e = e.expression; return e; };
+    const resolveConst = e => { e = unwrap(e); const seen = new Set(); while (e && ts.isIdentifier(e) && consts.has(e.text) && !seen.has(e.text)) { seen.add(e.text); e = unwrap(consts.get(e.text)); } return e; };
     const strNode = x => ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isTemplateHead(x) || ts.isTemplateMiddle(x) || ts.isTemplateTail(x);
     /* alle Texte eines Ausdrucks: Zeichenketten und Vorlagen (auch in cn(…), Listen, Bedingungen), Schlüssel in Objekten (cx({ fixed: true })),
-       Konstanten der Datei über ihren Namen */
+       Klassen aus CSS-Modulen (styles.bar), Konstanten der Datei über ihren Namen, Hilfsfunktionen der Datei über ihren Aufruf */
     const texts = (n, seen = new Set()) => {
       const out = [];
       const go = x => {
         if (strNode(x)) out.push(x);
         if (ts.isPropertyAssignment(x) && ts.isIdentifier(x.name)) out.push({ text: x.name.text });
+        if (ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.expression) && cssModules.has(x.expression.text)) out.push({ text: x.name.text });
         if (ts.isIdentifier(x) && consts.has(x.text) && !seen.has(x.text) && !(ts.isPropertyAccessExpression(x.parent) && x.parent.name === x)
-          && !((ts.isPropertyAssignment(x.parent) || ts.isVariableDeclaration(x.parent)) && x.parent.name === x)) {
-          seen.add(x.text);
-          const init = consts.get(x.text);
-          if (!ts.isArrowFunction(init) && !ts.isFunctionExpression(init)) out.push(...texts(init, seen));
+          && !((ts.isPropertyAssignment(x.parent) || ts.isVariableDeclaration(x.parent)) && x.parent.name === x)) { seen.add(x.text); out.push(...texts(consts.get(x.text), seen)); }
+        if (ts.isCallExpression(x) && ts.isIdentifier(x.expression) && fns.has(x.expression.text) && !seen.has(`${x.expression.text}()`)) {
+          seen.add(`${x.expression.text}()`);
+          out.push(...texts(fns.get(x.expression.text).body, seen));
         }
         ts.forEachChild(x, go);
       };
@@ -393,25 +518,50 @@ test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelement
     };
     const attrOf = (o, name) => o.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.getText(sf) === name);
     const classText = o => texts(attrOf(o, "className")?.initializer).map(t => t.text).join(" ");
-    /* style als Objekt, direkt oder über eine Konstante der Datei */
-    const styleObj = o => {
-      let e = attrOf(o, "style")?.initializer;
-      if (e && ts.isJsxExpression(e)) e = e.expression;
-      if (e && ts.isIdentifier(e) && consts.has(e.text)) e = consts.get(e.text);
-      while (e && (ts.isAsExpression(e) || ts.isParenthesizedExpression(e) || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(e)))) e = e.expression;
-      return e && ts.isObjectLiteralExpression(e) ? e : null;
+    /* style als Liste [Name, Wert], direkt, über Konstanten und über ...Spread aus Konstanten */
+    const styleEntries = o => {
+      const out = [], seen = new Set();
+      const go = e => {
+        e = resolveConst(e);
+        if (!e || seen.has(e) || !ts.isObjectLiteralExpression(e)) return;
+        seen.add(e);
+        for (const p of e.properties) {
+          if (ts.isSpreadAssignment(p)) go(p.expression);
+          else if (ts.isPropertyAssignment(p)) out.push([p.name.getText(sf).replace(/["'`]/g, ""), p.initializer]);
+          else if (ts.isShorthandPropertyAssignment(p)) out.push([p.name.text, p.name]);
+        }
+      };
+      const e = attrOf(o, "style")?.initializer;
+      if (e && ts.isJsxExpression(e)) go(e.expression);
+      return out;
     };
-    const styleProp = (obj, name) => obj?.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(sf).replace(/["'`]/g, "") === name)?.initializer;
-    const styleText = (obj, name) => { const v = styleProp(obj, name); return !v ? "" : ts.isStringLiteral(v) || ts.isNoSubstitutionTemplateLiteral(v) ? v.text : v.getText(sf); };
-    const styleBar = o => { const s = styleObj(o); return !!s && /^(fixed|sticky)$/.test(styleText(s, "position")) && ["bottom", "inset", "insetBlock", "insetBlockEnd"].some(k => styleProp(s, k)); };
-    const noPointer = o => NONE.test(classText(o)) || styleText(styleObj(o), "pointerEvents") === "none";
-    const autoPointer = o => AUTO.test(classText(o)) || styleText(styleObj(o), "pointerEvents") === "auto";
+    const valText = v => { v = resolveConst(v); return !v ? "" : ts.isStringLiteral(v) || ts.isNoSubstitutionTemplateLiteral(v) ? v.text : v.getText(sf); };
+    const styleVal = (o, name) => { const hit = styleEntries(o).filter(([k]) => k === name).pop(); return hit ? valText(hit[1]) : ""; };
+    const styleEdge = o => styleEntries(o).some(([k, v]) => ["bottom", "inset", "insetBlock", "insetBlockEnd"].includes(k) && valText(v) !== "auto");
+    const keysOf = (o, cls) => {
+      const id = attrOf(o, "id")?.initializer;
+      return [...tokens(cls).filter(t => !t.variants.length).map(t => "." + t.base), ...o.attributes.properties.filter(ts.isJsxAttribute).map(a => `[${a.name.getText(sf)}]`),
+        ...(id && ts.isStringLiteral(id) ? ["#" + id.text] : [])];
+    };
+    /* Lage (fixed, sticky oder null) und Kante unten, aus Klassen, CSS-Regeln und style zusammen */
+    const posOf = o => {
+      const cls = classText(o), keys = keysOf(o, cls);
+      if (hasSelf(cls, FIXED_BASE) || keys.some(k => CSS.pos.get(k) === "fixed") || styleVal(o, "position") === "fixed") return "fixed";
+      if (hasSelf(cls, POS_BASE) || keys.some(k => CSS.pos.has(k)) || styleVal(o, "position") === "sticky") return "sticky";
+      return null;
+    };
+    const edgeOf = o => { const cls = classText(o); return hasSelf(cls, EDGE_BASE) || keysOf(o, cls).some(k => CSS.edge.has(k)) || styleEdge(o); };
+    const noPointer = o => noneCls(classText(o)) || styleVal(o, "pointerEvents") === "none";
+    const autoPointer = o => autoCls(classText(o)) || styleVal(o, "pointerEvents") === "auto";
     const ROLES = /^(button|link|radio|checkbox|switch|tab|menuitem|option|slider|spinbutton|textbox|combobox)$/;
-    const interactive = o => /^(button|a|input|select|textarea|label|summary|Link|NavLink)$/.test(o.tagName.getText(sf))
-      || ["onClick", "tabIndex", "href"].some(a => attrOf(o, a))
-      || (r => !!r && ts.isStringLiteral(r) && ROLES.test(r.text))(attrOf(o, "role")?.initializer);
-    /* Bedienelemente unter einer Hülle mit pointer-events-none brauchen pointer-events-auto (am Element oder an einer Hülle darunter, ohne
-       Präfix), und keine Stufe darf pointer-events-none tragen, auch nicht mit Präfix wie max-md: oder per style */
+    const tagOf = o => o.tagName.getText(sf);
+    const htmlTag = o => /^[a-z]/.test(tagOf(o));
+    const interactive = o => /^(button|a|input|select|textarea|label|summary|Link|NavLink|motion\.(button|a))$/.test(tagOf(o))
+      || ["onClick", "tabIndex", "href", "to"].some(a => attrOf(o, a))
+      || (x => !!x && ts.isStringLiteral(x) && ROLES.test(x.text))(attrOf(o, "role")?.initializer);
+    /* Unter einer Hülle mit pointer-events-none brauchen Bedienelemente und eigene Komponenten (der Test sieht nicht in sie hinein)
+       pointer-events-auto, am Element oder an einer Hülle darunter, ohne Präfix. Keine Stufe darf pointer-events-none tragen, auch nicht
+       mit Präfix wie max-md: oder per style. */
     const blockedIn = open => {
       const out = [], inner = [], el = open.parent;
       if (!ts.isJsxElement(el)) return { out, inner };
@@ -419,7 +569,8 @@ test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelement
         if (ts.isJsxElement(x) || ts.isJsxSelfClosingElement(x)) {
           const o = ts.isJsxElement(x) ? x.openingElement : x;
           const ok = noPointer(o) ? false : auto || autoPointer(o);
-          if (interactive(o)) { inner.push(o); if (!ok) out.push(where(o)); }
+          if (interactive(o)) inner.push(o);
+          if ((interactive(o) || !htmlTag(o)) && !ok) out.push(where(o));
           if (ts.isJsxElement(x)) x.children.forEach(c => go(c, ok));
           return;
         }
@@ -428,10 +579,10 @@ test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelement
       el.children.forEach(c => go(c, false));
       return { out, inner };
     };
-    const imported = sf.statements.some(st => ts.isImportDeclaration(st) && st.moduleSpecifier.text === "@/lib/bottomBar"
-      && st.importClause?.namedBindings && ts.isNamedImports(st.importClause.namedBindings)
-      && st.importClause.namedBindings.elements.some(e => e.name.text === "useBottomBar" && !e.propertyName));
-    const hookIn = (n, name) => {
+    /* öffnende Elemente über einem Element, bis zur Grenze der Funktion */
+    const jsxUp = n => { const out = []; for (let p = (ts.isJsxOpeningElement(n) ? n.parent : n).parent; p && !ts.isFunctionLike(p); p = p.parent) if (ts.isJsxElement(p)) out.push(p.openingElement); return out; };
+    /* Komponente, in der const name = useBottomBar() steht */
+    const hookOf = (n, name) => {
       for (let p = n.parent; p; p = p.parent) {
         if (!(ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p) || ts.isArrowFunction(p)) || !p.body || !ts.isBlock(p.body)) continue;
         for (const st of p.body.statements) {
@@ -439,53 +590,108 @@ test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelement
           for (const d of st.declarationList.declarations) {
             const init = d.initializer;
             if (ts.isIdentifier(d.name) && d.name.text === name && init && ts.isCallExpression(init) && ts.isIdentifier(init.expression)
-              && init.expression.text === "useBottomBar" && init.arguments.length === 0) return true;
+              && hookNames.has(init.expression.text) && init.arguments.length === 0) return p;
           }
         }
       }
-      return false;
+      return null;
     };
-    const refName = o => { const r = attrOf(o, "ref")?.initializer, id = r && ts.isJsxExpression(r) ? r.expression : null; return id && ts.isIdentifier(id) ? id.text : null; };
-    const used = new Set();
+    const refName = o => { const x = attrOf(o, "ref")?.initializer, id = x && ts.isJsxExpression(x) ? x.expression : null; return id && ts.isIdentifier(id) ? id.text : null; };
+    const used = new Set(), refs = [];
     const visit = n => {
       if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
         const parts = texts(attrOf(n, "className")?.initializer), cls = parts.map(p => p.text).join(" ");
-        const name = refName(n);
+        parts.forEach(p => { if (p.kind !== undefined) used.add(p); });
+        const name = refName(n), hook = name ? hookOf(n, name) : null, up = jsxUp(n);
         /* derselbe ref an einem Element in der Leiste: Die Leiste zählte dann ohne ihren Innenabstand */
-        if (name && imported && hookIn(n, name))
-          for (let p = ts.isJsxOpeningElement(n) ? n.parent.parent : n.parent; p; p = p.parent)
-            if (ts.isJsxElement(p) && refName(p.openingElement) === name) { twice.push(where(n)); break; }
-        const cssBar = cls.split(/\s+/).some(c => CSS_BARS.has(c));
-        const overlay = POS.test(cls) && OVERLAY.test(cls) && AT_END.test(cls) && noPointer(n) && ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0;
-        if (BAR(cls) || cssBar || overlay || styleBar(n)) {
-          parts.forEach(p => { if (p.kind !== undefined) used.add(p); });
-          bars.push(where(n));
-          const ok = name && imported && hookIn(n, name) && (attrOf(n, "data-mobile-bar") || attrOf(n, "data-cookie-banner") || attrOf(n, "data-buy-bar"));
-          if (!ok) missing.push(where(n));
-          if (noPointer(n) && ts.isJsxOpeningElement(n)) blocked.push(...blockedIn(n).out);
-          if (rel(file) === "src/pages/Shop.tsx") shopBars.push({ cls, buy: !!attrOf(n, "data-buy-bar"), mobile: !!attrOf(n, "data-mobile-bar") });
+        if (hook && up.some(a => refName(a) === name)) r.twice.push(where(n));
+        if (childPos(cls)) r.childBars.push(where(n));
+        if (!htmlTag(n) && compFile.has(tagOf(n))) r.usages.push({ file, tagFile: compFile.get(tagOf(n)), scrollUp: up.filter(a => hasSelf(classText(a), SCROLLER_BASE)).map(where) });
+        if (rel(file) === "src/components/Layout.tsx" && tagOf(n) === "Outlet") r.outletUp.push(...up.filter(a => hasSelf(classText(a), SCROLLER_BASE)).map(where));
+        const pos = posOf(n), inScroller = up.some(a => hasSelf(classText(a), SCROLLER_BASE));
+        /* klebt in einem eigenen Scrollbereich (Dialog mit overflow-y-auto), nicht am Bildschirm: keine Leiste der Seite */
+        const bar = !!pos && edgeOf(n) && !(pos === "sticky" && inScroller);
+        const overlay = !!pos && hasSelf(cls, OVERLAY_BASE) && hasSelf(cls, AT_END_BASE) && noPointer(n) && ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0;
+        /* absolute unten in einer festen Hülle über den ganzen Bildschirm, mit Bedienelementen: auch eine Leiste */
+        const absBar = hasSelf(cls, /^absolute$/) && hasSelf(cls, EDGE_BASE) && up.some(a => posOf(a) === "fixed")
+          && (interactive(n) || (ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0));
+        if (bar || overlay || absBar) {
+          r.bars.push(where(n));
+          if (!htmlTag(n)) r.notHtml.push(where(n));
+          if (hook && (attrOf(n, "data-mobile-bar") || attrOf(n, "data-cookie-banner") || attrOf(n, "data-buy-bar"))) refs.push({ n, name, hook });
+          else r.missing.push(where(n));
+          if (noPointer(n) && ts.isJsxOpeningElement(n)) r.blocked.push(...blockedIn(n).out);
+          if (attrOf(n, "data-buy-bar")) r.buyBars.push({ file, where: where(n), cls, mobile: !!attrOf(n, "data-mobile-bar"), scrollUp: up.filter(a => hasSelf(classText(a), SCROLLER_BASE)).map(where) });
         }
       }
       ts.forEachChild(n, visit);
     };
     visit(sf);
-    /* fixed oder sticky und bottom-… in einem Text, der an keinem Element ankommt (Hilfsfunktion, anderer Name): der ref ist dann nicht prüfbar */
-    const scan = n => { if (strNode(n) && BAR(n.text) && !used.has(n)) loose.push(where(n)); ts.forEachChild(n, scan); };
+    /* derselbe ref an zwei Leisten, die zugleich erscheinen können */
+    const byRef = new Map();
+    for (const x of refs) { const k = `${x.name}@${x.hook.pos}`; if (!byRef.has(k)) byRef.set(k, []); byRef.get(k).push(x.n); }
+    for (const list of byRef.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++)
+      if (!exclusive(list[i], list[j])) r.shared.push(`${where(list[i])} und ${where(list[j])}`);
+    /* fixed oder sticky und bottom-… in einem Text oder einer Liste, die an keinem className ankommt (anderer Name, Hilfsfunktion aus einer
+       anderen Datei), der ref ist dann nicht prüfbar */
+    const scan = n => {
+      if (strNode(n) && BAR(n.text) && !used.has(n)) r.loose.push(where(n));
+      if (ts.isArrayLiteralExpression(n)) { const s = n.elements.filter(e => strNode(e) && !used.has(e)); if (s.length > 1 && BAR(s.map(e => e.text).join(" "))) r.loose.push(where(n)); }
+      ts.forEachChild(n, scan);
+    };
     scan(sf);
   }
-  assert.ok(bars.length >= 7, `Leisten unten gefunden: ${bars.join(", ")}`);
-  assert.deepEqual(loose, [], "Klassen fixed oder sticky und bottom-… nicht an einem Element, der Test kann den ref nicht prüfen");
-  assert.deepEqual(missing, [], "Leiste unten ohne ref aus const … = useBottomBar() in derselben Komponente, oder ohne data-mobile-bar, data-cookie-banner oder data-buy-bar");
-  assert.deepEqual(twice, [], "ref aus useBottomBar an einem Element in der Leiste selbst, die Leiste zählte dann ohne ihren Innenabstand");
-  assert.deepEqual(blocked, [], "Bedienelement in einer Leiste mit pointer-events-none ohne pointer-events-auto, Tipps gingen hindurch");
-  /* Kaufknopf auf /shop: klebt auf jeder Breite (sticky ohne Präfix, 16 px über dem Rand), data-buy-bar (Ersatzwert in index.css auf jeder
-     Breite, data-mobile-bar gilt nur bis 1023 px), der Abstand zur Home-Leiste als Innenabstand (so misst useBottomBar ihn mit) und als
-     negativer Außenabstand (der Abstand zum Text darunter bleibt), nie ausgeblendet */
-  assert.equal(shopBars.length, 1, `genau ein Kaufknopf unten auf /shop erwartet: ${JSON.stringify(shopBars)}`);
-  const shop = shopBars[0];
-  assert.ok(shop.buy && !shop.mobile, "Kaufknopf auf /shop ohne data-buy-bar oder mit data-mobile-bar");
-  for (const c of ["sticky", "bottom-4", "pb-[env(safe-area-inset-bottom)]", "mb-[calc(env(safe-area-inset-bottom)*-1)]", "pointer-events-none"]) assert.ok(has(shop.cls, c), `Kaufknopf auf /shop ohne ${c}`);
-  assert.ok(!/(^|\s)(\S+:)?(hidden|invisible|collapse)(?=\s|$)/.test(shop.cls), "Kaufknopf auf /shop ausgeblendet");
+  return r;
+})());
+
+test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelemente darin lassen sich antippen", async () => {
+  const r = await scanBars();
+  assert.deepEqual(r.CSS.unknown, [], "position fixed oder sticky in CSS über einen Selektor ohne Klasse, Attribut oder id, der Test kann die Leiste keinem Element zuordnen");
+  assert.ok(r.bars.length >= 7, `Leisten unten gefunden: ${r.bars.join(", ")}`);
+  assert.deepEqual(r.childBars, [], "fixed oder sticky über eine Variante für Kindelemente ([&>div]:, *:), der ref säße am falschen Element. Klassen an die Leiste selbst");
+  assert.deepEqual(r.loose, [], "Klassen fixed oder sticky und bottom-… nicht an einem Element, der Test kann den ref nicht prüfen");
+  assert.deepEqual(r.notHtml, [], "Leiste als eigene Komponente, ohne forwardRef kommt der ref nie an. Klassen, ref und data-… an ein HTML-Element (div, nav, footer)");
+  assert.deepEqual(r.missing, [], "Leiste unten ohne ref aus const … = useBottomBar() in derselben Komponente, oder ohne data-mobile-bar, data-cookie-banner oder data-buy-bar");
+  assert.deepEqual(r.twice, [], "ref aus useBottomBar an einem Element in der Leiste selbst, die Leiste zählte dann ohne ihren Innenabstand");
+  assert.deepEqual(r.shared, [], "derselbe ref aus useBottomBar an zwei Leisten, die zugleich erscheinen können, es zählte nur die zuletzt angemeldete. Jede Leiste braucht ihr eigenes useBottomBar()");
+  assert.deepEqual(r.blocked, [], "Bedienelement oder eigene Komponente in einer Leiste mit pointer-events-none ohne pointer-events-auto, Tipps gingen hindurch");
+});
+
+test("Leisten unten: Seiten mit eigenem Kaufknopf unten (data-buy-bar) ohne MobileContactBar, der Kaufknopf auf /shop klebt auf jeder Breite", async () => {
+  const { buyBars, usages, outletUp } = await scanBars();
+  const { normPath, mobileBarFor } = await import(pathToFileURL(path.join(root, "src/lib/path.ts")).href);
+  const routes = await appRoutes();
+  assert.ok(routes.length > 30 && routes.some(x => x.path === "/shop" && x.files.some(f => rel(f) === "src/pages/Shop.tsx")), "Routen aus src/App.tsx nicht gefunden");
+  /* jede Route, deren Seite einen Kaufknopf unten erreicht (in der Seite selbst oder in einer importierten Komponente), auch Routen mit
+     Parametern (/shop/:produkt) und weitere Pfade zur selben Seite */
+  const buyFiles = new Set(buyBars.map(b => b.file)), wrong = [];
+  for (const x of routes) {
+    if (x.path === "*") continue;
+    const reach = new Set();
+    for (const f of x.files) for (const g of await reachable(f)) reach.add(g);
+    const hit = [...buyFiles].filter(f => reach.has(f));
+    if (hit.length && mobileBarFor(normPath(x.path.replace(/:[^/]+/g, "x"))) !== "none") wrong.push(`${x.path} (${hit.map(rel).join(", ")})`);
+  }
+  assert.deepEqual(wrong, [], "Seite mit eigenem Kaufknopf unten (data-buy-bar) zeigt auch die MobileContactBar, die läge am Handy darüber. Pfad in src/lib/path.ts auf none stellen");
+  assert.deepEqual(buyBars.filter(b => b.mobile).map(b => b.where), [], "Kaufknopf mit data-mobile-bar, der Ersatzwert in index.css gälte dann nur bis 1023 px");
+  /* Kaufknopf auf /shop: klebt auf jeder Breite (sticky ohne Präfix, 16 px über dem Rand), der Abstand zur Home-Leiste als Innenabstand
+     (so misst useBottomBar ihn mit) und als negativer Außenabstand (der Abstand zum Text darunter bleibt), nie ausgeblendet, kein Präfix,
+     das Lage oder Abstand ab einer Breite ändert, kein Scrollbereich darüber (overflow-hidden oder -auto hielte ihn fest) */
+  const shopReach = await reachable(path.join(root, "src/pages/Shop.tsx"));
+  const shop = buyBars.filter(b => shopReach.has(b.file));
+  assert.equal(shop.length, 1, `genau ein Kaufknopf unten auf /shop erwartet, gefunden: ${shop.map(b => b.where).join(", ") || "keiner"}`);
+  const { cls } = shop[0];
+  for (const c of ["sticky", "bottom-4", "pb-[env(safe-area-inset-bottom)]", "pointer-events-none"]) assert.ok(has(cls, c), `Kaufknopf auf /shop ohne ${c}`);
+  assert.ok(has(cls, "mb-[calc(env(safe-area-inset-bottom)*-1)]") || has(cls, "-mb-[env(safe-area-inset-bottom)]"), "Kaufknopf auf /shop ohne negativen Außenabstand in Höhe der Home-Leiste");
+  const overrides = tokens(cls).filter(t => t.variants.length && /^(static|relative|absolute|fixed|sticky|-?(bottom|top|inset|inset-y)-\S+|\[(position|bottom|top|inset):\S+\])$/.test(t.base)).map(t => t.raw);
+  assert.deepEqual(overrides, [], "Kaufknopf auf /shop mit Präfix für Lage oder Abstand, ab dieser Breite klebt er nicht mehr");
+  assert.ok(!tokens(cls).some(t => /^(hidden|invisible|collapse|\[display:none\]|\[visibility:hidden\])$/.test(t.base)), "Kaufknopf auf /shop ausgeblendet");
+  const chain = (file, seen = new Set()) => {
+    if (seen.has(file)) return [];
+    seen.add(file);
+    return usages.filter(u => u.tagFile === file && shopReach.has(u.file)).flatMap(u => [...u.scrollUp, ...chain(u.file, seen)]);
+  };
+  assert.deepEqual([...shop[0].scrollUp, ...chain(shop[0].file), ...outletUp], [], "Scrollbereich (overflow-hidden, -auto, -scroll) über dem Kaufknopf auf /shop, er klebte dann nicht mehr am Bildschirm");
 });
 
 /* bottomBar.ts in einer nachgebauten Seite: React-Hooks und motion.ts ersetzt, Browser-Funktionen als Attrappen. Jeder Aufruf lädt das
@@ -508,12 +714,13 @@ function fakePage() {
     getBoundingClientRect() { return { top: this.top, bottom: this.top + this.height }; }
     scrollIntoView(opts) { env.scrolls.push({ el: this, opts }); }
   }
-  const keys = ["HTMLElement", "document", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver", "innerHeight"];
+  const keys = ["window", "HTMLElement", "document", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver", "innerHeight"];
   const saved = keys.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   const def = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  def("window", globalThis);
   def("HTMLElement", El);
   def("document", { documentElement: { style: { setProperty: (k, v) => env.props.set(k, v), removeProperty: k => env.props.delete(k) } }, get activeElement() { return env.active; } });
-  def("getComputedStyle", el => ({ bottom: el.bottom }));
+  def("getComputedStyle", el => ({ bottom: el.bottom, getPropertyValue: k => (k === "bottom" ? el.bottom : "") }));
   def("requestAnimationFrame", cb => { const id = env.next++; env.frames.set(id, cb); return id; });
   def("cancelAnimationFrame", id => { env.frames.delete(id); });
   def("ResizeObserver", class { constructor(cb) { this.cb = cb; env.observers.push(this); } observe(el, opts) { env.observed.push({ el, opts }); } unobserve(el) { env.unobserved.push(el); } disconnect() {} });
@@ -580,8 +787,44 @@ test("Leisten unten: bottomBar.ts im Verhalten (Höhe, Abstand zum Rand, keepFoc
     refH(hidden);
     assert.equal(bar(), "14px", "ausgeblendete Leiste zählt mit");
     refH(null);
-    const css = stripComments(await read("src/styles/index.css"));
-    assert.equal(css.match(/html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar,\s*(\d+)px\)/)?.[1], "14", "Ersatzwert in index.css nicht gleich dem Platz für den Rahmen in bottomBar.ts");
+    const css = flatCss(await read("src/styles/index.css"));
+    assert.equal(css.match(/html\{[^}]*scroll-padding-bottom:var\(--bottom-bar,(\d+)px\)/)?.[1], "14", "Ersatzwert in index.css nicht gleich dem Platz für den Rahmen in bottomBar.ts");
+  } finally { env.restore(); delete globalThis.__scrollMotion; }
+});
+
+test("Leisten unten: bottomBar.ts zählt die höchste Leiste in jeder Reihenfolge, jede für sich, und den Platz für den Fokusrahmen", async () => {
+  const env = fakePage();
+  globalThis.__scrollMotion = "smooth";
+  try {
+    const { useBottomBar } = await loadBottomBar();
+    const bar = () => env.props.get("--bottom-bar");
+    /* höhere Leiste zuerst, dann eine niedrigere: Es zählt weiter die höhere. Jede Leiste hat ihren eigenen ref, Abmelden der einen lässt
+       die andere stehen */
+    const hi = new env.El({ h: 64, bottom: "16px" }), lo = new env.El({ h: 58 }), refHi = useBottomBar(), refLo = useBottomBar();
+    refHi(hi); refLo(lo);
+    assert.equal(bar(), "94px", "es zählt die zuletzt angemeldete statt der höchsten Leiste");
+    refHi(null);
+    assert.equal(bar(), "72px", "Abmelden einer Leiste nimmt eine andere mit, der ref gehört nicht zu seiner Leiste");
+    refLo(null);
+    assert.equal(env.props.has("--bottom-bar"), false);
+    env.flush();
+    /* nach dem Abmelden aller Leisten zählt eine neue wieder als Wachsen von 0: Fokus in ihrem Platz rückt darüber */
+    const f1 = new env.El({ top: 800, height: 30, focusVisible: true });
+    env.active = f1;
+    const c = new env.El({ h: 58 }), refC = useBottomBar();
+    refC(c); env.flush();
+    assert.equal(env.scrolls.length, 1, "nach dem Abmelden aller Leisten gilt eine neue Leiste nicht als Wachsen");
+    assert.deepEqual(env.scrolls[0].opts, { block: "nearest", behavior: "smooth" }, "scrollIntoView nicht mit scrollMotion()");
+    /* Rahmen im Streifen von 14 px über der Leiste (Unterkante 780, Leiste ab 784, Streifen ab 770): rückt darüber */
+    env.active = new env.El({ top: 740, height: 40, focusVisible: true }); c.offsetHeight = 60; env.resize(); env.flush();
+    assert.equal(env.scrolls.length, 2, "Fokus mit Rahmen knapp über der Leiste rückt nicht, der Platz für den Rahmen fehlt");
+    /* genau an der Grenze des Streifens (Unterkante 768 bei Leiste ab 782): bleibt */
+    env.active = new env.El({ top: 700, height: 68, focusVisible: true }); c.offsetHeight = 62; env.resize(); env.flush();
+    assert.equal(env.scrolls.length, 2, "Fokus über dem Streifen für den Rahmen wird verschoben");
+    /* ganz unter der Leiste (800 bis 830, Leiste ab 780): rückt darüber */
+    env.active = new env.El({ top: 800, height: 30, focusVisible: true }); c.offsetHeight = 64; env.resize(); env.flush();
+    assert.equal(env.scrolls.length, 3, "Fokus ganz unter der Leiste rückt nicht darüber");
+    refC(null);
   } finally { env.restore(); delete globalThis.__scrollMotion; }
 });
 
@@ -599,91 +842,252 @@ test("Leisten unten: scrollMotion springt bei reduzierter Bewegung (src/lib/moti
   } finally { if (saved) Object.defineProperty(globalThis, "window", saved); else delete globalThis.window; }
 });
 
+/* CSS ohne Kommentare, Leerraum zusammengefasst, ohne Leerzeichen um { } ; : , > und innen an Klammern (so gleich, wie auch immer die Datei
+   formatiert ist) */
+const flatCss = s => stripComments(s).replace(/\s+/g, " ").replace(/\s*([{};:,>])\s*/g, "$1").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+const cssDecls = body => [...body.matchAll(/(?:^|;)([\w-]+):([^;]*)/g)].map(m => [m[1].toLowerCase(), m[2].trim()]);
+const toPx = v => { const m = String(v).match(/(-?\d*\.?\d+)(px|rem|em)?/); return m ? +m[1] * (m[2] === "rem" || m[2] === "em" ? 16 : 1) : null; };
+
 test("Leisten unten: CSS (Platz aus --bottom-bar, Ersatzwerte, Platz unter dem Cookie-Banner, Fokusrahmen passt hinein)", async () => {
-  const css = stripComments(await read("src/styles/index.css"));
-  const pads = [...css.matchAll(/scroll-padding-bottom:\s*([^;}]+)/g)].map(m => m[1].trim());
-  assert.ok(pads.length >= 3, "scroll-padding-bottom fehlt");
-  for (const v of pads) assert.match(v, /^var\(--bottom-bar,/, `scroll-padding-bottom ohne --bottom-bar überschreibt den Platz der Leisten: ${v}`);
-  const other = [];
-  for (const f of (await walk(path.join(root, "src"))).filter(p => /\.(tsx?|css)$/.test(p) && !p.endsWith("index.css"))) {
-    const t = stripComments(await readFile(f, "utf8"));
-    if (/(?<![\w-])scroll-pb-|scrollPaddingBottom|scroll-padding-bottom|scroll-padding:/.test(t)) other.push(rel(f));
+  const bad = [], rings = [];
+  let pads = 0;
+  for (const f of (await walk(path.join(root, "src"))).filter(p => p.endsWith(".css"))) {
+    const css = flatCss(await readFile(f, "utf8")), index = rel(f) === "src/styles/index.css";
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = m[1].trim(), body = m[2], subjects = sel.split(",").map(subjectOf);
+      /* scroll-padding der Seite steht an html (oder :root), auch mit :has(…) */
+      const isRoot = subjects.some(s => /^(html|:root)(?![\w-])/.test(s));
+      const applied = tokens([...body.matchAll(/@apply ([^;]+)/g)].map(x => x[1]).join(" "));
+      for (const [k, v] of cssDecls(body)) {
+        if (k === "--bottom-bar") bad.push(`${rel(f)}: ${sel} { --bottom-bar } (nur src/lib/bottomBar.ts setzt den Wert)`);
+        if (isRoot && /^scroll-padding(-block|-block-end)?$/.test(k)) bad.push(`${rel(f)}: ${sel} { ${k}: ${v} } setzt auch den Platz unten`);
+        if (isRoot && k === "scroll-padding-bottom") { pads++; if (!index || !v.startsWith("var(--bottom-bar,")) bad.push(`${rel(f)}: ${sel} { scroll-padding-bottom: ${v} } ohne --bottom-bar`); }
+        if (/^overflow(-x|-y)?$/.test(k) && /^(hidden|auto|scroll)$/.test(v) && subjects.some(s => /^(html|:root|#root|main)$/.test(s))) bad.push(`${rel(f)}: ${sel} { ${k}: ${v} } hält den Kaufknopf auf /shop fest`);
+      }
+      if (isRoot && applied.some(t => /^scroll-(p|py|pb)-/.test(t.base))) bad.push(`${rel(f)}: ${sel} @apply scroll-p… setzt den Platz unten`);
+      /* jeder Fokusrahmen samt Abstand und 8 px Luft passt in die 14 px, Breite und Abstand auch in rem und in jeder Reihenfolge */
+      if (/:focus-visible/.test(sel)) {
+        let w = null, o = null;
+        for (const [k, v] of cssDecls(body)) {
+          if (k === "outline") w = /\bnone\b/.test(v) ? 0 : /-?\d*\.?\d+(px|rem|em)/.test(v) ? toPx(v.match(/-?\d*\.?\d+(px|rem|em)/)[0]) : /\bthin\b/.test(v) ? 1 : /\bthick\b/.test(v) ? 5 : 3;
+          if (k === "outline-width") w = toPx(v);
+          if (k === "outline-offset") o = toPx(v);
+        }
+        if (w !== null || o !== null) rings.push({ where: `${rel(f)}: ${sel}`, w: w ?? 3, o: o ?? 3 });
+      }
+    }
   }
-  assert.deepEqual(other, [], "Platz unten außerhalb von index.css gesetzt, das überschreibt --bottom-bar");
-  assert.match(css, /html\s*\{[^}]*scroll-padding-bottom:\s*var\(--bottom-bar,\s*14px\)/, "ohne Leiste fehlt der Platz für den Fokusrahmen");
-  assert.match(css, /@media \(max-width: 1023px\) \{ html:has\(\[data-mobile-bar\]\) \{ scroll-padding-bottom: var\(--bottom-bar, calc\(90px \+ env\(safe-area-inset-bottom\)\)\); \} \}/, "Ersatzwert für Seiten mit Leiste am Handy fehlt, bis das Skript misst");
-  assert.match(css, /html:has\(\[data-buy-bar\]\)\s*\{\s*scroll-padding-bottom:\s*var\(--bottom-bar,\s*calc\(94px \+ env\(safe-area-inset-bottom\)\)\);\s*\}/, "Ersatzwert für den Kaufknopf auf /shop fehlt, bis das Skript misst");
-  assert.match(css, /body:has\(\[data-cookie-banner\]\)\s*\{\s*padding-bottom:\s*var\(--bottom-bar,\s*0px\);\s*\}/, "unter dem offenen Cookie-Banner fehlt der Platz, der Footer bliebe dahinter");
-  /* jeder Fokusrahmen samt Abstand und 8 px Luft passt in die 14 px */
-  const rings = [...css.matchAll(/:focus-visible[^{]*\{[^}]*?outline:\s*(\d+)px[^;]*;\s*outline-offset:\s*(-?\d+)px/g)];
+  assert.deepEqual(bad, [], "Platz unten nicht aus --bottom-bar (scroll-padding an html nur in index.css mit var(--bottom-bar, …)), oder Überlauf an html, :root, #root oder main");
+  assert.ok(pads >= 3, "scroll-padding-bottom an html fehlt");
   assert.ok(rings.length >= 3, "Fokusrahmen nicht gefunden");
-  for (const m of rings) assert.ok(+m[1] + Math.max(0, +m[2]) + 8 <= 14, `Fokusrahmen größer als der Platz von 14 px: ${m[0].replace(/\s+/g, " ").slice(0, 80)}`);
+  for (const x of rings) assert.ok(x.w + Math.max(0, x.o) + 8 <= 14, `Fokusrahmen größer als der Platz von 14 px: ${x.where} (${x.w} px, Abstand ${x.o} px)`);
+  const css = flatCss(await read("src/styles/index.css"));
+  assert.match(css, /(^|\})html\{[^}]*scroll-padding-bottom:var\(--bottom-bar,14px\)/, "ohne Leiste fehlt der Platz für den Fokusrahmen");
+  assert.match(css, /@media \(max-width:1023px\)\{html:has\(\[data-mobile-bar\]\)\{scroll-padding-bottom:var\(--bottom-bar,calc\(90px \+ env\(safe-area-inset-bottom\)\)\);?\}\}/, "Ersatzwert für Seiten mit Leiste am Handy fehlt, bis das Skript misst");
+  assert.match(css, /html:has\(\[data-buy-bar\]\)\{scroll-padding-bottom:var\(--bottom-bar,calc\(94px \+ env\(safe-area-inset-bottom\)\)\);?\}/, "Ersatzwert für den Kaufknopf auf /shop fehlt, bis das Skript misst");
+  assert.match(css, /body:has\(\[data-cookie-banner\]\)\{padding-bottom:var\(--bottom-bar,0px\);?\}/, "unter dem offenen Cookie-Banner fehlt der Platz, der Footer bliebe dahinter");
+  /* Komponenten und Seiten: Platz unten nur in einem eigenen Scrollbereich (Dialog mit overflow-y-auto), nie für die Seite, --bottom-bar setzt
+     nur bottomBar.ts, Fokusrahmen aus Klassen passt in die 14 px */
+  const other = [], writers = [], ringCls = [];
+  for (const [file, { text, sf }] of await srcFiles()) {
+    const plain = stripComments(text), where = n => `${rel(file)}:${lineOf(sf, n)}`;
+    if (file !== BOTTOM_BAR_FILE) for (const m of plain.matchAll(/(?<!var\(\s*)--bottom-bar/g)) writers.push(`${rel(file)}: ${plain.slice(Math.max(0, m.index - 30), m.index + 20).replace(/\s+/g, " ")}`);
+    const inAttr = (n, names) => { for (let p = n.parent; p; p = p.parent) if (ts.isJsxAttribute(p)) return names.includes(p.name.getText(sf)); return false; };
+    const visit = n => {
+      if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
+        const attr = name => n.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.getText(sf) === name)?.initializer;
+        const strs = x => { const out = []; const go = y => { if (ts.isStringLiteral(y) || ts.isNoSubstitutionTemplateLiteral(y) || ts.isTemplateHead(y) || ts.isTemplateMiddle(y) || ts.isTemplateTail(y)) out.push(y.text); ts.forEachChild(y, go); }; if (x) go(x); return out.join(" "); };
+        const cls = strs(attr("className")), style = attr("style")?.getText(sf) ?? "", toks = tokens(cls);
+        const scroller = hasSelf(cls, /^overflow-(y-)?(auto|scroll)$/) || /overflow(Y)?\s*:\s*["'](auto|scroll)["']/.test(style);
+        const pad = toks.some(t => /^(scroll-(p|py|pb)-\S+|\[scroll-padding(-bottom|-block|-block-end)?:\S+\])$/.test(t.base)) || /scrollPadding(Bottom|Block|BlockEnd)?\s*:/.test(style);
+        if (pad && !scroller) other.push(where(n));
+        const num = (re, t) => { const m = t.base.match(re); return m ? (t.base.startsWith("-") ? -1 : 1) * toPx(m[1].replace(/^\[|\]$/g, "") + (/^\d+$/.test(m[1]) ? "px" : "")) : null; };
+        let w = null, o = null;
+        for (const t of toks) {
+          const ow = num(/^outline-(\d+|\[[\d.]+(?:px|rem)\])$/, t), oo = num(/^-?outline-offset-(\d+|\[-?[\d.]+(?:px|rem)\])$/, t);
+          if (ow !== null) w = Math.max(w ?? 0, ow);
+          if (oo !== null) o = Math.max(o ?? -99, oo);
+        }
+        if ((w !== null || o !== null) && (w ?? 3) + Math.max(0, o ?? 3) + 8 > 14) ringCls.push(`${where(n)} (${w ?? 3} px, Abstand ${o ?? 3} px)`);
+      }
+      /* Platz unten aus dem Code (document.documentElement.style.scrollPadding…, setProperty("scroll-padding-bottom", …)) */
+      if (ts.isPropertyAccessExpression(n) && /^scrollPadding/.test(n.name.text)) other.push(where(n));
+      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /scroll-padding/.test(n.text) && !inAttr(n, ["className"])) other.push(where(n));
+      if (ts.isPropertyAssignment(n) && /^["']?scrollPadding/.test(n.name.getText(sf)) && !inAttr(n, ["style"])) other.push(where(n));
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  assert.deepEqual(other, [], "Platz unten außerhalb von index.css für die Seite gesetzt, das überschreibt --bottom-bar (in einem eigenen Scrollbereich mit overflow-y-auto erlaubt)");
+  assert.deepEqual(writers, [], "--bottom-bar außerhalb von src/lib/bottomBar.ts gesetzt, das überschreibt die gemessene Höhe");
+  assert.deepEqual(ringCls, [], "Fokusrahmen aus Klassen (outline-…, outline-offset-…) größer als der Platz von 14 px");
   /* Footer am Handy: Platz für die Leiste am Seitenende */
   assert.match(stripComments(await read("src/components/Footer.tsx")), /pb-\[calc\(3\.5rem\+env\(safe-area-inset-bottom\)\)\] lg:pb-0/, "Footer am Handy ohne Platz für die Leiste");
 });
 
 test("Leisten unten: Pfadregeln (src/lib/path.ts) als Tabelle, jede Schreibweise des Pfads", async () => {
-  const { normPath, chromeHidden, mobileBarFor } = await import(pathToFileURL(path.join(root, "src/lib/path.ts")).href);
-  for (const [raw, want] of [["/", "/"], ["", "/"], ["//", "/"], ["/Shop", "/shop"], ["/SHOP/", "/shop"], ["/shop//", "/shop"], ["/Mitgliedschaft/", "/mitgliedschaft"], ["/GYM29", "/gym29"], ["/s/ABC", "/s/abc"]])
+  const { normPath, chromeHidden, mobileBarFor, NO_CHROME } = await import(pathToFileURL(path.join(root, "src/lib/path.ts")).href);
+  for (const [raw, want] of [["/", "/"], ["", "/"], ["//", "/"], ["/Shop", "/shop"], ["/SHOP/", "/shop"], ["/shop//", "/shop"], ["/Mitgliedschaft/", "/mitgliedschaft"], ["/GYM29", "/gym29"],
+    ["/s/ABC", "/s/abc"], ["/sh%6Fp", "/shop"], ["/%53HOP/", "/shop"], ["/gym29%2Fdanke", "/gym29%2fdanke"], ["/%E0%A4%A", "/%e0%a4%a"]])
     assert.equal(normPath(raw), want, `normPath(${raw})`);
   const bar = raw => mobileBarFor(normPath(raw));
   for (const [raw, want] of [
     ["/", "promo"], ["/mitgliedschaft", "promo"], ["/mitgliedschaft/", "promo"], ["/Mitgliedschaft", "promo"], ["/weihnachten", "promo"], ["/classes", "promo"], ["/hyrox", "promo"], ["/kursplan", "promo"],
-    ["/shop", "none"], ["/Shop", "none"], ["/shop/", "none"], ["/SHOP//", "none"],
+    ["/shop/danke", "promo"], ["/weihnachten/danke", "promo"],
+    ["/shop", "none"], ["/Shop", "none"], ["/shop/", "none"], ["/SHOP//", "none"], ["/sh%6Fp", "none"],
     ["/mitgliedschaft/gym", "none"], ["/mitgliedschaft/skill/", "none"], ["/mitgliedschaft/danke", "none"], ["/Mitgliedschaft/GYM", "none"],
     ["/checkout", "none"], ["/Checkout", "none"], ["/danke", "none"], ["/probetraining", "none"], ["/Probetraining/", "none"],
     ["/personal-training-buchen", "none"], ["/Personal-Training-Buchen/", "none"], ["/startmonat", "none"], ["/Startmonat/", "none"], ["/s/abc", "none"],
     ["/personal-training", "pt"], ["/Personal-Training", "pt"], ["/personal-training/", "pt"],
   ]) assert.equal(bar(raw), want, `Leiste auf ${raw}`);
-  for (const [raw, want] of [["/gym29", true], ["/GYM29", true], ["/gym29/danke/", true], ["/vor-ort", true], ["/Vor-Ort/", true], ["/scan", true], ["/SCAN", true], ["/start39", true],
-    ["/shop", false], ["/", false], ["/mitgliedschaft", false], ["/gym29x", false]]) assert.equal(chromeHidden(normPath(raw)), want, `ohne Navbar ${raw}`);
+  /* Seiten ohne Navbar, Footer und Leiste, unabhängig von der Liste in path.ts aufgeschrieben: Fehlt dort eine oder kommt eine dazu, fällt
+     es hier auf. Dort zeigt auch mobileBarFor keine Leiste, selbst wenn Layout sie einmal ohne Bedingung zeigte. */
+  const WANT = ["/start39", "/back39", "/blackmonth", "/blackmonth/danke", "/blackweek", "/blackweek/danke", "/cyberweek", "/cyberweek/danke",
+    "/vor-ort", "/scan", "/scan/danke", "/onboarding", "/gym29", "/gym29/danke"];
+  assert.deepEqual([...NO_CHROME].sort(), [...WANT].sort(), "Seiten ohne Navbar in src/lib/path.ts geändert, die Tabelle hier mit anpassen");
+  for (const p of WANT) for (const raw of [p, p.toUpperCase(), `${p}/`, `${p}//`]) {
+    assert.equal(chromeHidden(normPath(raw)), true, `ohne Navbar ${raw}`);
+    assert.equal(bar(raw), "none", `Leiste auf ${raw}, einer Seite ohne Navbar`);
+  }
+  for (const raw of ["/shop", "/", "/mitgliedschaft", "/gym29x", "/scan/x", "/gym29%2Fdanke"]) assert.equal(chromeHidden(normPath(raw)), false, `ohne Navbar ${raw}`);
 });
 
-test("Leisten unten: MobileContactBar und Layout fragen die Pfadregeln, die Leiste fehlt erst nach allen Hooks", async () => {
-  const inner = (n, hit) => { let found = false; const go = x => { if (found || (x !== n && ts.isFunctionLike(x))) return; if (hit(x)) { found = true; return; } ts.forEachChild(x, go); }; go(n); return found; };
-  const isHook = x => ts.isCallExpression(x) && ts.isIdentifier(x.expression) && /^use[A-Z]/.test(x.expression.text);
-  const component = async (file, name) => {
-    const sf = parse(file, await read(file));
+/* Ausdruck liefert den Pfad aus React Router: useLocation().pathname direkt, über const { pathname } = useLocation() (auch umbenannt) oder
+   über const loc = useLocation() und loc.pathname */
+function routerPathname(e, statements, sf) {
+  const flat = x => x.getText(sf).replace(/\s/g, "");
+  if (flat(e) === "useLocation().pathname") return true;
+  const decls = statements.flatMap(s => (ts.isVariableStatement(s) ? [...s.declarationList.declarations] : []));
+  if (ts.isIdentifier(e)) return decls.some(d => d.initializer && flat(d.initializer) === "useLocation()" && ts.isObjectBindingPattern(d.name)
+    && d.name.elements.some(b => b.name.getText(sf) === e.text && (b.propertyName ?? b.name).getText(sf) === "pathname"))
+    || decls.some(d => ts.isIdentifier(d.name) && d.name.text === e.text && d.initializer && flat(d.initializer) === "useLocation().pathname");
+  if (ts.isPropertyAccessExpression(e) && e.name.text === "pathname" && ts.isIdentifier(e.expression))
+    return decls.some(d => ts.isIdentifier(d.name) && d.name.text === e.expression.text && d.initializer && flat(d.initializer) === "useLocation()");
+  return false;
+}
+
+test("Leisten unten: MobileContactBar und Layout fragen die Pfadregeln, Layout zeigt die Leiste ohne weitere Bedingung", async () => {
+  const files = await srcFiles();
+  const component = (file, name) => {
+    const { sf } = files.get(path.join(root, file));
     const fn = sf.statements.find(st => ts.isFunctionDeclaration(st) && st.name?.text === name);
     assert.ok(fn?.body, `${name} nicht gefunden`);
     const st = [...fn.body.statements];
-    const init = v => st.flatMap(s => ts.isVariableStatement(s) ? [...s.declarationList.declarations] : []).find(d => ts.isIdentifier(d.name) && d.name.text === v)?.initializer?.getText(sf);
-    return { sf, st, init };
+    const init = v => st.flatMap(s => (ts.isVariableStatement(s) ? [...s.declarationList.declarations] : [])).find(d => ts.isIdentifier(d.name) && d.name.text === v)?.initializer;
+    const callOf = (v, fnName) => { const e = init(v); return e && ts.isCallExpression(e) && e.expression.getText(sf) === fnName && e.arguments.length === 1 ? e.arguments[0] : null; };
+    return { sf, fn, st, init, callOf };
   };
-  const m = await component("src/components/MobileContactBar.tsx", "MobileContactBar");
-  assert.equal(m.init("p"), "normPath(useLocation().pathname)", "MobileContactBar vereinheitlicht den Pfad nicht mit normPath");
-  assert.equal(m.init("bar"), "mobileBarFor(p)", "MobileContactBar fragt nicht mobileBarFor");
-  const lastHook = m.st.findLastIndex(s => inner(s, isHook)), firstReturn = m.st.findIndex(s => inner(s, ts.isReturnStatement));
-  assert.ok(lastHook >= 0 && firstReturn > lastHook, "MobileContactBar: return vor einem Hook, die Zahl der Hooks wechselte mit der Seite");
-  assert.equal(m.st[firstReturn].getText(m.sf), 'if (bar === "none") return null;', "MobileContactBar: Das erste return ist nicht die Regel aus src/lib/path.ts");
-  const l = await component("src/components/Layout.tsx", "Layout");
-  assert.equal(l.init("pathname"), "normPath(useLocation().pathname)", "Layout vereinheitlicht den Pfad nicht mit normPath");
-  assert.equal(l.init("hideChrome"), "chromeHidden(pathname)", "Layout fragt nicht chromeHidden");
+  const m = component("src/components/MobileContactBar.tsx", "MobileContactBar");
+  const mp = m.callOf("p", "normPath");
+  assert.ok(mp && routerPathname(mp, m.st, m.sf), "MobileContactBar: p ist nicht normPath(Pfad aus useLocation())");
+  assert.equal(m.init("bar")?.getText(m.sf).replace(/\s/g, ""), "mobileBarFor(p)", "MobileContactBar fragt nicht mobileBarFor");
+  const firstReturn = m.st.find(s => { let hit = false; const go = x => { if (hit || ts.isFunctionLike(x)) return; if (ts.isReturnStatement(x)) { hit = true; return; } ts.forEachChild(x, go); }; go(s); return hit; });
+  assert.equal(firstReturn?.getText(m.sf).replace(/[\s{};]/g, "").replace(/'/g, '"'), 'if(bar==="none")returnnull', "MobileContactBar: Das erste return ist nicht die Regel aus src/lib/path.ts");
+  const l = component("src/components/Layout.tsx", "Layout");
+  const lp = l.callOf("pathname", "normPath");
+  assert.ok(lp && routerPathname(lp, l.st, l.sf), "Layout: pathname ist nicht normPath(Pfad aus useLocation())");
+  assert.equal(l.init("hideChrome")?.getText(l.sf).replace(/\s/g, ""), "chromeHidden(pathname)", "Layout fragt nicht chromeHidden");
+  /* Layout zeigt die MobileContactBar genau einmal und höchstens hinter !hideChrome. Jede weitere Regel gehört nach src/lib/path.ts, sonst
+     wüssten Test und vorgerenderte Seiten nichts davon */
+  const conds = [];
+  let found = 0;
+  const go = n => {
+    if ((ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText(l.sf) === "MobileContactBar") {
+      found++;
+      for (let c = n, p = n.parent; p && p !== l.fn; c = p, p = p.parent) {
+        if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && c === p.right) conds.push(p.left.getText(l.sf));
+        if (ts.isConditionalExpression(p) && c !== p.condition) conds.push(`${c === p.whenFalse ? "nicht " : ""}${p.condition.getText(l.sf)}`);
+        if (ts.isIfStatement(p) && c !== p.expression) conds.push(`if ${p.expression.getText(l.sf)}`);
+        if (ts.isBinaryExpression(p) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(p.operatorToken.kind) && c === p.right) conds.push(`sonst ${p.left.getText(l.sf)}`);
+      }
+    }
+    ts.forEachChild(n, go);
+  };
+  go(l.fn);
+  assert.equal(found, 1, "Layout zeigt die MobileContactBar nicht genau einmal");
+  assert.ok(conds.every(c => c.replace(/\s/g, "") === "!hideChrome"), `Layout zeigt die MobileContactBar nur unter weiteren Bedingungen (${conds.join(", ")}), Regeln gehören nach src/lib/path.ts`);
 });
 
-test("Leisten unten: vorgerenderte Seiten in dist zeigen die feste Leiste nach den Pfadregeln", async t => {
+/* Regeln für Hooks wie in React (eslint-plugin-react-hooks, ohne das Paket): ein Hook (useX(…) oder React.useX(…)) steht in einer Komponente
+   (Name mit Großbuchstaben, auch in memo und forwardRef) oder einem eigenen Hook (Name use…), dort oben, nicht nach einem return, nicht in
+   einer Bedingung, Schleife oder einer Funktion darin. Sonst zählt React die Hooks beim Seitenwechsel anders und bricht ab. */
+const HOOK = /^use[A-Z0-9]/;
+function hookOwner(fn) {
+  if ((ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name) return fn.name.text;
+  const p = fn.parent;
+  if (p && ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) return p.name.text;
+  if (p && ts.isCallExpression(p) && /^(React\.)?(memo|forwardRef)$/.test(p.expression.getText())) return "Komponente";
+  if (p && ts.isPropertyAssignment(p) && ts.isIdentifier(p.name)) return p.name.text;
+  return "";
+}
+function hookProblem(call) {
+  let fn = null;
+  for (let c = call, p = call.parent; p; c = p, p = p.parent) {
+    if (ts.isFunctionLike(p) && p.body) { fn = p; break; }
+    if (ts.isIfStatement(p) && c !== p.expression) return "in einer Bedingung (if)";
+    if (ts.isConditionalExpression(p) && c !== p.condition) return "in einer Bedingung (? :)";
+    if (ts.isBinaryExpression(p) && c === p.right && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.QuestionQuestionEqualsToken].includes(p.operatorToken.kind)) return "in einer Bedingung (&&, ||, ??)";
+    if (ts.isCaseClause(p) || ts.isDefaultClause(p)) return "in einer Bedingung (switch)";
+    if (ts.isIterationStatement(p, false)) return "in einer Schleife";
+    if (ts.isCatchClause(p)) return "in catch";
+  }
+  if (!fn) return "außerhalb einer Funktion";
+  const owner = hookOwner(fn);
+  if (!/^[A-Z]/.test(owner) && !HOOK.test(owner)) return `in ${owner || "einer Funktion ohne Namen"}, weder Komponente noch Hook`;
+  const start = call.getStart();
+  let early = false;
+  const scan = n => { if (early || ts.isFunctionLike(n)) return; if (ts.isReturnStatement(n) && n.getEnd() <= start) { early = true; return; } ts.forEachChild(n, scan); };
+  ts.forEachChild(fn.body, scan);
+  return early ? "nach einem return" : null;
+}
+
+test("Hooks: nur oben in Komponenten und eigenen Hooks, nie nach einem return, in Bedingungen, Schleifen oder Rückruffunktionen (alle Dateien in src)", async () => {
+  const bad = [];
+  let count = 0;
+  for (const [file, { sf }] of await srcFiles()) {
+    const visit = n => {
+      if (ts.isCallExpression(n)) {
+        const name = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : "";
+        if (HOOK.test(name)) { count++; const why = hookProblem(n); if (why) bad.push(`${rel(file)}:${lineOf(sf, n)} ${name} ${why}`); }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  assert.ok(count > 100, `nur ${count} Hooks gefunden`);
+  assert.deepEqual(bad, [], "Hook nicht oben in einer Komponente oder einem eigenen Hook. React zählte die Hooks dann je nach Seite anders und bräche beim Seitenwechsel ab (Fehler 300 und 310)");
+});
+
+test("Leisten unten: vorgerenderte Seiten in dist zeigen die MobileContactBar nach den Pfadregeln", async t => {
   const dist = path.join(root, "dist");
   if (!existsSync(path.join(dist, "index.html"))) return t.skip("kein Build in dist, erst npm run build");
+  /* frisch heißt: jünger als jede Datei in src und alles, was den Build sonst bestimmt */
   const built = (await stat(path.join(dist, "index.html"))).mtimeMs;
+  const inputs = [...(await walk(path.join(root, "src"))), ...["index.html", "vite.config.ts", "tailwind.config.js", "postcss.config.js", "package.json", "scripts/prerender.mjs"].map(f => path.join(root, f)).filter(f => existsSync(f))];
   const newer = [];
-  for (const f of ["src/lib/path.ts", "src/components/MobileContactBar.tsx", "src/components/Layout.tsx", "src/pages/Shop.tsx"]) if ((await stat(path.join(root, f))).mtimeMs > built) newer.push(f);
-  if (newer.length) return t.skip(`Build in dist älter als ${newer.join(", ")}, erst npm run build`);
+  for (const f of inputs) if ((await stat(f)).mtimeMs > built) newer.push(rel(f));
+  if (newer.length) return t.skip(`Build in dist älter als ${newer.slice(0, 3).join(", ")}${newer.length > 3 ? ` und ${newer.length - 3} weitere` : ""}, erst npm run build`);
   const { normPath, chromeHidden, mobileBarFor } = await import(pathToFileURL(path.join(root, "src/lib/path.ts")).href);
-  const wrong = [];
-  let checked = 0;
+  const wrong = [], both = [];
+  let checked = 0, hidden = 0;
   for (const f of (await walk(dist)).filter(p => p.endsWith(".html"))) {
     const r = path.relative(dist, f).split(path.sep).join("/");
     if (/^(404|google\w*)\.html$/.test(r) || r.startsWith("__manus__/")) continue;
     const p = normPath("/" + r.replace(/\.html$/, "").replace(/(^|\/)index$/, ""));
     const html = await readFile(f, "utf8");
     /* nur vorgerenderte Seiten der App (im root zuerst die Marken der Suspense-Grenzen, dann HTML), keine statischen Dateien */
-    if (chromeHidden(p) || !/<div id="root">(<!--[^>]*-->)*<[a-z]/.test(html)) continue;
+    if (!/<div id="root">(<!--[^>]*-->)*<[a-z]/.test(html)) continue;
     checked++;
-    const want = mobileBarFor(p) !== "none", got = html.includes("data-mobile-bar");
+    if (chromeHidden(p)) hidden++;
+    /* die MobileContactBar trägt data-mobile-bar="kontakt", die eigenen Leisten auf /gym29, /scan und den Kampagnenseiten nur data-mobile-bar */
+    const want = mobileBarFor(p) !== "none", got = html.includes('data-mobile-bar="kontakt"');
     if (want !== got) wrong.push(`${p}: ${want ? "Leiste fehlt" : "Leiste da"}`);
+    if (got && html.includes("data-buy-bar")) both.push(p);
   }
-  assert.ok(checked >= 20, `nur ${checked} vorgerenderte Seiten gefunden`);
-  assert.deepEqual(wrong, [], "Leiste unten im vorgerenderten HTML anders als mobileBarFor");
+  assert.ok(checked >= 30 && hidden >= 5, `nur ${checked} vorgerenderte Seiten gefunden, davon ${hidden} ohne Navbar`);
+  assert.deepEqual(wrong, [], "MobileContactBar im vorgerenderten HTML anders als mobileBarFor");
+  assert.deepEqual(both, [], "MobileContactBar und Kaufknopf unten (data-buy-bar) auf derselben Seite, die Leiste läge am Handy darüber");
   const shop = await readFile(path.join(dist, "shop.html"), "utf8");
   assert.ok(shop.includes("data-buy-bar") && !shop.includes("data-mobile-bar"), "/shop im vorgerenderten HTML ohne Kaufknopf unten oder mit Leiste");
 });
