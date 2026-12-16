@@ -18,7 +18,8 @@ export default function CookieConsent() {
   /* Fokus mit der Tastatur landet nicht hinter dem offenen Banner (scroll-padding in seiner Höhe, src/lib/bottomBar.ts). Solange er offen ist,
      bekommt die Seite unten Platz in seiner Höhe (data-cookie-banner in src/styles/index.css), sonst blieben Footer und Cookie-Einstellungen
      am Ende der Seite darunter. Der Banner ist die Einwilligung. Text, Knöpfe und Aussehen bleiben wie im Live-Stand, eine Änderung nur mit
-     dem Anwalt (npm run test:design hält Klassen und Texte fest). Neu sind nur ref und data-cookie-banner, die man nicht sieht. */
+     dem Anwalt (npm run test:design hält Klassen und Texte fest). Neu sind nur ref und data-cookie-banner, am Banner selbst sieht man sie
+     nicht, sie geben der Seite unten den Platz in seiner Höhe. */
   const barRef = useBottomBar();
 
   useEffect(() => {

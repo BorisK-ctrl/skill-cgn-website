@@ -414,12 +414,13 @@ test("Platzhalter: nur die Regeln in src/styles/index.css (Weiß 55 %), keine Kl
    Was diese Tests sehen: im Syntaxbaum jede Leiste unten in src (Tailwind-Klassen auch mit Präfix und !, style, beides auch über Konstanten,
    ...Spread und Hilfsfunktionen derselben Datei, Schlüssel in cx({ … }), CSS-Module und Regeln aus den CSS-Dateien in src mit position fixed
    oder sticky über Klasse, Attribut oder id), welche Seiten eine eigene Leiste oder einen eigenen Kaufknopf unten haben (data-mobile-bar ohne
-   den Wert kontakt, data-buy-bar, über die Routen in src/App.tsx und die Importe), Scrollbereiche über einer klebenden Leiste (Klassen, CSS,
-   style, Komponenten, die {children} in einen Scrollbereich legen), bottomBar.ts im Verhalten in einer nachgebauten Seite, die CSS-Regeln,
-   die Pfadregeln aus src/lib/path.ts als Tabelle, die Hooks aller Komponenten und, wenn frisch gebaut, die vorgerenderten Seiten in dist. Was
-   sie nicht sehen: Klassen aus anderen Dateien (importierte Konstanten und Funktionen), Inhalte aus {children} oder Render-Funktionen in einer
-   Leiste, Leisten, die erst im Browser entstehen, und ob im Browser wirklich nichts verdeckt ist (nachgemessen mit Playwright in Chromium,
-   nicht im Repo). */
+   den Wert kontakt, data-buy-bar, über die Routen in src/App.tsx und die Importe), Scrollbereiche über einer klebenden Leiste (Klassen auch
+   mit Präfix und in Klammern, CSS über Klasse, Attribut, id, Tag und Tag in einer Klasse, auch in @media, style, Hüllen, die {children} in
+   einen Scrollbereich legen, aus derselben oder einer anderen Datei, und jede Stelle, an der eine Komponente mit Leiste steht), Dialoge über
+   der ganzen Seite, bottomBar.ts im Verhalten in einer nachgebauten Seite, die CSS-Regeln, die Pfadregeln aus src/lib/path.ts als Tabelle,
+   die Hooks aller Komponenten und, wenn frisch gebaut, die vorgerenderten Seiten in dist. Was sie nicht sehen: Klassen aus anderen Dateien
+   (importierte Konstanten und Funktionen), Inhalte aus {children} oder Render-Props in einer Leiste, CSS mit Verschachtelung (&), Leisten, die
+   erst im Browser entstehen, und ob im Browser wirklich nichts verdeckt ist (nachgemessen mit Playwright in Chromium, nicht im Repo). */
 
 /* Tailwind-Klassen zerlegen, "md:!fixed" ist { variants: ["md"], base: "fixed" }. Doppelpunkte in [ … ] trennen nicht, ! vorn oder hinten
    (wichtig) zählt nicht. */
@@ -442,11 +443,37 @@ const FIXED_BASE = /^(fixed|\[position:fixed\])$/;
 const EDGE_BASE = /^(-?bottom-(?!auto$)\S+|\[bottom:(?!auto\])\S+\])$/;
 const OVERLAY_BASE = /^inset-(0|y-\S+)$/;
 const AT_END_BASE = /^(items-end|justify-end|content-end|place-content-end|place-items-end)$/;
-const SCROLLER_BASE = /^overflow-(x-|y-)?(auto|scroll|hidden)$/;
-/* Scrollbereich, der senkrecht mit Absicht scrollt (Fenster auf /kursplan): Darin klebt eine Zeile mit sticky in diesem Bereich, sie ist
-   keine Leiste der Seite. Alle anderen Scrollbereiche (overflow-hidden, overflow-x-…, auch aus CSS wie .campaign-page) scrollen nur
-   nebenbei, darin klebt sticky gar nicht. */
-const OWN_SCROLL_BASE = /^overflow-(y-)?(auto|scroll)$/;
+/* Scrollbereiche. "own" scrollt senkrecht mit Absicht (overflow-auto, overflow-y-auto, -scroll, das Fenster auf /kursplan): Darin klebt eine
+   Zeile mit sticky in diesem Bereich, sie ist keine Leiste der Seite. "acc" scrollt nur nebenbei (overflow-hidden, overflow-x-…,
+   overflow-y-hidden, auch aus CSS wie .campaign-page): Darin klebt sticky gar nicht. Gilt die Art nur auf manchen Breiten oder in manchen
+   Lagen (Präfix wie lg: oder hover:, Regel in @media, teils überschrieben), heißt sie "part-own" oder "part-acc": Bei "part-own" prüft der
+   Test die Leiste wie eine Leiste der Seite, bei "part-acc" klebt sie auf manchen Breiten nicht. overflow-clip und -visible sind kein
+   Scrollbereich. */
+const overflowKind = (x, y) => /^(auto|scroll)$/.test(y ?? "") ? "own" : [x, y].some(v => /^(hidden|auto|scroll)$/.test(v ?? "")) ? "acc" : null;
+/* overflow-x-hidden, overflow-y-auto und die Form mit Klammern [overflow-x:hidden], [overflow:hidden_auto] */
+const twScroll = base => {
+  let m = base.match(/^overflow-(x-|y-)?([a-z]+)$/);
+  if (m) return m[1] === "x-" ? overflowKind(m[2], null) : m[1] === "y-" ? overflowKind(null, m[2]) : overflowKind(m[2], m[2]);
+  m = base.match(/^\[overflow(-x|-y|-block|-inline)?:([a-z_]+)\]$/);
+  if (!m) return null;
+  const v = m[2].split("_");
+  return !m[1] ? overflowKind(v[0], v[1] ?? v[0]) : /^-(x|inline)$/.test(m[1]) ? overflowKind(v[0], null) : overflowKind(null, v[0]);
+};
+const part = k => (!k || k.startsWith("part-") ? k : `part-${k}`);
+/* mehrere Quellen am selben Element (Klassen, CSS, style, Hülle): "own" vor "acc", eine Teilart macht beide zur Teilart */
+const mergeKinds = ks => {
+  const h = k => ks.includes(k);
+  if (h("own")) return h("part-acc") ? "part-acc" : h("part-own") ? "part-own" : "own";
+  if (h("acc")) return h("part-own") ? "part-acc" : "acc";
+  return h("part-acc") ? "part-acc" : h("part-own") ? "part-own" : null;
+};
+const clsScroll = cls => {
+  const t = selfTokens(cls).filter(x => /^(overflow-|\[overflow)/.test(x.base)).map(x => ({ k: twScroll(x.base), cond: x.variants.length > 0 }));
+  const plain = t.filter(x => !x.cond).map(x => x.k), cond = t.filter(x => x.cond).map(x => x.k);
+  if (plain.includes("own")) return !cond.length ? "own" : cond.includes("acc") ? "part-acc" : "part-own";
+  if (plain.includes("acc")) return cond.every(k => k === "acc") ? "acc" : "part-acc";
+  return cond.includes("acc") ? "part-acc" : cond.includes("own") ? "part-own" : null;
+};
 /* Leiste unten: fixed oder sticky mit bottom-… am Element selbst */
 const BAR = s => hasSelf(s, POS_BASE) && hasSelf(s, EDGE_BASE);
 /* Leiste über eine Variante für Kinder: fixed oder sticky und bottom-… beide mit Kinder-Variante. Eine klebende erste Spalte oder Kopfzeile
@@ -457,18 +484,58 @@ const noneCls = s => hasSelf(s, /^pointer-events-none$/);
 const autoCls = s => tokens(s).some(t => !t.variants.length && t.base === "pointer-events-auto");
 const has = (s, cls) => s.split(/\s+/).includes(cls);
 
-/* Regeln aus den CSS-Dateien in src mit position fixed oder sticky (auch über @apply), mit bottom und inset oder mit overflow hidden, auto
-   oder scroll (ein Scrollbereich, darin klebt sticky nicht mehr am Bildschirm). Gemerkt wird, was das Element trifft (Klasse, Attribut, id),
-   getrennt nach Lage, Kante und Scrollbereich, beim Scrollbereich mit Art: "own" scrollt senkrecht mit Absicht (overflow-y oder der zweite
-   Wert von overflow auto oder scroll), "acc" nur nebenbei (overflow hidden, overflow-x …). Eine Regel mit position fixed oder sticky ohne Klasse, Attribut oder id kann der Test keinem
-   Element zuordnen, sie zählt als unbekannt. Pseudo-Elemente (::after) sind keine Leisten. */
+/* CSS-Regeln einer Datei: Selektor, Deklarationen ohne verschachtelte Regeln und ob die Regel nur bedingt gilt (in @media, @container,
+   @supports). @keyframes, @font-face und andere @-Regeln ohne Selektor zählen nicht. */
+function cssRules(css) {
+  const out = [], stack = [];
+  let buf = "";
+  for (const ch of css) {
+    if (ch === "{") { stack.push({ prelude: buf.trim(), body: "" }); buf = ""; }
+    else if (ch === "}") {
+      const b = stack.pop();
+      if (b && !b.prelude.startsWith("@") && !stack.some(x => /^@(-\w+-)?keyframes\b/.test(x.prelude)))
+        out.push({ sel: b.prelude, body: b.body + buf, cond: stack.some(x => /^@(media|container|supports)\b/.test(x.prelude)) });
+      buf = "";
+    } else if (ch === ";") { if (stack.length) stack[stack.length - 1].body += `${buf};`; buf = ""; }
+    else buf += ch;
+  }
+  return out;
+}
+/* Selektoren an Kommas trennen und in Teile zwischen Kombinatoren zerlegen, beides nur außerhalb von ( ) und [ ] */
+const splitTop = s => {
+  const out = [];
+  let d = 0, cur = "";
+  for (const ch of s) { if (ch === "(" || ch === "[") d++; else if (ch === ")" || ch === "]") d--; if (ch === "," && !d) { out.push(cur); cur = ""; } else cur += ch; }
+  out.push(cur);
+  return out.map(x => x.trim()).filter(Boolean);
+};
+const compounds = sel => {
+  const out = [];
+  let d = 0, cur = "", comb = null;
+  const flush = () => { if (cur) { out.push({ text: cur, comb: out.length ? comb ?? " " : null }); cur = ""; comb = null; } };
+  for (const ch of sel) {
+    if (ch === "(" || ch === "[") d++; else if (ch === ")" || ch === "]") d--;
+    if (!d && /[\s>+~]/.test(ch)) { flush(); if (!/\s/.test(ch)) comb = ch; } else cur += ch;
+  }
+  flush();
+  return out;
+};
+/* letzter Teil eines Selektors ohne :has(), :not(), :is() und :where(), für die Prüfung der CSS-Regeln unten */
 const subjectOf = sel => sel.replace(/:(has|not|is|where)\([^()]*\)/g, "").trim().split(/\s*[>+~]\s*|\s+/).pop() || "";
+const bareSel = s => { let prev; do { prev = s; s = s.replace(/:(?:not|is|where|has)\([^()]*\)/g, ""); } while (s !== prev); return s; };
+const selKeys = s => [...[...s.matchAll(/\.([\w-]+)/g)].map(x => "." + x[1]), ...[...s.matchAll(/\[([\w-]+)/g)].map(x => `[${x[1]}]`), ...[...s.matchAll(/#([\w-]+)/g)].map(x => "#" + x[1])];
+
+/* Regeln aus den CSS-Dateien in src mit position fixed oder sticky (auch über @apply), mit bottom und inset oder mit overflow (Scrollbereich,
+   Art wie oben, in @media, mit Zustand wie :hover oder unter einem Vorfahren im Selektor nur als Teilart). Gemerkt wird, was das Element
+   trifft: Klasse, Attribut oder id, für Scrollbereiche auch ein Tag allein (section) und ein Tag direkt in oder unter einer Klasse
+   (.bento > div). Eine Regel mit position fixed oder sticky ohne Klasse, Attribut oder id kann der Test keinem Element zuordnen, sie zählt als
+   unbekannt, ebenso overflow über andere Selektoren (main > div, *, html, body). Pseudo-Elemente (::after) sind keine Leisten. */
 async function cssPositions() {
-  const pos = new Map(), edge = new Set(), scroll = new Map(), unknown = [];
+  const pos = new Map(), edge = new Set(), scroll = new Map(), tags = new Map(), relScroll = [], unknown = [], scrollUnknown = [];
+  const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   for (const f of (await walk(path.join(root, "src"))).filter(p => p.endsWith(".css"))) {
-    const css = stripComments(await readFile(f, "utf8"));
-    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const body = m[2], applied = [...body.matchAll(/@apply\s+([^;]+);?/g)].map(x => x[1]).join(" ");
+    for (const rule of cssRules(stripComments(await readFile(f, "utf8")))) {
+      const body = rule.body, applied = [...body.matchAll(/@apply\s+([^;]+);?/g)].map(x => x[1]).join(" ");
       const p = body.match(/(?:^|[\s;])position\s*:\s*(fixed|sticky)/)?.[1] || (hasSelf(applied, POS_BASE) ? (hasSelf(applied, FIXED_BASE) ? "fixed" : "sticky") : null);
       const e = /(?:^|[\s;])(bottom|inset|inset-block|inset-block-end)\s*:\s*(?!auto\b)/.test(body) || hasSelf(applied, EDGE_BASE);
       const ov = {};
@@ -476,19 +543,26 @@ async function cssPositions() {
         const v = o[2].trim().split(/\s+/);
         if (!o[1]) { ov.x = v[0]; ov.y = v[1] ?? v[0]; } else if (o[1] === "-x" || o[1] === "-inline") ov.x = v[0]; else ov.y = v[0];
       }
-      const sc = /^(auto|scroll)$/.test(ov.y ?? "") || hasSelf(applied, OWN_SCROLL_BASE) ? "own"
-        : [ov.x, ov.y].some(v => /^(hidden|auto|scroll)$/.test(v ?? "")) || hasSelf(applied, SCROLLER_BASE) ? "acc" : null;
-      if (!p && !e && !sc) continue;
-      for (const sel of m[1].split(",")) {
-        const s = subjectOf(sel);
-        if (!s || s.includes("::")) continue;
-        const keys = [...[...s.matchAll(/\.([\w-]+)/g)].map(x => "." + x[1]), ...[...s.matchAll(/\[([\w-]+)/g)].map(x => `[${x[1]}]`), ...[...s.matchAll(/#([\w-]+)/g)].map(x => "#" + x[1])];
-        if (!keys.length) { if (p) unknown.push(`${rel(f)}: ${sel.trim()}`); continue; }
-        for (const k of keys) { if (p) pos.set(k, p); if (e) edge.add(k); if (sc && scroll.get(k) !== "own") scroll.set(k, sc); }
+      let k = mergeKinds([overflowKind(ov.x, ov.y), clsScroll(applied)].filter(Boolean));
+      /* in @media: Scrollbereich nur auf manchen Breiten, overflow visible dort macht einen Scrollbereich zur Teilart */
+      if (rule.cond) k = k ? part(k) : "x" in ov || "y" in ov ? "part-own" : null;
+      if (!p && !e && !k) continue;
+      for (const sel of splitTop(rule.sel)) {
+        const comps = compounds(sel), subj = comps.at(-1);
+        if (!subj || /::|:(before|after)\b/.test(subj.text)) continue;
+        const s = bareSel(subj.text), keys = selKeys(s), tag = s.match(/^([a-zA-Z][\w-]*|\*)/)?.[1]?.toLowerCase() ?? null, state = /:[\w-]/.test(s);
+        if (keys.length) { for (const key of keys) { if (p) pos.set(key, p); if (e) edge.add(key); if (k) add(scroll, key, state || comps.length > 1 ? part(k) : k); } continue; }
+        if (p) unknown.push(`${rel(f)}: ${sel}`);
+        if (!k) continue;
+        const pkeys = comps.length === 2 ? selKeys(bareSel(comps[0].text)) : [];
+        if (tag && tag !== "*" && !/^(html|body)$/.test(tag) && comps.length === 1) add(tags, tag, state ? part(k) : k);
+        else if (tag && tag !== "*" && pkeys.length && /^[ >]$/.test(subj.comb)) relScroll.push({ parent: pkeys, direct: subj.comb === ">", tag, kind: state ? part(k) : k });
+        else scrollUnknown.push(`${rel(f)}: ${sel}`);
       }
     }
   }
-  return { pos, edge, scroll, unknown };
+  const merged = m => new Map([...m].map(([key, v]) => [key, mergeKinds(v)]));
+  return { pos, edge, scroll: merged(scroll), tags: merged(tags), relScroll, unknown, scrollUnknown };
 }
 
 /* Alle TS- und TSX-Dateien in src, einmal gelesen und geparst */
@@ -561,48 +635,96 @@ function exclusive(a, b) {
 }
 
 const BOTTOM_BAR_FILE = path.join(root, "src/lib/bottomBar.ts");
-/* Ein Durchgang über alle Dateien, die Tests unten lesen das Ergebnis */
+const MOBILE_BAR_FILE = path.join(root, "src/components/MobileContactBar.tsx");
+const WRAP_CALL = /^(React\.)?(memo|forwardRef)$/;
+const splitKey = key => { const i = key.lastIndexOf("#"); return [key.slice(0, i), key.slice(i + 1)]; };
+/* von schlecht nach gut für eine klebende Leiste: hält sie fest, hält sie auf manchen Breiten fest, zählt nicht, klebt im Bereich */
+const RANK = ["acc", "part-acc", "part-own", "own"];
+const worse = (a, b) => (b && (!a || RANK.indexOf(b) < RANK.indexOf(a)) ? b : a);
+/* Ein Durchgang über alle Dateien, die Tests unten lesen das Ergebnis. Funktionen und Komponenten heißen Datei#Name (auch über Importe,
+   default, export { A as B }, memo und forwardRef), so finden die Tests, wo eine Komponente steht und was um sie herum liegt. */
 let scanCache;
 const scanBars = () => (scanCache ??= (async () => {
-  const CSS = await cssPositions();
-  const r = { CSS, bars: [], missing: [], notHtml: [], loose: [], blocked: [], twice: [], childBars: [], shared: [], buyBars: [], ownBars: [], usages: [], outletUp: [], stuck: [] };
-  /* Dateien mit einer Komponente, die {children} in einen Scrollbereich legt, mit der Art des nächsten Scrollbereichs um {children}:
-     "own" (Dialog mit overflow-y-auto, was darin klebt, klebt dort) oder "acc" (overflow-hidden, darin klebt nichts). Klassen hier nur aus
-     Texten im className. */
-  const wrapsScroll = new Map();
-  for (const [file, { sf }] of await srcFiles()) {
-    const lit = o => {
-      const a = o.attributes.properties.find(x => ts.isJsxAttribute(x) && x.name.getText(sf) === "className")?.initializer, out = [];
-      const go = x => { if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isTemplateHead(x) || ts.isTemplateMiddle(x) || ts.isTemplateTail(x)) out.push(x.text); ts.forEachChild(x, go); };
-      if (a) go(a);
-      return out.join(" ");
-    };
-    const kindLit = o => {
-      const c = lit(o), keys = tokens(c).filter(t => !t.variants.length).map(t => "." + t.base);
-      if (hasSelf(c, OWN_SCROLL_BASE) || keys.some(k => CSS.scroll.get(k) === "own")) return "own";
-      return hasSelf(c, SCROLLER_BASE) || keys.some(k => CSS.scroll.has(k)) ? "acc" : null;
-    };
-    const go = n => {
-      if (ts.isJsxExpression(n) && n.expression && /^(props\.)?children$/.test(n.expression.getText(sf)))
-        for (let p = n.parent; p && !ts.isFunctionLike(p); p = p.parent) { const k = ts.isJsxElement(p) && kindLit(p.openingElement); if (k) { if (wrapsScroll.get(file) !== "acc") wrapsScroll.set(file, k); break; } }
-      ts.forEachChild(n, go);
-    };
-    go(sf);
-  }
-  for (const [file, { sf }] of await srcFiles()) {
+  const CSS = await cssPositions(), SRC = await srcFiles();
+  const r = { CSS, bars: [], missing: [], notHtml: [], loose: [], blocked: [], twice: [], childBars: [], shared: [], buyBars: [], ownBars: [], usages: [], outletUp: [],
+    stuck: [], sticky: [], kontakt: [], dialogs: [], barZ: [] };
+  const ctxs = new Map(), wrapCache = new Map(), radioCache = new Map();
+  const keyOf = (file, name, seen = new Set()) => {
+    const c = ctx(file);
+    if (!c) return null;
+    if (c.locals.has(name)) return `${file}#${name}`;
+    const imp = c.imports.get(name);
+    return imp ? exportKey(imp.from, imp.name, seen) : null;
+  };
+  const exportKey = (file, name, seen) => {
+    const id = `${file}#${name}`, x = ctx(file)?.exportsMap.get(name);
+    if (seen.has(id) || x === undefined) return null;
+    seen.add(id);
+    return typeof x === "string" ? keyOf(file, x, seen) : exportKey(x.from, x.name, seen);
+  };
+  /* Hülle: Komponente, die {children} in einen Scrollbereich legt. Ergebnis ist die Art, die ein Kind darin erlebt, die schlechteste über
+     alle Stellen mit {children}. */
+  const wrapsScroll = key => {
+    if (wrapCache.has(key)) return wrapCache.get(key);
+    wrapCache.set(key, null);
+    const [f, name] = splitKey(key), c = ctx(f), node = c?.locals.get(name);
+    let kind = null;
+    const go = n => { if (ts.isJsxExpression(n) && n.expression && c.isChildren(n.expression)) kind = worse(kind, c.walkKind(c.jsxUp(n))); ts.forEachChild(n, go); };
+    if (node) go(node);
+    wrapCache.set(key, kind);
+    return kind;
+  };
+  /* Komponente oder Hilfsfunktion mit role="radiogroup" (Block mit den Karten auf /shop), auch über weitere Komponenten und Funktionen */
+  const radioComp = key => {
+    if (radioCache.has(key)) return radioCache.get(key);
+    radioCache.set(key, false);
+    const [f, name] = splitKey(key), c = ctx(f), node = c?.locals.get(name), hit = !!node && c.hasRadiogroup(node);
+    radioCache.set(key, hit);
+    return hit;
+  };
+  function ctx(file) {
+    if (ctxs.has(file)) return ctxs.get(file);
+    const src = SRC.get(file);
+    if (!src) { ctxs.set(file, null); return null; }
+    const { sf } = src, c = { file };
+    ctxs.set(file, c);
     const where = n => `${rel(file)}:${lineOf(sf, n)}`;
-    /* Konstanten und Funktionen der Datei, für Klassen und style aus Konstanten und Hilfsfunktionen */
-    const consts = new Map(), fns = new Map();
+    const unwrap = e => { while (e && (ts.isAsExpression(e) || ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(e)))) e = e.expression; return e; };
+    const fnOf = e => { e = unwrap(e); while (e && ts.isCallExpression(e) && WRAP_CALL.test(e.expression.getText(sf)) && e.arguments.length) e = unwrap(e.arguments[0]); return e && (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) ? e : null; };
+    /* Konstanten, Funktionen der Datei (Komponenten und Hilfsfunktionen, auch in memo und forwardRef) und Klassen mit render, für Klassen und
+       style aus Konstanten und Hilfsfunktionen und für die Namen Datei#Name */
+    const consts = new Map(), fns = new Map(), locals = new Map();
     const collect = n => {
-      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isVariableDeclarationList(n.parent) && (n.parent.flags & ts.NodeFlags.Const))
-        (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer) ? fns : consts).set(n.name.text, n.initializer);
-      if (ts.isFunctionDeclaration(n) && n.name && n.body) fns.set(n.name.text, n);
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isVariableDeclarationList(n.parent) && (n.parent.flags & ts.NodeFlags.Const)) {
+        const fn = fnOf(n.initializer);
+        if (fn) { fns.set(n.name.text, fn); locals.set(n.name.text, fn); } else consts.set(n.name.text, n.initializer);
+      }
+      if (ts.isFunctionDeclaration(n) && n.body) { const nm = n.name?.text ?? "default"; fns.set(nm, n); locals.set(nm, n); }
+      if (ts.isClassDeclaration(n)) { const render = n.members.find(m => ts.isMethodDeclaration(m) && m.name.getText(sf) === "render" && m.body); if (render) locals.set(n.name?.text ?? "default", render); }
       ts.forEachChild(n, collect);
     };
     collect(sf);
-    /* CSS-Module (import styles from "./x.module.css"), Namen für useBottomBar (auch umbenannt, auch über einen relativen Pfad), Komponenten
-       aus anderen Dateien in src */
-    const cssModules = new Set(), hookNames = new Set(), compFile = new Map();
+    /* Exporte: Name nach außen → Name in der Datei, oder { from, name } bei export { … } from */
+    const exportsMap = new Map();
+    for (const st of sf.statements) {
+      const mods = (ts.canHaveModifiers(st) && ts.getModifiers(st)) || [];
+      const exp = mods.some(m => m.kind === ts.SyntaxKind.ExportKeyword), def = mods.some(m => m.kind === ts.SyntaxKind.DefaultKeyword);
+      if (exp && (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st))) { const nm = st.name?.text ?? "default"; exportsMap.set(def ? "default" : nm, nm); }
+      if (exp && ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) exportsMap.set(d.name.text, d.name.text);
+      if (ts.isExportAssignment(st) && !st.isExportEquals) {
+        let e = unwrap(st.expression);
+        while (e && ts.isCallExpression(e) && WRAP_CALL.test(e.expression.getText(sf)) && e.arguments.length) e = unwrap(e.arguments[0]);
+        if (e && ts.isIdentifier(e)) exportsMap.set("default", e.text);
+        else if (e && (ts.isArrowFunction(e) || ts.isFunctionExpression(e))) { fns.set("default", e); locals.set("default", e); exportsMap.set("default", "default"); }
+      }
+      if (ts.isExportDeclaration(st) && st.exportClause && ts.isNamedExports(st.exportClause)) {
+        const from = st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier) ? resolveImport(file, st.moduleSpecifier.text) : null;
+        for (const el of st.exportClause.elements) { const orig = (el.propertyName ?? el.name).text; exportsMap.set(el.name.text, from ? { from, name: orig } : orig); }
+      }
+    }
+    /* CSS-Module (import styles from "./x.module.css"), Namen für useBottomBar (auch umbenannt, auch über einen relativen Pfad), Importe aus
+       anderen Dateien in src */
+    const cssModules = new Set(), hookNames = new Set(), imports = new Map();
     for (const st of sf.statements) {
       if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
       const spec = st.moduleSpecifier.text, clause = st.importClause, target = resolveImport(file, spec);
@@ -610,14 +732,15 @@ const scanBars = () => (scanCache ??= (async () => {
         if (clause?.name) cssModules.add(clause.name.text);
         if (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)) cssModules.add(clause.namedBindings.name.text);
       }
-      if (target && clause?.name) compFile.set(clause.name.text, target);
-      if (target && clause?.namedBindings && ts.isNamedImports(clause.namedBindings))
-        for (const e of clause.namedBindings.elements) {
-          compFile.set(e.name.text, target);
-          if (target === BOTTOM_BAR_FILE && (e.propertyName ?? e.name).text === "useBottomBar") hookNames.add(e.name.text);
+      if (!target || !clause) continue;
+      if (clause.name) imports.set(clause.name.text, { from: target, name: "default" });
+      if (clause.namedBindings && ts.isNamedImports(clause.namedBindings))
+        for (const el of clause.namedBindings.elements) {
+          const orig = (el.propertyName ?? el.name).text;
+          imports.set(el.name.text, { from: target, name: orig });
+          if (target === BOTTOM_BAR_FILE && orig === "useBottomBar") hookNames.add(el.name.text);
         }
     }
-    const unwrap = e => { while (e && (ts.isAsExpression(e) || ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(e)))) e = e.expression; return e; };
     const resolveConst = e => { e = unwrap(e); const seen = new Set(); while (e && ts.isIdentifier(e) && consts.has(e.text) && !seen.has(e.text)) { seen.add(e.text); e = unwrap(consts.get(e.text)); } return e; };
     const strNode = x => ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isTemplateHead(x) || ts.isTemplateMiddle(x) || ts.isTemplateTail(x);
     /* alle Texte eines Ausdrucks: Zeichenketten und Vorlagen (auch in cn(…), Listen, Bedingungen), Schlüssel in Objekten (cx({ fixed: true })),
@@ -676,6 +799,13 @@ const scanBars = () => (scanCache ??= (async () => {
     const edgeOf = o => { const cls = classText(o); return hasSelf(cls, EDGE_BASE) || keysOf(o, cls).some(k => CSS.edge.has(k)) || styleEdge(o); };
     const noPointer = o => noneCls(classText(o)) || styleVal(o, "pointerEvents") === "none";
     const autoPointer = o => autoCls(classText(o)) || styleVal(o, "pointerEvents") === "auto";
+    /* z-index aus Klassen (z-50, z-[60], auch mit Präfix) und style, die Leisten nehmen den höchsten Wert, Dialoge den niedrigsten */
+    const zOf = (o, pick) => {
+      const zs = selfTokens(classText(o)).map(t => t.base.match(/^(-?)z-(?:(\d+)|\[(-?\d+)\])$/)).filter(Boolean).map(m => Number(m[2] ?? m[3]) * (m[1] ? -1 : 1));
+      const st = styleVal(o, "zIndex");
+      if (st !== "" && Number.isFinite(Number(st))) zs.push(Number(st));
+      return zs.length ? pick(...zs) : 0;
+    };
     const ROLES = /^(button|link|radio|checkbox|switch|tab|menuitem|option|slider|spinbutton|textbox|combobox)$/;
     const tagOf = o => o.tagName.getText(sf);
     const htmlTag = o => /^[a-z]/.test(tagOf(o));
@@ -702,8 +832,14 @@ const scanBars = () => (scanCache ??= (async () => {
       el.children.forEach(c => go(c, false));
       return { out, inner };
     };
-    /* öffnende Elemente über einem Element, bis zur Grenze der Funktion */
-    const jsxUp = n => { const out = []; for (let p = (ts.isJsxOpeningElement(n) ? n.parent : n).parent; p && !ts.isFunctionLike(p); p = p.parent) if (ts.isJsxElement(p)) out.push(p.openingElement); return out; };
+    /* öffnende Elemente über einem Element, bis zur Grenze der Funktion. Rückruffunktionen in einem Aufruf ({items.map(p => …)}) sind keine
+       Grenze, Komponenten und Hilfsfunktionen schon (dort gelten ihre Stellen, siehe usages). */
+    const inlineFn = p => (ts.isArrowFunction(p) || ts.isFunctionExpression(p)) && ts.isCallExpression(p.parent) && p.parent.arguments.includes(p)
+      && !/^(React\.)?(memo|forwardRef|useCallback|useMemo)$/.test(p.parent.expression.getText(sf));
+    const edgeFn = p => ts.isFunctionLike(p) && !inlineFn(p);
+    const jsxUp = n => { const out = []; for (let p = (ts.isJsxOpeningElement(n) ? n.parent : n).parent; p && !edgeFn(p); p = p.parent) if (ts.isJsxElement(p)) out.push(p.openingElement); return out; };
+    /* das Element, in dem eine Leiste klebt: das nächste JSX-Element darüber */
+    const parentEl = o => { for (let p = (ts.isJsxOpeningElement(o) ? o.parent : o).parent; p && !edgeFn(p); p = p.parent) if (ts.isJsxElement(p)) return p; return null; };
     /* Komponente, in der const name = useBottomBar() steht */
     const hookOf = (n, name) => {
       for (let p = n.parent; p; p = p.parent) {
@@ -719,106 +855,208 @@ const scanBars = () => (scanCache ??= (async () => {
       }
       return null;
     };
-    /* Namen, die als ref ankommen: ref={barRef}, ref={el => { barRef(el); … }} und ref={mergeRefs(barRef, …)} oder mergeRefs([barRef, …]) */
+    /* Namen, die als ref ankommen: ref={barRef}, ref={el => { barRef(el); … }}, ref={mergeRefs(barRef, …)} oder mergeRefs([barRef, …]) und
+       ref={setBar} mit const setBar = useCallback(el => { barRef(el); … }, […]) oder einer Funktion der Datei */
     const refNames = o => {
       const x = attrOf(o, "ref")?.initializer, e = x && ts.isJsxExpression(x) ? unwrap(x.expression) : null, out = [];
       if (!e) return out;
-      if (ts.isIdentifier(e)) return [e.text];
-      if ((ts.isArrowFunction(e) || ts.isFunctionExpression(e)) && e.parameters.length === 1 && ts.isIdentifier(e.parameters[0].name)) {
-        const param = e.parameters[0].name.text;
+      const fromFn = fn => {
+        if (fn.parameters.length !== 1 || !ts.isIdentifier(fn.parameters[0].name) || !fn.body) return;
+        const param = fn.parameters[0].name.text;
         const go = y => {
           if (ts.isCallExpression(y) && ts.isIdentifier(y.expression) && y.arguments.length === 1 && ts.isIdentifier(y.arguments[0]) && y.arguments[0].text === param) out.push(y.expression.text);
           ts.forEachChild(y, go);
         };
-        go(e.body);
+        go(fn.body);
+      };
+      if (ts.isIdentifier(e)) {
+        out.push(e.text);
+        const init = unwrap(consts.get(e.text));
+        const fn = init && ts.isCallExpression(init) && /^(React\.)?useCallback$/.test(init.expression.getText(sf)) ? unwrap(init.arguments[0]) : fns.get(e.text);
+        if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn))) fromFn(fn);
+        return out;
       }
+      if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) fromFn(e);
       if (ts.isCallExpression(e)) for (const a of e.arguments.flatMap(a => (ts.isArrayLiteralExpression(a) ? [...a.elements] : [a]))) if (ts.isIdentifier(a)) out.push(a.text);
       return out;
     };
-    /* Scrollbereich über Klassen, CSS-Regeln oder style, oder eine Komponente, die {children} in einen Scrollbereich legt: "own" scrollt
-       senkrecht mit Absicht (overflow-y-auto, overflow-auto, overflowY auto), "acc" nur nebenbei (overflow-hidden, overflow-x-…), sonst null */
-    const scrollKind = o => {
-      const cls = classText(o), keys = keysOf(o, cls), y = [styleVal(o, "overflowY"), styleVal(o, "overflowBlock"), styleVal(o, "overflow").trim().split(/\s+/).pop()];
-      if (hasSelf(cls, OWN_SCROLL_BASE) || keys.some(k => CSS.scroll.get(k) === "own") || y.some(v => /^(auto|scroll)$/.test(v ?? ""))) return "own";
-      if (hasSelf(cls, SCROLLER_BASE) || keys.some(k => CSS.scroll.has(k))
-        || ["overflow", "overflowX", "overflowY", "overflowBlock", "overflowInline"].some(k => /^(hidden|auto|scroll)\b/.test(styleVal(o, k)))) return "acc";
-      return htmlTag(o) ? null : wrapsScroll.get(compFile.get(tagOf(o))) ?? null;
+    /* Scrollbereich über Klassen, CSS-Regeln (Klasse, Attribut, id, Tag, Tag in einer Klasse), style oder eine Hülle, die {children} in
+       einen Scrollbereich legt, mit Art wie oben, sonst null */
+    const styleScroll = o => {
+      const v = k => styleVal(o, k).trim(), ov = v("overflow").split(/\s+/);
+      return overflowKind(v("overflowX") || v("overflowInline") || ov[0] || null, v("overflowY") || v("overflowBlock") || ov[1] || ov[0] || null);
     };
-    const scrollerAbove = o => !!scrollKind(o);
-    /* role="radiogroup" im Teilbaum, auch über Hilfsfunktionen der Datei ({grid(tickets)}) */
+    const kindCache = new Map();
+    const scrollKind = o => {
+      if (kindCache.has(o)) return kindCache.get(o);
+      kindCache.set(o, null);
+      const cls = classText(o), ks = [clsScroll(cls), ...keysOf(o, cls).map(k => CSS.scroll.get(k)), styleScroll(o)];
+      if (htmlTag(o)) {
+        const tag = tagOf(o).replace(/^motion\./, "");
+        ks.push(CSS.tags.get(tag));
+        for (const x of CSS.relScroll) {
+          if (x.tag !== tag) continue;
+          const above = x.direct ? [parentEl(o)?.openingElement].filter(Boolean) : jsxUp(o);
+          if (above.some(a => x.parent.every(k => keysOf(a, classText(a)).includes(k)))) ks.push(x.kind);
+        }
+      } else { const key = keyOf(file, tagOf(o)); if (key) ks.push(wrapsScroll(key)); }
+      const k = mergeKinds(ks.filter(Boolean));
+      kindCache.set(o, k);
+      return k;
+    };
+    /* was ein Kind unter diesen Elementen erlebt (nächstes zuerst): der erste Scrollbereich, der auf allen Breiten scrollt, entscheidet */
+    const walkKind = up => {
+      let partAcc = false, partOwn = false;
+      for (const a of up) {
+        const k = scrollKind(a);
+        if (k === "own" || k === "acc") return k;
+        if (k === "part-acc") partAcc = true; else if (k === "part-own") partOwn = true;
+      }
+      return partAcc ? "part-acc" : partOwn ? "part-own" : null;
+    };
+    /* sticky klebt im nächsten Scrollbereich darüber: In "own" klebt die Zeile dort und ist keine Leiste der Seite, in "acc" klebt sie gar
+       nicht, ein "part-acc" dazwischen hält sie auf manchen Breiten fest, ein "part-own" zählt nicht (auf den anderen Breiten ist es eine
+       Leiste der Seite) */
+    const place = up => {
+      let stuck = null;
+      for (const a of up) {
+        const k = scrollKind(a);
+        if (k === "own") return { own: a, stuck: null };
+        if (k === "acc") return { own: null, stuck: a };
+        if (k === "part-acc") stuck ??= a;
+      }
+      return { own: null, stuck };
+    };
+    /* role="radiogroup" im Teilbaum, auch über Hilfsfunktionen ({grid(tickets)}) und Komponenten (<ProductGrid />), aus dieser oder einer
+       anderen Datei */
     const hasRadiogroup = x => {
       let hit = false;
-      const seen = new Set();
       const go = y => {
         if (hit) return;
         if (ts.isJsxAttribute(y) && y.name.getText(sf) === "role" && y.initializer && ts.isStringLiteral(y.initializer) && y.initializer.text === "radiogroup") { hit = true; return; }
-        if (ts.isCallExpression(y) && ts.isIdentifier(y.expression) && fns.has(y.expression.text) && !seen.has(y.expression.text)) { seen.add(y.expression.text); go(fns.get(y.expression.text).body); }
+        const name = ts.isCallExpression(y) && ts.isIdentifier(y.expression) ? y.expression.text : (ts.isJsxOpeningElement(y) || ts.isJsxSelfClosingElement(y)) && !htmlTag(y) ? tagOf(y) : null;
+        const key = name && keyOf(file, name);
+        if (key && radioComp(key)) { hit = true; return; }
         ts.forEachChild(y, go);
       };
       go(x);
       return hit;
     };
-    /* das Element, in dem eine Leiste klebt: das nächste JSX-Element darüber */
-    const parentEl = o => { for (let p = (ts.isJsxOpeningElement(o) ? o.parent : o).parent; p && !ts.isFunctionLike(p); p = p.parent) if (ts.isJsxElement(p)) return p; return null; };
-    const used = new Set(), refs = [];
-    const visit = n => {
-      if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
-        const parts = texts(attrOf(n, "className")?.initializer), cls = parts.map(p => p.text).join(" ");
-        parts.forEach(p => { if (p.kind !== undefined) used.add(p); });
-        const name = refNames(n).find(x => hookOf(n, x)) ?? null, hook = name ? hookOf(n, name) : null, up = jsxUp(n);
-        /* derselbe ref an einem Element in der Leiste, die Leiste zählte dann ohne ihren Innenabstand */
-        if (hook && up.some(a => refNames(a).includes(name))) r.twice.push(where(n));
-        if (childPos(cls)) r.childBars.push(where(n));
-        if (!htmlTag(n) && compFile.has(tagOf(n))) r.usages.push({ file, tagFile: compFile.get(tagOf(n)), scrollUp: up.filter(scrollerAbove).map(where),
-          spans: (pe => !!pe && hasRadiogroup(pe))(parentEl(n)) });
-        /* Scrollbereiche über allen Seiten: um <Outlet> in Layout, um <Routes> in App, um <App> beim Start */
-        if (/^(Outlet|Routes|App)$/.test(tagOf(n))) r.outletUp.push(...up.filter(scrollerAbove).map(where));
-        /* sticky klebt im nächsten Scrollbereich darüber. Scrollt der senkrecht mit Absicht (Dialog mit overflow-y-auto), klebt die Zeile dort
-           und ist keine Leiste der Seite. Scrollt er nur nebenbei (overflow-hidden, overflow-x-…, .campaign-page), klebt sie gar nicht: Sie
-           bleibt eine Leiste der Seite (Pfadregeln und Kaufknopf werden geprüft) und wird als nicht klebend gemeldet. */
-        const pos = posOf(n), near = up.find(scrollerAbove), nearKind = near ? scrollKind(near) : null;
-        const bar = !!pos && edgeOf(n) && !(pos === "sticky" && nearKind === "own");
-        if (bar && pos === "sticky" && nearKind === "acc") r.stuck.push(`${where(n)} (Scrollbereich ${where(near)})`);
-        const overlay = !!pos && hasSelf(cls, OVERLAY_BASE) && hasSelf(cls, AT_END_BASE) && noPointer(n) && ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0;
-        /* absolute unten in einer festen Hülle über den ganzen Bildschirm, mit Bedienelementen: auch eine Leiste */
-        const absBar = hasSelf(cls, /^absolute$/) && hasSelf(cls, EDGE_BASE) && up.some(a => posOf(a) === "fixed")
-          && (interactive(n) || (ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0));
-        if (bar || overlay || absBar) {
-          r.bars.push(where(n));
-          if (!htmlTag(n)) r.notHtml.push(where(n));
-          if (hook && (attrOf(n, "data-mobile-bar") || attrOf(n, "data-cookie-banner") || attrOf(n, "data-buy-bar"))) refs.push({ n, name, hook });
-          else r.missing.push(where(n));
-          if (noPointer(n) && ts.isJsxOpeningElement(n)) r.blocked.push(...blockedIn(n).out);
-          if (attrOf(n, "data-buy-bar")) r.buyBars.push({ file, where: where(n), cls, mobile: !!attrOf(n, "data-mobile-bar"), scrollUp: up.filter(scrollerAbove).map(where),
-            spans: (pe => !!pe && hasRadiogroup(pe))(parentEl(n)), root: !parentEl(n) });
-          /* eigene Leiste einer Seite (/gym29, /scan, Kampagnenseiten): data-mobile-bar ohne den Wert kontakt der MobileContactBar */
-          const mb = attrOf(n, "data-mobile-bar");
-          if (mb && !(mb.initializer && ts.isStringLiteral(mb.initializer) && mb.initializer.text === "kontakt")) r.ownBars.push({ file, where: where(n) });
+    /* Kaufknopf über allen Karten: im Element darüber stehen Karten (role="radiogroup") davor und keine danach */
+    const spansAt = (pe, node) => {
+      if (!pe) return false;
+      const kids = [...pe.children], i = kids.findIndex(k => k.pos <= node.pos && node.end <= k.end);
+      return i >= 0 && kids.slice(0, i).some(hasRadiogroup) && !kids.slice(i + 1).some(hasRadiogroup);
+    };
+    const isChildren = e => {
+      e = unwrap(e);
+      if (ts.isBinaryExpression(e) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(e.operatorToken.kind)) return isChildren(e.right);
+      if (ts.isConditionalExpression(e)) return isChildren(e.whenTrue) || isChildren(e.whenFalse);
+      return /^(this\.)?(props\.)?children$/.test(e.getText(sf));
+    };
+    /* Name einer Funktion der Datei (function X, const X = …, memo und forwardRef, render einer Klasse, export default) */
+    const nameOfFn = p => {
+      if (ts.isFunctionDeclaration(p)) return p.name?.text ?? "default";
+      if (ts.isMethodDeclaration(p)) return ts.isClassDeclaration(p.parent) ? p.parent.name?.text ?? "default" : null;
+      let x = p;
+      for (let q = x.parent; q && (ts.isParenthesizedExpression(q) || ts.isAsExpression(q) || ts.isNonNullExpression(q) || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(q))
+        || (ts.isCallExpression(q) && WRAP_CALL.test(q.expression.getText(sf)))); q = q.parent) x = q;
+      if (x.parent && ts.isVariableDeclaration(x.parent) && ts.isIdentifier(x.parent.name)) return x.parent.name.text;
+      return x.parent && ts.isExportAssignment(x.parent) ? "default" : null;
+    };
+    /* Komponente oder Hilfsfunktion, in der ein Element steht */
+    const ownerKey = n => {
+      for (let p = n.parent; p; p = p.parent) if (ts.isFunctionLike(p)) { const nm = nameOfFn(p); if (nm && locals.get(nm) === p) return `${file}#${nm}`; }
+      return null;
+    };
+    /* Stelle, an der eine Komponente oder Hilfsfunktion steht: Scrollbereiche darüber (nächster zuerst), ob sie über allen Karten steht und
+       in welcher Funktion */
+    const usage = (n, key) => ({ key, file, where: where(n), owner: ownerKey(n), root: !parentEl(n), spans: spansAt(parentEl(n), n),
+      scroll: jsxUp(n).map(a => ({ where: where(a), kind: scrollKind(a) })).filter(x => x.kind) });
+    const scan = () => {
+      const used = new Set(), refs = [];
+      const visit = n => {
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && locals.has(n.expression.text) && parentEl(n)) r.usages.push(usage(n, `${file}#${n.expression.text}`));
+        if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
+          const parts = texts(attrOf(n, "className")?.initializer), cls = parts.map(p => p.text).join(" ");
+          parts.forEach(p => { if (p.kind !== undefined) used.add(p); });
+          const name = refNames(n).find(x => hookOf(n, x)) ?? null, hook = name ? hookOf(n, name) : null, up = jsxUp(n);
+          /* derselbe ref an einem Element in der Leiste, die Leiste zählte dann ohne ihren Innenabstand */
+          if (hook && up.some(a => refNames(a).includes(name))) r.twice.push(where(n));
+          if (childPos(cls)) r.childBars.push(where(n));
+          if (!htmlTag(n)) { const key = keyOf(file, tagOf(n)); if (key) r.usages.push(usage(n, key)); }
+          /* Scrollbereiche über allen Seiten: um <Outlet> in Layout, um <Routes> in App, um <App> beim Start */
+          if (/^(Outlet|Routes|App)$/.test(tagOf(n))) r.outletUp.push(...up.filter(a => scrollKind(a)).map(where));
+          /* data-mobile-bar="kontakt" trägt nur die MobileContactBar, an ihr lesen index.css, die Pfadregeln und der Test in dist ab, ob sie da ist */
+          const mb = attrOf(n, "data-mobile-bar"), kontakt = !!mb?.initializer && ts.isStringLiteral(mb.initializer) && mb.initializer.text === "kontakt";
+          if (kontakt && file !== MOBILE_BAR_FILE) r.kontakt.push(where(n));
+          const pos = posOf(n), pl = pos === "sticky" ? place(up) : { own: null, stuck: null };
+          /* Dialog über die ganze Seite: muss über allen Leisten unten liegen, sonst deckt die Leiste am Handy seine Knöpfe ab */
+          const role = attrOf(n, "role")?.initializer;
+          if (pos === "fixed" && ((role && ts.isStringLiteral(role) && /^(dialog|alertdialog)$/.test(role.text)) || attrOf(n, "aria-modal"))) r.dialogs.push({ where: where(n), z: zOf(n, Math.min) });
+          const bar = !!pos && edgeOf(n) && !pl.own;
+          if (bar && pl.stuck) r.stuck.push(`${where(n)} (Scrollbereich ${where(pl.stuck)})`);
+          else if (bar && pos === "sticky") r.sticky.push({ where: where(n), owner: ownerKey(n) });
+          const overlay = !!pos && hasSelf(cls, OVERLAY_BASE) && hasSelf(cls, AT_END_BASE) && noPointer(n) && ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0;
+          /* absolute unten in einer festen Hülle über den ganzen Bildschirm, mit Bedienelementen: auch eine Leiste */
+          const absBar = hasSelf(cls, /^absolute$/) && hasSelf(cls, EDGE_BASE) && up.some(a => posOf(a) === "fixed")
+            && (interactive(n) || (ts.isJsxOpeningElement(n) && blockedIn(n).inner.length > 0));
+          if (bar || overlay || absBar) {
+            r.bars.push(where(n));
+            r.barZ.push({ where: where(n), z: zOf(n, Math.max) });
+            if (!htmlTag(n)) r.notHtml.push(where(n));
+            if (hook && (mb || attrOf(n, "data-cookie-banner") || attrOf(n, "data-buy-bar"))) refs.push({ n, name, hook });
+            else r.missing.push(where(n));
+            if (noPointer(n) && ts.isJsxOpeningElement(n)) r.blocked.push(...blockedIn(n).out);
+            if (attrOf(n, "data-buy-bar")) r.buyBars.push({ file, where: where(n), cls, mobile: !!mb, owner: ownerKey(n), root: !parentEl(n), spans: spansAt(parentEl(n), n),
+              scrollUp: up.filter(a => scrollKind(a)).map(where) });
+            /* eigene Leiste einer Seite (/gym29, /scan, Kampagnenseiten): data-mobile-bar, außer der MobileContactBar selbst */
+            if (mb && !(kontakt && file === MOBILE_BAR_FILE)) r.ownBars.push({ file, where: where(n) });
+          }
         }
-      }
-      ts.forEachChild(n, visit);
+        ts.forEachChild(n, visit);
+      };
+      visit(sf);
+      /* derselbe ref an zwei Leisten, die zugleich erscheinen können */
+      const byRef = new Map();
+      for (const x of refs) { const k = `${x.name}@${x.hook.pos}`; if (!byRef.has(k)) byRef.set(k, []); byRef.get(k).push(x.n); }
+      for (const list of byRef.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++)
+        if (!exclusive(list[i], list[j])) r.shared.push(`${where(list[i])} und ${where(list[j])}`);
+      /* fixed oder sticky und bottom-… in einem Text oder einer Liste, die an keinem className ankommt (anderer Name, Hilfsfunktion aus einer
+         anderen Datei), der ref ist dann nicht prüfbar */
+      const loose = n => {
+        if (strNode(n) && BAR(n.text) && !used.has(n)) r.loose.push(where(n));
+        if (ts.isArrayLiteralExpression(n)) { const s = n.elements.filter(e => strNode(e) && !used.has(e)); if (s.length > 1 && BAR(s.map(e => e.text).join(" "))) r.loose.push(where(n)); }
+        ts.forEachChild(n, loose);
+      };
+      loose(sf);
     };
-    visit(sf);
-    /* derselbe ref an zwei Leisten, die zugleich erscheinen können */
-    const byRef = new Map();
-    for (const x of refs) { const k = `${x.name}@${x.hook.pos}`; if (!byRef.has(k)) byRef.set(k, []); byRef.get(k).push(x.n); }
-    for (const list of byRef.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++)
-      if (!exclusive(list[i], list[j])) r.shared.push(`${where(list[i])} und ${where(list[j])}`);
-    /* fixed oder sticky und bottom-… in einem Text oder einer Liste, die an keinem className ankommt (anderer Name, Hilfsfunktion aus einer
-       anderen Datei), der ref ist dann nicht prüfbar */
-    const scan = n => {
-      if (strNode(n) && BAR(n.text) && !used.has(n)) r.loose.push(where(n));
-      if (ts.isArrayLiteralExpression(n)) { const s = n.elements.filter(e => strNode(e) && !used.has(e)); if (s.length > 1 && BAR(s.map(e => e.text).join(" "))) r.loose.push(where(n)); }
-      ts.forEachChild(n, scan);
-    };
-    scan(sf);
+    Object.assign(c, { locals, imports, exportsMap, isChildren, walkKind, jsxUp, hasRadiogroup, scan });
+    return c;
   }
+  for (const file of SRC.keys()) ctx(file).scan();
+  /* sticky am Anfang einer Komponente: Scrollbereiche an den Stellen, an denen sie steht, und weiter hinauf */
+  const viaUse = (key, seen = new Set()) => {
+    if (!key || seen.has(key)) return [];
+    seen.add(key);
+    const out = [];
+    for (const u of r.usages.filter(x => x.key === key)) {
+      /* der erste Scrollbereich, der auf allen Breiten scrollt, entscheidet: "own" (ein Dialog) heißt keine Leiste der Seite */
+      const stop = u.scroll.find(s => s.kind === "own" || s.kind === "acc");
+      if (stop?.kind === "own") continue;
+      out.push(...u.scroll.slice(0, stop ? u.scroll.indexOf(stop) + 1 : u.scroll.length).filter(s => s.kind === "acc" || s.kind === "part-acc").map(s => s.where));
+      if (!stop) out.push(...viaUse(u.owner, seen));
+    }
+    return out;
+  };
+  for (const b of r.sticky) r.stuck.push(...viaUse(b.owner).map(w => `${b.where} (Scrollbereich ${w})`));
   return r;
 })());
 
 test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelemente darin lassen sich antippen", async () => {
   const r = await scanBars();
   assert.deepEqual(r.CSS.unknown, [], "position fixed oder sticky in CSS über einen Selektor ohne Klasse, Attribut oder id, der Test kann die Leiste keinem Element zuordnen");
+  assert.deepEqual(r.CSS.scrollUnknown, [], "overflow in CSS über einen Selektor, den der Test keinem Element zuordnen kann (main > div, *, html, body), darin klebte keine Leiste mehr. Eine Klasse vergeben");
   assert.ok(r.bars.length >= 7, `Leisten unten gefunden: ${r.bars.join(", ")}`);
   assert.deepEqual(r.childBars, [], "fixed oder sticky über eine Variante für Kindelemente ([&>div]:, *:), der ref säße am falschen Element. Klassen an die Leiste selbst");
   assert.deepEqual(r.loose, [], "Klassen fixed oder sticky und bottom-… nicht an einem Element, der Test kann den ref nicht prüfen");
@@ -827,7 +1065,12 @@ test("Leisten unten: jede Leiste meldet ihre Höhe (useBottomBar), Bedienelement
   assert.deepEqual(r.twice, [], "ref aus useBottomBar an einem Element in der Leiste selbst, die Leiste zählte dann ohne ihren Innenabstand");
   assert.deepEqual(r.shared, [], "derselbe ref aus useBottomBar an zwei Leisten, die zugleich erscheinen können, es zählte nur die zuletzt angemeldete. Jede Leiste braucht ihr eigenes useBottomBar()");
   assert.deepEqual(r.blocked, [], "Bedienelement oder eigene Komponente in einer Leiste mit pointer-events-none ohne pointer-events-auto, Tipps gingen hindurch");
-  assert.deepEqual(r.stuck, [], "Leiste mit sticky in einem Scrollbereich, der nur nebenbei scrollt (overflow-hidden, overflow-x-…, auch aus CSS wie .campaign-page), sie klebt dort nicht. overflow-x-clip statt hidden oder die Leiste außerhalb");
+  assert.deepEqual(r.kontakt, [], "data-mobile-bar=\"kontakt\" an einem anderen Element als der MobileContactBar, die Pfadregeln und der Platz unten gingen dann von ihr aus. Eigene Leisten tragen data-mobile-bar ohne Wert");
+  assert.deepEqual(r.stuck, [], "Leiste mit sticky in einem Scrollbereich, der nur nebenbei scrollt (overflow-hidden, overflow-x-…, auch aus CSS wie .campaign-page, auch nur auf manchen Breiten), sie klebt dort nicht. Leiste außerhalb des Scrollbereichs oder overflow-x-clip statt hidden (in .campaign-page hilft die Klasse nicht, index.css setzt dort overflow-x: hidden nach Tailwind)");
+  /* Dialog über die ganze Seite (role="dialog" oder aria-modal mit fixed) über allen Leisten unten */
+  const top = Math.max(0, ...r.barZ.map(b => b.z));
+  assert.ok(r.dialogs.length >= 1, "Dialog auf /kursplan nicht gefunden");
+  assert.deepEqual(r.dialogs.filter(d => d.z <= top).map(d => `${d.where} (z ${d.z})`), [], `Dialog nicht über allen Leisten unten (höchste z ${top}), am Handy läge eine Leiste über seinen Knöpfen und ein Tipp ginge an die Leiste. z-index höher, etwa z-[60]`);
 });
 
 test("Leisten unten: Seiten mit eigener Leiste oder eigenem Kaufknopf unten ohne MobileContactBar, der Kaufknopf auf /shop klebt auf jeder Breite", async () => {
@@ -835,9 +1078,9 @@ test("Leisten unten: Seiten mit eigener Leiste oder eigenem Kaufknopf unten ohne
   const { normPath, mobileBarFor } = await import(pathToFileURL(path.join(root, "src/lib/path.ts")).href);
   const routes = await appRoutes();
   assert.ok(routes.length > 30 && routes.some(x => x.path === "/shop" && x.files.some(f => rel(f) === "src/pages/Shop.tsx")), "Routen aus src/App.tsx nicht gefunden");
-  /* jede Route, deren Seite eine eigene Leiste (data-mobile-bar ohne den Wert kontakt, /gym29, /scan, Kampagnenseiten) oder einen Kaufknopf
-     unten (data-buy-bar) erreicht, in der Seite selbst oder in einer importierten Komponente, auch Routen mit Parametern (/shop/:produkt)
-     und weitere Pfade zur selben Seite */
+  /* jede Route, deren Seite eine eigene Leiste (data-mobile-bar, /gym29, /scan, Kampagnenseiten) oder einen Kaufknopf unten (data-buy-bar)
+     erreicht, in der Seite selbst oder in einer importierten Komponente, auch Routen mit Parametern (/shop/:produkt) und weitere Pfade zur
+     selben Seite */
   assert.ok(ownBars.length >= 3, `eigene Leisten der Seiten nicht gefunden: ${ownBars.map(b => b.where).join(", ")}`);
   const ownFiles = new Set([...buyBars, ...ownBars].map(b => b.file)), wrong = [];
   for (const x of routes) {
@@ -855,22 +1098,28 @@ test("Leisten unten: Seiten mit eigener Leiste oder eigenem Kaufknopf unten ohne
   const shopReach = await reachable(path.join(root, "src/pages/Shop.tsx"));
   const shop = buyBars.filter(b => shopReach.has(b.file));
   assert.equal(shop.length, 1, `genau ein Kaufknopf unten auf /shop erwartet, gefunden: ${shop.map(b => b.where).join(", ") || "keiner"}`);
-  const { cls } = shop[0];
-  /* sticky klebt nur innerhalb des Elements darüber: Das muss der Block mit den Karten sein (role="radiogroup"), sonst endet der Kaufknopf
-     schon nach seiner eigenen Hülle (etwa einer Hülle mit dem Hinweis zur Zahlung) und läge oben im Bild still */
-  const spans = shop[0].spans || (shop[0].root && usages.some(u => u.tagFile === shop[0].file && shopReach.has(u.file) && u.spans));
-  assert.ok(spans, "Kaufknopf auf /shop nicht direkt im Block mit den Karten (role=radiogroup), in einer eigenen Hülle klebt er nicht über den Karten");
+  const { cls } = shop[0], inShop = u => shopReach.has(u.file);
+  /* sticky klebt nur innerhalb des Elements darüber: Das muss der Block mit den Karten sein (role="radiogroup"), und dort steht der
+     Kaufknopf nach allen Karten. Sonst endet er schon nach seiner eigenen Hülle (etwa einer Hülle mit dem Hinweis zur Zahlung) oder vor den
+     letzten Karten und läge dort still. Steht er als eigene Komponente allein, zählt jede Stelle, an der sie auf /shop steht. */
+  const spansVia = (key, seen = new Set()) => {
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    const uses = usages.filter(u => u.key === key && inShop(u));
+    return uses.length > 0 && uses.every(u => u.spans || (u.root && spansVia(u.owner, seen)));
+  };
+  assert.ok(shop[0].spans || (shop[0].root && spansVia(shop[0].owner)), "Kaufknopf auf /shop nicht im Block mit den Karten (role=radiogroup) nach allen Karten, in einer eigenen Hülle oder davor klebt er nicht über allen Karten");
   for (const c of ["sticky", "bottom-4", "pb-[env(safe-area-inset-bottom)]", "pointer-events-none"]) assert.ok(has(cls, c), `Kaufknopf auf /shop ohne ${c}`);
   assert.ok(has(cls, "mb-[calc(env(safe-area-inset-bottom)*-1)]") || has(cls, "-mb-[env(safe-area-inset-bottom)]"), "Kaufknopf auf /shop ohne negativen Außenabstand in Höhe der Home-Leiste");
   const overrides = tokens(cls).filter(t => t.variants.length && /^(static|relative|absolute|fixed|sticky|-?(bottom|top|inset|inset-y)-\S+|\[(position|bottom|top|inset):\S+\])$/.test(t.base)).map(t => t.raw);
   assert.deepEqual(overrides, [], "Kaufknopf auf /shop mit Präfix für Lage oder Abstand, ab dieser Breite klebt er nicht mehr");
   assert.ok(!tokens(cls).some(t => /^(hidden|invisible|collapse|\[display:none\]|\[visibility:hidden\])$/.test(t.base)), "Kaufknopf auf /shop ausgeblendet");
-  const chain = (file, seen = new Set()) => {
-    if (seen.has(file)) return [];
-    seen.add(file);
-    return usages.filter(u => u.tagFile === file && shopReach.has(u.file)).flatMap(u => [...u.scrollUp, ...chain(u.file, seen)]);
+  const chain = (key, seen = new Set()) => {
+    if (!key || seen.has(key)) return [];
+    seen.add(key);
+    return usages.filter(u => u.key === key && inShop(u)).flatMap(u => [...u.scroll.map(s => s.where), ...chain(u.owner, seen)]);
   };
-  assert.deepEqual([...shop[0].scrollUp, ...chain(shop[0].file), ...outletUp], [], "Scrollbereich (overflow-hidden, -auto, -scroll) über dem Kaufknopf auf /shop, er klebte dann nicht mehr am Bildschirm");
+  assert.deepEqual([...shop[0].scrollUp, ...chain(shop[0].owner), ...outletUp], [], "Scrollbereich (overflow-hidden, -auto, -scroll, auch mit Präfix) über dem Kaufknopf auf /shop, er klebte dann nicht mehr am Bildschirm");
 });
 
 /* bottomBar.ts in einer nachgebauten Seite: React-Hooks und motion.ts ersetzt, Browser-Funktionen als Attrappen. Jeder Aufruf lädt das
@@ -1293,11 +1542,11 @@ test("Leisten unten: vorgerenderte Seiten in dist zeigen die MobileContactBar na
        ohne Wert (im HTML data-mobile-bar="true") */
     const want = mobileBarFor(p) !== "none", got = html.includes('data-mobile-bar="kontakt"');
     if (want !== got) wrong.push(`${p}: ${want ? "Leiste fehlt" : "Leiste da"}`);
-    if (got && (html.includes("data-buy-bar") || /data-mobile-bar(?!="kontakt")/.test(html))) both.push(p);
+    if (got && (html.includes("data-buy-bar") || /data-mobile-bar(?!="kontakt")/.test(html) || html.split('data-mobile-bar="kontakt"').length > 2)) both.push(p);
   }
   assert.ok(checked >= 30 && hidden >= 5, `nur ${checked} vorgerenderte Seiten gefunden, davon ${hidden} ohne Navbar`);
   assert.deepEqual(wrong, [], "MobileContactBar im vorgerenderten HTML anders als mobileBarFor");
-  assert.deepEqual(both, [], "MobileContactBar und eigene Leiste oder Kaufknopf unten auf derselben Seite, die Leiste läge am Handy darüber");
+  assert.deepEqual(both, [], "MobileContactBar und eigene Leiste oder Kaufknopf unten auf derselben Seite, oder data-mobile-bar=\"kontakt\" zweimal, die Leisten lägen am Handy übereinander");
   const shop = await readFile(path.join(dist, "shop.html"), "utf8");
   assert.ok(shop.includes("data-buy-bar") && !shop.includes("data-mobile-bar"), "/shop im vorgerenderten HTML ohne Kaufknopf unten oder mit Leiste");
 });

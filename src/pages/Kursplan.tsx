@@ -107,8 +107,10 @@ export default function Kursplan() {
         </div>
       </section>
 
+      {/* Dialog über allen Leisten unten (z-[60], MobileContactBar und Cookie-Banner z-50). Mit z-50 lag die MobileContactBar am Handy über
+          "Platz sichern", ein Tipp ging an die Leiste (iPhone SE, gemessen 16.12.2026). */}
       {slot && (
-        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 p-0 md:p-6" role="dialog" aria-modal="true" onClick={close}>
+        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-black/80 p-0 md:p-6" role="dialog" aria-modal="true" onClick={close}>
           <div className="w-full max-w-lg bg-background border-2 border-primary p-6 md:p-8 max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 mb-6">
               <div><p className="text-xs font-black uppercase tracking-widest text-primary mb-1">{dayLabel(day)} · {timeOf(slot.start)}&nbsp;Uhr</p><h3 className="text-2xl font-black uppercase tracking-tight">{slot.name}</h3></div>
