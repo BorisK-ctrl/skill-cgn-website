@@ -26,7 +26,7 @@ const faq = [
 const Eyebrow = ({ children }: { children: string }) => <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">{children}</p>;
 
 export default function Challenge() {
-  usePageMeta(`Six Week Challenge in Köln, ${C.range} — SKILL CGN`, `6 Wochen Training mit Plan bei SKILL CGN in Köln. Wer im Studio die meisten MOVEs sammelt, gewinnt ${C.prizes[0]}. Mit Geld-zurück-Garantie. ${C.price} einmalig, ${C.seats} Plätze.`);
+  usePageMeta(`Six Week Challenge Köln: ${C.prizes[0]} für den Besten, Ergebnis oder Geld zurück — SKILL CGN`, `6 Wochen Training mit Plan bei SKILL CGN in Köln. Wer im Studio die meisten MOVEs sammelt, gewinnt ${C.prizes[0]}. Mit Geld-zurück-Garantie. ${C.price} einmalig, ${C.seats} Plätze.`);
   useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Six Week Challenge", content_category: "Challenge" })), []);
   const showCounter = C.taken !== null && C.taken >= C.showCounterFrom;
   return (
@@ -34,9 +34,10 @@ export default function Challenge() {
       <section className="relative overflow-hidden border-b border-white/10">
         <img src="/img/hero.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
         <div className="relative mx-auto max-w-[1100px] px-5 pb-12 pt-16 md:px-10 md:pb-20 md:pt-28">
-          <Eyebrow>{C.range}</Eyebrow>
-          <h1 className="campaign-display mt-3 text-[64px] uppercase leading-[0.88] sm:text-8xl md:text-[128px]">Six Week<br />Challenge.<br /><span className="text-[#FBFF00]">{C.prizes[0]} für Platz 1.</span></h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/85">6 Wochen Training mit Plan. Wer im Studio die meisten MOVEs sammelt, gewinnt. Und wenn du dein Ziel verfehlst, bekommst du dein Geld zurück.</p>
+          <Eyebrow>{`Six Week Challenge · ${C.range}`}</Eyebrow>
+          <h1 className="campaign-display mt-3 text-[50px] uppercase leading-[0.88] sm:text-8xl md:text-[128px]">Neues Jahr.<br />6 Wochen.<br /><span className="text-[#FBFF00]">{C.prizes[0]} für den Besten.</span></h1>
+          <p className="campaign-display mt-4 text-3xl uppercase leading-none text-white md:text-5xl">Ziel verfehlt? Geld zurück.</p>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/85">Du trainierst 6 Wochen mit Plan bei SKILL CGN. Wer im Studio die meisten MOVEs sammelt, gewinnt {C.prizes[0]}. Wer dranbleibt und trotzdem kein Ergebnis sieht, bekommt sein Geld zurück.</p>
           <div className="mt-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
             <span className="campaign-mono text-sm text-white/70">einmalig. Mitglieder {C.memberPrice}.</span>
