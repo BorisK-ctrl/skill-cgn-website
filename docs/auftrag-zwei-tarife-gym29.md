@@ -58,8 +58,10 @@ Entscheidung Boris 14. und 15.12.2026: Es gibt nur noch GYM und SKILL. PERFORMAN
 Zweck: einziges Ziel aller bezahlten Anzeigen (Meta, Google, ChatGPT). Die Seite ist von der Startseite, vom Menü und vom Footer aus NICHT verlinkt. `noindex, nofollow`, nicht in der Sitemap. Auf der Startseite und auf /mitgliedschaft steht GYM mit dem regulären Preis aus dem rate-bundle.
 
 ### B1. Angebot
-- GYM für 29 € im Monat, dauerhaft, monatlich kündbar, keine Aufnahmegebühr. Gilt für die ersten 500 Mitglieder. Danach zahlen neue Mitglieder den regulären GYM-Preis.
-- Eigenes Magicline-Angebot "GYM 29" mit monatlicher Abrechnung. Das Team legt es an. Bundle-ID kommt über `VITE_BUNDLE_GYM29_1M` (Format wie die anderen VITE_BUNDLE-Variablen).
+- GYM für 29 € alle 4 Wochen, dauerhaft, monatlich kündbar, keine Aufnahmegebühr. Gilt für die ersten 500 Mitglieder. Danach zahlen neue Mitglieder den regulären GYM-Preis.
+- Entscheidung Boris 17.12.2026: Abbuchung alle 4 Wochen, das sind 13 Abbuchungen im Jahr. Wie in der Black Week. GYM 39 € und SKILL 69 € bleiben monatlich.
+- Pflicht für jeden Text zu diesem Angebot: immer "29 € alle 4 Wochen". Nie "29 € im Monat", nie "monatlich 29 €". "Monatlich kündbar" bleibt richtig und darf stehen. Die Wortwahl kommt aus dem Bundle: paymentFrequency 4 WEEK ergibt "alle 4 Wochen", 1 MONTH ergibt "im Monat". Nicht fest in den Code schreiben.
+- Eigenes Magicline-Angebot "GYM 29" auf dem Tarif ONLY GYM, Laufzeit 1 Monat, Abrechnung alle 4 Wochen. Das Team legt es an. Bundle-ID kommt über `VITE_BUNDLE_GYM29_1M` (Format wie die anderen VITE_BUNDLE-Variablen).
 - Ohne gesetzte ID oder ohne Preis im rate-bundle: /gym29 leitet auf /mitgliedschaft. Kein Platzhalterpreis, kein Absturz. Das alte Black-Week-Bundle 1215762330 nicht verwenden.
 - Inhalt wie GYM: Gym, Dusche, Getränke, Handtuch, Körperscan und Trainingsplan zum Start. Nicht enthalten: Kurse. Dafür Extra-Kurs 15 € oder Wechsel auf SKILL.
 - Kleingedrucktes: "Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. 29 € gelten für die ersten 500 Mitglieder, solange der Vertrag läuft."
@@ -72,15 +74,15 @@ Zweck: einziges Ziel aller bezahlten Anzeigen (Meta, Google, ChatGPT). Die Seite
 
 ### B3. Aufbau der Seite, mobil zuerst (390 px)
 1. Kopf: Logo, rechts "Köln Innenstadt". Kein Menü.
-2. Hero mit Studiofoto: Dachzeile "HYROX Official Gym", Überschrift "GYM. 29 € im Monat." (Preis aus dem Bundle), darunter "Monatlich kündbar. Keine Aufnahmegebühr.", Zähler, Button "Jetzt starten". Preis, Bild und Button müssen ohne Scrollen sichtbar sein.
+2. Hero mit Studiofoto: Dachzeile "HYROX Official Gym", Überschrift "GYM. 29 € alle 4 Wochen." (Preis und Rhythmus aus dem Bundle), darunter "Monatlich kündbar. Keine Aufnahmegebühr.", Zähler, Button "Jetzt starten". Preis, Bild und Button müssen ohne Scrollen sichtbar sein.
 3. "Alles drin." als Liste mit Haken. Letzte Zeile grau: "Kurse und Coaching: nicht enthalten."
 4. Zwei Fotos (Schlitten, 3D Körperscan).
 5. "Dein Start." in drei Schritten: Online abschließen. Termin für Körperscan und Trainingsplan wählen. Bändchen abholen und loslegen.
 6. Drei Bewertungen aus dem bestehenden Bewertungsblock.
 7. Formular, gleiche drei Schritte wie /mitgliedschaft/:tarif (StartCheckout), eingebettet auf der Seite.
 8. Standort: Herzogstraße 16 bis 20, Parkhaus Brückenstraße.
-9. FAQ, nur diese Fragen: Was kostet es? Wie lange läuft der Vertrag? Was ist drin? Was ist nicht drin? Wer kann buchen? Widerruf. Antworten aus B1, nichts dazu erfinden.
-10. Feste Leiste unten: Preis und Button "Jetzt starten". Sie darf Formularfelder und den Cookie-Banner nicht verdecken.
+9. FAQ, nur diese Fragen: Was kostet es? Wie lange läuft der Vertrag? Was ist drin? Was ist nicht drin? Wer kann buchen? Widerruf. Antworten aus B1, nichts dazu erfinden. Antwort auf "Was kostet es?": "29 € alle 4 Wochen, dauerhaft. Kein Preissprung. Abgebucht wird alle 4 Wochen, das sind 13 Abbuchungen im Jahr."
+10. Feste Leiste unten: "29 € alle 4 Wochen" (aus dem Bundle) und Button "Jetzt starten". Sie darf Formularfelder und den Cookie-Banner nicht verdecken.
 - Keine Challenge, kein SKILL-Vergleich, kein Link zur Startseite außer im Fußbereich zu Impressum, Datenschutz, AGB, Vertrag kündigen.
 - Nie das Wort "Hallenschuhe". Ehemalige Coaches (Tommy, Cat, Björn, Franzi) nicht nennen oder zeigen.
 
@@ -154,7 +156,9 @@ Ein Abschnitt für die 6-Wochen-Challenge (Start 11.01.2027) wird vorbereitet, b
 12. Keine Testverträge. Kein Merge ohne Freigabe von Boris.
 
 ## Offen beim Team, nicht beim Coding-Agenten
-- Magicline: GYM auf 39 € und SKILL auf 69 € für neue Verträge, Angebot "GYM 29" anlegen, PERFORMANCE aus dem Online-Verkauf nehmen.
+- Magicline, erledigt am 15.12.2026: GYM 39 € und SKILL 69 € sind live im rate-bundle, PERFORMANCE und alle alten Angebote sind aus der Connect-API genommen. Das rate-bundle liefert nur noch GYM (1215946530) und SKILL (1215946560).
+- Magicline, erledigt am 17.12.2026: Angebot "GYM 29" ist angelegt und im rate-bundle live. Bundle-ID 1216224920, ein Term mit 1 Monat Laufzeit, 29 €, Abrechnung alle 4 Wochen, keine Aufnahmegebühr, Kündigungsfrist 1 Monat. Kein Vertragswechsel in dieses Angebot möglich. Die Term-ID nicht hart codieren, den Term über termValue 1 und termUnit MONTH wählen.
+- Achtung: Das Angebot ist damit über die Schnittstelle schon buchbar. Die Website darf es bis zur Abnahme von /gym29 nirgends anzeigen, auch nicht auf /vor-ort, wenn Boris das nicht ausdrücklich will. Bitte prüfen und im PR melden.
 - Netlify: VITE_BUNDLE_GYM29_1M setzen.
 - Challenge: Preise und Inhalte.
 - Öffnungszeiten für den Standort-Block bestätigen.
