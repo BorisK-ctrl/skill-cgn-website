@@ -2,6 +2,7 @@
 import { START39, BACK39, start39Active, back39Active, endedTitle, endedText } from "./lib/campaigns";
 import { berlinToday } from "./lib/datum";
 import { tarifeActive, TARIFFS } from "./config/offers";
+import { CHALLENGE_META } from "./config/challenge";
 
 /* START 39 und BACK 39 enden am 30.11.2026 (src/lib/campaigns.ts). Ein Build danach schreibt in den Kopf von /start39 und /back39 den
    beendeten Stand (noindex) und nennt START 39 nicht mehr bei /memberships. Ein Build bis 30.11. bleibt wie bisher. Stand ist der Tag des Builds.
@@ -59,10 +60,10 @@ export const ROUTES: RouteMeta[] = [
   { path: "/einloesen", title: "Gutschein einlösen, SKILL CGN", description: "Weihnachtsgutschein von SKILL CGN einlösen und Termin für Scan und erste Class wählen.", robots: "noindex,nofollow" },
   { path: "/cyberweek/danke", title: "Du bist drin, Cyber Week bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/blackmonth/danke", title: "Du bist dabei — Black Month bei SKILL CGN", description: "Deine Zahlung ist angekommen.", robots: "noindex,nofollow" },
-  { path: "/challenge", title: "Six Week Challenge in Köln, 6 Wochen, 500 € für die meisten MOVEs — SKILL CGN", description: "Wer vom 02.01. bis 12.02.2027 im Studio die meisten MOVEs sammelt, gewinnt 500 €. 6 Wochen Training mit Plan bei SKILL CGN in Köln, 3D Körperscan zum Start und am Ende, 12 Kurse, 20 Plätze. 290 € einmalig inkl. MwSt. Anmeldung bis Do 31.12.2026.", image: "/img/challenge/og-challenge.jpg", priority: 0.9 },
-  { path: "/challenge/danke", title: "Du bist dabei, Six Week Challenge — SKILL CGN", description: "Dein Platz ist gebucht.", robots: "noindex,nofollow" },
+  { path: "/challenge", title: CHALLENGE_META.title, description: CHALLENGE_META.description, image: CHALLENGE_META.image, priority: 0.9 },
+  { path: "/challenge/danke", title: CHALLENGE_META.dankeTitle, description: "Dein Platz ist gebucht.", robots: "noindex,nofollow" },
   { path: "/challenge/teilnahmebedingungen", title: "Teilnahmebedingungen Six Week Challenge — SKILL CGN", description: "Teilnahmebedingungen und Widerrufsbelehrung der Six Week Challenge 2027 bei SKILL CGN.", robots: "noindex,follow" },
-  { path: "/challenge/hub", title: "Challenge Hub, Six Week Challenge — SKILL CGN", description: "Kurse buchen, Rangliste und Regeln der Six Week Challenge bei SKILL CGN.", robots: "noindex,nofollow" },
+  { path: "/challenge/hub", title: CHALLENGE_META.hubTitle, description: "Kurse buchen, Rangliste und Regeln der Six Week Challenge bei SKILL CGN.", robots: "noindex,nofollow" },
   { path: "/shop", title: "Tickets und Pässe fürs Gym in Köln — SKILL CGN", description: "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.", priority: 0.8 },
   { path: "/kursplan", title: "Kursplan & Buchung — SKILL CGN Köln", description: "Alle Classes der nächsten sieben Tage. Platz sichern mit E-Mail und Handynummer, ohne Login.", robots: "noindex,nofollow" },
   { path: "/shop/danke", title: "Danke für deinen Kauf — SKILL CGN", description: "Dein Ticket ist bestätigt.", robots: "noindex,nofollow" },

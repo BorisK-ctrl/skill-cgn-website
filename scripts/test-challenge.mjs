@@ -110,6 +110,28 @@ test("Andere Käufe: verzögerte Zahlungen bleiben unberührt, keine Mails", asy
   assert.equal(mails.length, 0);
 });
 
+test("Seite: Wochen von Samstag bis Freitag, laufende Woche, Zähler nur mit echter Zahl und Stand, Garantie wie Nr. 7", async () => {
+  const m = await import("../src/config/challenge.ts");
+  const w = m.challengeWeeks();
+  assert.equal(w.length, 6);
+  assert.deepEqual([w[0].from, w[0].to, w[5].from, w[5].to], ["Sa 02.01.", "Fr 08.01.", "Sa 06.02.", "Fr 12.02."]);
+  assert.ok(w.every(x => x.from.startsWith("Sa ") && x.to.startsWith("Fr ")));
+  assert.equal(w[5].to.slice(3), m.CHALLENGE.endShort.slice(3), "Woche 6 endet am Ende der Wertung");
+  assert.deepEqual(["2027-01-01", "2027-01-02", "2027-01-08", "2027-01-09", "2027-02-12", "2027-02-13"].map(m.challengeWeekOn), [null, 1, 1, 2, 6, null]);
+  /* Ohne echte Zahl oder ohne Stand kein Zähler (eine erfundene Zahl wäre irreführend) */
+  assert.equal(m.CHALLENGE.taken === null || m.CHALLENGE.takenDate === null ? m.challengeCounter() : "gesetzt", null);
+  /* Kurzfassung der Garantie: alle vier Bedingungen, Fristen und Ausschluss aus Nr. 7 */
+  const { TERMS } = await import("../src/config/challengeTerms.ts");
+  const nr7 = TERMS.find(([t]) => t.startsWith("7."))[1];
+  const g = [m.CHALLENGE_GUARANTEE.intro, ...m.CHALLENGE_GUARANTEE.points, m.CHALLENGE_GUARANTEE.small].join(" ").replace(/\u00a0/g, " ");
+  assert.equal(m.CHALLENGE_GUARANTEE.points.length, 4);
+  for (const k of ["mindestens 2 Mal im Studio eingecheckt", "vollständig absolviert und in der App abgehakt", "beide Scans im Studio", "mindestens 1 Prozentpunkt Körperfett", "mindestens 1 kg Muskelmasse", "19.02.2027", "26.02.2027", "Textform", "Gewinner des Geldpreises"]) {
+    assert.ok(g.includes(k), "Kurzfassung der Garantie ohne: " + k);
+    assert.ok(nr7.includes(k), "Nr. 7 der Teilnahmebedingungen ohne: " + k);
+  }
+  assert.doesNotMatch(m.CHALLENGE_META.title + m.CHALLENGE_META.description, /Garantie|Geld zurück|—/);
+});
+
 test("Kein Kundenkontakt im Log, auch nicht im Protokoll der Mails", () => {
   const lines = logs.filter(l => l.includes("stripe-webhook challenge"));
   assert.ok(lines.length >= 4, JSON.stringify(lines));

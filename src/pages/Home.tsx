@@ -29,7 +29,8 @@ import Countdown from "@/components/Countdown";
 import PromoVideo from "@/components/PromoVideo";
 import { trackCta } from "@/lib/events";
 import { GIFT } from "@/lib/weihnachten";
-import { CHALLENGE } from "@/config/challenge";
+import { CHALLENGE, challengeCounter } from "@/config/challenge";
+import ChallengeBand from "@/components/ChallengeBand";
 import { useBlackMonthActive } from "@/lib/blackmonth";
 import { useBlackWeekActive, usePromo, blackWeekPrices, useDaysLeft } from "@/lib/blackweek";
 import { useStart39Active, useTarifeActive, useChallengeBuyable, useCampaignToday } from "@/lib/useCampaigns";
@@ -210,20 +211,23 @@ export default function Home() {
   
     </>,
     challenge: challengeOpen && <>
-      {/* ── 1b. SIX WEEK CHALLENGE bis zum Anmeldeschluss (src/config/challenge.ts, Seite /challenge). Nur ein Rahmenknopf: der gelbe Knopf
-          im ersten Bild bleibt der des Hero. Ohne Garantie: die stünde hier ohne ihre Bedingungen. ── */}
+      {/* ── 1b. SIX WEEK CHALLENGE bis zum Anmeldeschluss (src/config/challenge.ts, Seite /challenge), direkt nach dem Hero. Das Band aus
+          7 Feldern ist das Zeichen der Challenge, wie auf /challenge. Kein Preis (290 € neben 500 € läse sich wie eine Wette, und neben den
+          Tarifpreisen lüde eine dritte Zahl zum falschen Vergleich ein), keine Garantie (ihre Bedingungen passen hier nicht hin). Nur ein
+          Rahmenknopf: der gelbe Knopf im ersten Bild bleibt der des Hero. ── */}
       <section className="border-b border-foreground/10 bg-card" data-home="challenge" aria-labelledby="home-challenge">
-        <div className="container py-12 md:py-16">
-          <div className="grid gap-6 border-l-4 border-primary pl-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:gap-10 md:pl-8">
+        <div className="container py-14 md:py-24">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16">
             <div>
-              <p className="font-mono text-xs uppercase tracking-[0.18em] text-primary">Six Week Challenge</p>
-              <h2 id="home-challenge" className="mt-3 font-display text-4xl uppercase leading-none tracking-tight md:text-6xl">Neues Jahr.<br className="md:hidden" /> {"6\u00a0Wochen."}<br /> <span className="text-primary">{CHALLENGE.prizes[0]} für Platz{"\u00a0"}1.</span></h2>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-foreground/80">Zwei 3D Körperscans, 12 Kurse und dein Plan für 6 Wochen im Studio. Platz 1 ist, wer bis {CHALLENGE.end} im Studio die meisten MOVEs sammelt.</p>
-              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-foreground/80">
-                <li>{CHALLENGE.range}</li><li>{CHALLENGE.seats} Plätze</li><li>{CHALLENGE.price} einmalig inkl. MwSt.</li><li>Anmeldung bis {CHALLENGE.signupUntil}</li>
-              </ul>
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Six Week Challenge 2027</p>
+              <h2 id="home-challenge" className="mt-3 font-display text-[clamp(2.5rem,7vw,4.5rem)] uppercase leading-[0.9] tracking-[-0.025em]">Neues Jahr.<br />{"6\u00a0Wochen."}<br /><span className="text-primary">{`${CHALLENGE.prizes[0].replace(" ", "\u00a0")} für Platz\u00a01.`}</span></h2>
             </div>
-            <Link to="/challenge" onClick={() => trackCta("cta_challenge_home")} className="campaign-button inline-flex min-h-[52px] items-center justify-center gap-2 border-2 border-foreground px-6 text-sm font-black uppercase tracking-wide transition-colors hover:bg-foreground hover:text-background">Zur Challenge <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+            <div>
+              <p className="max-w-[34rem] text-base leading-[1.5] text-[#d4d9db] md:text-lg">{"6\u00a0Wochen Training mit Plan, 12 Kurse und zwei 3D Körperscans. Platz\u00a01 ist, wer im Studio die meisten MOVEs sammelt."}</p>
+              <ChallengeBand className="mt-6" />
+              <p className="mt-2 font-mono text-xs text-[#b0b8bc]">{challengeCounter() ? <><span className="text-white">{challengeCounter()}</span>.</> : <><span className="text-white">{CHALLENGE.seats}</span> Plätze.</>} Anmeldung bis <span className="text-white">{CHALLENGE.signupShort.replace(/\.$/, "")}</span>.</p>
+              <Link to="/challenge" onClick={() => trackCta("cta_challenge_home")} className="campaign-button mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 border-2 border-foreground px-6 text-sm font-bold uppercase tracking-[0.14em] transition-colors hover:bg-foreground hover:text-background sm:w-auto">Zur Challenge <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+            </div>
           </div>
         </div>
       </section>
@@ -349,7 +353,7 @@ export default function Home() {
               <div key={n} className="bg-card p-7"><div className="flex items-center justify-between"><span className="font-mono text-xs text-foreground/40">{n}</span><Icon className="w-5 h-5 text-primary" /></div><h3 className="mt-8 text-2xl font-black uppercase tracking-tight">{title}</h3><p className="mt-2 text-sm text-foreground/65 leading-relaxed">{text}</p></div>
             ))}
           </div>
-          <Link data-promo-cta={probe || undefined} to="/probetraining" onClick={() => trackCta("cta_probetraining_steps")} className={bwHero ? "campaign-button mt-8 inline-flex w-full items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground md:w-auto" : `${ctaBtn} mt-8 w-full md:w-auto`}>Kostenloses Probetraining mit 3D Scan <ArrowRight className="w-4 h-4" /></Link>
+          <Link data-promo-cta to="/probetraining" onClick={() => trackCta("cta_probetraining_steps")} className={bwHero ? "campaign-button mt-8 inline-flex w-full items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground md:w-auto" : `${ctaBtn} mt-8 w-full md:w-auto`}>Kostenloses Probetraining mit 3D Scan <ArrowRight className="w-4 h-4" /></Link>
         </div>
       </section>
   
@@ -463,7 +467,7 @@ export default function Home() {
           </> : <>
           <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tight text-primary-foreground leading-none">Dein Coach.<br />Dein Plan.</h2>
           <p className="mt-5 text-primary-foreground/70 text-lg max-w-xl mx-auto leading-relaxed">30 Minuten mit Coach, 3D Scan inklusive. Kostenlos, ohne Bindung.</p>
-          <Link data-promo-cta={probe || undefined} to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className="campaign-button mt-8 inline-flex items-center justify-center gap-3 bg-black text-primary font-black uppercase tracking-widest text-sm px-10 py-5 min-h-[60px] hover:bg-white hover:text-black">Kostenloses Probetraining mit 3D Scan <ArrowRight className="w-4 h-4" /></Link>
+          <Link data-promo-cta to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className="campaign-button mt-8 inline-flex items-center justify-center gap-3 bg-black text-primary font-black uppercase tracking-widest text-sm px-10 py-5 min-h-[60px] hover:bg-white hover:text-black">Kostenloses Probetraining mit 3D Scan <ArrowRight className="w-4 h-4" /></Link>
           </>}
         </div>
       </section>
@@ -477,7 +481,7 @@ export default function Home() {
       {/* ── 0. KAMPAGNEN-BANNER: immer nur ein Angebot (usePromo: bis 30.11. Black Week, solange es läuft START 39, ab 1.12.2026 das Probetraining) ── */}
       {!blackMonth && <Link to={promo.path} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
         <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-        <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <> · <span className="font-black">{daysLeft}</span></>}</span>
+        <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <>, <span className="font-black">{daysLeft}</span></>}</span>
         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
       </Link>}
 

@@ -52,8 +52,10 @@ const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", for
 /* Six Week Challenge (src/config/challenge.ts): vom Tag nach der Weihnachtswerbung bis zum Anmeldeschluss das eine beworbene Angebot,
    solange sie buchbar ist (nicht ausgebucht). Ziel überall die Seite /challenge, dort steht die feste Leiste mit dem Kaufknopf
    (src/components/MobileContactBar.tsx). Ohne Preis der Teilnahme im Banner, der steht auf der Seite mit allen Angaben. */
-const CHALLENGE_PROMO: Promo = { key: "challenge", path: "/challenge", formPath: "/challenge", label: "Six Week Challenge.", banner: `Start ${CHALLENGE.start.slice(0, 6)}, ${CHALLENGE.prizes[0]} für die meisten MOVEs, Anmeldung bis ${CHALLENGE.signupUntil.replace(".2026", ".")}`,
-  cta: "Zur Six Week Challenge", line: `${CHALLENGE.range} · ${CHALLENGE.seats} Plätze · Anmeldung bis ${CHALLENGE.signupUntil.replace(".2026", ".")}`, sticky: "Zur Six Week Challenge", nav: "Challenge", ends: CHALLENGE.signupEnd };
+/* Phase B (nach dem Ende der Gutschein-Werbung bis zum Anmeldeschluss): Die Frist steht am Ende, damit die Tage direkt an der Anmeldung
+   stehen ("Anmeldung bis Do 31.12., noch 6 Tage"). Ohne Mittelpunkt, Kommas statt " · " (Regeln für Website-Texte). */
+const CHALLENGE_PROMO: Promo = { key: "challenge", path: "/challenge", formPath: "/challenge", label: "Six Week Challenge.", banner: `${CHALLENGE.prizes[0]} für Platz 1. Anmeldung bis ${CHALLENGE.signupShort}`,
+  cta: "Zur Six Week Challenge", line: `${CHALLENGE.range}, ${CHALLENGE.seats} Plätze, Anmeldung bis ${CHALLENGE.signupShort}`, sticky: "Zur Six Week Challenge", nav: "Challenge", ends: CHALLENGE.signupEnd };
 export const challengePromoDay = (today = campaignToday()) => today > XMAS_DAYS.end && challengeBuyable(today);
 export function usePromo(): Promo {
   const today = useCampaignToday();

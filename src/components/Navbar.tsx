@@ -5,7 +5,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { WHATSAPP } from "@/lib/magicline";
 import { useBlackMonthActive } from "@/lib/blackmonth";
 import { usePromo } from "@/lib/blackweek";
-import { useStart39Active, useTarifeActive } from "@/lib/useCampaigns";
+import { useStart39Active, useTarifeActive, useChallengeBuyable } from "@/lib/useCampaigns";
+import { trackCta } from "@/lib/events";
+import { jumpTo } from "@/lib/jump";
 
 const baseLinks = [
   { href: "/classes", label: "Classes" },
@@ -48,7 +50,12 @@ export default function Navbar() {
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
   /* Six Week Challenge: auf /challenge und den Seiten darunter kein Knopf für eine andere Aktion und WhatsApp nur umrandet, der einzige
      gelbe Knopf im Bild ist der Kaufknopf der Seite (bis 24.12. stand hier gelb "Gutschein", danach "SKILL") */
-  const challengePage = useLocation().pathname.startsWith("/challenge");
+  const pathname = useLocation().pathname;
+  const challengePage = pathname.startsWith("/challenge");
+  /* Am Rechner auf /challenge, solange buchbar, an der Stelle des Angebotsknopfs ein Rahmenknopf "Platz sichern". Er springt wie die
+     Leiste unten zum Abschluss (#buchen). Kein data-promo-cta: die Navbar steht in jedem Bild. */
+  const challengeBuyable = useChallengeBuyable();
+  const challengeJump = pathname === "/challenge" && challengeBuyable;
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-b-2 border-primary">
@@ -61,12 +68,16 @@ export default function Navbar() {
           {desktopLinks.map(item => (
             <Link key={item.href} to={item.href} className="text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase whitespace-nowrap">{item.label}</Link>
           ))}
-          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className={challengePage ? "inline-flex items-center gap-2 border-2 border-white text-white font-black uppercase text-sm px-4 py-2.5 hover:bg-white hover:text-black transition-colors duration-200" : "inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]"}>
-            <MessageCircle className="w-4 h-4" /> WhatsApp
+          {/* Auf /challenge mit "Platz sichern" daneben nur das Symbol, sonst liefe die Leiste bei 1440 px rechts aus dem Bild */}
+          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" aria-label={challengeJump ? "WhatsApp" : undefined} title={challengeJump ? "WhatsApp" : undefined} className={challengePage ? `inline-flex items-center gap-2 border-2 border-white text-white font-black uppercase text-sm ${challengeJump ? "px-3" : "px-4"} py-2.5 hover:bg-white hover:text-black transition-colors duration-200` : "inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]"}>
+            <MessageCircle className="w-4 h-4" aria-hidden={challengeJump || undefined} />{challengeJump ? null : " WhatsApp"}
           </a>
           {!challengePage && <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
             {promo.nav} <ArrowRight className="w-4 h-4" />
           </Link>}
+          {challengeJump && <a href="#buchen" onClick={e => { jumpTo("buchen", e); trackCta("cta_challenge_navbar"); }} className="inline-flex items-center gap-2 border-2 border-white text-white font-black uppercase text-sm px-4 py-2.5 whitespace-nowrap hover:bg-white hover:text-black transition-colors duration-200">
+            Platz sichern <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </a>}
         </div>
 
         <div className="md:hidden flex items-center gap-3">
