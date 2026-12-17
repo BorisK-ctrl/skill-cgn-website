@@ -38,7 +38,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
+  const Home = page("Home"), Challenge = page("Challenge"), ChallengeHub = page("ChallengeHub"), ChallengeDanke = page("ChallengeDanke"), ChallengeBedingungen = page("ChallengeBedingungen"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
   return (
     <>
       <ScrollManager />
@@ -61,6 +61,10 @@ export default function App() {
           {/* PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft: immer auf /mitgliedschaft (GONE in src/lib/redirects.ts) */}
           <Route path="/mitgliedschaft/performance" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
+          <Route path="/challenge" element={<Challenge />} />
+          <Route path="/challenge/hub" element={<ChallengeHub />} />
+          <Route path="/challenge/danke" element={<ChallengeDanke />} />
+          <Route path="/challenge/teilnahmebedingungen" element={<ChallengeBedingungen />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />
           <Route path="/shop" element={<Shop />} />

@@ -1,0 +1,151 @@
+/* /challenge: Landingpage der SKILL Six Week Challenge 2027. Kauf im eingebetteten Shop von Mywellness (src/config/challenge.ts).
+   Kein eigener Checkout, keine Kaufmeldung an Meta oder Google: die Zahlung findet bei Mywellness statt. */
+import { useEffect } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Check } from "lucide-react";
+import { usePageMeta } from "@/lib/meta";
+import { afterConsent, track } from "@/lib/pixel";
+import { CHALLENGE as C } from "@/config/challenge";
+
+const steps = [
+  { when: "Heute", title: "Platz sichern", text: "Ein Klick, bezahlen, fertig. Dauert eine Minute. Die Bestätigung kommt sofort per E-Mail." },
+  { when: "Direkt danach", title: "Wir melden uns", text: "Du bekommst deinen Termin für den Startscan. Dort richten wir mit dir die App und deinen Sensor ein. Du musst vorher nichts installieren." },
+  { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, dein Trainingsplan für 6 Wochen. Den Termin machst du mit uns per WhatsApp aus." },
+  { when: C.range.replace(".2027", ""), title: "Trainieren und sammeln", text: "An der Theke bekommst du deinen Herzfrequenzsensor. 2 Kurse pro Woche plus Training an den Geräten. Jede Einheit im Studio bringt MOVEs." },
+  { when: `${C.scan2} und ${C.finale}`, title: "Zweiter Scan und Finale", text: `Zweiter Scan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${C.finale} im Studio.` },
+];
+const included = ["2 × 3D Körperscan", "Trainingsplan für 6 Wochen", "12 Kurse, 2 pro Woche", "Training an den Geräten im Studio", "Herzfrequenzsensor leihweise"];
+const faq = [
+  ["Muss ich Mitglied sein?", `Nein. Die Challenge ist für alle. Mitglieder zahlen ${C.memberPrice} mit dem Code ${C.memberCode}.`],
+  ["Bin ich fit genug?", "Ja. Dein Plan startet da, wo du stehst. MOVEs rechnen Größe und Gewicht mit ein."],
+  ["Brauche ich einen eigenen Sensor?", "Nein. Du bekommst bei jedem Training einen Sensor an der Theke."],
+  ["Was, wenn zu wenige mitmachen?", "Kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
+  ["Was passiert nach 6 Wochen?", "Nichts läuft automatisch weiter. Kein Vertrag. Du entscheidest selbst."],
+];
+const Eyebrow = ({ children }: { children: string }) => <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">{children}</p>;
+
+export default function Challenge() {
+  usePageMeta(`Six Week Challenge Köln: ${C.prizes[0]} für den Besten, Ergebnis oder Geld zurück — SKILL CGN`, `6 Wochen Training mit Plan bei SKILL CGN in Köln. Wer im Studio die meisten MOVEs sammelt, gewinnt ${C.prizes[0]}. Mit Geld-zurück-Garantie. ${C.price} einmalig, ${C.seats} Plätze.`);
+  useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Six Week Challenge", content_category: "Challenge" })), []);
+  const showCounter = C.taken !== null && C.taken >= C.showCounterFrom;
+  return (
+    <div className="campaign-page">
+      <section className="relative overflow-hidden border-b border-white/10">
+        {/* Hintergrund: kurze stumme Schleife aus dem Kursvideo von /classes (public/img/challenge/hero.mp4, 0,8 MB). Das Standbild liegt
+            darunter und bleibt bei prefers-reduced-motion allein stehen (src/styles/index.css blendet Videos dann aus). */}
+        <img src="/img/challenge/hero-poster.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-55" />
+        <video className="absolute inset-0 h-full w-full object-cover opacity-55" autoPlay muted loop playsInline preload="metadata" poster="/img/challenge/hero-poster.jpg" aria-hidden="true"><source src="/img/challenge/hero.mp4" type="video/mp4" /></video>
+        <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black to-transparent" />
+        <div className="relative mx-auto max-w-[1100px] px-5 pb-12 pt-16 md:px-10 md:pb-20 md:pt-28">
+          <Eyebrow>{`Six Week Challenge · ${C.range}`}</Eyebrow>
+          <h1 className="campaign-display mt-3 text-[50px] uppercase leading-[0.88] sm:text-8xl md:text-[128px]">Neues Jahr.<br />6 Wochen.<br /><span className="text-[#FBFF00]">{C.prizes[0]} für den Besten.</span></h1>
+          <p className="campaign-display mt-4 text-3xl uppercase leading-none text-white md:text-5xl">Ziel verfehlt? Geld zurück.</p>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/85">Du trainierst 6 Wochen mit Plan bei SKILL CGN. Wer im Studio die meisten MOVEs sammelt, gewinnt {C.prizes[0]}. Wer dranbleibt und trotzdem kein Ergebnis sieht, bekommt sein Geld zurück.</p>
+          <div className="mt-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
+            <span className="campaign-mono text-sm text-white/70">einmalig. Mitglieder {C.memberPrice}.</span>
+          </div>
+          <a href={C.buy} onClick={() => track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" })} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Jetzt Platz sichern <ArrowRight className="h-5 w-5" /></a>
+          {showCounter && <p className="campaign-mono mt-4 text-sm text-white">{C.taken} von {C.seats} Plätzen vergeben, noch {C.seats - (C.taken ?? 0)} frei.</p>}
+          <p className="campaign-mono mt-3 text-xs text-white/60">Nur {C.seats} Plätze. Anmeldung bis {C.signupUntil}.</p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
+        <div className="grid gap-0 md:grid-cols-3">
+          {C.prizes.map((p, i) => (
+            <div key={p} className="border-b border-white/15 py-5 md:border-b-0 md:border-l md:px-8 md:first:border-l-0 md:first:pl-0">
+              <span className={`campaign-mono text-sm ${i === 0 ? "text-[#FBFF00]" : "text-white/50"}`}>#{i + 1}</span>
+              <p className="campaign-display mt-1 text-3xl uppercase md:text-4xl">{p}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="bg-[#2A3133]">
+        <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
+          <Eyebrow>So läuft es</Eyebrow>
+          <h2 className="campaign-display mt-2 text-5xl uppercase leading-[0.92] md:text-7xl">5 Schritte. Kein Rätsel.</h2>
+          <ol className="mt-10 space-y-8 border-l border-white/20 pl-6 md:pl-10">
+            {steps.map((s, i) => (
+              <li key={s.title}>
+                <p className="campaign-mono text-sm text-[#FBFF00]">{String(i + 1).padStart(2, "0")} · {s.when}</p>
+                <h3 className="campaign-display mt-1 text-3xl uppercase md:text-4xl">{s.title}</h3>
+                <p className="mt-2 max-w-2xl text-base leading-relaxed text-white/80">{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="mx-auto grid max-w-[1100px] gap-12 px-5 py-14 md:grid-cols-2 md:px-10 md:py-24">
+        <div>
+          <Eyebrow>Im Preis</Eyebrow>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-6xl">Alles drin.</h2>
+          <ul className="mt-4">
+            {included.map(x => <li key={x} className="flex items-center justify-between border-b border-white/15 py-4 text-base">{x}<Check className="h-5 w-5 text-[#FBFF00]" /></li>)}
+          </ul>
+        </div>
+        <div>
+          <Eyebrow>Die Wertung</Eyebrow>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-6xl">Fair für alle.</h2>
+          <p className="mt-4 text-base leading-relaxed text-white/80">MOVEs rechnen Größe und Gewicht mit ein. Eine 60 kg Läuferin hat dieselbe Chance wie ein 95 kg Kraftsportler.</p>
+          <div className="mt-5 grid grid-cols-2 gap-1">
+            <div className="bg-[#2A3133] p-4"><p className="campaign-mono text-2xl text-[#FBFF00]">Studio</p><p className="mt-1 text-sm text-white/80">MOVEs zählen nur bei uns vor Ort.</p></div>
+            <div className="bg-[#2A3133] p-4"><p className="campaign-mono text-2xl text-[#FBFF00]">2 Kurse</p><p className="mt-1 text-sm text-white/80">Pro Woche. Für jeden gleich.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-[1100px] px-5 pb-14 md:px-10 md:pb-24">
+        <div className="border border-[#FBFF00] p-6 md:p-10">
+          <Eyebrow>Garantie</Eyebrow>
+          <h2 className="campaign-display mt-2 text-5xl uppercase leading-[0.95] md:text-7xl">Ergebnis oder Geld zurück.</h2>
+          <p className="mt-5 text-base text-white/80">Du machst deinen Teil:</p>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-base">
+            <li>Jede Woche mindestens 2 Mal im Studio.</li>
+            <li>Trainingsplan in der App absolviert.</li>
+            <li>Beide Scans gemacht.</li>
+          </ol>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Hast du danach nicht mindestens 1 Prozentpunkt Körperfett verloren oder 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück.</p>
+        </div>
+      </section>
+
+      <section id="buchen" className="scroll-mt-24 bg-[#2A3133]">
+        <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
+          <Eyebrow>Jetzt buchen</Eyebrow>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Platz. Ein Klick.</h2>
+          <div className="mt-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
+            <span className="campaign-mono text-sm text-white/70">einmalig, kein Vertrag</span>
+          </div>
+          <a href={C.buy} onClick={() => track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" })} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Jetzt Platz sichern <ArrowRight className="h-5 w-5" /></a>
+          <ul className="mt-6 space-y-2 text-base text-white/85">
+            <li>Sicher bezahlen mit Apple Pay, Google Pay, Karte oder Lastschrift.</li>
+            <li>Mitglieder geben den Code <span className="campaign-mono text-[#FBFF00]">{C.memberCode}</span> ein und zahlen {C.memberPrice}.</li>
+            <li>Du bekommst sofort eine E-Mail mit Bestätigung, Teilnahmebedingungen und den nächsten Schritten.</li>
+          </ul>
+          <p className="mt-4 text-sm text-white/60">Vor dem Kauf lesen: <Link to="/challenge/teilnahmebedingungen" className="font-bold text-[#FBFF00] underline">Teilnahmebedingungen und Widerrufsbelehrung</Link>.</p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
+        <div className="bg-[#FBFF00] p-6 text-black md:p-10">
+          <p className="campaign-mono text-xs uppercase tracking-[0.18em]">Schon dabei</p>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Challenge Hub.</h2>
+          <p className="mt-3 text-base">Kurse buchen, Rangliste, Regeln und WhatsApp an einem Ort.</p>
+          <Link to="/challenge/hub" className="mt-5 inline-flex min-h-[56px] items-center gap-2 bg-black px-8 text-base font-black uppercase tracking-wide text-[#FBFF00] transition-colors hover:text-white">Zum Hub <ArrowRight className="h-5 w-5" /></Link>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-[1100px] px-5 pb-14 md:px-10 md:pb-24">
+        <h2 className="campaign-display text-5xl uppercase md:text-6xl">Fragen.</h2>
+        <dl className="mt-2">
+          {faq.map(([q, a]) => <div key={q} className="border-b border-white/15 py-5"><dt className="text-base font-bold">{q}</dt><dd className="mt-1 text-base leading-relaxed text-white/80">{a}</dd></div>)}
+        </dl>
+        <p className="mt-8 text-xs leading-relaxed text-white/50">Preis inkl. MwSt. Einmalzahlung, kein Vertrag. Es gelten die <Link to="/challenge/teilnahmebedingungen" className="underline">Teilnahmebedingungen</Link>. Kommt die Challenge nicht zustande, bekommst du den vollen Betrag zurück. Der Gewinner des Geldpreises erhält keine Erstattung aus der Garantie. Teilnahme ab 18.</p>
+      </section>
+    </div>
+  );
+}

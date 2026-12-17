@@ -19,6 +19,8 @@ import { completeMembership } from "./lib/membership";
 import { stripe, stripeConfigured } from "./lib/stripe";
 import { getGift, saveGift, patchGift, addGiftDue, acquireLock, releaseLock } from "./lib/store";
 import { sendGiftBuyer, sendGiftRecipient, sendGiftStaff } from "./lib/gift";
+import { send, wrap } from "./lib/notify";
+import { TERMS, WITHDRAWAL, TERMS_VERSION } from "../../src/config/challengeTerms";
 
 /* Kartenweg über Payment Link: Vertrag nach bezahlter Checkout-Sitzung anlegen. */
 async function handleMembership(s: any) {
@@ -108,6 +110,33 @@ async function handleBlackMonth(s: any, eventId: string) {
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
 }
+const CHALLENGE_CAMPAIGN = "six_week_2027", CHALLENGE_LINK = "plink_1UnkciHMQZbugHGZNQU220fp";
+const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+async function handleChallenge(s: any) {
+  const email = normEmail(s.customer_details?.email || s.customer_email || "");
+  const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
+  const phone = String(s.customer_details?.phone || ""); const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+  const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${t}</p>`;
+  const body = `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
+    + p(`Dein Platz in der Six Week Challenge ist gebucht. Bezahlt: ${amount}. Zeitraum: 02.01. bis 12.02.2027.`)
+    + p("<strong>So geht es weiter</strong>")
+    + p("1. Wir melden uns bei dir wegen deines Termins für den Startscan (28.12. bis 02.01.). Du kannst uns auch direkt per WhatsApp schreiben: https://wa.me/4917610877603")
+    + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein und du bekommst deinen Trainingsplan.")
+    + p("3. Ab 02.01.2027 zählt jede Einheit im Studio. Kurse, Rangliste und Regeln: https://skill-studios.com/challenge/hub")
+    + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen (Stand ${TERMS_VERSION})</h2>`
+    + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
+    + `<h2 style="font-size:20px;margin:28px 0 8px">Widerrufsbelehrung</h2>` + WITHDRAWAL.map(x => p(escHtml(x))).join("")
+    + p("Dein SKILL Team");
+  const customer = email ? await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com").catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
+  const staff = await sendStaffAlert("Six Week Challenge: neuer Platz bezahlt", [
+    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, `Bezahlt: ${amount}`, `Stripe: ${escHtml(s.id)}`,
+    "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge.",
+    "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
+    `Bestätigung an den Käufer: ${customer ? "gesendet" : "NICHT gesendet, bitte von Hand schicken"}`,
+  ]).catch(e => { console.log("challenge staff error", String(e)); return false; });
+  console.log(`stripe-webhook challenge ${s.id} ${email} customer=${!!customer} staff=${!!staff}`);
+  return { sessionId: s.id, customer: !!customer, staff: !!staff };
+}
 /* Gutschein ändern, ohne eine gleichzeitige Einlösung (gift.mts) zu überschreiben: gleiche Sperre wie die Einlösung, dann patchGift
    (lib/store.ts: frisch lesen, nur die eigenen Felder setzen, nur schreiben, wenn sich der Datensatz seit dem Lesen nicht geändert hat). Hält
    eine Einlösung die Sperre, wartet der Webhook bis zur Frist until, die beide Aufrufe teilen (zusammen höchstens etwa 2,5 s). Danach oder bei
@@ -195,6 +224,13 @@ export default async (req: Request) => {
   if (md.purchase_type === "gift") {
     const m = await handleGift(s); await markEvent(event.id);
     return json({ received: true, gift: m });
+  }
+  /* Six Week Challenge 2027 (Payment Link plink_1UnkciHMQZbugHGZNQU220fp, metadata.campaign six_week_2027): Bestätigung mit
+     Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta. */
+  if (md.campaign === CHALLENGE_CAMPAIGN || s.payment_link === CHALLENGE_LINK) {
+    if (s.payment_status !== "paid") { await markEvent(event.id); return json({ received: true, ignored: "challenge not paid" }); }
+    const m = await handleChallenge(s); await markEvent(event.id);
+    return json({ received: true, challenge: m });
   }
   /* Black Month: nur bezahlte Sitzungen */
   if (isBlackMonth(s)) {
