@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { campaignToday } from "./datum";
 import { start39Active, back39Active } from "./campaigns";
 import { tarifeActive } from "@/config/offers";
+import { challengeSignupOpen, challengeBuyable } from "@/config/challenge";
 
 /* Ein Zeitgeber für alle Komponenten, die einen Datumsschalter nutzen */
 const listeners = new Set<() => void>();
@@ -36,3 +37,7 @@ export const useStart39Active = () => start39Active(useCampaignToday());
 export const useBack39Active = () => back39Active(useCampaignToday());
 /** true ab 1.12.2026 (TARIFE_START in src/config/offers.ts): neue Tarifleiter (seit 15.12.2026 GYM und SKILL), Menü, Startseite und Werbung neu */
 export const useTarifeActive = () => tarifeActive(useCampaignToday());
+/** true bis einschließlich 31.12.2026 (CHALLENGE.signupEnd in src/config/challenge.ts): Six Week Challenge buchbar */
+export const useChallengeSignupOpen = () => challengeSignupOpen(useCampaignToday());
+/** Anmeldung offen und nicht ausgebucht */
+export const useChallengeBuyable = () => challengeBuyable(useCampaignToday());

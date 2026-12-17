@@ -1,7 +1,7 @@
 /* Athletic Brutalism – Global Navbar (manus-src/client/src/components/Navbar.tsx), Sprachwechsel entfernt, Routen dieses Projekts */
 import { useState } from "react";
 import { ArrowRight, Menu, X, MessageCircle } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { WHATSAPP } from "@/lib/magicline";
 import { useBlackMonthActive } from "@/lib/blackmonth";
 import { usePromo } from "@/lib/blackweek";
@@ -46,6 +46,9 @@ export default function Navbar() {
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
   const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
+  /* Six Week Challenge: auf /challenge und den Seiten darunter kein Knopf für eine andere Aktion und WhatsApp nur umrandet, der einzige
+     gelbe Knopf im Bild ist der Kaufknopf der Seite (bis 24.12. stand hier gelb "Gutschein", danach "SKILL") */
+  const challengePage = useLocation().pathname.startsWith("/challenge");
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-b-2 border-primary">
@@ -58,12 +61,12 @@ export default function Navbar() {
           {desktopLinks.map(item => (
             <Link key={item.href} to={item.href} className="text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase whitespace-nowrap">{item.label}</Link>
           ))}
-          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
+          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className={challengePage ? "inline-flex items-center gap-2 border-2 border-white text-white font-black uppercase text-sm px-4 py-2.5 hover:bg-white hover:text-black transition-colors duration-200" : "inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-4 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]"}>
             <MessageCircle className="w-4 h-4" /> WhatsApp
           </a>
-          <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
+          {!challengePage && <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
             {promo.nav} <ArrowRight className="w-4 h-4" />
-          </Link>
+          </Link>}
         </div>
 
         <div className="md:hidden flex items-center gap-3">
@@ -80,8 +83,8 @@ export default function Navbar() {
               <a key={item.href} href={item.href} onClick={e => { e.preventDefault(); go(item.href); }} className="block text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase py-3 border-b border-foreground/10">{item.label}</a>
             ))}
             <div className="pt-4 flex flex-col gap-3">
-              <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-4 hover:bg-white transition-all"><MessageCircle className="w-4 h-4" /> WhatsApp</a>
-              <a href={promo.path} onClick={e => { e.preventDefault(); go(promo.path); }} className="block w-full bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-4 hover:bg-white transition-all text-center">{promo.nav}</a>
+              <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className={challengePage ? "flex items-center justify-center gap-2 w-full border-2 border-white text-white font-black uppercase text-sm px-6 py-3.5 hover:bg-white hover:text-black transition-colors" : "flex items-center justify-center gap-2 w-full bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-4 hover:bg-white transition-all"}><MessageCircle className="w-4 h-4" /> WhatsApp</a>
+              {!challengePage && <a href={promo.path} onClick={e => { e.preventDefault(); go(promo.path); }} className="block w-full bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-4 hover:bg-white transition-all text-center">{promo.nav}</a>}
             </div>
           </div>
         </div>

@@ -118,7 +118,7 @@ export default function Mitgliedschaft() {
       {/* ── KARTEN ── */}
       <section id="tarife" className="scroll-mt-24 bg-background py-16 md:py-20">
         <div className="container">
-          <TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
+          <TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten" || promo.key === "challenge"} />
           <TariffNotes state={state} />
           <Start39Hint />
         </div>

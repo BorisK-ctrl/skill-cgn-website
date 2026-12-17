@@ -6,7 +6,8 @@ import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES } 
 import { START39, BACK39 } from "../src/lib/campaigns.ts";
 import { TARIFE_START } from "../src/config/offers.ts";
 import handler, { config, edgeToday, locationFor } from "../netlify/edge-functions/datum-weiterleitungen.ts";
-import { SWITCH_DAYS, nextDay, rebuildDue, buildHookUrl } from "../src/lib/umschalttage.ts";
+import { SWITCH_DAYS, nextDay, rebuildDue, buildHookUrl, XMAS_PROMO_END } from "../src/lib/umschalttage.ts";
+import { CHALLENGE, challengeSignupOpen } from "../src/config/challenge.ts";
 import { readFileSync } from "node:fs";
 
 const OLD = ["/blackweek", "/onlygym29", "/blackmonth", "/blackmonth.html", "/memberships", "/pricing", "/checkout"];
@@ -127,6 +128,16 @@ test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 
   assert.ok(SWITCH_DAYS.includes(TARIFE_START));
   assert.ok(SWITCH_DAYS.includes(nextDay(START39.end)) && SWITCH_DAYS.includes(nextDay(BACK39.end)));
   assert.deepEqual([...SWITCH_DAYS], [...new Set(SWITCH_DAYS)].sort(), "sortiert, ohne Doppelte");
+  /* Six Week Challenge: Neubau am Tag nach der Weihnachtswerbung (ab dann wirbt die Website für die Challenge) und am Tag nach dem
+     Anmeldeschluss (ohne Kaufknopf). XMAS_PROMO_END muss zu XMAS_DAYS.end in src/lib/blackweek.ts passen (dort mit React, deshalb als Text gelesen). */
+  const bw = readFileSync(new URL("../src/lib/blackweek.ts", import.meta.url), "utf8");
+  const xmasEnd = bw.match(/XMAS_DAYS = \{[^}]*end: "(\d{4}-\d{2}-\d{2})"/)?.[1];
+  assert.equal(XMAS_PROMO_END, xmasEnd, "XMAS_PROMO_END in src/lib/umschalttage.ts weicht von XMAS_DAYS.end ab");
+  assert.ok(SWITCH_DAYS.includes("2026-12-25") && SWITCH_DAYS.includes("2027-01-01"), "Neubau am 25.12.2026 und 01.01.2027 fehlt");
+  assert.ok(SWITCH_DAYS.includes(nextDay(CHALLENGE.signupEnd)), "Neubau am Tag nach dem Anmeldeschluss der Challenge fehlt");
+  assert.equal(rebuildDue("2027-01-01"), true);
+  assert.equal(challengeSignupOpen("2026-12-31"), true, "am 31.12.2026 noch buchbar");
+  assert.equal(challengeSignupOpen("2027-01-01"), false, "ab 01.01.2027 nicht mehr buchbar");
   assert.equal(rebuildDue("2026-12-01"), true);
   assert.equal(rebuildDue("2026-11-30"), false);
   assert.equal(rebuildDue("2026-12-02", ["2026-12-01", "2027-01-01"]), false);

@@ -20,6 +20,9 @@
   /* Seiten ohne feste Navbar (/hyrox): Sprungziele wie #buchen bündig oben, ohne 5rem Streifen der Sektion davor */
   html:has([data-no-fixed-header]) { scroll-padding-top: 0; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  /* Feste Leiste unten (src/components/MobileContactBar.tsx, unter 1024 px): Fokus und Sprungziele nie dahinter, 58 px Leiste plus
+     Home-Leiste am iPhone plus 14 px für den Fokusrahmen */
+  @media (max-width: 1023px) { html.mit-leiste { scroll-padding-bottom: calc(58px + env(safe-area-inset-bottom) + 14px); } }
   * { @apply border-border; }
   /* Look der Landingpage auf der ganzen Seite: keine Rundungen, keine Schatten */
   *, *::before, *::after { border-radius: 0 !important; }
@@ -135,12 +138,12 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
 
   /* FAQ */
   .faq { @apply mt-8 max-w-[44rem]; }
-  .faq details { @apply border-t border-line py-4; }
+  .faq details { @apply border-t border-line; }
   .faq details:last-of-type { @apply border-b; }
-  .faq summary { @apply cursor-pointer font-bold list-none flex justify-between gap-4; }
-  .faq summary::after { content: "+"; @apply text-yellow text-[1.4rem] leading-none; }
-  .faq details[open] summary::after { content: "–"; }
-  .faq details p { @apply mt-3 text-white/60; }
+  .faq summary { @apply cursor-pointer font-bold list-none flex min-h-[44px] items-center justify-between gap-4 py-3; }
+  .faq summary::after { content: "+" / ""; @apply text-yellow text-[1.4rem] leading-none; }
+  .faq details[open] summary::after { content: "\2212" / ""; }
+  .faq details p { @apply pb-4 text-white/60; }
 
   /* Formulare */
   .label { @apply block font-bold mt-[1.1rem] mb-1.5; }

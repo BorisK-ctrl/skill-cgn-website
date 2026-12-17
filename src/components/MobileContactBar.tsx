@@ -8,15 +8,21 @@ import { trackCta } from "@/lib/events";
 import { track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
 import { usePromo } from "@/lib/blackweek";
+import { useChallengeBuyable } from "@/lib/useCampaigns";
+import { CHALLENGE, challengePriceValue } from "@/config/challenge";
 
 export default function MobileContactBar() {
   const p = useLocation().pathname;
   const promo = usePromo();
+  const challengeOpen = useChallengeBuyable();
   /* Nie zwei gleiche Knöpfe übereinander: Leiste aus, solange ein Angebotsknopf der Seite ([data-promo-cta]) im Bild ist
      oder der erste davon noch unterhalb liegt (Seite ganz oben, Hero-Knopf sichtbar). Neu verbinden bei Seitenwechsel und beim Wechsel
      des Angebots im offenen Tab (nach Mitternacht Black Week zu Probetraining), sonst beobachtet die Leiste noch die alten Knöpfe. */
-  const [hide, setHide] = useState(false);
+  /* Auf /challenge startet die Leiste ausgeblendet, auch im vorgerenderten HTML: Dort steht der Kaufknopf schon im ersten Bild, sonst
+     lagen bis zum Laden des Skripts zwei gelbe Kaufknöpfe im Bild (Gegenprüfung 17.12.2026, bei 320 px über dem Hero-Knopf) */
+  const [hide, setHide] = useState(() => p === "/challenge");
   useEffect(() => {
+    setHide(p === "/challenge");
     let io: IntersectionObserver | null = null; let tries = 0; const seen = new Map<Element, boolean>();
     const attach = () => {
       const els = [...document.querySelectorAll("[data-promo-cta]")];
@@ -29,9 +35,28 @@ export default function MobileContactBar() {
     };
     let t = window.setTimeout(attach, 0);
     return () => { window.clearTimeout(t); io?.disconnect(); };
-  }, [p, promo.key]);
+  }, [p, promo.key, challengeOpen]);
+  /* Fokus mit der Tastatur nie hinter der Leiste: solange eine Leiste zu sehen ist, Platz unten beim Scrollen (src/styles/index.css,
+     html.mit-leiste, nur unter 1024 px wie die Leiste selbst) */
+  const none = p.startsWith("/checkout") || p.startsWith("/danke") || p.startsWith("/probetraining") || p === "/personal-training-buchen" || p.startsWith("/personal-training-buchen/")
+    || p.startsWith("/s/") || p === "/startmonat" || p.startsWith("/mitgliedschaft/") || p.startsWith("/challenge/") || (p === "/challenge" && !challengeOpen);
+  const shown = !none && (p.startsWith("/personal-training") || !hide);
+  useEffect(() => {
+    document.documentElement.classList.toggle("mit-leiste", shown);
+    return () => document.documentElement.classList.remove("mit-leiste");
+  }, [shown]);
   if (p.startsWith("/checkout") || p.startsWith("/danke") || p.startsWith("/probetraining") || p === "/personal-training-buchen" || p.startsWith("/personal-training-buchen/")) return null; // Probetraining und die ungelistete PT-Buchung: gelbe Leiste sähe aus wie der Buchen-Knopf
   if (p.startsWith("/s/") || p === "/startmonat") return null; // Startmonat (Boris 6.12.2026): nichts lenkt vom Geschenk ab, nie ein Knopf zu Probetraining oder Aktion
+  /* Six Week Challenge (src/config/challenge.ts): auf /challenge bis zum Anmeldeschluss eine eigene Leiste mit Preis, Ziel ist der Kauf bei
+     Stripe wie bei den Knöpfen der Seite. Vorher lag dort die Leiste der Aktion (bis 24.12. der Weihnachtsgutschein) und führte vom Kauf
+     weg. Aus, solange ein Kaufknopf der Seite ([data-promo-cta]) im Bild ist oder noch darunter liegt. Hub, Dankeseite und
+     Teilnahmebedingungen ohne Leiste: dort kauft niemand, und ein Knopf zu einer anderen Aktion lenkt ab. */
+  if (p.startsWith("/challenge/")) return null;
+  if (p === "/challenge") return !challengeOpen ? null : (
+    <div className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 motion-reduce:transition-none lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
+      <a href={CHALLENGE.buy} tabIndex={hide ? -1 : 0} onClick={() => { track("InitiateCheckout", { content_name: "Six Week Challenge", value: challengePriceValue(), currency: "EUR" }); trackCta("cta_challenge_sticky"); }} className="flex min-h-[56px] flex-col items-center justify-center bg-primary px-4 py-2 text-primary-foreground"><span className="flex items-center gap-2 text-xs font-black uppercase tracking-widest">Platz sichern <ArrowRight className="h-4 w-4" /></span><span className="font-mono text-[12px] leading-tight">{CHALLENGE.price} einmalig inkl. MwSt., ab 18</span></a>
+    </div>
+  );
   if (p.startsWith("/mitgliedschaft/")) return null; // Formular je Tarif und Dankeseite (Tarifleiter ab 1.12.2026): kein zweiter Knopf zu SKILL
   if (p.startsWith("/personal-training")) return (
     <div className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
@@ -39,7 +64,7 @@ export default function MobileContactBar() {
     </div>
   );
   return (
-    <div className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
+    <div className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 motion-reduce:transition-none lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
       <Link to={promo.formPath} tabIndex={hide ? -1 : 0} onClick={() => trackCta(`cta_${promo.key}_sticky`)} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground">{promo.sticky} <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );

@@ -1,4 +1,5 @@
-/* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.
+/* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted,
+   checkout.session.async_payment_succeeded und async_payment_failed (nur Six Week Challenge, Lastschrift).
    1. Shop (metadata.purchase_type = shop): Ticket-Guthaben je E-Mail anlegen oder aufstocken.
    2. Membership per Karte (mode = subscription, client_reference_id = Checkout-Token): Magicline-Vertrag für den Interessenten
       anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein). Keine Meldung an Meta von hier: Dafür fehlt die Cookie-Wahl beim Abschluss
@@ -21,6 +22,7 @@ import { getGift, saveGift, patchGift, addGiftDue, acquireLock, releaseLock } fr
 import { sendGiftBuyer, sendGiftRecipient, sendGiftStaff } from "./lib/gift";
 import { send, wrap } from "./lib/notify";
 import { TERMS, WITHDRAWAL, TERMS_VERSION } from "../../src/config/challengeTerms";
+import { CHALLENGE } from "../../src/config/challenge";
 
 /* Kartenweg über Payment Link: Vertrag nach bezahlter Checkout-Sitzung anlegen. */
 async function handleMembership(s: any) {
@@ -113,33 +115,53 @@ async function handleBlackMonth(s: any, eventId: string) {
 const CHALLENGE_PDF = "https://skill-studios.com/docs/six-week-challenge-ablauf.pdf";
 const CHALLENGE_CAMPAIGN = "six_week_2027", CHALLENGE_LINK = "plink_1UnkciHMQZbugHGZNQU220fp";
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-async function handleChallenge(s: any) {
+async function handleChallenge(s: any, paid: boolean) {
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
   const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
   const phone = String(s.customer_details?.phone || ""); const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
   const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${t}</p>`;
   const body = `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
-    + p(`Dein Platz in der Six Week Challenge ist gebucht. Bezahlt: ${amount}. Zeitraum: 02.01. bis 12.02.2027.`)
+    + p(paid ? `Dein Platz in der Six Week Challenge ist gebucht. Du hast ${amount} bezahlt. Die Challenge läuft vom 02.01. bis 12.02.2027.`
+      : `Dein Platz in der Six Week Challenge ist gebucht. Du zahlst ${amount} per Lastschrift, der Einzug kann einige Tage dauern. Die Challenge läuft vom 02.01. bis 12.02.2027.`)
     + p("<strong>So geht es weiter</strong>")
-    + p("1. Wir melden uns bei dir wegen deines Termins für den Startscan (28.12. bis 02.01.). Du kannst uns auch direkt per WhatsApp schreiben: https://wa.me/4917610877603")
+    + p("1. Wir melden uns für deinen Termin zum Startscan zwischen 28.12. und 02.01. Du kannst uns auch direkt per WhatsApp schreiben, https://wa.me/4917610877603")
     + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein und du bekommst deinen Trainingsplan.")
-    + p("3. Ab 02.01.2027 zählt jede Einheit im Studio. Kurse, Rangliste und Regeln: https://skill-studios.com/challenge/hub")
-    + p(`Der ganze Ablauf auf einer Seite hängt als PDF an. Du findest ihn auch hier: ${CHALLENGE_PDF}`)
-    + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen (Stand ${TERMS_VERSION})</h2>`
+    + p("3. Ab 02.01.2027 zählt jede Einheit im Studio, die die Mywellness App aufzeichnet. Kurse, Rangliste und Regeln findest du im Challenge Hub, https://skill-studios.com/challenge/hub")
+    + p(`Der ganze Ablauf auf einer Seite hängt als PDF an. Du findest ihn auch unter ${CHALLENGE_PDF}`)
+    + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen, Stand ${TERMS_VERSION}</h2>`
     + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
     + `<h2 style="font-size:20px;margin:28px 0 8px">Widerrufsbelehrung</h2>` + WITHDRAWAL.map(x => p(escHtml(x))).join("")
     + p("Dein SKILL Team");
-  /* Ablauf als PDF im Anhang (public/docs, Quelle scripts/pdf/challenge-ablauf.html). Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, der Link steht im Text. */
-  const pdf = await fetch(CHALLENGE_PDF).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
-  const customer = email ? await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf).catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
-  const staff = await sendStaffAlert("Six Week Challenge: neuer Platz bezahlt", [
-    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, `Bezahlt: ${amount}`, `Stripe: ${escHtml(s.id)}`,
-    "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge.",
+  /* Ablauf als PDF im Anhang (public/docs, Quelle scripts/pdf/challenge-ablauf.html). Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, der Link steht im Text.
+     Höchstens 4 Sekunden warten, damit der Webhook nicht in die Zeitgrenze der Function läuft (Stripe würde sonst erneut senden). */
+  const pdf = await fetch(CHALLENGE_PDF, { signal: AbortSignal.timeout(4000) }).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
+  const customer = email ? await send(email, "Du bist dabei. Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf, "challenge kunde").catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
+  /* Kauf nach dem Anmeldeschluss (der Stripe-Link schließt nur nach 20 Plätzen von selbst): Team prüft und erstattet, Berliner Datum */
+  const late = new Date((s.created ? s.created * 1000 : Date.now())).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) > CHALLENGE.signupEnd;
+  const staff = await sendStaffAlert(`${late ? "Nach Anmeldeschluss, " : ""}${paid ? "Six Week Challenge: neuer Platz bezahlt" : "Six Week Challenge: neuer Platz, Lastschrift läuft"}`, [
+    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, paid ? `Bezahlt: ${amount}` : `Betrag: ${amount} per Lastschrift, noch nicht eingegangen`, `Stripe: ${escHtml(s.id)}`,
+    ...(paid ? [] : ["Lastschrift: Der Eingang kommt in einigen Tagen. Ob sie eingegangen oder geplatzt ist, steht in Stripe bei der Zahlung (und als eigene Mail, sobald der Webhook die Ereignisse async_payment abonniert)."]),
+    ...(late ? [`Achtung: gekauft nach dem Anmeldeschluss ${CHALLENGE.signupUntil}. Bitte prüfen, ob der Platz gilt, sonst erstatten.`] : []),
+    paid ? "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge."
+      : "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen, die Zahlung ist noch offen. Kommt die Mail Lastschrift fehlgeschlagen, wieder entfernen.",
     "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
     `Bestätigung an den Käufer: ${customer ? `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf` : "NICHT gesendet, bitte von Hand schicken"}`,
   ]).catch(e => { console.log("challenge staff error", String(e)); return false; });
-  console.log(`stripe-webhook challenge ${s.id} ${email} customer=${!!customer} staff=${!!staff}`);
-  return { sessionId: s.id, customer: !!customer, staff: !!staff };
+  /* Ohne E-Mail im Log (Kundendaten nur in Stripe und in den Mails) */
+  console.log(`stripe-webhook challenge ${s.id} paid=${paid} customer=${!!customer} staff=${!!staff}`);
+  return { sessionId: s.id, paid, customer: !!customer, staff: !!staff };
+}
+/* Lastschrift der Challenge eingegangen oder geplatzt: nur das Team, der Käufer hat Bestätigung und Bedingungen schon beim Abschluss bekommen */
+async function handleChallengeAsync(s: any, ok: boolean) {
+  const email = normEmail(s.customer_details?.email || s.customer_email || "");
+  const name = String(s.customer_details?.name || "").trim();
+  const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+  const staff = await sendStaffAlert(ok ? "Six Week Challenge: Lastschrift eingegangen" : "Six Week Challenge: Lastschrift fehlgeschlagen", [
+    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Betrag: ${amount}`, `Stripe: ${escHtml(s.id)}`,
+    ok ? "Der Platz ist bezahlt." : "To-do: Kontakt aufnehmen. Der Platz ist nicht bezahlt, bis die Zahlung da ist. In Mywellness das Produkt SKILL SIX WEEK CHALLENGE 2027 wieder entfernen, falls schon zugewiesen.",
+  ]).catch(e => { console.log("challenge async staff error", String(e)); return false; });
+  console.log(`stripe-webhook challenge async ${s.id} ok=${ok} staff=${!!staff}`);
+  return { sessionId: s.id, async: ok ? "succeeded" : "failed", staff: !!staff };
 }
 /* Gutschein ändern, ohne eine gleichzeitige Einlösung (gift.mts) zu überschreiben: gleiche Sperre wie die Einlösung, dann patchGift
    (lib/store.ts: frisch lesen, nur die eigenen Felder setzen, nur schreiben, wenn sich der Datensatz seit dem Lesen nicht geändert hat). Hält
@@ -207,7 +229,9 @@ export default async (req: Request) => {
   const payload = await req.text();
   if (!verify(payload, req.headers.get("stripe-signature") || "", secret)) return json({ error: "Signatur ungültig" }, 400);
   const event = JSON.parse(payload);
-  const HANDLED = ["checkout.session.completed", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
+  /* async_payment_*: Lastschrift (SEPA) und andere verzögerte Zahlarten melden den Eingang erst Tage nach checkout.session.completed.
+     Bisher nur für die Six Week Challenge ausgewertet, alle anderen Sitzungen ignorieren diese Ereignisse wie vorher. */
+  const HANDLED = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
   if (!HANDLED.includes(event.type)) return json({ received: true, ignored: event.type });
   if (await seenEvent(event.id)) return json({ received: true, duplicate: true });
   if (event.type === "invoice.payment_failed") { const m = await handlePaymentFailed(event.data.object); await markEvent(event.id); return json({ received: true, paymentFailed: m }); }
@@ -219,6 +243,12 @@ export default async (req: Request) => {
     return json({ received: true, membership: m });
   }
   const s = event.data.object; const md = s.metadata || {};
+  const challenge = md.campaign === CHALLENGE_CAMPAIGN || s.payment_link === CHALLENGE_LINK;
+  if (event.type !== "checkout.session.completed") {
+    if (!challenge) { await markEvent(event.id); return json({ received: true, ignored: event.type }); }
+    const m = await handleChallengeAsync(s, event.type === "checkout.session.async_payment_succeeded"); await markEvent(event.id);
+    return json({ received: true, challenge: m });
+  }
   /* Membership per Karte: Abo-Sitzung mit unserem Checkout-Token */
   if (s.mode === "subscription" && s.client_reference_id && s.payment_status === "paid") {
     const m = await handleMembership(s); await markEvent(event.id);
@@ -230,10 +260,14 @@ export default async (req: Request) => {
     return json({ received: true, gift: m });
   }
   /* Six Week Challenge 2027 (Payment Link plink_1UnkciHMQZbugHGZNQU220fp, metadata.campaign six_week_2027): Bestätigung mit
-     Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta. */
-  if (md.campaign === CHALLENGE_CAMPAIGN || s.payment_link === CHALLENGE_LINK) {
-    if (s.payment_status !== "paid") { await markEvent(event.id); return json({ received: true, ignored: "challenge not paid" }); }
-    const m = await handleChallenge(s); await markEvent(event.id);
+     Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta.
+     Bei Lastschrift ist die Sitzung beim Abschluss noch "unpaid": Der Vertrag ist trotzdem geschlossen, deshalb gehen Bestätigung,
+     Bedingungen und Widerrufsbelehrung sofort raus (§ 312f BGB), das Team erfährt vom offenen Einzug. Den Eingang oder das Scheitern
+     melden die Ereignisse async_payment_* (handleChallengeAsync), sobald der Webhook in Stripe sie abonniert. Vorher verwarf der Webhook
+     solche Käufe ganz: keine Mail an den Käufer, keine Nachricht ans Team. */
+  if (challenge) {
+    if (s.payment_status !== "paid" && s.payment_status !== "unpaid") { await markEvent(event.id); return json({ received: true, ignored: `challenge ${s.payment_status}` }); }
+    const m = await handleChallenge(s, s.payment_status === "paid"); await markEvent(event.id);
     return json({ received: true, challenge: m });
   }
   /* Black Month: nur bezahlte Sitzungen */

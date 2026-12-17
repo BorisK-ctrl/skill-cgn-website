@@ -7,16 +7,16 @@ import { CHALLENGE as C } from "@/config/challenge";
 import WhatsAppButton from "@/components/WhatsAppButton";
 
 export default function ChallengeDanke() {
-  usePageMeta("Du bist dabei, Six Week Challenge — SKILL CGN", "Deine Zahlung ist angekommen.", "noindex,nofollow");
+  usePageMeta("Du bist dabei, Six Week Challenge — SKILL CGN", "Dein Platz ist gebucht.", "noindex,nofollow");
   return (
     <div className="campaign-page">
       <div className="mx-auto max-w-2xl px-5 py-14 md:px-10 md:py-24">
-        <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Zahlung angekommen</p>
+        <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Platz gebucht</p>
         <h1 className="campaign-display mt-3 text-[56px] uppercase leading-[0.88] sm:text-7xl">Du bist dabei.</h1>
-        <p className="mt-5 text-lg leading-relaxed text-white/85">Deine Bestätigung mit Teilnahmebedingungen ist per E-Mail unterwegs. So geht es weiter:</p>
+        <p className="mt-5 text-lg leading-relaxed text-white/85">Deine Bestätigung mit Teilnahmebedingungen und Widerrufsbelehrung ist per E-Mail unterwegs. Zahlst du per Lastschrift, kann der Einzug einige Tage dauern. So geht es weiter.</p>
         <ol className="mt-6 space-y-4 border-l border-white/20 pl-6 text-base leading-relaxed text-white/85">
-          <li><strong className="text-white">Termin für den Startscan.</strong> Schreib uns kurz per WhatsApp, wann du zwischen {C.scan1} kannst. 30 Minuten, wir richten App und Sensor mit dir ein.</li>
-          <li><strong className="text-white">Start am {C.start}.</strong> Ab dann zählt jede Einheit im Studio.</li>
+          <li><strong className="text-white">Termin für den Startscan.</strong> Wir melden uns für deinen Termin zwischen {C.scan1.replace(" bis ", " und ")}. Du kannst uns auch direkt per WhatsApp schreiben. 30 Minuten, wir richten App und Sensor mit dir ein.</li>
+          <li><strong className="text-white">Start am {C.start}.</strong> Ab dann zählt jede Einheit im Studio, die die Mywellness App aufzeichnet.</li>
           <li><strong className="text-white">Dein Hub.</strong> Kurse, Rangliste und Regeln findest du an einem Ort.</li>
         </ol>
         <WhatsAppButton text="Hallo SKILL Team, ich habe gerade meinen Platz in der Six Week Challenge gebucht. Wann passt der Startscan?" name="whatsapp_challenge_danke" className="mt-8"><MessageCircle className="h-5 w-5" /> Termin per WhatsApp ausmachen</WhatsAppButton>

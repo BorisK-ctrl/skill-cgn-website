@@ -33,7 +33,8 @@ export async function sendFrom(from: string, to: string | string[], subject: str
   console.log(`mail ${r.ok ? "gesendet" : "FEHLER " + r.status + (opts.logLabel ? "" : " " + r.body)}: "${logSubject}" an ${opts.logLabel ? list.map(maskMail).join(", ") : list.join(", ")}`);
   return r.ok;
 }
-export const send = (to: string, subject: string, htmlBody: string, replyTo?: string, attachments?: MailAttachment[]) => sendFrom(FROM, to, subject, htmlBody, { replyTo, ...(attachments?.length ? { attachments } : {}) });
+/* attachments (optional): Anhänge, Inhalt Base64. logLabel (optional): im Protokoll nur diese Bezeichnung und die gekürzte Adresse, keine Kundendaten im Log */
+export const send = (to: string, subject: string, htmlBody: string, replyTo?: string, attachments?: MailAttachment[], logLabel?: string) => sendFrom(FROM, to, subject, htmlBody, { replyTo, ...(attachments?.length ? { attachments } : {}), ...(logLabel ? { logLabel } : {}) });
 /* Mail-Rahmen in der SKILL CI: Logo (PNG aus /public/img, Gmail zeigt kein SVG), Schwarz, Gelb #FBFF00, Grau #2A3133, keine runden Ecken.
    Schriften: Bebas Neue (Überschriften), Space Grotesk (Text), IBM Plex Mono (Preise, Labels). Apple Mail lädt sie, Gmail nutzt die Ersatzschriften.
    Die Schriften kommen von unserem Server (public/fonts, wie auf der Website), nie von Google: Beim Öffnen der Mail ginge sonst die Adresse des

@@ -10,6 +10,7 @@ import { campaignToday, previewShiftMs } from "./datum";
 import { start39Active } from "./campaigns";
 import { tarifeActive, tariffByKey, tariffPath } from "@/config/offers";
 import { useCampaignToday } from "./useCampaigns";
+import { CHALLENGE, challengeBuyable } from "@/config/challenge";
 
 export const BLACK_WEEK = { offer: "BLACK WEEK 29", pixelName: "ONLY GYM 29", rateBundleId: 1215762330, termId: 1215762340, price: 29, end: "2026-11-30", afterPrice: 34 } as const;
 export const blackWeekActive = (today = campaignToday()) => today <= BLACK_WEEK.end;
@@ -28,7 +29,7 @@ export function useBlackWeekActive(): boolean {
    Ab 1.12.2026 (Tarifleiter, src/config/offers.ts) wird nur SKILL beworben, mit Name und Satz, ohne Preis im Text, Ziel ist das
    SKILL-Formular. Das ersetzt den Rückfall auf das Probetraining. START 39 steht dann, solange es läuft, nur noch als Hinweis unter den
    Karten, im Menü und auf /start39 selbst. */
-export interface Promo { key: "blackweek" | "start39" | "probetraining" | "skill" | "weihnachten"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
+export interface Promo { key: "blackweek" | "start39" | "probetraining" | "skill" | "weihnachten" | "challenge"; path: string; formPath: string; label: string; banner: string; cta: string; line: string; sticky: string; nav: string; ends?: string }
 const START39_PROMO: Promo = { key: "start39", path: "/start39", formPath: "/start39#formular", label: "START 39:", banner: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr", cta: "START 39 sichern",
   line: "39 € je 4 Wochen · monatlich kündbar · keine Aufnahmegebühr · nur Neukunden", sticky: "START 39 sichern · 39 € alle vier Wochen", nav: "START 39" };
 const BLACKWEEK_PROMO: Promo = { key: "blackweek", path: "/blackweek", formPath: "/blackweek#formular", label: "Black Week:", banner: "Gym Only 29\u00a0€ alle 4 Wochen", cta: "Gym Only 29\u00a0€ sichern",
@@ -48,9 +49,15 @@ export const xmasDay = (today = campaignToday()) => today >= XMAS_DAYS.start && 
 export const useXmasDay = () => xmasDay(useCampaignToday());
 const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", formPath: "/weihnachten", label: "Weihnachtsgutschein:", banner: "3 Kurse und Körperscan verschenken, 39\u00a0€",
   cta: "Gutschein verschenken", line: "39\u00a0€, mit Namen und Widmung, bis 24.12., 12 Uhr", sticky: "Weihnachtsgutschein verschenken", nav: "Gutschein", ends: XMAS_DAYS.end };
+/* Six Week Challenge (src/config/challenge.ts): vom Tag nach der Weihnachtswerbung bis zum Anmeldeschluss das eine beworbene Angebot,
+   solange sie buchbar ist (nicht ausgebucht). Ziel überall die Seite /challenge, dort steht die feste Leiste mit dem Kaufknopf
+   (src/components/MobileContactBar.tsx). Ohne Preis der Teilnahme im Banner, der steht auf der Seite mit allen Angaben. */
+const CHALLENGE_PROMO: Promo = { key: "challenge", path: "/challenge", formPath: "/challenge", label: "Six Week Challenge.", banner: `Start ${CHALLENGE.start.slice(0, 6)}, ${CHALLENGE.prizes[0]} für die meisten MOVEs, Anmeldung bis ${CHALLENGE.signupUntil.replace(".2026", ".")}`,
+  cta: "Zur Six Week Challenge", line: `${CHALLENGE.range} · ${CHALLENGE.seats} Plätze · Anmeldung bis ${CHALLENGE.signupUntil.replace(".2026", ".")}`, sticky: "Zur Six Week Challenge", nav: "Challenge", ends: CHALLENGE.signupEnd };
+export const challengePromoDay = (today = campaignToday()) => today > XMAS_DAYS.end && challengeBuyable(today);
 export function usePromo(): Promo {
   const today = useCampaignToday();
-  return xmasDay(today) ? WEIHNACHTEN_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
+  return xmasDay(today) ? WEIHNACHTEN_PROMO : challengePromoDay(today) ? CHALLENGE_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
 }
 
 /** Reguläres Gym Only (Magicline 1215471120, Term 1215471130): 34 € alle 4 Wochen, 3 Monate Mindestlaufzeit, keine Aufnahmegebühr.

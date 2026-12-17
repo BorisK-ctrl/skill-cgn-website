@@ -28,9 +28,11 @@ import PriceStamp from "@/components/PriceStamp";
 import Countdown from "@/components/Countdown";
 import PromoVideo from "@/components/PromoVideo";
 import { trackCta } from "@/lib/events";
+import { GIFT } from "@/lib/weihnachten";
+import { CHALLENGE } from "@/config/challenge";
 import { useBlackMonthActive } from "@/lib/blackmonth";
 import { useBlackWeekActive, usePromo, blackWeekPrices, useDaysLeft } from "@/lib/blackweek";
-import { useStart39Active, useTarifeActive } from "@/lib/useCampaigns";
+import { useStart39Active, useTarifeActive, useChallengeBuyable, useCampaignToday } from "@/lib/useCampaigns";
 import { GYM_ONLY_FEATURES } from "@/components/BlackWeekCard";
 import { useTariffs } from "@/lib/useTariffs";
 import TariffCards, { TariffNotes, tariffHeadline } from "@/components/TariffCards";
@@ -129,9 +131,9 @@ function FaqItem({ q, a }: { q: string; a: string }) {
    Black Week verkauft Gym Only (ohne Classes, ohne Coaching): Coaches, "Kein normales Gym" und Formate bleiben bis 30.11. aus, Standort und
    Öffnungszeiten rücken nach vorn. Danach (START 39) kommen die Coaching-Argumente direkt nach dem Gym. Bedingte Abschnitte (Black Month,
    Parken, Scan-Vergleich) blenden sich wie bisher selbst aus. */
-type Section = "hero" | "reviews" | "blackmonth" | "prices" | "parking" | "inklusive" | "trial" | "coaches" | "warum" | "scan" | "gym" | "formate" | "standort" | "faq" | "schluss";
-const ORDER_BLACKWEEK: Section[] = ["hero", "gym", "reviews", "blackmonth", "prices", "inklusive", "standort", "trial", "faq", "schluss"];
-const ORDER: Section[] = ["hero", "gym", "coaches", "warum", "reviews", "blackmonth", "prices", "parking", "inklusive", "trial", "scan", "formate", "standort", "faq", "schluss"];
+type Section = "hero" | "challenge" | "reviews" | "blackmonth" | "prices" | "parking" | "inklusive" | "trial" | "coaches" | "warum" | "scan" | "gym" | "formate" | "standort" | "faq" | "schluss";
+const ORDER_BLACKWEEK: Section[] = ["hero", "challenge", "gym", "reviews", "blackmonth", "prices", "inklusive", "standort", "trial", "faq", "schluss"];
+const ORDER: Section[] = ["hero", "challenge", "gym", "coaches", "warum", "reviews", "blackmonth", "prices", "parking", "inklusive", "trial", "scan", "formate", "standort", "faq", "schluss"];
 const BW_HERO_TEXT = "Trainier, wann es dir passt: morgens ab 7, unter der Woche bis 22 Uhr. Hanteln, Geräte, Sprintbahn, alles da. Dusche, Getränke und Handtuch inklusive. Zum Start zeigt dir der 3D Scan, wo du stehst. Passt es nicht, kündigst du zum nächsten Monat.";
 
 export default function Home() {
@@ -160,6 +162,10 @@ export default function Home() {
   const tarife = blackWeek || start39 ? TARIFE : TARIFE.filter(t => t.key !== "start39");
   /* Banner zählt wie der Timer bis zum Angebotsende 30.11. (Boris 26.11.2026) */
   const daysLeft = useDaysLeft(promo.ends);
+  /* Six Week Challenge: Hinweis direkt unter dem Hero bis zum Anmeldeschluss (src/config/challenge.ts) */
+  const challengeOpen = useChallengeBuyable();
+  /* Feiertage bis einschließlich 1.1.2027 (GIFT.closedText, Boris 3.12.2026): Die Seite sagt sonst "täglich geöffnet" */
+  const holidays = useCampaignToday() <= "2027-01-01";
   const price = (key: "start39" | "mitgliedschaft" | "unlimited", months: 1 | 12) => fmtPrice(offerPrice(bundles, key, months) ?? 0);
 
   /* Die Abschnitte der Startseite. Welche in welcher Reihenfolge erscheinen, steht in ORDER_BLACKWEEK und ORDER. */
@@ -203,6 +209,25 @@ export default function Home() {
       </section>
   
     </>,
+    challenge: challengeOpen && <>
+      {/* ── 1b. SIX WEEK CHALLENGE bis zum Anmeldeschluss (src/config/challenge.ts, Seite /challenge). Nur ein Rahmenknopf: der gelbe Knopf
+          im ersten Bild bleibt der des Hero. Ohne Garantie: die stünde hier ohne ihre Bedingungen. ── */}
+      <section className="border-b border-foreground/10 bg-card" data-home="challenge" aria-labelledby="home-challenge">
+        <div className="container py-12 md:py-16">
+          <div className="grid gap-6 border-l-4 border-primary pl-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:gap-10 md:pl-8">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-primary">Six Week Challenge</p>
+              <h2 id="home-challenge" className="mt-3 font-display text-4xl uppercase leading-none tracking-tight md:text-6xl">Neues Jahr.<br className="md:hidden" /> {"6\u00a0Wochen."}<br /> <span className="text-primary">{CHALLENGE.prizes[0]} für Platz{"\u00a0"}1.</span></h2>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-foreground/80">Zwei 3D Körperscans, 12 Kurse und dein Plan für 6 Wochen im Studio. Platz 1 ist, wer bis {CHALLENGE.end} im Studio die meisten MOVEs sammelt.</p>
+              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-foreground/80">
+                <li>{CHALLENGE.range}</li><li>{CHALLENGE.seats} Plätze</li><li>{CHALLENGE.price} einmalig inkl. MwSt.</li><li>Anmeldung bis {CHALLENGE.signupUntil}</li>
+              </ul>
+            </div>
+            <Link to="/challenge" onClick={() => trackCta("cta_challenge_home")} className="campaign-button inline-flex min-h-[52px] items-center justify-center gap-2 border-2 border-foreground px-6 text-sm font-black uppercase tracking-wide transition-colors hover:bg-foreground hover:text-background">Zur Challenge <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+          </div>
+        </div>
+      </section>
+    </>,
     reviews: <>
       {/* ── 2. DREI BEWERTUNGEN ── */}
       <section className="py-14 bg-card border-b border-foreground/10">
@@ -241,7 +266,7 @@ export default function Home() {
       <section className="py-20 bg-background border-b border-foreground/10" id="memberships">
         <div className="container">
           <div className="mb-10"><div className={badge}>Mitgliedschaft</div><h2 className="text-4xl md:text-6xl font-black uppercase tracking-tight leading-none">{head[0]}<br /><span className="text-primary">{head[1]}</span></h2></div>
-          <TariffCards state={tariffs} place="home" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
+          <TariffCards state={tariffs} place="home" promoCta={promo.key === "skill" || promo.key === "weihnachten" || promo.key === "challenge"} />
           <TariffNotes state={tariffs} />
           <Start39Hint />
           <div className="mt-8 text-center"><Link to="/mitgliedschaft" onClick={() => trackCta("cta_mitgliedschaft_startseite")} className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-primary hover:underline">Alle Tarife vergleichen <ArrowRight className="w-3.5 h-3.5" /></Link></div>
@@ -407,7 +432,7 @@ export default function Home() {
             <div className={badge}>Standort</div>
             <div className="border border-foreground/10 p-6 space-y-5">
               <div className="flex items-start gap-4"><MapPin className="w-5 h-5 text-primary shrink-0 mt-0.5" /><div><p className="font-black uppercase tracking-wide text-sm">Herzogstraße 16–20, 50667 Köln</p><p className="text-sm text-foreground/65">Zwei Minuten vom Neumarkt. Bahn Neumarkt oder Rudolfplatz, Parkhaus am Ort.</p></div></div>
-              <div className="flex items-start gap-4"><Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" /><p className="text-sm text-foreground/65">Täglich geöffnet, Classes morgens, mittags und abends.</p></div>
+              <div className="flex items-start gap-4"><Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" /><p className="text-sm text-foreground/65">Täglich geöffnet, Classes morgens, mittags und abends.{holidays && <span className="mt-2 block border-l-2 border-primary pl-3 text-foreground/85">{GIFT.closedText}</span>}</p></div>
               <div className="flex items-start gap-4"><Phone className="w-5 h-5 text-primary shrink-0 mt-0.5" /><p className="text-sm"><a href={PHONE_HREF} onClick={() => trackCta("cta_anrufen")} className="font-bold text-primary hover:underline">{PHONE}</a> · <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("cta_whatsapp")} className="font-bold text-primary hover:underline">WhatsApp</a></p></div>
               <a href="https://maps.google.com/?q=Herzogstra%C3%9Fe+16-20,+50667+K%C3%B6ln" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 border-2 border-foreground/20 px-5 py-3 text-xs font-black uppercase tracking-widest hover:border-primary hover:text-primary transition-colors">Route öffnen <ArrowRight className="w-3.5 h-3.5" /></a>
             </div>
