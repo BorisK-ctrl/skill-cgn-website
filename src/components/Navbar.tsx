@@ -17,7 +17,10 @@ const baseLinks = [
 ];
 /* Ab 1.12.2026 (Tarifleiter, src/config/offers.ts): "Mitgliedschaft" auf /mitgliedschaft statt "Memberships", START 39 nur solange es läuft
    (src/lib/campaigns.ts). Der gelbe Knopf wirbt dann für SKILL (usePromo). */
+/* Six Week Challenge (src/config/challenge.ts): eigener Menüpunkt an erster Stelle. Am Rechner weicht dafür "Shop" (bleibt am Handy
+   und im Footer), sonst passt die Leiste bei 1440 px nicht. */
 const tarifeLinks = [
+  { href: "/challenge", label: "Challenge" },
   { href: "/classes", label: "Classes" },
   { href: "/mitgliedschaft", label: "Mitgliedschaft" },
   { href: "/probetraining", label: "Probetraining" },
@@ -41,7 +44,7 @@ export default function Navbar() {
      der Startseite und auf /mitgliedschaft, und kommt in die Leiste zurück, sobald START 39 endet.
      Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
-  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining"));
+  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
 
   return (
@@ -51,7 +54,7 @@ export default function Navbar() {
           <img src="/img/logo-white.svg" alt="SKILL CGN — Performance Training Köln" className="h-7 md:h-10 w-auto max-w-[180px] md:max-w-none" />
         </Link>
 
-        <div className="hidden md:flex items-center gap-10 ml-12">
+        <div className="hidden md:flex items-center gap-6 lg:gap-7 ml-8">
           {desktopLinks.map(item => (
             <Link key={item.href} to={item.href} className="text-sm font-bold tracking-wide hover:text-primary transition-colors duration-200 uppercase whitespace-nowrap">{item.label}</Link>
           ))}
