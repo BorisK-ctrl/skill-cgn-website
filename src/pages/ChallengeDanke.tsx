@@ -20,6 +20,7 @@ export default function ChallengeDanke() {
           <li><strong className="text-white">Dein Hub.</strong> Kurse, Rangliste und Regeln findest du an einem Ort.</li>
         </ol>
         <WhatsAppButton text="Hallo SKILL Team, ich habe gerade meinen Platz in der Six Week Challenge gebucht. Wann passt der Startscan?" name="whatsapp_challenge_danke" className="mt-8"><MessageCircle className="h-5 w-5" /> Termin per WhatsApp ausmachen</WhatsAppButton>
+        <a href="/docs/six-week-challenge-ablauf.pdf" target="_blank" rel="noopener" className="mt-4 inline-flex min-h-[52px] items-center gap-2 border-2 border-[#FBFF00] px-6 text-sm font-bold uppercase tracking-wide text-[#FBFF00] transition-colors hover:bg-[#FBFF00] hover:text-black">Ablauf als PDF öffnen</a>
         <p className="mt-6 text-sm text-white/60"><Link to="/challenge/hub" className="font-bold text-[#FBFF00] underline">Zum Challenge Hub</Link> <ArrowRight className="inline h-3.5 w-3.5 text-[#FBFF00]" /></p>
       </div>
     </div>

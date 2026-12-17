@@ -59,6 +59,7 @@ export default function ChallengeHub() {
           <dl className="mt-4">
             {rules.map(([t, x]) => <div key={t} className="border-b border-white/15 py-5 md:grid md:grid-cols-[220px_1fr] md:gap-8"><dt className="campaign-mono text-sm uppercase tracking-wide text-[#FBFF00]">{t}</dt><dd className="mt-1 text-base leading-relaxed text-white/85 md:mt-0">{x}</dd></div>)}
           </dl>
+          <p className="mt-6 text-sm text-white/70"><a href="/docs/six-week-challenge-ablauf.pdf" target="_blank" rel="noopener" className="font-bold text-[#FBFF00] underline">Dein Ablauf als PDF</a></p>
           <p className="mt-6 text-sm text-white/70">Das ist die Kurzfassung. Verbindlich sind die <Link to="/challenge/teilnahmebedingungen" className="font-bold text-[#FBFF00] underline">Teilnahmebedingungen</Link>.</p>
           <p className="mt-6 text-xs leading-relaxed text-white/50">Veranstalter: Impetus Kraftkonzept UG (haftungsbeschränkt), SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln. Teilnahme ab 18. Es gilt die <Link to="/datenschutz" className="underline">Datenschutzerklärung</Link>.</p>
         </div>

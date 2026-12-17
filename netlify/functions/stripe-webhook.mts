@@ -110,6 +110,7 @@ async function handleBlackMonth(s: any, eventId: string) {
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
 }
+const CHALLENGE_PDF = "https://skill-studios.com/docs/six-week-challenge-ablauf.pdf";
 const CHALLENGE_CAMPAIGN = "six_week_2027", CHALLENGE_LINK = "plink_1UnkciHMQZbugHGZNQU220fp";
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 async function handleChallenge(s: any) {
@@ -123,16 +124,19 @@ async function handleChallenge(s: any) {
     + p("1. Wir melden uns bei dir wegen deines Termins für den Startscan (28.12. bis 02.01.). Du kannst uns auch direkt per WhatsApp schreiben: https://wa.me/4917610877603")
     + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein und du bekommst deinen Trainingsplan.")
     + p("3. Ab 02.01.2027 zählt jede Einheit im Studio. Kurse, Rangliste und Regeln: https://skill-studios.com/challenge/hub")
+    + p(`Der ganze Ablauf auf einer Seite hängt als PDF an. Du findest ihn auch hier: ${CHALLENGE_PDF}`)
     + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen (Stand ${TERMS_VERSION})</h2>`
     + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
     + `<h2 style="font-size:20px;margin:28px 0 8px">Widerrufsbelehrung</h2>` + WITHDRAWAL.map(x => p(escHtml(x))).join("")
     + p("Dein SKILL Team");
-  const customer = email ? await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com").catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
+  /* Ablauf als PDF im Anhang (public/docs, Quelle scripts/pdf/challenge-ablauf.html). Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, der Link steht im Text. */
+  const pdf = await fetch(CHALLENGE_PDF).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
+  const customer = email ? await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf).catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
   const staff = await sendStaffAlert("Six Week Challenge: neuer Platz bezahlt", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, `Bezahlt: ${amount}`, `Stripe: ${escHtml(s.id)}`,
     "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge.",
     "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
-    `Bestätigung an den Käufer: ${customer ? "gesendet" : "NICHT gesendet, bitte von Hand schicken"}`,
+    `Bestätigung an den Käufer: ${customer ? `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf` : "NICHT gesendet, bitte von Hand schicken"}`,
   ]).catch(e => { console.log("challenge staff error", String(e)); return false; });
   console.log(`stripe-webhook challenge ${s.id} ${email} customer=${!!customer} staff=${!!staff}`);
   return { sessionId: s.id, customer: !!customer, staff: !!staff };
