@@ -3,7 +3,7 @@
 import { lazy, type ComponentType } from "react";
 
 const loaders = {
-  Home: () => import("@/pages/Home"), Challenge: () => import("@/pages/Challenge"), ChallengeHub: () => import("@/pages/ChallengeHub"), Start39: () => import("@/pages/Start39"), Back39: () => import("@/pages/Back39"), VorOrt: () => import("@/pages/VorOrt"),
+  Home: () => import("@/pages/Home"), Challenge: () => import("@/pages/Challenge"), ChallengeHub: () => import("@/pages/ChallengeHub"), ChallengeDanke: () => import("@/pages/ChallengeDanke"), ChallengeBedingungen: () => import("@/pages/ChallengeBedingungen"), Start39: () => import("@/pages/Start39"), Back39: () => import("@/pages/Back39"), VorOrt: () => import("@/pages/VorOrt"),
   Shop: () => import("@/pages/Shop"), Kursplan: () => import("@/pages/Kursplan"), ShopDanke: () => import("@/pages/ShopDanke"), Memberships: () => import("@/pages/Memberships"),
   Classes: () => import("@/pages/Classes"), Probetraining: () => import("@/pages/Probetraining"), Checkout: () => import("@/pages/Checkout"), Danke: () => import("@/pages/Danke"),
   Kuendigung: () => import("@/pages/Kuendigung"), KuendigungBestaetigt: () => import("@/pages/KuendigungBestaetigt"), Impressum: () => import("@/pages/Impressum"),

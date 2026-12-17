@@ -6,11 +6,10 @@ import { ArrowRight, Check } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { CHALLENGE as C } from "@/config/challenge";
-import ClickFrame from "@/components/ClickFrame";
 
 const steps = [
-  { when: "Heute", title: "Platz sichern", text: "Unten im Shop auf Six Week Challenge tippen, Konto anlegen, bezahlen. Dauert 3 Minuten." },
-  { when: "Direkt danach", title: "App laden", text: "Mywellness App laden und mit derselben E-Mail anmelden wie beim Kauf. In der App siehst du deinen Plan, deine Kurse und deine MOVEs." },
+  { when: "Heute", title: "Platz sichern", text: "Ein Klick, bezahlen, fertig. Dauert eine Minute. Die Bestätigung kommt sofort per E-Mail." },
+  { when: "Direkt danach", title: "Wir melden uns", text: "Du bekommst deinen Termin für den Startscan. Dort richten wir mit dir die App und deinen Sensor ein. Du musst vorher nichts installieren." },
   { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, dein Trainingsplan für 6 Wochen. Den Termin machst du mit uns per WhatsApp aus." },
   { when: C.range.replace(".2027", ""), title: "Trainieren und sammeln", text: "An der Theke bekommst du deinen Herzfrequenzsensor. 2 Kurse pro Woche plus Training an den Geräten. Jede Einheit im Studio bringt MOVEs." },
   { when: `${C.scan2} und ${C.finale}`, title: "Zweiter Scan und Finale", text: `Zweiter Scan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${C.finale} im Studio.` },
@@ -47,7 +46,7 @@ export default function Challenge() {
             <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
             <span className="campaign-mono text-sm text-white/70">einmalig. Mitglieder {C.memberPrice}.</span>
           </div>
-          <a href="#buchen" className="mt-6 inline-flex min-h-[56px] items-center gap-2 bg-[#FBFF00] px-8 text-base font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Platz sichern <ArrowRight className="h-5 w-5" /></a>
+          <a href={C.buy} onClick={() => track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" })} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Jetzt Platz sichern <ArrowRight className="h-5 w-5" /></a>
           {showCounter && <p className="campaign-mono mt-4 text-sm text-white">{C.taken} von {C.seats} Plätzen vergeben, noch {C.seats - (C.taken ?? 0)} frei.</p>}
           <p className="campaign-mono mt-3 text-xs text-white/60">Nur {C.seats} Plätze. Anmeldung bis {C.signupUntil}.</p>
         </div>
@@ -116,10 +115,18 @@ export default function Challenge() {
       <section id="buchen" className="scroll-mt-24 bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
           <Eyebrow>Jetzt buchen</Eyebrow>
-          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Platz.</h2>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Im Shop auf <strong>SKILL Six Week Challenge 2027</strong> tippen. Mitglieder geben beim Bezahlen den Code <span className="campaign-mono text-[#FBFF00]">{C.memberCode}</span> ein und zahlen {C.memberPrice}.</p>
-          <ClickFrame src={C.shop} title="Shop von SKILL CGN bei Mywellness" label="Shop hier öffnen" />
-          <p className="mt-4 text-sm text-white/60">Lieber im eigenen Fenster? <a href={C.shop} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">Shop in neuem Fenster öffnen</a>.</p>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Platz. Ein Klick.</h2>
+          <div className="mt-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
+            <span className="campaign-mono text-sm text-white/70">einmalig, kein Vertrag</span>
+          </div>
+          <a href={C.buy} onClick={() => track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" })} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Jetzt Platz sichern <ArrowRight className="h-5 w-5" /></a>
+          <ul className="mt-6 space-y-2 text-base text-white/85">
+            <li>Sicher bezahlen mit Apple Pay, Google Pay, Karte oder Lastschrift.</li>
+            <li>Mitglieder geben den Code <span className="campaign-mono text-[#FBFF00]">{C.memberCode}</span> ein und zahlen {C.memberPrice}.</li>
+            <li>Du bekommst sofort eine E-Mail mit Bestätigung, Teilnahmebedingungen und den nächsten Schritten.</li>
+          </ul>
+          <p className="mt-4 text-sm text-white/60">Vor dem Kauf lesen: <Link to="/challenge/teilnahmebedingungen" className="font-bold text-[#FBFF00] underline">Teilnahmebedingungen und Widerrufsbelehrung</Link>.</p>
         </div>
       </section>
 
@@ -137,7 +144,7 @@ export default function Challenge() {
         <dl className="mt-2">
           {faq.map(([q, a]) => <div key={q} className="border-b border-white/15 py-5"><dt className="text-base font-bold">{q}</dt><dd className="mt-1 text-base leading-relaxed text-white/80">{a}</dd></div>)}
         </dl>
-        <p className="mt-8 text-xs leading-relaxed text-white/50">Preis inkl. MwSt. Einmalzahlung, kein Vertrag. Es gelten die Teilnahmebedingungen im <Link to="/challenge/hub#regeln" className="underline">Challenge Hub</Link>. Kommt die Challenge nicht zustande, bekommst du den vollen Betrag zurück. Der Gewinner des Geldpreises erhält keine Erstattung aus der Garantie. Teilnahme ab 18.</p>
+        <p className="mt-8 text-xs leading-relaxed text-white/50">Preis inkl. MwSt. Einmalzahlung, kein Vertrag. Es gelten die <Link to="/challenge/teilnahmebedingungen" className="underline">Teilnahmebedingungen</Link>. Kommt die Challenge nicht zustande, bekommst du den vollen Betrag zurück. Der Gewinner des Geldpreises erhält keine Erstattung aus der Garantie. Teilnahme ab 18.</p>
       </section>
     </div>
   );
