@@ -16,7 +16,7 @@ const TOKEN = /^[a-z0-9]{16,48}$/;
    Tarife GYM und SKILL (Auftrag Tarife 2027, D15), Altfall PERFORMANCE: Seite /mitgliedschaft/<tarif>, Kampagne und Angebot = Tarifname aus
    src/config/offers.ts (lib/tarife.ts). Den Namen, den der Browser schickt, prüft der Server gegen die bekannten Tarife und speichert nur den
    aus der Konfiguration. Preis nur aus dem rate-bundle (Feld value), ohne Ersatzpreis. */
-const CAMPAIGNS = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29", "/cyberweek": "CYBER WEEK 29" } as const;
+const CAMPAIGNS = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29", "/cyberweek": "CYBER WEEK 29", "/gym29": "GYM 29" } as const;
 /** Monatsbeitrag für Mails und Meta, nur aus dem Browser (rate-bundle) oder aus Schritt 1, sonst keiner. Kein Ersatzpreis, auch nicht für die
  *  alten Aktionen (Entscheidung 15.12.2026): fehlt er, nennen die Mails keinen Betrag und Meta bekommt keinen Kauf. */
 const priceOf = (l: CheckoutLead, value: unknown): number | undefined => cleanPrice(value) ?? cleanPrice(l.price);
@@ -26,7 +26,7 @@ const checkName = (token: string, sent: unknown, tariff: { key: string; name: st
 };
 /* Echte Seite und echtes Angebot: /checkout läuft im Datensatz unter START 39 (Erinnerungslink, Meta). Für Teammail, Willkommensmail und Tagesbericht.
    Beim Abschluss gilt, was der Browser dann schickt: über die Erinnerung (Link auf /start39) oder nach Angebotswechsel ist es ein anderes als in Schritt 1. */
-const PAGES = ["/start39", "/back39", "/blackweek", "/cyberweek", "/checkout"];
+const PAGES = ["/start39", "/back39", "/blackweek", "/cyberweek", "/gym29", "/checkout"];
 /* Tarif-Formulare als /mitgliedschaft/<tarif> (klein, ohne Schrägstrich am Ende) */
 const pageOf = (p: unknown) => { const t = tariffOfPath(p); return t ? `/mitgliedschaft/${t.key}` : PAGES.includes(String(p)) ? String(p) : undefined; };
 const offerOf = (o: unknown) => String(o ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;

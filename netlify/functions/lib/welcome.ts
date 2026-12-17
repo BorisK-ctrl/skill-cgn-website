@@ -94,6 +94,13 @@ export function offerCopy(offerName: string, months?: number): OfferCopy {
     };
   }
   const o = offerName.toUpperCase();
+  /* GYM 29 (/gym29): ohne Satz zu Kursen und ohne Probetraining (Auftrag B5) */
+  if (/^\s*GYM\s*29\s*$/.test(o)) return {
+    product: "GYM",
+    summary: c => `GYM${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar. ${vertragZeile(c)}`,
+    steps: ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", "Dusche, Getränke und Handtuch sind drin. Körperscan und Trainingsplan bekommst du bei deinem ersten Termin."],
+    waText: "Hi, ich habe gerade GYM gebucht. Wann passt mein Termin für Körperscan und Trainingsplan?",
+  };
   if (/BLACK WEEK|CYBER WEEK|GYM ONLY/.test(o)) return {
     product: "ONLY GYM 29",
     summary: c => `ONLY GYM 29${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums${c.price > 0 ? `, danach ${eur(c.price)} alle 4 Wochen` : ""}.`,

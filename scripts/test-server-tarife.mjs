@@ -455,3 +455,28 @@ test("Abschluss bleibt: Schritt 1 noch einmal (zweiter Tab mit demselben Link) �
   try { await reminderMod.default(); } finally { Date.now = real; }
   assert.equal(mails.filter(m => JSON.stringify(m).includes(tok(40))).length, 0, "keine Erinnerung nach dem Kauf");
 });
+/* ---------- GYM 29 (/gym29, Ziel der Anzeigen) ---------- */
+test("GYM 29: Erinnerung endet nie, Preis aus dem Datensatz, immer alle 4 Wochen, Willkommensmail ohne Kurse", () => {
+  const { reminderEnded } = reminderMod;
+  for (const d of ["2026-12-18", "2027-06-01"]) assert.equal(reminderEnded({ campaign: "GYM 29", path: "/gym29" }, d), false, d);
+  const r = notify.reminderHtml({ token: tok(40), campaign: "GYM 29", path: "/gym29", firstName: "Mara", price: 29, months: 1 }), body = text(r.html);
+  assert.equal(r.subject, "Mara, dein GYM ist noch offen");
+  assert.match(r.html, new RegExp(`/gym29\\?resume=${tok(40)}`));
+  assert.match(body, /29 € alle 4 Wochen/);
+  assert.doesNotMatch(body, /im Monat|Black Week|30\.11\.|Kurs/);
+  const noPrice = text(notify.reminderHtml({ token: tok(41), campaign: "GYM 29", path: "/gym29", firstName: "Mara" }).html);
+  assert.doesNotMatch(noPrice, /€/, "ohne Preis im Datensatz kein Betrag");
+  const w = welcome.welcomeMail({ firstName: "Mara", email: "mara.beispiel@example.org", contractId: "G-1", startDate: "2026-12-20", offerName: "GYM 29", price: 29, months: 1 }, { attachedDocs: 2, onboarding: {} });
+  assert.match(w.text, /GYM, 29(,00)? € alle 4 Wochen/);
+  assert.doesNotMatch(w.text, /Kurs|Class|Probetraining|im Monat|ONLY GYM/i);
+  /* Der Tarif GYM bleibt davon unberührt */
+  assert.equal(notify.isGym29("GYM"), false); assert.equal(notify.isGym29(" gym 29 "), true); assert.equal(notify.isGym29("BLACK WEEK ONLY GYM 29"), false);
+});
+
+test("GYM 29 im Tagesbericht: eigener Block direkt nach GYM, nur mit Daten", () => {
+  const g = L(50, { campaign: "GYM 29", path: "/gym29", page: "/gym29", offer: "GYM 29", price: 29, months: 1, createdAt: "2026-12-18T09:00:00.000Z", done: true, contractId: "G-50", doneAt: "2026-12-18T09:20:00.000Z" });
+  const r = report.buildSalesReport([...tariffs, g], new Date("2026-12-19T07:00:00.000Z"));
+  assert.deepEqual(blocksOf(r), ["GYM", "GYM 29", "SKILL"]);
+  assert.equal(total(r, "GYM 29").contracts, 1);
+  assert.deepEqual(blocksOf(report.buildSalesReport(tariffs, new Date("2026-12-19T07:00:00.000Z"))), ["GYM", "SKILL"], "ohne Daten kein Block");
+});

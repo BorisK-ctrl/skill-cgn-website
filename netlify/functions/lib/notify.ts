@@ -74,6 +74,8 @@ const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offe
 /** Erinnerung mit Black-Week-Inhalt? Tarife (lib/tarife.ts tariffOfLead) haben eigenen Inhalt, alles andere bekommt den Inhalt von START 39
  *  bzw. BACK 39 (checkout-reminder.mts prüft das Ende der Angebote). */
 export const reminderIsBlackWeek = (campaign: string) => isGymOnly(campaign);
+/** GYM 29 (/gym29, Ziel der Anzeigen): läuft ohne Enddatum, eigener Inhalt in der Erinnerung. */
+export const isGym29 = (campaign: string) => /^\s*GYM\s*29\s*$/i.test(campaign);
 interface ReminderContent { subject: string; preheader: string; kicker: string; product: string; price: string; per: string; points: string[]; deadline?: string }
 /** Was die Erinnerung über den Datensatz wissen muss. path und page zeigen den Tarif, price und months kommen aus Schritt 1. */
 export type ReminderLead = Pick<CheckoutLead, "campaign" | "firstName"> & Partial<Pick<CheckoutLead, "path" | "page" | "price" | "months">>;
@@ -93,6 +95,16 @@ export function reminderContent(l: ReminderLead): ReminderContent {
       preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
       kicker: tariff.claim, product: tariff.name, price: price ? euro(price) : "", per: price ? TARIFF_TEXT.perMonth : "",
       points: [...tariff.items, ...(term ? [`${months === 12 ? `${term} Laufzeit` : term}.`] : [])],
+    };
+  }
+  if (isGym29(campaign)) {
+    /* Preis aus Schritt 1 (rate-bundle), immer "alle 4 Wochen" laut Magicline-Angebot, nie "im Monat" */
+    const price = cleanPrice(l.price);
+    return {
+      subject: `${firstName}, dein GYM ist noch offen`,
+      preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
+      kicker: "Nur online · nur Neukunden", product: "GYM", price: price ? euro(price) : "", per: price ? "alle 4 Wochen" : "",
+      points: ["Gym, Dusche, Getränke, Handtuch", "Körperscan und Trainingsplan zum Start", "Monatlich kündbar, keine Aufnahmegebühr"],
     };
   }
   if (isGymOnly(campaign)) return {

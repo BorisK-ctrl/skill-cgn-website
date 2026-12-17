@@ -123,6 +123,8 @@ const zero = (): Counts => ({ starts: 0, payment: 0, contracts: 0, reminders: 0,
 const TARIFF_NAMES: readonly string[] = TARIFFS.map(t => t.name);
 /** Nicht mehr verkaufte Tarife (PERFORMANCE): nur in der Summe, nie als eigener Block oder eigene Zeile */
 const LEGACY_NAMES: readonly string[] = LEGACY_TARIFFS.map(t => t.name);
+/** GYM 29 (/gym29): eigener Block direkt nach GYM, sobald es Formulare oder Verträge gibt */
+const GYM29_NAME = "GYM 29";
 const isBlackWeek = (c: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(c);
 
 /** Zahlen eines Angebots aus seinen Einträgen in der Zählung. day = Berichtstag (gestern). */
@@ -151,6 +153,7 @@ export function ownBlock(campaign: string, day: string, r: CampaignReport | unde
   if (LEGACY_NAMES.includes(campaign)) return false;
   const hasData = !!r && r.total.starts > 0, busy = !!r && r.yesterday.starts + r.yesterday.contracts > 0;
   if (TARIFF_NAMES.includes(campaign)) return tarifeActive(day) || hasData;
+  if (campaign === GYM29_NAME) return hasData;
   if (campaign === START39.name) return day <= START39.end && (hasData || tarifeActive(day));
   if (campaign === BACK39.name) return day <= BACK39.end && hasData;
   if (isBlackWeek(campaign)) return !tarifeActive(day) && hasData;
@@ -179,7 +182,7 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
 
   /* Blöcke: ab TARIFE_START feste Reihenfolge GYM, SKILL, START 39, danach die übrigen nach Betrieb. Vorher wie bisher nach Betrieb.
      Altfälle (PERFORMANCE) nie als Block (ownBlock). */
-  const fixed = tarifeActive(day) ? [...TARIFF_NAMES, START39.name] : [];
+  const fixed = tarifeActive(day) ? [TARIFF_NAMES[0], GYM29_NAME, ...TARIFF_NAMES.slice(1), START39.name] : [];
   const campaigns: CampaignReport[] = [
     ...fixed.filter(c => ownBlock(c, day, all.get(c))).map(reportFor),
     ...[...all.values()].filter(r => !fixed.includes(r.campaign) && ownBlock(r.campaign, day, r)).sort(byActivity),

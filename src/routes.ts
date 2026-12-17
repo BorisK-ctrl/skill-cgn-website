@@ -48,6 +48,9 @@ export const ROUTES: RouteMeta[] = [
   { path: "/personal-training-buchen", title: "Personal Training mit Boris buchen — SKILL CGN", description: "45 Minuten Personal Training mit Boris. Termin wählen, Bestätigung per E-Mail.", robots: "noindex,nofollow" },
   TARIFE_ON ? { path: "/blackmonth", ...moved } : { path: "/blackmonth", title: "Black Month: 6 Monate Gym für 149 € — SKILL CGN Köln", description: "BLACK MONTH bei SKILL CGN: 6 Monate Gym in Köln-Mitte für 149 €, einmal zahlen, kein Abo, endet von allein. Nur vom 2. bis 30.11.2026, nur für Neukunden.", image: "/img/og-blackmonth.jpg" },
   TARIFE_ON ? { path: "/blackweek", ...moved } : { path: "/blackweek", title: "Black Week: Gym Only für 29 € alle 4 Wochen, SKILL CGN Köln", description: "Black Week bei SKILL CGN in Köln: Gym Only für 29 € alle 4 Wochen, monatlich kündbar, 0 € Aufnahmegebühr. Nur bis 30.11.2026.", priority: 0.8 },
+  /* GYM 29: Ziel der Anzeigen, nicht verlinkt, nicht in der Sitemap (kein priority), noindex. Ohne Preis im Titel, der kommt aus Magicline. */
+  { path: "/gym29", title: "GYM bei SKILL CGN in Köln, monatlich kündbar", description: "GYM bei SKILL CGN in der Kölner Innenstadt. Monatlich kündbar, keine Aufnahmegebühr, Körperscan und Trainingsplan zum Start.", robots: "noindex,nofollow" },
+  { path: "/gym29/danke", title: "Du bist drin, GYM bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/blackweek/danke", title: "Du bist drin — Black Week bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   /* Cyber Week 1. bis 6.12.2026 beendet: /cyberweek leitet auf /mitgliedschaft (Edge Function, DateRedirect). Vorgerendert nur als Rückfall, noindex. */
   { path: "/cyberweek", ...moved },
