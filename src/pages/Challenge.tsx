@@ -22,7 +22,8 @@ const NB = "\u00a0";
 /* Beträge zusammenhalten: 290 €, 270 €, 500 € nie über zwei Zeilen */
 const nb = (x: string) => x.replace(/ /g, NB);
 /* 28.12. bis 02.01. als "zwischen 28.12. und 02.01." */
-const scan1Between = C.scan1.replace(" bis ", " und ");
+/* "28.12. und 02.01" ohne Schlusspunkt: Im Satz folgt der Punkt, sonst stünde "02.01.." */
+const scan1Between = C.scan1.replace(" bis ", " und ").replace(/\.$/, "");
 const included = [
   "3D Körperscan zum Start",
   "Trainingsplan für 6 Wochen",
