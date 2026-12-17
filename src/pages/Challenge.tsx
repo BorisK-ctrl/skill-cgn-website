@@ -32,7 +32,12 @@ export default function Challenge() {
   return (
     <div className="campaign-page">
       <section className="relative overflow-hidden border-b border-white/10">
-        <img src="/img/hero.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
+        {/* Hintergrund: kurze stumme Schleife aus dem Kursvideo von /classes (public/img/challenge/hero.mp4, 0,8 MB). Das Standbild liegt
+            darunter und bleibt bei prefers-reduced-motion allein stehen (src/styles/index.css blendet Videos dann aus). */}
+        <img src="/img/challenge/hero-poster.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-55" />
+        <video className="absolute inset-0 h-full w-full object-cover opacity-55" autoPlay muted loop playsInline preload="metadata" poster="/img/challenge/hero-poster.jpg" aria-hidden="true"><source src="/img/challenge/hero.mp4" type="video/mp4" /></video>
+        <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black to-transparent" />
         <div className="relative mx-auto max-w-[1100px] px-5 pb-12 pt-16 md:px-10 md:pb-20 md:pt-28">
           <Eyebrow>{`Six Week Challenge · ${C.range}`}</Eyebrow>
           <h1 className="campaign-display mt-3 text-[50px] uppercase leading-[0.88] sm:text-8xl md:text-[128px]">Neues Jahr.<br />6 Wochen.<br /><span className="text-[#FBFF00]">{C.prizes[0]} für den Besten.</span></h1>
