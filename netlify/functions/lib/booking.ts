@@ -6,7 +6,7 @@
    wenn die erste eingetragen ist, und sieht deren Termin. Überschneidungen über Onboarding und Probetraining hinweg sind damit auch abgedeckt. */
 import { berlinDate, berlinToDate, addDays, SITE } from "./util";
 import { insertEvent, listEvents, getEvent } from "./gcal";
-import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, KINDS, HORIZON_DAYS, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
+import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, tokenKind, inStartscanWindow, KINDS, HORIZON_DAYS, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
 import { loadCalData } from "./onboarding-live";
 import { acquireLock, releaseLock, getOnboarding, saveOnboarding, type OnboardingRecord } from "./store";
 
@@ -55,6 +55,7 @@ export function checkStart(kind: Kind, startIso: unknown, now = Date.now()): { o
   const startMs = typeof startIso === "string" ? Date.parse(startIso) : NaN;
   if (!Number.isFinite(startMs) || startMs % STEP !== 0) return { ok: false, status: 400, error: "Bitte eine Zeit aus der Liste wählen." };
   if (startMs < now + KINDS[kind].leadHours * 3600000 || startMs > now + HORIZON_DAYS * 86400000) return { ok: false, status: 409, error: GONE };
+  if (kind === "startscan" && !inStartscanWindow(startMs)) return { ok: false, status: 400, error: "Bitte eine Zeit aus der Liste wählen." };
   if (kind === "personaltraining") {
     const date = berlinDate(new Date(startMs));
     const winS = berlinToDate(date, PT_WINDOW.start).getTime(), winE = berlinToDate(date, PT_WINDOW.end).getTime();
@@ -88,7 +89,7 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
     if (!slot || !staff) return { ok: false, status: 409, error: GONE };
     const uncertain = slot.uncertain ? unclearAt(data, start, end) : [];
 
-    const name = kind === "probetraining" && p.ref === "startmonat" ? "Startmonat" : k.label;
+    const name = kind === "probetraining" && p.ref === "startmonat" ? "Startmonat" : kind === "startscan" ? "Startscan Six Week Challenge" : k.label;
     /* Startmonat (Boris 6.12.2026): Schenker im Titel, damit der Coach ihn beim Abschluss im Empfehlungsprogramm einträgt.
        Heißt der Schenker wie ein Coach, bleibt er draußen (der Titel zählt sonst als Termin dieses Coaches), er steht ja in der Beschreibung. */
     const giver = name === "Startmonat" ? (p.offer || "").match(/geschenkt von ([\p{L}]+)/u)?.[1] || "" : "";
@@ -131,7 +132,7 @@ export async function currentBooking(email: string, kind: Kind = "onboarding"): 
 }
 /** Antwort für die Seite: gebuchter Termin mit Coach-Vorname und Kalenderlinks. */
 export const bookedView = (rec: { start: string; end: string; staff?: string; kind?: string; ref?: string }) => {
-  const kind: Kind = rec.kind === "probetraining" || rec.kind === "personaltraining" ? rec.kind : "onboarding";
+  const kind: Kind = tokenKind(rec.kind);
   const end = kind === "personaltraining" ? sessionEnd(kind, rec.start) : rec.end;
   return { start: rec.start, end, coach: STAFF.find(s => s.key === rec.staff)?.name, google: googleCalLink(kind, rec.start, end, rec.ref), ics: icsLink(kind, rec.start, end, rec.ref) };
 };
@@ -147,6 +148,7 @@ const COPY: Record<Kind, { title: string; details: string; location: string }> =
     details: "45 Minuten Personal Training mit Boris bei SKILL CGN. Adresse: Herzogstraße 16–20, 50667 Köln. Mitbringen: Sportkleidung und saubere Sportschuhe. Fragen: WhatsApp 0176 10877603.",
     location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
   },
+  startscan: { title: "Startscan Six Week Challenge bei SKILL CGN", details: "30 Minuten: 3D Körperscan, erste Beratung, App und Sensor einrichten. Bring dein Handy mit der Technogym App mit. Fragen: WhatsApp 0176 10877603.", location: ADDRESS },
 };
 /** Startmonat (Boris, 6.12.2026): beim Beschenkten nie "Probetraining", sondern Starttermin. Intern bleibt es die Terminart Probetraining. */
 const STARTTERMIN = { title: "Starttermin bei SKILL CGN", details: DETAILS, location: ADDRESS };

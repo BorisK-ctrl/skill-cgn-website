@@ -8,6 +8,8 @@
 import type { Config } from "@netlify/functions";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { json, normEmail, addDays, berlinDate } from "./lib/util";
+import { challengeAccess, isChallengeSession } from "./lib/challenge";
+import { TECHNOGYM_APP } from "./lib/onboarding-mail";
 import { getTicket, saveTicket, seenEvent, markEvent } from "./lib/store";
 import type { TicketAccount } from "./lib/types";
 import { getCheckoutLead, saveCheckoutLead, saveAlert, getBlackMonth, saveBlackMonth, findBlackMonthByContact } from "./lib/store";
@@ -111,7 +113,6 @@ async function handleBlackMonth(s: any, eventId: string) {
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
 }
 const CHALLENGE_PDF = "https://skill-studios.com/docs/six-week-challenge-ablauf.pdf";
-const CHALLENGE_CAMPAIGN = "six_week_2027", CHALLENGE_LINK = "plink_1UnkciHMQZbugHGZNQU220fp";
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 async function handleChallenge(s: any) {
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
@@ -122,6 +123,7 @@ async function handleChallenge(s: any) {
   const vat = (Math.round(total * 19 / 119) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
   const paidOn = berlinDate(new Date()).split("-").reverse().join(".");
   const receiptRef = String(typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id || s.id).slice(-12).toUpperCase();
+  const hub = email && challengeAccess.configured() ? challengeAccess.hubLink(challengeAccess.token({ name, email, phone })) : "";
   const body = `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
     + p(`Dein Platz in der Six Week Challenge ist gebucht. Bezahlt: ${amount}. Zeitraum: 02.01. bis 12.02.2027.`)
     /* Zahlungsbeleg in der Mail: Stripe stellt für diesen Payment Link keine Rechnung aus (Boris 18.12.2026), die Quittung steht hier. */
@@ -129,11 +131,19 @@ async function handleChallenge(s: any) {
     + p("<strong>Zahlungsbeleg</strong>")
     + p(`Leistung: SKILL Six Week Challenge 2027, 02.01. bis 12.02.2027<br>Bezahlt am: ${paidOn}<br>Betrag: ${amount}, darin 19 % Umsatzsteuer ${vat}<br>Zahlung über Stripe, Beleg ${escHtml(receiptRef)}${name ? `<br>Zahler: ${escHtml(name)}` : ""}`)
     + `<p style="margin:0;line-height:1.6">Impetus Kraftkonzept UG (haftungsbeschränkt), Turiner Str. 10, 50668 Köln, USt-IdNr. DE369181654</p></div>`
-    + p("<strong>So geht es weiter</strong>")
-    + p("1. Wir melden uns bei dir wegen deines Termins für den Startscan (28.12. bis 02.01.). Du kannst uns auch direkt per WhatsApp schreiben: https://wa.me/4917610877603")
-    + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein. Du bekommst deinen Trainingsplan und deinen Ernährungsplan für 6 Wochen.")
-    + p("3. Ab 02.01.2027 zählt jede Einheit im Studio. Kurse, Rangliste und Regeln: https://skill-studios.com/challenge/hub")
-    + p("4. Halbzeit-Scan vom 21.01. bis 23.01., Schlussscan vom 08.02. bis 12.02., Siegerehrung am 13.02.")
+    /* Drei Schritte, überall gleich (Dankeseite, Mail, Hub; Boris 18.12.2026): App, Termin selbst wählen, Angaben für den Ernährungsplan.
+       Der Knopf ist der persönliche Zugang zum Hub, ohne Passwort, gültig bis nach der Siegerehrung. Ohne ONBOARDING_SECRET bleibt der Weg über WhatsApp. */
+    + p("<strong>Deine 3 Schritte bis zum Start</strong>")
+    + p(`1. <strong>App laden und Profil ausfüllen.</strong> Lade die Technogym App und trag dort Größe, Gewicht und Ziel ein. Dann liegen deine Daten zum Termin schon bei uns: <a href="${TECHNOGYM_APP}" style="color:#FBFF00">App herunterladen</a>`)
+    + (hub
+      ? p("2. <strong>Termin für deinen Startscan wählen.</strong> 30 Minuten mit 3D Körperscan und erster Beratung, zwischen 28.12. und 02.01. Du suchst dir die Zeit selbst aus.")
+        + p("3. <strong>Angaben für deinen Ernährungsplan.</strong> Ernährungsweise, Unverträglichkeiten und Alltag, in 2 Minuten erledigt.")
+        + `<p style="margin:18px 0 22px"><a href="${hub}" style="display:inline-block;background:#FBFF00;color:#000;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:16px 22px;text-decoration:none">Zu meinem Challenge Hub</a></p>`
+        + p("Der Knopf ist dein persönlicher Zugang, ohne Passwort. Heb diese Mail auf und gib den Link nicht weiter. Im Hub findest du später auch Kurse, Rangliste und Regeln.")
+      : p("2. <strong>Termin für deinen Startscan.</strong> 30 Minuten mit 3D Körperscan und erster Beratung, zwischen 28.12. und 02.01. Schreib uns per WhatsApp, wann du kannst: https://wa.me/4917610877603")
+        + p("3. <strong>Kurse, Rangliste und Regeln</strong> findest du hier: https://skill-studios.com/challenge/hub"))
+    + p("<strong>Danach</strong>")
+    + p("Ab 02.01.2027 zählt jede Einheit im Studio. Halbzeit-Scan vom 21.01. bis 23.01., Schlussscan vom 08.02. bis 12.02., Siegerehrung am 13.02.")
     + p(`Der ganze Ablauf mit App und Ernährungsplan hängt als PDF an. Du findest ihn auch hier: ${CHALLENGE_PDF}`)
     + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen (Stand ${TERMS_VERSION})</h2>`
     + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
@@ -145,10 +155,12 @@ async function handleChallenge(s: any) {
   const staff = await sendStaffAlert("Six Week Challenge: neuer Platz bezahlt", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, `Bezahlt: ${amount}`, `Stripe: ${escHtml(s.id)}`,
     "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge.",
-    "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
+    hub ? "To-do 2: Der Käufer wählt seinen Startscan selbst im Hub (28.12. bis 02.01.). Du bekommst eine eigene Mail, sobald er gebucht hat. Hat er bis 27.12. nicht gebucht, bitte nachfassen." : "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
+    hub ? "Die Angaben für den Ernährungsplan kommen ebenfalls per Mail, sobald er sie im Hub einträgt." : "",
     "To-do 3: Halbzeit-Scan mit Gespräch einplanen (21.01. bis 23.01.).",
+    `Persönlicher Zugang zum Hub: ${hub ? "in der Bestätigung" : "NICHT ausgestellt (ONBOARDING_SECRET fehlt)"}`,
     `Bestätigung an den Käufer: ${customer ? `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf` : "NICHT gesendet, bitte von Hand schicken"}`,
-  ]).catch(e => { console.log("challenge staff error", String(e)); return false; });
+  ].filter(Boolean)).catch(e => { console.log("challenge staff error", String(e)); return false; });
   console.log(`stripe-webhook challenge ${s.id} ${email} customer=${!!customer} staff=${!!staff}`);
   return { sessionId: s.id, customer: !!customer, staff: !!staff };
 }
@@ -242,7 +254,7 @@ export default async (req: Request) => {
   }
   /* Six Week Challenge 2027 (Payment Link plink_1UnkciHMQZbugHGZNQU220fp, metadata.campaign six_week_2027): Bestätigung mit
      Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta. */
-  if (md.campaign === CHALLENGE_CAMPAIGN || s.payment_link === CHALLENGE_LINK) {
+  if (isChallengeSession(s)) {
     if (s.payment_status !== "paid") { await markEvent(event.id); return json({ received: true, ignored: "challenge not paid" }); }
     const m = await handleChallenge(s); await markEvent(event.id);
     return json({ received: true, challenge: m });

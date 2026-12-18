@@ -20,12 +20,12 @@ const longDay = (iso: string) => new Date(iso).toLocaleDateString("de-DE", { wee
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-export default function OnboardingBooking({ token: givenToken, checkoutToken, contractId, waText, fallback, onBooked, kind = "onboarding", onBookedOk }: { token?: string; checkoutToken?: string; contractId?: string; waText: string; fallback: ReactNode; onBooked?: (booked: boolean) => void; kind?: "onboarding" | "probetraining"; onBookedOk?: (b: Booked) => void }) {
-  const label = kind === "probetraining" ? "Probetraining" : "Onboarding";
+export default function OnboardingBooking({ token: givenToken, checkoutToken, contractId, waText, fallback, onBooked, kind = "onboarding", onBookedOk }: { token?: string; checkoutToken?: string; contractId?: string; waText: string; fallback: ReactNode; onBooked?: (booked: boolean) => void; kind?: "onboarding" | "probetraining" | "startscan"; onBookedOk?: (b: Booked) => void }) {
+  const label = kind === "probetraining" ? "Probetraining" : kind === "startscan" ? "Startscan" : "Onboarding";
   const [t, setT] = useState(givenToken || "");
   const [phase, setPhase] = useState<Phase>(givenToken ? "loading" : "token");
   const [byDay, setByDay] = useState<Record<string, Free[]>>({});
-  const [minutes, setMinutes] = useState(kind === "probetraining" ? 30 : 90);
+  const [minutes, setMinutes] = useState(kind === "probetraining" || kind === "startscan" ? 30 : 90);
   const [day, setDay] = useState("");
   const [pick, setPick] = useState<Free | null>(null);
   const [busy, setBusy] = useState(false);

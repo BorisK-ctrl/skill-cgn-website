@@ -15,7 +15,7 @@ export default async (req: Request) => {
   /* Selbst ausgestellte Zugänge (offene Seiten): keine Auskunft über bestehende Termine. Zeiten gibt es öffentlich (/api/probetraining/slots, /api/onboarding/frei) */
   if (t.k === "probetraining" || t.s === 1) return json({ error: "Bitte die Seite /probetraining bzw. /onboarding nutzen." }, 400);
   const firstName = t.n.split(/\s+/)[0] || "";
-  const kind: Kind = "onboarding";
+  const kind: Kind = t.k === "startscan" ? "startscan" : "onboarding";
   try {
     const cur = await currentBooking(t.e, kind);
     if (cur.state === "booked") return json({ firstName, booked: bookedView(cur.rec) });
