@@ -54,6 +54,7 @@ import { REVIEWS, GOOGLE_RATING, GOOGLE_RATING_TEXT } from "@/lib/reviews";
 import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
 import { COOKIE_BANNER_EVENT, cookieBannerOpen } from "@/lib/cookieBanner";
+import { GYM29_BUILD } from "@/lib/gym29Env";
 import { GYM29, TARIFF_TEXT } from "@/config/offers";
 import type { ResolvedTerm } from "@/lib/tariffs";
 
@@ -72,14 +73,16 @@ const label = "campaign-mono block text-[11px] uppercase leading-snug tracking-[
 const at = (i: number) => ({ "--i": i }) as CSSProperties;
 /* Zeiten wie im Footer und auf der Startseite (OPENING_HOURS), hier mit "bis" statt Strich */
 const bis = (s: string) => s.replace(/\s*–\s*/g, " bis ");
-const PHOTOS = ["07-hyrox-schlitten", "09-scaneca-3d-scan"].map(f => GYM_IMAGES.find(i => i.file === f)!);
+/* Der Scan-Text der Galerie spricht vom Fortschritt (SKILL scannt alle 8 Wochen). GYM 29 hat nur den Scan zum Start, deshalb ein eigener Satz. */
+const PHOTOS = ["07-hyrox-schlitten", "09-scaneca-3d-scan"].map(f => GYM_IMAGES.find(i => i.file === f)!)
+  .map(p => (p.file === "09-scaneca-3d-scan" ? { ...p, text: "3D-Körperscan zum Start. Dein Startpunkt in Zahlen." } : p));
 const STEPS = ["Online abschließen.", "Termin für Körperscan und Trainingsplan wählen.", "Bändchen abholen und loslegen."] as const;
 /* Bewertung als große Zahl, daneben der Rest des Satzes, beides aus src/lib/reviews.ts. Keine Sterne als Zeichen oder Grafik. */
 const RATING_LABEL = GOOGLE_RATING_TEXT.startsWith(GOOGLE_RATING) ? GOOGLE_RATING_TEXT.slice(GOOGLE_RATING.length).trim() : GOOGLE_RATING_TEXT;
 const HOURS = OPENING_HOURS[0];
 
 /** Kleingedrucktes unter dem ersten Knopf und im Abschluss (B1), Preis aus dem rate-bundle */
-const finePrint = (rt: ResolvedTerm) => `Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${euroText(rt.price)} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.`;
+const finePrint = (rt: ResolvedTerm, per: string) => `Preis inklusive Mehrwertsteuer.${rt.fee > 0 ? ` Einmalige Aufnahmegebühr ${euroText(rt.fee)}.` : ""} Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${euroText(rt.price)} ${per} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.`;
 
 /** FAQ (B3 Punkt 9, Antworten nach B-D5): Sätze aus B1, Inhalt aus GYM29, Widerruf wie auf den Tarifkarten und /mitgliedschaft/danke, mit
  *  Link auf /agb (B-D5). "Keine Aufnahmegebühr" nur bei flatFees 0, sonst die Gebühr aus den Daten. */
@@ -88,7 +91,7 @@ function faqs(rt: ResolvedTerm, per: string): { q: string; a: ReactNode }[] {
   const year = per === GYM29.per ? ` Abgebucht wird alle 4 Wochen, das sind ${GYM29.perYear} Abbuchungen im Jahr.` : "";
   return [
     { q: "Was kostet es?", a: `${price} ${per}.${year} Preis inklusive Mehrwertsteuer. ${rt.fee === 0 ? "Keine Aufnahmegebühr." : `Aufnahmegebühr ${euroText(rt.fee)}.`}` },
-    { q: "Wie lange läuft der Vertrag?", a: `Laufzeit 1 Monat, monatlich kündbar. ${price} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.` },
+    { q: "Wie lange läuft der Vertrag?", a: `Laufzeit 1 Monat, monatlich kündbar. ${price} ${per} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.` },
     { q: "Was ist drin?", a: GYM29.items.join(" ") },
     { q: "Was ist nicht drin?", a: GYM29.notIncluded },
     { q: "Wer kann buchen?", a: `Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Gilt für die ersten ${GYM29.places} Mitglieder.` },
@@ -244,7 +247,7 @@ export default function Gym29() {
   return (
     <main className="skill-calm campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
       {preview && (
-        <p role="status" className="campaign-mono border-b-2 border-[#FBFF00] bg-[#2A3133] px-5 py-3 text-[11px] uppercase leading-relaxed tracking-[0.12em] text-[#FBFF00]">Vorschau ohne Angebot GYM 29 (Netlify-Variable VITE_BUNDLE_GYM29_1M fehlt). Preis und Plätze sind Platzhalter, es wird nichts gesendet.</p>
+        <p role="status" className="campaign-mono border-b-2 border-[#FBFF00] bg-[#2A3133] px-5 py-3 text-[11px] uppercase leading-relaxed tracking-[0.12em] text-[#FBFF00]">{GYM29_BUILD ? "Vorschau. Das Angebot GYM 29 fehlt in Magicline oder rechnet nicht alle 4 Wochen ab." : "Vorschau ohne Angebot GYM 29 (Netlify-Variable VITE_BUNDLE_GYM29_1M fehlt)."} Preis und Plätze sind Platzhalter, es wird nichts gesendet.</p>
       )}
 
       {/* 1. Kopf: Logo, rechts der Ort, kein Menü und kein Link */}
@@ -265,7 +268,7 @@ export default function Gym29() {
             </picture>
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/10 lg:hidden" aria-hidden="true" />
           </div>
-          <div className="px-5 pb-8 pt-36 md:px-10 md:pt-64 lg:order-1 lg:px-0 lg:py-0">
+          <div className="px-5 pb-8 pt-36 max-md:[@media(max-height:740px)]:pt-16 md:px-10 md:pt-64 lg:order-1 lg:px-0 lg:py-0">
             <p className={`${eyebrow} skill-enter`} style={at(0)}>HYROX Official Gym</p>
             {/* Streichpreis rechts in der Zeile "GYM.", über dem Ende der Preiszeile, außerhalb der h1. Weiß, weil er am Handy über dem hellen
                 oberen Teil des Fotos steht (Kontrast). Ab lg 112 px, ab xl 120 px: so bleibt die Preiszeile von 1024 px an einzeilig und der
@@ -284,14 +287,15 @@ export default function Gym29() {
             </div>
             <p className="campaign-display mt-3 text-[26px] uppercase leading-[1.05] text-[#d4d9db] sm:text-4xl">
               <span className="skill-enter block" style={at(3)}>Monatlich kündbar.</span>
-              <span className="block min-h-[1.05em]">{rt && rt.fee === 0 ? <span key="gebuehr" className="skill-enter block" style={at(4)}>Keine Aufnahmegebühr.</span> : ""}</span>
+              <span className="block min-h-[1.05em]">{rt ? <span key="gebuehr" className="skill-enter block" style={at(4)}>{rt.fee === 0 ? "Keine Aufnahmegebühr." : `Aufnahmegebühr ${euroText(rt.fee)}.`}</span> : ""}</span>
             </p>
             {/* Zähler: Platz frei halten, damit nichts springt, wenn er kommt oder ausbleibt */}
-            <div className="mt-4 min-h-[2.75rem]" aria-live="polite">
-              {rt && typeof free === "number" && <div key="zaehler" className="skill-enter" style={at(5)}><Places free={free} price={price} /></div>}
+            {/* Platz für den Zähler. Auf kurzen Handy-Bildschirmen nicht freigehalten, damit "Jetzt starten" über dem Cookie-Banner bleibt */}
+            <div className="mt-4 min-h-[2.75rem] max-md:[@media(max-height:740px)]:min-h-0" aria-live="polite">
+              {rt && typeof free === "number" && <div key="zaehler" className="skill-enter" style={at(5)}><Places free={free} price={`${price} ${per}`} /></div>}
             </div>
             <div ref={heroCtaRef} className="skill-enter mt-4 lg:max-w-md" style={at(6)}>{startButton(cta, ArrowDown)}</div>
-            <p className="mt-3 min-h-[4.25rem] text-[11px] leading-relaxed text-[#b0b8bc] lg:max-w-md">{rt ? <span key="klein" className="skill-enter block" style={at(7)}>{finePrint(rt)}</span> : ""}</p>
+            <p className="mt-3 min-h-[4.25rem] text-[11px] leading-relaxed text-[#b0b8bc] lg:max-w-md">{rt ? <span key="klein" className="skill-enter block" style={at(7)}>{finePrint(rt, per)}</span> : ""}</p>
           </div>
         </div>
       </section>
@@ -370,12 +374,12 @@ export default function Gym29() {
           {status !== "error" && !soldOut && <p className={`${eyebrow} mb-4`}>Online abschließen</p>}
           {status === "error" ? (
             <div className="border-2 border-[#d4d9db] bg-[#2A3133] p-6" role="status">
-              <p className="campaign-display text-3xl uppercase leading-none">Die Preise laden gerade nicht.</p>
+              <p className="campaign-display text-3xl uppercase leading-none">{rt ? "Das Formular lädt gerade nicht." : "Die Preise laden gerade nicht."}</p>
               <p className="mt-3 text-sm leading-relaxed text-[#d4d9db]">Lade die Seite gleich noch einmal.</p>
             </div>
           ) : soldOut ? (
             <div className="border-2 border-[#3a4547] bg-[#2A3133] p-6" role="status">
-              <p className="campaign-display text-3xl uppercase leading-none">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>
+              <p className="campaign-display text-3xl uppercase leading-none">Die {GYM29.places} Plätze zu {price} {per} sind vergeben.</p>
               {allMemberships(`${ghost} mt-6`)}
             </div>
           ) : rt && live ? (
@@ -453,9 +457,9 @@ export default function Gym29() {
                   {strike && <>{" "}<Strike amount={strike} className="text-xs tracking-[0.14em] text-[#b0b8bc]" amountClass="text-lg tracking-normal decoration-2" /></>}
                 </p>
               )}
-              {typeof free === "number" && <div className="mt-5"><Places free={free} price={price} /></div>}
+              {typeof free === "number" && <div className="mt-5"><Places free={free} price={`${price} ${per}`} /></div>}
               <div ref={endCtaRef} className="mt-6">{startButton(cta2, ArrowUp)}</div>
-              {!soldOut && <p className="mt-3 text-[11px] leading-relaxed text-[#b0b8bc]">{finePrint(rt)}</p>}
+              {!soldOut && <p className="mt-3 text-[11px] leading-relaxed text-[#b0b8bc]">{finePrint(rt, per)}</p>}
             </div>
           </div>
         </section>
@@ -470,7 +474,8 @@ export default function Gym29() {
           {/* Ausverkauft: kein Preis und kein Streichpreis in der Leiste, dort fehlt der Satz, dass die Plätze vergeben sind */}
           <p className="campaign-mono min-w-0 uppercase">
             <span className="flex flex-wrap items-baseline gap-x-2 text-[10px] tracking-[0.14em] text-[#d4d9db]"><span>{GYM29.name}</span>{strike && <>{" "}<Strike amount={strike} className="tracking-[0.14em] text-[#b0b8bc]" amountClass="decoration-2" /></>}</span>{" "}
-            {price && !soldOut && <span className="mt-1 flex items-baseline gap-1.5"><span className="text-lg leading-none text-[#FBFF00]">{price}</span>{" "}<span className="text-[10px] tracking-[0.12em] text-white">{per}</span></span>}
+            {/* Rhythmus nie geteilt: passt er nicht neben den Preis (320 px), rutscht er ganz in die nächste Zeile */}
+            {price && !soldOut && <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5"><span className="text-lg leading-none text-[#FBFF00]">{price}</span>{" "}<span className="whitespace-nowrap text-[10px] tracking-[0.12em] text-white">{per}</span></span>}
           </p>
           {soldOut
             ? <Link to="/mitgliedschaft" tabIndex={barHidden ? -1 : 0} className={barCta}>Mitgliedschaften ansehen</Link>

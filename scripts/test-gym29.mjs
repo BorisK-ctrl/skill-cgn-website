@@ -303,6 +303,14 @@ test("Stand vom Build: Prerendering und erster Render zeigen den Preis, danach e
   assert.equal(view({ envValue: undefined, preview: false }).status, "none");
   assert.equal(view({ snapshot: null }).status, "loading", "ohne Stand wie bisher");
   assert.equal(view({ envValue: `${BLOCKED.bundleId}` }).rt, null, "nie das Black-Week-Angebot, auch nicht aus dem Stand");
+  /* Ladefehler mit altem Stand: kein alter Preis mehr, nur nach dem Mount bekannt */
+  assert.deepEqual(pick(view({ preview: false, error: true, snapshotStale: true })), ["error", null, null, false, false, null], "Stand älter als 7 Tage bei Ladefehler: kein Preis");
+  assert.equal(view({ preview: false, snapshotStale: true }).rt.price, 31.5, "ohne Ladefehler zählt das Alter nicht, live kommt gleich");
+  assert.equal(view({ preview: false, error: true, snapshotStale: false }).rt.price, 31.5);
+  const now = Date.parse("2026-12-18T12:00:00.000Z"), day = 24 * 3600 * 1000;
+  assert.equal(gym29.SNAPSHOT_MAX_DAYS, 7);
+  for (const [at, want] of [[new Date(now - day).toISOString(), false], [new Date(now - 7 * day).toISOString(), false], [new Date(now - 7 * day - 1).toISOString(), true], [null, true], ["kaputt", true], [undefined, true]])
+    assert.equal(gym29.snapshotStale(at, now), want, String(at));
 });
 
 test("Stand vom Build: Skript, Einbau in vite.config.ts und npm run build, Seite ohne Ladehinweis", async () => {
@@ -314,7 +322,7 @@ test("Stand vom Build: Skript, Einbau in vite.config.ts und npm run build, Seite
   assert.equal(snap.validBundles(BUNDLES), true);
   for (const v of [null, undefined, [], {}, "x", [{ id: "1", terms: [] }], [{ id: 1 }], [null]]) assert.equal(snap.validBundles(v), false, JSON.stringify(v));
   const cfg = await readFile(new URL("vite.config.ts", ROOT), "utf8");
-  assert.match(cfg, /define: \{ __GYM29_SNAPSHOT__: JSON\.stringify\(gym29Snapshot\(\)\) \}/, "ein Stand für Browser und Prerendering");
+  assert.match(cfg, /define: \{ __GYM29_SNAPSHOT__: JSON\.stringify\(snapshot\.bundles\), __GYM29_SNAPSHOT_AT__: JSON\.stringify\(snapshot\.at\) \}/, "ein Stand für Browser und Prerendering, mit Zeitpunkt");
   assert.match(cfg, /\.cache\/gym29-snapshot\.json/);
   const pkg = JSON.parse(await readFile(new URL("package.json", ROOT), "utf8"));
   assert.match(pkg.scripts.build, /node scripts\/snapshot-gym29\.mjs && vite build && vite build --ssr/, "Stand vor beiden Builds");
@@ -326,6 +334,17 @@ test("Stand vom Build: Skript, Einbau in vite.config.ts und npm run build, Seite
   assert.match(page, /billing=\{preview \? "jeden Monat" : GYM29\.sepa\} priceUnit=\{per\}/, "SEPA-Satz alle vier Wochen");
   assert.match(page, /const per = preview \? TARIFF_TEXT\.perMonth : GYM29\.per;/);
   assert.equal(page.match(/TARIFF_TEXT\.perMonth/g).length, 1, "im Monat nur für den Platzhalter der Vorschau");
+  assert.match(page, /\{GYM29_BUILD \? "Vorschau\. Das Angebot GYM 29 fehlt in Magicline oder rechnet nicht alle 4 Wochen ab\." : "Vorschau ohne Angebot GYM 29 \(Netlify-Variable VITE_BUNDLE_GYM29_1M fehlt\)\."\}/, "Vorschau nennt die richtige Ursache");
+  assert.match(page, /\{rt \? "Das Formular lädt gerade nicht\." : "Die Preise laden gerade nicht\."\}/, "Fehlerkasten passt zum stehenden Preis");
+  assert.match(page, /\$\{euroText\(rt\.price\)\} \$\{per\} gelten für die ersten/, "Kleingedrucktes mit Rhythmus");
+  assert.match(page, /Einmalige Aufnahmegebühr \$\{euroText\(rt\.fee\)\}/, "Gebühr im Kleingedruckten, wenn Magicline eine meldet");
+  assert.match(page, /rt\.fee === 0 \? "Keine Aufnahmegebühr\." : `Aufnahmegebühr \$\{euroText\(rt\.fee\)\}\.`/, "Gebühr im Hero");
+  assert.equal((page.match(/price=\{`\$\{price\} \$\{per\}`\}/g) || []).length, 2, "Zähler mit Rhythmus, oben und im Abschluss");
+  assert.match(page, /flex flex-wrap items-baseline gap-x-1\.5"><span className="text-lg leading-none text-\[#FBFF00\]">\{price\}<\/span>\{" "\}<span className="whitespace-nowrap text-\[10px\] tracking-\[0\.12em\] text-white">\{per\}/, "Rhythmus in der Leiste nie geteilt, bei wenig Platz ganz in der nächsten Zeile");
+  assert.match(page, /text: "3D-Körperscan zum Start\. Dein Startpunkt in Zahlen\."/, "Scan-Text ohne Fortschritt, GYM 29 hat nur den Scan zum Start");
+  const form = await readFile(new URL("src/components/StartCheckout.tsx", ROOT), "utf8");
+  assert.match(form, /<MinorNotice offerName=\{offerName\} adultsOnly=\{gym29\} \/>/, "unter 18 auf /gym29: Hinweis ohne Angebot im Studio");
+  assert.match(form, /`Unter 18\? \$\{offerName\} gibt es erst ab 18\.`/);
 });
 
 test("Stand vom Build: das Skript bricht den Build nie ab, ohne Variable kein Abruf, Antwort nur als Liste von Angeboten", async () => {

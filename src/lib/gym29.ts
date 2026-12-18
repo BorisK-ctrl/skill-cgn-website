@@ -151,12 +151,23 @@ export interface Gym29Input {
   bundleEnv: Record<string, string | undefined>;
   /** rate-bundle vom Build (__GYM29_SNAPSHOT__, scripts/snapshot-gym29.mjs), null ohne Stand. Pflicht aus demselben Grund. */
   snapshot: RateBundle[] | null;
+  /** Stand vom Build älter als SNAPSHOT_MAX_DAYS (snapshotStale), erst nach dem Mount bekannt, davor false (Prerendering gleich). Nur bei
+   *  Ladefehler wichtig: dann zeigt die Seite keinen alten Preis mehr. Fehlt die Angabe, gilt der Stand als frisch. */
+  snapshotStale?: boolean;
+}
+/** Höchstalter des Stands vom Build, wenn das rate-bundle live nicht lädt (Tage) */
+export const SNAPSHOT_MAX_DAYS = 7;
+/** Stand vom Build zu alt oder ohne lesbaren Zeitpunkt? at: ISO-Zeitpunkt aus __GYM29_SNAPSHOT_AT__, now: Date.now() im Browser. */
+export function snapshotStale(at: unknown, now: number, maxDays = SNAPSHOT_MAX_DAYS): boolean {
+  const t = typeof at === "string" ? Date.parse(at) : NaN;
+  return !Number.isFinite(t) || !Number.isFinite(now) || now - t > maxDays * 24 * 3600 * 1000;
 }
 /**
  * Zustand der Seite aus rate-bundle, Stand vom Build, Variable und Vorschau.
  * - Ohne Variable beim Build und ohne Vorschau sofort none (Weiterleitung), vor dem Mount loading.
  * - Live geladen entscheidet das rate-bundle: Angebot gültig ready (live), sonst none oder in der Vorschau der Platzhalter.
- * - Bis dahin der Stand vom Build: Angebot darin gültig ready, bei Ladefehler error mit Preis. Ohne gültigen Stand loading bzw. error.
+ * - Bis dahin der Stand vom Build: Angebot darin gültig ready, bei Ladefehler error mit Preis, aber nur bis SNAPSHOT_MAX_DAYS alt
+ *   (snapshotStale), danach error ohne Preis. Ohne gültigen Stand loading bzw. error.
  */
 export function gym29View(o: Gym29Input): Gym29View {
   const off = (status: Gym29View["status"]): Gym29View => ({ status, rt: null, live: false, preview: false, anchor: null });
@@ -164,7 +175,7 @@ export function gym29View(o: Gym29Input): Gym29View {
   if (build && o.bundles) {
     const own = resolveGym29(o.bundles, o.envValue, o.blocked);
     if (own) return { status: "ready", rt: own, live: true, preview: false, anchor: gym29Anchor(regularGymTerm(o.bundles, o.bundleEnv), own) };
-  } else if (build && o.snapshot) {
+  } else if (build && o.snapshot && !(o.error && o.snapshotStale)) {
     const snap = resolveGym29(o.snapshot, o.envValue, o.blocked);
     if (snap) return { status: o.error ? "error" : "ready", rt: snap, live: false, preview: false, anchor: o.error ? null : gym29Anchor(regularGymTerm(o.snapshot, o.bundleEnv), snap) };
   }

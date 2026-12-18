@@ -38,14 +38,17 @@ const cookie = (n: string) => { try { return document.cookie.split("; ").find(c 
    SEPA-Abschluss, lib/membership.ts bei Karte und Express), ohne Ausnahme. */
 const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 
-/** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). */
+/** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). adultsOnly: Angebot nur ab 18 (GYM 29, nur
+ *  online, nie am iPad), dann der Weg über eine reguläre Mitgliedschaft im Studio und kein Angebotsname im WhatsApp-Text. */
 export const MINOR_TEXT = "Onlineabschluss nur ab 18 Jahren";
-export function MinorNotice({ offerName }: { offerName: string }) {
+export function MinorNotice({ offerName, adultsOnly = false }: { offerName: string; adultsOnly?: boolean }) {
+  const wa = adultsOnly ? "Hi, ich bin unter 18 und möchte bei euch trainieren. Wann kann ich mit meinen Eltern vorbeikommen?"
+    : `Hi, ich bin unter 18 und möchte ${offerName} abschließen. Wann kann ich mit meinen Eltern vorbeikommen?`;
   return (
     <div className="mt-2 border border-[#FBFF00] bg-[#2A3133] p-4">
-      <p className="text-sm font-bold text-white">Unter 18? Dann geht es persönlich weiter.</p>
-      <p className="mt-1 text-xs leading-relaxed text-white/70">Für den Vertrag brauchen wir die Unterschrift eines Erziehungsberechtigten. Komm mit ihm ins Studio, wir machen den Rest vor Ort.</p>
-      <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi, ich bin unter 18 und möchte ${offerName} abschließen. Wann kann ich mit meinen Eltern vorbeikommen?`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Termin per WhatsApp</a>
+      <p className="text-sm font-bold text-white">{adultsOnly ? `Unter 18? ${offerName} gibt es erst ab 18.` : "Unter 18? Dann geht es persönlich weiter."}</p>
+      <p className="mt-1 text-xs leading-relaxed text-white/70">{adultsOnly ? "Mit einem Erziehungsberechtigten kannst du im Studio eine reguläre Mitgliedschaft abschließen. Schreib uns, wann ihr vorbeikommen wollt." : "Für den Vertrag brauchen wir die Unterschrift eines Erziehungsberechtigten. Komm mit ihm ins Studio, wir machen den Rest vor Ort."}</p>
+      <a href={`${WHATSAPP}?text=${encodeURIComponent(wa)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Termin per WhatsApp</a>
     </div>
   );
 }
@@ -563,7 +566,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
 
         {step === 2 && (
           <div ref={stepRef} className="scroll-mt-4 space-y-4">
-            <Field label="Geburtsdatum" error={errors.birthDate === MINOR_TEXT ? undefined : errors.birthDate}><Input type="date" autoComplete="bday" placeholder="TT.MM.JJJJ" value={form.birthDate} onChange={set("birthDate")} min="1920-01-01" max={today()} hasError={!!errors.birthDate} className="campaign-date" />{errors.birthDate === MINOR_TEXT && <MinorNotice offerName={offerName} />}</Field>
+            <Field label="Geburtsdatum" error={errors.birthDate === MINOR_TEXT ? undefined : errors.birthDate}><Input type="date" autoComplete="bday" placeholder="TT.MM.JJJJ" value={form.birthDate} onChange={set("birthDate")} min="1920-01-01" max={today()} hasError={!!errors.birthDate} className="campaign-date" />{errors.birthDate === MINOR_TEXT && <MinorNotice offerName={offerName} adultsOnly={gym29} />}</Field>
             <div className="grid grid-cols-[1fr_88px] gap-3">
               <Field label="Straße" error={errors.street}><Input value={form.street} onChange={set("street")} autoComplete="address-line1" placeholder="Musterstraße" hasError={!!errors.street} /></Field>
               <Field label="Nr." error={errors.streetNumber}><Input value={form.streetNumber} onChange={set("streetNumber")} placeholder="12a" hasError={!!errors.streetNumber} /></Field>
