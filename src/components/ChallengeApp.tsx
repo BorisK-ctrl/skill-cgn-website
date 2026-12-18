@@ -3,7 +3,7 @@
    zusammenhängen. Auf /challenge und im Hub. Dieselben Bilder stehen auf Seite 2 des PDF (scripts/pdf/challenge-ablauf.html). */
 const STEPS = [
   { img: "/img/challenge/app-1.svg", title: "Sensor koppeln", text: "Du bekommst im Studio deinen Herzfrequenzsensor. Er hat eine Nummer und wird einmal mit deiner App verbunden. Das machen wir beim Startscan mit dir." },
-  { img: "/img/challenge/app-2.svg", title: "Trainieren", text: "Sensor an, App an. Jede Einheit im Studio bringt MOVEs, an den Geräten und in Kursen. Du siehst sie sofort in der App." },
+  { img: "/img/challenge/app-2.svg", title: "Trainieren", text: "Sensor an, App an. Jede Einheit im Studio bringt MOVEs, an den Geräten und in Kursen. MOVEs, Puls und Kalorien siehst du sofort in der App." },
   { img: "/img/challenge/app-3.svg", title: "Kurs buchen", text: "Deine Kurse buchst du in der App oder hier im Hub. 12 Kurse sind drin, höchstens 2 pro Woche und 1 pro Tag." },
   { img: "/img/challenge/app-4.svg", title: "Rangliste", text: "In der App und im Hub siehst du, wer führt. Gewertet wird vom 02.01. bis 12.02.2027." },
 ] as const;
@@ -18,7 +18,7 @@ export default function ChallengeApp({ dark = false }: { dark?: boolean }) {
         <ol className="mt-10 grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-4">
           {STEPS.map((s, i) => (
             <li key={s.title}>
-              <img src={s.img} alt={`Vereinfachte Darstellung der App, Schritt ${i + 1}: ${s.title}`} width={240} height={440} loading="lazy" className="mx-auto w-full max-w-[200px]" />
+              <img src={s.img} alt={`Vereinfachte Darstellung der App, Schritt ${i + 1}: ${s.title}`} width={260} height={470} loading="lazy" className="mx-auto w-full max-w-[230px]" />
               <p className="campaign-mono mt-4 text-[11px] uppercase tracking-[0.16em] text-[#FBFF00]">Schritt {i + 1}</p>
               <h3 className="campaign-display mt-1 text-2xl uppercase">{s.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-white/75">{s.text}</p>

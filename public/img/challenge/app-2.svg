@@ -1,9 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 440" role="img">
-<rect x="6" y="6" width="228" height="428" rx="30" fill="#000" stroke="#5a6366" stroke-width="3"/>
-<rect x="88" y="16" width="64" height="10" rx="5" fill="#1b2022"/>
-<g font-family="'Space Grotesk',Arial,Helvetica,sans-serif" fill="#FFFFFF"><text x="24" y="62" font-size="9" font-weight="700" fill="#FBFF00" text-anchor="start" letter-spacing="1.6">SCHRITT 2</text><text x="24" y="88" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">TRAINIEREN</text>
-<text x="120" y="170" font-size="11" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="1.6">DEINE MOVES HEUTE</text><text x="120" y="232" font-size="64" font-weight="700" fill="#FBFF00" text-anchor="middle" letter-spacing="0">640</text>
-<rect x="24" y="262" width="192" height="8" fill="#2A3133"/><rect x="24" y="262" width="128" height="8" fill="#FBFF00"/>
-<rect x="24" y="296" width="92" height="56" fill="#2A3133"/><text x="36" y="316" font-size="9" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.4">PULS</text><text x="36" y="340" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">142</text>
-<rect x="124" y="296" width="92" height="56" fill="#2A3133"/><text x="136" y="316" font-size="9" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.4">ZEIT</text><text x="136" y="340" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">38 min</text>
-<text x="120" y="392" font-size="10" font-weight="400" fill="#aab3b6" text-anchor="middle" letter-spacing="0">Nur im Studio. Sensor an, App an.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 470" role="img">
+<defs>
+<radialGradient id="a2g" cx="50%" cy="42%" r="60%"><stop offset="0" stop-color="#FBFF00" stop-opacity=".22"/><stop offset="1" stop-color="#FBFF00" stop-opacity="0"/></radialGradient>
+<linearGradient id="a2b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b9598"/><stop offset=".5" stop-color="#3a4245"/><stop offset="1" stop-color="#737d80"/></linearGradient>
+<linearGradient id="a2s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14181a"/><stop offset="1" stop-color="#000"/></linearGradient>
+<linearGradient id="a2c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#343d40"/><stop offset="1" stop-color="#22282a"/></linearGradient>
+<filter id="a2f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+<clipPath id="a2k"><rect x="19" y="19" width="222" height="432" rx="27"/></clipPath>
+</defs>
+<ellipse cx="130" cy="235" rx="130" ry="235" fill="url(#a2g)"/>
+<rect x="15" y="15" width="230" height="440" rx="31" fill="url(#a2b)"/>
+<rect x="19" y="19" width="222" height="432" rx="27" fill="url(#a2s)"/>
+<g clip-path="url(#a2k)" font-family="'Space Grotesk',Arial,Helvetica,sans-serif" fill="#FFFFFF">
+<rect x="98" y="27" width="64" height="14" rx="7" fill="#000"/>
+<rect x="36" y="60" width="22" height="3" fill="#FBFF00"/><text x="64" y="65" font-size="8.5" font-weight="700" fill="#FBFF00" text-anchor="start" letter-spacing="1.8">SCHRITT 2</text><text x="36" y="92" font-size="19" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">TRAINIEREN</text>
+<circle cx="130" cy="188" r="68" fill="#FBFF00" opacity=".14" filter="url(#a2f)"/>
+<circle cx="130" cy="188" r="66" fill="none" stroke="#2A3133" stroke-width="10"/>
+<circle cx="130" cy="188" r="66" fill="none" stroke="#FBFF00" stroke-width="10" stroke-dasharray="280 415" transform="rotate(-90 130 188)"/>
+<text x="130" y="164" font-size="8" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="1.6">MOVES HEUTE</text><text x="130" y="200" font-size="38" font-weight="700" fill="#FBFF00" text-anchor="middle" letter-spacing="0">640</text>
+<rect x="104" y="208" width="52" height="1" fill="#566063"/><path d="M103 224 c0 -5 4 -6 3.4 -11 c4 2.6 6.6 6.6 6.6 11 a5 5 0 0 1 -10 0 z" fill="#FBFF00"/><text x="118" y="228" font-size="10.5" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">412 kcal</text>
+<rect x="36" y="276" width="90" height="48" fill="url(#a2c)"/><text x="48" y="294" font-size="8" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.4">PULS</text><text x="48" y="315" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">142</text><path d="M96 306 h6 l3 -7 l4 13 l4 -10 l2 4 h5" fill="none" stroke="#FBFF00" stroke-width="1.6"/>
+<rect x="134" y="276" width="90" height="48" fill="url(#a2c)"/><text x="146" y="294" font-size="8" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.4">ZEIT</text><text x="146" y="315" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">38 min</text>
+<text x="36" y="354" font-size="8" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.6">DIESE WOCHE</text><rect x="36" y="412" width="188" height="1" fill="#3a4245"/><rect x="44" y="394" width="14" height="18" fill="#566063"/><rect x="70" y="412" width="14" height="0" fill="#566063"/><rect x="96" y="386" width="14" height="26" fill="#566063"/><rect x="122" y="400" width="14" height="12" fill="#566063"/><rect x="148" y="378" width="14" height="34" fill="#FBFF00"/><rect x="174" y="412" width="14" height="0" fill="#566063"/><rect x="200" y="412" width="14" height="0" fill="#566063"/><text x="51" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">M</text><text x="77" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">D</text><text x="103" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">M</text><text x="129" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">D</text><text x="155" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">F</text><text x="181" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">S</text><text x="207" y="424" font-size="7" font-weight="700" fill="#aab3b6" text-anchor="middle" letter-spacing="0">S</text>
+<rect x="100" y="438" width="60" height="4" rx="2" fill="#4a5356"/>
+</g></svg>
