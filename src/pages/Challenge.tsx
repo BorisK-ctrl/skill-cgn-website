@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
+import ChallengeApp from "@/components/ChallengeApp";
 import { CHALLENGE as C } from "@/config/challenge";
 
 const steps = [
@@ -111,6 +112,8 @@ export default function Challenge() {
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Hast du danach nicht mindestens 1 Prozentpunkt Körperfett verloren oder 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück.</p>
         </div>
       </section>
+
+      <ChallengeApp />
 
       <section id="buchen" className="scroll-mt-24 bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">

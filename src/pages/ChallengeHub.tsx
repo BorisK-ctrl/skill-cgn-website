@@ -6,6 +6,7 @@ import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP } from "@/lib/magicline";
 import { CHALLENGE as C } from "@/config/challenge";
 import ClickFrame from "@/components/ClickFrame";
+import ChallengeApp from "@/components/ChallengeApp";
 
 const rules = [
   ["Zeitraum", `Die Wertung läuft vom ${C.start}, 0 Uhr, bis ${C.end}, 24 Uhr.`],
@@ -35,6 +36,8 @@ export default function ChallengeHub() {
         </div>
         <p className="mt-6 text-sm text-white/60">Noch nicht dabei? <Link to="/challenge" className="font-bold text-[#FBFF00] underline">Hier Platz sichern</Link>.</p>
       </section>
+
+      <ChallengeApp />
 
       <section id="rangliste" className="scroll-mt-24 bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 440" role="img">
+<rect x="6" y="6" width="228" height="428" rx="30" fill="#000" stroke="#5a6366" stroke-width="3"/>
+<rect x="88" y="16" width="64" height="10" rx="5" fill="#1b2022"/>
+<g font-family="'Space Grotesk',Arial,Helvetica,sans-serif" fill="#FFFFFF"><text x="24" y="62" font-size="9" font-weight="700" fill="#FBFF00" text-anchor="start" letter-spacing="1.6">SCHRITT 1</text><text x="24" y="88" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">SENSOR KOPPELN</text>
+<circle cx="120" cy="200" r="62" fill="none" stroke="#2A3133" stroke-width="10"/><circle cx="120" cy="200" r="62" fill="none" stroke="#FBFF00" stroke-width="10" stroke-dasharray="290 400" stroke-linecap="butt" transform="rotate(-90 120 200)"/>
+<path d="M120 226 l-26 -26 a16 16 0 0 1 26 -18 a16 16 0 0 1 26 18 z" fill="#FBFF00"/>
+<rect x="24" y="296" width="192" height="46" fill="#2A3133"/><text x="38" y="316" font-size="9" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.4">DEIN SENSOR</text><text x="38" y="333" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">Nr. 07</text><text x="202" y="326" font-size="11" font-weight="700" fill="#FBFF00" text-anchor="end" letter-spacing="1">VERBUNDEN</text>
+<rect x="24" y="364" width="192" height="40" fill="#FBFF00"/><text x="120" y="389" font-size="13" font-weight="700" fill="#000" text-anchor="middle" letter-spacing="1">TRAINING STARTEN</text></g></svg>
