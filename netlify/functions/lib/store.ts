@@ -253,3 +253,15 @@ export interface ChallengeProfile { email: string; name: string; goal: string; d
 export async function getChallengeProfile(email: string) { return getJSON<ChallengeProfile>("challenge", "profil/" + hashKey(personKey(email))); }
 export async function saveChallengeProfile(p: ChallengeProfile) { await setJSON("challenge", "profil/" + hashKey(personKey(p.email)), p); }
 export async function deleteChallengeProfile(email: string) { const key = "profil/" + hashKey(personKey(email)); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+
+/* Six Week Challenge: Käufer für die automatischen Erinnerungen (challenge-erinnerung.mts). Schlüssel gehasht aus der E-Mail, je Person ein
+   Eintrag. remind: wann welche Erinnerung rausging (jede höchstens einmal). */
+export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; remind?: { book?: string; dayBefore?: string } }
+const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
+export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
+export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
+export async function listChallengeBuyers(): Promise<ChallengeBuyer[]> {
+  const out: ChallengeBuyer[] = [];
+  for (const k of await listKeys("challenge", "kauf/")) { const b = await getJSON<ChallengeBuyer>("challenge", k); if (b) out.push(b); }
+  return out;
+}

@@ -11,6 +11,7 @@ import { json, normEmail, addDays, berlinDate } from "./lib/util";
 import { challengeAccess, isChallengeSession } from "./lib/challenge";
 import { TECHNOGYM_APP } from "./lib/onboarding-mail";
 import { getTicket, saveTicket, seenEvent, markEvent } from "./lib/store";
+import { getChallengeBuyer, saveChallengeBuyer } from "./lib/store";
 import type { TicketAccount } from "./lib/types";
 import { getCheckoutLead, saveCheckoutLead, saveAlert, getBlackMonth, saveBlackMonth, findBlackMonthByContact } from "./lib/store";
 import type { BlackMonthRecord, GiftRecord } from "./lib/store";
@@ -161,6 +162,8 @@ async function handleChallenge(s: any) {
     `Persönlicher Zugang zum Hub: ${hub ? "in der Bestätigung" : "NICHT ausgestellt (ONBOARDING_SECRET fehlt)"}`,
     `Bestätigung an den Käufer: ${customer ? `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf` : "NICHT gesendet, bitte von Hand schicken"}`,
   ].filter(Boolean)).catch(e => { console.log("challenge staff error", String(e)); return false; });
+  /* Für die Erinnerungen (challenge-erinnerung.mts). Ein zweiter Kauf derselben Person behält den ersten Eintrag mit seinen Vermerken. */
+  if (email && !(await getChallengeBuyer(email).catch(() => null))) await saveChallengeBuyer({ email, name, ...(phone ? { phone } : {}), sessionId: String(s.id), paidAt: new Date().toISOString() }).catch(e => console.log("challenge buyer save", String(e)));
   console.log(`stripe-webhook challenge ${s.id} ${email} customer=${!!customer} staff=${!!staff}`);
   return { sessionId: s.id, customer: !!customer, staff: !!staff };
 }

@@ -114,3 +114,33 @@ test("Webhook: Bestätigung nennt drei Schritte, App-Link und den persönlichen 
   assert.match(src, /Deine 3 Schritte bis zum Start/); assert.match(src, /challengeAccess\.hubLink\(challengeAccess\.token\(/); assert.match(src, /TECHNOGYM_APP/);
   assert.match(src, /Zu meinem Challenge Hub/); assert.match(src, /wählt seinen Startscan selbst im Hub/);
 });
+
+/* ---------- Erinnerungen ---------- */
+const er = await import("../netlify/functions/lib/challenge-erinnerung.ts");
+const at = s => new Date(s);
+test("Erinnerung Termin: erst 48 Stunden nach dem Kauf, nur tagsüber, nur einmal, nicht mehr am 02.01.", () => {
+  const b = { email: "eva@example.com", name: "Eva Test", sessionId: "cs_x", paidAt: "2026-12-20T10:00:00+01:00" };
+  assert.equal(er.dueReminder(b, null, at("2026-12-21T12:00:00+01:00")), null, "nach 26 Stunden noch nicht");
+  assert.equal(er.dueReminder(b, null, at("2026-12-22T08:30:00+01:00")), null, "vor 9 Uhr nicht");
+  assert.equal(er.dueReminder(b, null, at("2026-12-22T10:30:00+01:00")), "book");
+  assert.equal(er.dueReminder(b, null, at("2026-12-22T21:00:00+01:00")), null, "abends nicht");
+  assert.equal(er.dueReminder({ ...b, remind: { book: "2026-12-22T09:31:00.000Z" } }, null, at("2026-12-23T10:30:00+01:00")), null, "nur einmal");
+  assert.equal(er.dueReminder(b, null, at("2027-01-02T10:30:00+01:00")), null, "am letzten Tag nicht mehr");
+});
+test("Erinnerung Vortag: nur am Tag davor, nur einmal, nicht direkt nach einer frischen Buchung", () => {
+  const b = { email: "eva@example.com", name: "Eva Test", sessionId: "cs_x", paidAt: "2026-12-20T10:00:00+01:00" };
+  const bk = { start: "2026-12-29T10:00:00+01:00", bookedAt: "2026-12-21T10:00:00+01:00" };
+  assert.equal(er.dueReminder(b, bk, at("2026-12-27T12:00:00+01:00")), null, "zwei Tage vorher nicht");
+  assert.equal(er.dueReminder(b, bk, at("2026-12-28T12:00:00+01:00")), "dayBefore");
+  assert.equal(er.dueReminder({ ...b, remind: { dayBefore: "x" } }, bk, at("2026-12-28T15:00:00+01:00")), null);
+  assert.equal(er.dueReminder(b, { ...bk, bookedAt: "2026-12-28T10:00:00+01:00" }, at("2026-12-28T12:00:00+01:00")), null, "gerade erst gebucht");
+  assert.equal(er.dueReminder(b, bk, at("2026-12-22T10:30:00+01:00")), null, "mit Termin keine Termin-Erinnerung");
+});
+test("Erinnerungsmails: Hub-Knopf, App-Link, nie Probetraining, Betreff ohne Datenlast", async () => {
+  process.env.GOOGLE_SA_EMAIL = ""; 
+  const fn = await import("../netlify/functions/challenge-erinnerung.mts");
+  const a = fn.bookMail("Eva", "https://skill-studios.com/challenge/hub?t=v2.x"), d = fn.dayBeforeMail("Eva", "2026-12-29T09:00:00.000Z", "Peter", "https://skill-studios.com/challenge/hub?t=v2.x");
+  for (const m of [a, d]) { assert.match(m.html, /challenge\/hub\?t=v2\.x/); assert.match(m.html, /tgapp-link\.mywellness\.com/); assert.doesNotMatch(m.html + m.subject, /Probetraining|Onboarding/); }
+  assert.equal(d.subject, "Morgen 10:00 Uhr: dein Startscan"); assert.match(d.html, /Dienstag, 29\.12\., 10:00 Uhr<\/strong>, mit Peter/);
+  assert.equal(fn.config.schedule, "20 * * * *");
+});
