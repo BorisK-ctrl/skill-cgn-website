@@ -141,7 +141,7 @@ ${c.price ? `<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px
 <a href="${link}" style="display:block;padding:18px 20px;font-family:${F_TEXT};font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#000;text-decoration:none;white-space:nowrap">Abschluss fertig machen&nbsp;→</a></td></tr></table>
 <p style="margin:0 0 22px;text-align:center;font-family:${F_MONO};font-size:11px;letter-spacing:1px;color:#9aa3a6">Dauert 2 Minuten. Deine Angaben sind schon drin.</p>
 ${c.deadline ? `<p style="margin:0 0 22px;padding:12px 14px;border:2px solid #FBFF00;font-family:${F_MONO};font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#FBFF00">${c.deadline}</p>` : ""}
-<p style="margin:0;color:#d4d8d9;font-size:15px">Hakt etwas? Antworte einfach auf diese Mail oder schreib Boris per <a href="https://wa.me/4917610877603" style="color:#FBFF00">WhatsApp</a>.</p>`, c.preheader);
+<p style="margin:0;color:#d4d8d9;font-size:15px">Hakt etwas? Antworte einfach auf diese Mail oder schreib uns per <a href="https://wa.me/4917610877603" style="color:#FBFF00">WhatsApp</a>.</p>`, c.preheader);
   return { subject: c.subject, html };
 }
 export async function sendCheckoutReminder(l: CheckoutLead) {
@@ -253,7 +253,7 @@ export interface BlackMonthBuyer { name: string; email: string; phone: string; a
 const BM_FROM = CHECKOUT_FROM; // SKILL CGN <info@skill-studios.com>
 const BM_NOTIFY = (process.env.BLACKMONTH_NOTIFY_EMAIL || "Boris.K@skill-studios.com").split(",").map((x: string) => x.trim()).filter(Boolean);
 const BOOKING_URL = (process.env.BOOKING_URL || "").trim();
-const BM_WA = "Schreib Boris per WhatsApp an 0176 10877603 mit deinem Wunschtag.";
+const BM_WA = "Schreib uns per WhatsApp an 0176 10877603 mit deinem Wunschtag.";
 const BM_ADDRESS = "SKILL CGN, Herzogstraße 16, 50667 Köln, zwei Minuten vom Neumarkt.";
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "";
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -301,7 +301,7 @@ export async function sendBlackMonthReminder(o: BlackMonthBuyer & { appointmentA
     `morgen geht es los: ${bmDate(o.appointmentAt)} um ${bmTime(o.appointmentAt)} Uhr ist dein Starttermin bei SKILL CGN. Komm bitte 10 Minuten früher, wir richten deinen Zugang ein und zeigen dir das Studio.`,
     "Mitbringen: Sportsachen, saubere Sportschuhe, Handtuch.",
     "Adresse: " + BM_ADDRESS,
-    "Falls es nicht passt, schreib Boris kurz per WhatsApp an 0176 10877603.",
+    "Falls es nicht passt, schreib uns kurz per WhatsApp an 0176 10877603.",
     ...bmSignature,
   ];
   return sendFrom(BM_FROM, o.email, "Morgen geht es los, dein Start bei SKILL CGN", bmHtml(paragraphs), { replyTo: "info@skill-studios.com", text: paragraphs.join("\n\n") });

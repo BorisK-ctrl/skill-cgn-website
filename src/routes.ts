@@ -31,7 +31,7 @@ export const ROUTES: RouteMeta[] = [
   BACK39_ON ? { path: "/back39", title: "BACK 39 — SKILL CGN", description: "Willkommen zurück. 39 € alle vier Wochen, dauerhaft. Nur für ehemalige Mitglieder. Keine Aktivierungsgebühr, kostenloser 3D Scan.", robots: "noindex,nofollow" }
     : { path: "/back39", ...ended(BACK39.name, BACK39.end) },
   { path: "/scan", title: "Kostenloser 3D Körperscan in Köln, SKILL CGN", description: "15 Minuten, keine Kosten, keine Verpflichtung. Du siehst, wo du stehst.", robots: "noindex,nofollow" },
-  { path: "/scan/danke", title: "Danke, Boris meldet sich — SKILL CGN", description: "Deine Scan-Anfrage ist da.", robots: "noindex,nofollow" },
+  { path: "/scan/danke", title: "Danke, wir melden uns — SKILL CGN", description: "Deine Scan-Anfrage ist da.", robots: "noindex,nofollow" },
   { path: "/vor-ort", title: "Vor-Ort-Abschluss — SKILL CGN", description: "Vertrag direkt am Tresen abschließen (iPad).", robots: "noindex,nofollow" },
   { path: "/classes", title: "Kurse in Köln: HYROX, SKILL, RAW, ATHX — SKILL CGN", description: "Gecoachte Kurse im Fitnessstudio Köln Neumarkt: HYROX, SKILL I und II, RAW, ATHX. Kursplan live, Buchung online, Probetraining kostenlos.", priority: 0.9 },
   TARIFE_ON ? { path: "/memberships", ...moved } : { path: "/memberships", title: "Fitnessstudio Mitgliedschaft in Köln — SKILL CGN", description: START39_ON

@@ -102,7 +102,7 @@ export default function Danke() {
   return (
     <Hero kick={waiting ? "Zahlung eingegangen" : "Willkommen im Team"} title={<>Du bist<br />dabei.</>} titleClass="!text-[clamp(2.6rem,9vw,5.5rem)]" lead={waiting ? "Einen Moment, dein Vertrag wird gerade in unserem Mitgliedersystem angelegt …" : text}>
       {/* Nächster Schritt: Onboarding-Termin live aus unserem Kalender buchen (sonst Google-Terminplan oder WhatsApp) */}
-      {!waiting && <div className="max-w-2xl"><OnboardingNext checkoutToken={wa.t} contractId={wa.cid} waText={`Hi Boris, ich habe gerade ${wa.offer || "meine Mitgliedschaft"} abgeschlossen${wa.name ? `, ${wa.name}` : ""}. Wann passt mein Onboarding?`} /></div>}
+      {!waiting && <div className="max-w-2xl"><OnboardingNext checkoutToken={wa.t} contractId={wa.cid} waText={`Hallo SKILL Team, ich habe gerade ${wa.offer || "meine Mitgliedschaft"} abgeschlossen${wa.name ? `, ${wa.name}` : ""}. Wann passt mein Onboarding?`} /></div>}
       <div className="btns"><Link className="btn" to="/classes">Kursplan ansehen</Link><a className="btn-ghost" href={WHATSAPP} rel="noopener">Fragen per WhatsApp</a></div>
     </Hero>
   );

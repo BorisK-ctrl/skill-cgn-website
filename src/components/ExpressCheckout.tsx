@@ -241,7 +241,7 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           {errMsg && (
             <div className="border-2 border-[#FBFF00] bg-[#FBFF00]/5 px-4 py-4">
               <div className="flex items-start gap-3"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /><div><p className="text-sm font-bold text-white">Das hat nicht geklappt.</p><p className="mt-1 text-xs leading-relaxed text-white/70">{errMsg} Du kannst es noch einmal versuchen oder unten das Formular nutzen.</p></div></div>
-              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Express-Abschluss ${offerName} hat nicht geklappt: ${errMsg}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>
+              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo SKILL Team, mein Express-Abschluss ${offerName} hat nicht geklappt: ${errMsg}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>
             </div>
           )}
           {/* §312j BGB: Der Wallet-Knopf ist nicht beschriftbar, deshalb steht die Zahlungspflicht direkt darüber. Startdatum wie in Magicline eingestellt

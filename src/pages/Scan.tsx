@@ -126,11 +126,11 @@ export default function Scan() {
               {apiError && (
                 <div className="border-2 border-[#FBFF00] bg-[#FBFF00]/5 px-4 py-4">
                   <p className="text-sm font-bold text-white">Das hat nicht geklappt.</p><p className="mt-1 text-xs leading-relaxed text-white/70">{apiError}. Schreib uns einfach direkt.</p>
-                  <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, ich möchte einen Scan-Termin, ${firstName.trim()}, am liebsten ${time || "flexibel"}.`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Per WhatsApp anfragen</a>
+                  <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo SKILL Team, ich möchte einen Scan-Termin, ${firstName.trim()}, am liebsten ${time || "flexibel"}.`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Per WhatsApp anfragen</a>
                 </div>
               )}
               <button type="button" onClick={submit} disabled={pending} className="campaign-button flex min-h-14 w-full items-center justify-center gap-2 bg-[#FBFF00] px-6 py-4 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white disabled:opacity-60">{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> Wird gesendet …</> : "Scan Termin anfragen"}</button>
-              <p className="text-center text-[11px] text-white/45">Boris meldet sich per WhatsApp mit Terminvorschlägen. <Link to="/datenschutz" target="_blank" className="underline hover:text-white">Datenschutz</Link></p>
+              <p className="text-center text-[11px] text-white/45">Wir melden uns per WhatsApp mit Terminvorschlägen. <Link to="/datenschutz" target="_blank" className="underline hover:text-white">Datenschutz</Link></p>
             </div>
           </section>
 

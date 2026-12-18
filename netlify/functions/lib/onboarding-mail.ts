@@ -45,7 +45,7 @@ export function onboardingCustomerMail(o: OnboardingMail) {
   const kind = o.kind || "onboarding";
   const c = copyFor(o);
   const when = `${day(o.start)}`, hours = `${time(o.start)} bis ${time(o.end)} Uhr`;
-  const wa = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hi Boris, ich muss mein ${c.label} am ${day(o.start)} um ${time(o.start)} Uhr verschieben.`)}`;
+  const wa = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hallo SKILL Team, ich muss mein ${c.label} am ${day(o.start)} um ${time(o.start)} Uhr verschieben.`)}`;
   const label = (t: string) => `<p style="margin:26px 0 8px;font-family:${F_MONO};font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#9aa3a6">${t}</p>`;
   const step = (n: number, t: string) => `<tr><td width="38" valign="top" style="padding:8px 0;font-family:${F_DISPLAY};font-size:28px;line-height:1;color:#FBFF00">0${n}</td><td style="padding:8px 0;font-family:${F_TEXT};font-size:15px;line-height:1.5;color:#d4d8d9">${t}</td></tr>`;
   const calBtn = (href: string, text: string) => `<td width="50%" style="padding:0 4px"><a href="${href}" style="display:block;padding:14px 8px;border:2px solid #FBFF00;font-family:${F_TEXT};font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#FBFF00;text-decoration:none;text-align:center">${text}</a></td>`;
@@ -62,7 +62,7 @@ ${label("Das erwartet dich")}
 ${kind === "onboarding" || kind === "startscan" ? `${label("Deine App")}
 <p style="margin:0;font-size:14px;line-height:1.6;color:#d4d8d9">Lade dir schon jetzt unsere App von Technogym herunter, dann ist zum Termin alles startklar: <a href="${TECHNOGYM_APP}" style="color:#FBFF00">App herunterladen</a></p>` : ""}
 ${label("Termin passt doch nicht?")}
-<p style="margin:0;font-size:14px;line-height:1.6;color:#d4d8d9">Schreib Boris per <a href="${wa}" style="color:#FBFF00">WhatsApp ${WA_DISPLAY}</a> oder antworte auf diese Mail. Wir finden einen neuen Termin.</p>`,
+<p style="margin:0;font-size:14px;line-height:1.6;color:#d4d8d9">Schreib uns per <a href="${wa}" style="color:#FBFF00">WhatsApp ${WA_DISPLAY}</a> oder antworte auf diese Mail. Wir finden einen neuen Termin.</p>`,
     `${when}, ${hours}: dein ${c.label} bei SKILL CGN.`);
   const text = [`Termin steht, ${first(o.name)}.`, "", `${c.label}: ${when}, ${hours}`, `Mit ${o.coach}, Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt.`, "",
     `In Google Kalender: ${o.google}`, `Apple / Outlook: ${o.ics}`, "",

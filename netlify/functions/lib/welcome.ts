@@ -105,26 +105,26 @@ export function offerCopy(offerName: string, months?: number): OfferCopy {
     product: "ONLY GYM 29",
     summary: c => `ONLY GYM 29${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums${c.price > 0 ? `, danach ${eur(c.price)} alle 4 Wochen` : ""}.`,
     steps: ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", `Dusche, Getränke, Handtuch sind drin. Classes nicht, Drop In und Trial Pass gibt es im <a href="${SITE}/shop" style="color:#FBFF00">Shop</a>.`],
-    waText: "Hi Boris, ich habe gerade Gym Only 29 gebucht. Wann passt mein Onboarding?",
+    waText: "Hallo SKILL Team, ich habe gerade Gym Only 29 gebucht. Wann passt mein Onboarding?",
   };
   if (o.includes("START 39")) return {
     product: "START 39",
     summary: c => `START 39${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
     steps: [`4 Classes je 4 Wochen mit Coach. ${kursplan}`, facilities],
-    waText: "Hi Boris, ich habe gerade START 39 gebucht. Wann passt mein Onboarding?",
+    waText: "Hallo SKILL Team, ich habe gerade START 39 gebucht. Wann passt mein Onboarding?",
   };
   if (o.includes("BACK 39")) return {
     product: "BACK 39",
     summary: c => `BACK 39${alle4(c)}, ${months === 12 ? "12 Monate Laufzeit mit Recovery Bonus" : "monatlich kündbar"}, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
     steps: [`Coach in jeder Class. ${kursplan}`, facilities],
-    waText: "Hi Boris, ich bin mit BACK 39 zurück. Wann passt mein Onboarding?",
+    waText: "Hallo SKILL Team, ich bin mit BACK 39 zurück. Wann passt mein Onboarding?",
   };
   const name = offerName.replace(/\s+/g, " ").trim() || "Mitgliedschaft";
   return {
     product: name,
     summary: c => `${name}${alle4(c)}, ${months === 12 ? "12 Monate Laufzeit" : "monatlich kündbar"}, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
     steps: [`Classes laut deinem Tarif. ${kursplan}`, facilities],
-    waText: `Hi Boris, ich habe gerade ${name} abgeschlossen. Wann passt mein Onboarding?`,
+    waText: `Hallo SKILL Team, ich habe gerade ${name} abgeschlossen. Wann passt mein Onboarding?`,
   };
 }
 
@@ -168,7 +168,7 @@ ${booked ? `${label(`Dein ${apptShort}`)}
 <p style="margin:6px 0 0;font-size:14px;color:#d4d8d9">Die Bestätigung mit Kalendereintrag hast du separat bekommen.</p>` : `${label("Dein nächster Schritt")}
 <p style="margin:0 0 10px;font-family:${F_DISPLAY};font-size:30px;line-height:1;text-transform:uppercase;color:#fff">Buch deinen ${appt}.</p>
 ${button(btn)}
-${btn.direct ? `<p style="margin:8px 0 0;text-align:center;font-family:${F_MONO};font-size:11px;letter-spacing:1px;color:#9aa3a6">Oder schreib Boris per <a href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(copy.waText)}" style="color:#FBFF00">WhatsApp</a></p>` : ""}`}
+${btn.direct ? `<p style="margin:8px 0 0;text-align:center;font-family:${F_MONO};font-size:11px;letter-spacing:1px;color:#9aa3a6">Oder schreib uns per <a href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(copy.waText)}" style="color:#FBFF00">WhatsApp</a></p>` : ""}`}
 ${label(`Das erwartet dich beim ${apptShort}`)}
 <p style="margin:0 0 6px;font-size:14px;color:#d4d8d9">90 Minuten mit Coach, bei uns in der Herzogstraße.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${expect.map(([t, d], i) => step(i + 1, `<strong style="color:#fff">${t}</strong><br>${d}`)).join("")}</table>

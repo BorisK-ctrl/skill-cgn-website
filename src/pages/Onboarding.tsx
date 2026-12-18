@@ -19,7 +19,7 @@ export default function Onboarding() {
   /* undefined = noch nicht gelesen (Vorrendern), "" = kein Token */
   const [token, setToken] = useState<string | undefined>(undefined);
   useEffect(() => { setToken(linkValue("t")); }, []);
-  const waText = "Hi Boris, ich möchte meinen Onboarding-Termin ausmachen.";
+  const waText = "Hallo SKILL Team, ich möchte meinen Onboarding-Termin ausmachen.";
 
   return (
     <main className="campaign-page min-h-screen overflow-x-clip bg-black text-white">

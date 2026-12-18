@@ -46,7 +46,7 @@ const CFG = {
   onboarding: { label: "Onboarding", slots: "/api/onboarding/frei", start: "/api/onboarding/start", anfrage: "/api/onboarding/anfrage", lead: false, google: false,
     intro: "Tipp auf Tag und Uhrzeit, dann trägst du dich ein. Die Bestätigung kommt sofort per E-Mail.",
     anfrageIntro: "Wähl Tag und Uhrzeit, die dir passen. Wir bestätigen dir den Termin innerhalb von 24 Stunden per Mail.",
-    wa: "Hi Boris, ich möchte meinen Onboarding-Termin ausmachen." },
+    wa: "Hallo SKILL Team, ich möchte meinen Onboarding-Termin ausmachen." },
   personaltraining: { label: "Personal Training", slots: "/api/personal-training/slots", start: "/api/personal-training/start", anfrage: "/api/personal-training/anfrage", lead: false, google: false,
     intro: "45 Minuten mit Boris. Tipp auf Tag und Uhrzeit, dann Name, E-Mail und Handynummer. Die Bestätigung kommt sofort per E-Mail. Weitere Termine kannst du danach direkt dazubuchen.",
     anfrageIntro: "Die Online-Buchung ist gerade nicht erreichbar. Schreib uns, wir finden einen Termin mit Boris.",
