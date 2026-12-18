@@ -23,7 +23,7 @@ import { magiclineConfigured, listCustomerDocuments, downloadDocument, findCusto
 import { SITE, STAFF_EMAIL } from "./util";
 import { getOnboarding, type CheckoutLead } from "./store";
 import { onboardingLink } from "./onboarding-live";
-import { knownTariff, termInline, hasCourses, scanWhatsAppText, SCAN_EXPECT, TARIFF_TEXT } from "./tarife";
+import { knownTariff, termInline, hasCourses, scanWhatsAppText, SCAN_EXPECT, perText } from "./tarife";
 
 const WA_NUMBER = "4917610877603";
 const WA_DISPLAY = "0176 10877603";
@@ -85,7 +85,7 @@ export function offerCopy(offerName: string, months?: number): OfferCopy {
     const kurse = `Kurse buchst du über die App oder auf <a href="${SITE}/classes" style="color:#FBFF00">skill-studios.com/classes</a>.`;
     return {
       product: tariff.name,
-      summary: c => `${[tariff.name, c.price > 0 ? `${eur(c.price)} ${TARIFF_TEXT.perMonth}` : "", termInline(months)].filter(Boolean).join(", ")}. ${vertragZeile(c)}`,
+      summary: c => `${[tariff.name, c.price > 0 ? `${eur(c.price)} ${perText(tariff)}` : "", termInline(months)].filter(Boolean).join(", ")}. ${vertragZeile(c)}`,
       steps: [...tariff.items, ...(hasCourses(tariff) ? [kurse] : [])],
       waText: scanWhatsAppText(tariff.name),
       appointment: "Scan-Termin", expect: SCAN_EXPECT, stepsTitle: `Das ist in ${tariff.name} drin`, plain: true,
@@ -94,13 +94,6 @@ export function offerCopy(offerName: string, months?: number): OfferCopy {
     };
   }
   const o = offerName.toUpperCase();
-  /* GYM 29 (/gym29): ohne Satz zu Kursen und ohne Probetraining (Auftrag B5) */
-  if (/^\s*GYM\s*29\s*$/.test(o)) return {
-    product: "GYM",
-    summary: c => `GYM${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar. ${vertragZeile(c)}`,
-    steps: ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", "Dusche, Getränke und Handtuch sind drin. Körperscan und Trainingsplan bekommst du bei deinem ersten Termin."],
-    waText: "Hi, ich habe gerade GYM gebucht. Wann passt mein Termin für Körperscan und Trainingsplan?",
-  };
   if (/BLACK WEEK|CYBER WEEK|GYM ONLY/.test(o)) return {
     product: "ONLY GYM 29",
     summary: c => `ONLY GYM 29${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums${c.price > 0 ? `, danach ${eur(c.price)} alle 4 Wochen` : ""}.`,

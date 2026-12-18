@@ -11,10 +11,14 @@
  * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
  * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
  * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
+ * GYM 29 (Auftrag Boris vom 15.12.2026, B-D5 und B-D8): path /gym29, nur SEPA, Testmodus wie die Tarife. InitiateCheckout und OpenAI
+ * checkout_started schon beim Absenden von Schritt 1, Geburtsdatum ohne Vorgabe (Pflichtfeld wie überall). Streichpreis (Boris 15.12.2026)
+ * nur über strikePrice als Zeile im Kopf, nie in Ereignissen oder Anfragen, dort bleibt der Preis aus term.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
+import { scrollMotion } from "@/lib/motion";
 import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
@@ -25,7 +29,8 @@ import { consentForServer, marketingAllowed } from "@/lib/pixel";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
 import { forgetResume, saveThenForget, keepOwnEntry } from "@/lib/resumeKey";
 import { handOver } from "@/lib/urlSecrets";
-import type { TariffKey } from "@/config/offers";
+import { oaiqMeasureOnce, oaiqPlan } from "@/lib/oaiq";
+import { GYM29, type TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
 /* Meta-Kennungen für die Conversions API nur mit Cookie-Zustimmung lesen und mitschicken (§ 25 TDDDG), auf Studio-Geräten nie (marketingAllowed,
@@ -33,14 +38,17 @@ const cookie = (n: string) => { try { return document.cookie.split("; ").find(c 
    SEPA-Abschluss, lib/membership.ts bei Karte und Express), ohne Ausnahme. */
 const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 
-/** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). */
+/** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). adultsOnly: Angebot nur ab 18 (GYM 29, nur
+ *  online, nie am iPad), dann der Weg über eine reguläre Mitgliedschaft im Studio und kein Angebotsname im WhatsApp-Text. */
 export const MINOR_TEXT = "Onlineabschluss nur ab 18 Jahren";
-export function MinorNotice({ offerName }: { offerName: string }) {
+export function MinorNotice({ offerName, adultsOnly = false }: { offerName: string; adultsOnly?: boolean }) {
+  const wa = adultsOnly ? "Hi, ich bin unter 18 und möchte bei euch trainieren. Wann kann ich mit meinen Eltern vorbeikommen?"
+    : `Hi, ich bin unter 18 und möchte ${offerName} abschließen. Wann kann ich mit meinen Eltern vorbeikommen?`;
   return (
     <div className="mt-2 border border-[#FBFF00] bg-[#2A3133] p-4">
-      <p className="text-sm font-bold text-white">Unter 18? Dann geht es persönlich weiter.</p>
-      <p className="mt-1 text-xs leading-relaxed text-white/70">Für den Vertrag brauchen wir die Unterschrift eines Erziehungsberechtigten. Komm mit ihm ins Studio, wir machen den Rest vor Ort.</p>
-      <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi, ich bin unter 18 und möchte ${offerName} abschließen. Wann kann ich mit meinen Eltern vorbeikommen?`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Termin per WhatsApp</a>
+      <p className="text-sm font-bold text-white">{adultsOnly ? `Unter 18? ${offerName} gibt es erst ab 18.` : "Unter 18? Dann geht es persönlich weiter."}</p>
+      <p className="mt-1 text-xs leading-relaxed text-white/70">{adultsOnly ? "Mit einem Erziehungsberechtigten kannst du im Studio eine reguläre Mitgliedschaft abschließen. Schreib uns, wann ihr vorbeikommen wollt." : "Für den Vertrag brauchen wir die Unterschrift eines Erziehungsberechtigten. Komm mit ihm ins Studio, wir machen den Rest vor Ort."}</p>
+      <a href={`${WHATSAPP}?text=${encodeURIComponent(wa)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Termin per WhatsApp</a>
     </div>
   );
 }
@@ -72,8 +80,9 @@ export const clampStart = (iso: string) => (!iso || iso < today() ? today() : is
 const fmtLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 /** Vertragsbeginn für einen Abschluss genau jetzt (für den Express-Abschluss ohne Formular). */
 export const contractStart = (term?: RateBundleTerm | null) => (startsAtConclusion(term) ? today() : nextMonday());
-/* Geburtsdatum mit Startwert 01.01.1990, damit der native Datumswähler auf mobil dort beginnt (Vorgabe Boris 27.09.2026). */
-const emptyForm = (): Form => ({ firstName: "", lastName: "", email: "", phone: "", birthDate: "1990-01-01", street: "", streetNumber: "", zipCode: "", city: "", startDate: today(), iban: "", accountHolder: "" });
+/* Geburtsdatum mit Startwert 01.01.1990, damit der native Datumswähler auf mobil dort beginnt (Vorgabe Boris 27.09.2026). Auf /gym29 ohne
+   Startwert (B-D5, Auftrag vom 15.12.2026): Wer nichts einträgt, kommt nicht weiter, statt mit dem 01.01.1990 abzuschließen. */
+const emptyForm = (birthDate = "1990-01-01"): Form => ({ firstName: "", lastName: "", email: "", phone: "", birthDate, street: "", streetNumber: "", zipCode: "", city: "", startDate: today(), iban: "", accountHolder: "" });
 const PERSIST: (keyof Form)[] = ["firstName", "lastName", "email", "phone", "birthDate", "street", "streetNumber", "zipCode", "city", "startDate", "accountHolder"];
 const newToken = () => { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(24))) s += a[x % a.length]; return s; };
 const fmtDe = (iso: string) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("de-DE") : "");
@@ -128,11 +137,13 @@ export interface SummaryRow { label: string; value: string }
 /** Formular eines Tarifs der Tarifleiter (src/config/offers.ts) */
 export type TariffCheckoutPath = `/mitgliedschaft/${TariffKey}`;
 export const isTariffCheckoutPath = (p: string): p is TariffCheckoutPath => p.startsWith("/mitgliedschaft/");
-export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/gym29" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, strikePrice, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/gym29" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
   /** Testmodus erlaubt (Tarif-Formulare, nicht am iPad): aktiv nur in Netlify-Vorschauen oder lokal mit localStorage skill-testmodus=1
       (src/lib/testmode.ts), geprüft bei jedem Absenden. Dann wird nichts gesendet. */ testMode?: boolean;
   /** Abrechnung im Satz zum SEPA-Mandat, Standard "alle vier Wochen", Tarife "jeden Monat". */ billing?: string;
   /** Text nach dem Preis im Knopf zum Abschließen, etwa "im Monat". */ priceUnit?: string;
+  /** Streichpreis im Kopf, als fertiger Betrag (nur /gym29, Boris 15.12.2026): eine Zeile "statt <Betrag> <priceUnit>" unter der Preiszeile.
+      Nur Anzeige, Ereignisse und Server bekommen weiter den Preis aus term. Ohne die Angabe bleibt der Kopf wie bisher. */ strikePrice?: string;
   /** Eigene Zeile zur sicheren Zahlung unter den Knöpfen (Tarife: "keine Aufnahmegebühr" nur bei 0 € laut Magicline). */ trustNote?: string;
   /** Später starten (Schritt 2): Text der Wahl und Satz unter dem Datum, latest = letzter möglicher Start (etwa 24.1.2027). Standard für die
       Aktionen "Später starten, Deal sichern" und "Du sicherst dir den Deal heute. Erste Abbuchung zum Startdatum, spätestens …". Tarife
@@ -150,8 +161,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /** Meldet den gewählten Start (YYYY-MM-DD), damit die Seite ihn neben dem Formular zeigen kann (/vor-ort, Angebotsspalte). */ onStartChange?: (iso: string) => void }) {
   const KEY = "skill-checkout-" + path.slice(1);
   const isPos = !!pos;
-  /* Tarif-Formular /mitgliedschaft/<tarif>: InitiateCheckout schon in Schritt 1 (Auftrag Tarife 2027, D7) */
-  const tariffForm = isTariffCheckoutPath(path);
+  /* Tarif-Formular /mitgliedschaft/<tarif>: InitiateCheckout schon in Schritt 1 (Auftrag Tarife 2027, D7), ebenso GYM 29 (B-D8) */
+  const gym29 = path === GYM29.path;
+  const tariffForm = isTariffCheckoutPath(path) || gym29;
   /* Testmodus (D16): bei jedem Absenden neu geprüft, nie am iPad. Der Hinweis erscheint erst nach dem Mount (Prerendering ohne window). */
   const testRef = useRef(!!testMode); testRef.current = !!testMode;
   const dry = () => !isPos && testRef.current && testModeActive();
@@ -163,7 +175,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /* Zuletzt gewähltes späteres Datum: Sofort → Später holt es zurück, auch nach Neuladen oder Laufzeitwechsel (/checkout baut das Formular neu) */
   const lastLater = useRef("");
   const navigate = useNavigate();
-  const [form, setForm] = useState<Form>(emptyForm);
+  const [form, setForm] = useState<Form>(() => emptyForm(gym29 ? "" : undefined));
   const [step, setStepRaw] = useState(1);
   const [token, setToken] = useState("");
   /* Interessent aus Schritt 1: uuid wird in Schritt 3 als identityToken mitgegeben, damit derselbe Kunde den Vertrag bekommt. */
@@ -311,7 +323,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   useEffect(() => {
     if (!userNav.current) return;
     const el = stepRef.current?.querySelector<HTMLInputElement>("input:not([type=checkbox])");
-    const t = window.setTimeout(() => { el?.focus({ preventScroll: true }); stepRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+    const t = window.setTimeout(() => { el?.focus({ preventScroll: true }); stepRef.current?.scrollIntoView({ behavior: scrollMotion(), block: "start" }); }, 60);
     return () => window.clearTimeout(t);
   }, [step]);
   /* Kontoinhaber aus Schritt 1 vorbelegen */
@@ -356,8 +368,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   };
 
   /* Abbrecher-Token an die Netlify Function; scheitert still, wenn die Function nicht erreichbar ist (lokaler Dev). Im Testmodus nichts.
-     value = Monatsbeitrag des gewählten Terms aus dem rate-bundle: der Datensatz merkt ihn sich für die Erinnerungsmail der Tarife. */
-  const saveLead = (tok: string, extra: Record<string, unknown> = {}) => dry() ? Promise.resolve() : fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, value: term?.price, utm: utmSource(true), offer: offerName, ...extra }) }).catch(() => {});
+     value = Monatsbeitrag des gewählten Terms aus dem rate-bundle: der Datensatz merkt ihn sich für die Erinnerungsmail der Tarife.
+     utm = Quelle für Mail "Neuer Vertrag" und Tagesbericht, sonst mit utm_content. Auf /gym29 nur utm_source, utm_medium, utm_campaign und
+     der Kanal des Referrers (Auftrag vom 15.12.2026, B-D8), wie in der Magicline-Notiz. */
+  const saveLead = (tok: string, extra: Record<string, unknown> = {}) => dry() ? Promise.resolve() : fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, value: term?.price, utm: utmSource(!gym29), offer: offerName, ...extra }) }).catch(() => {});
 
   const submitStep1 = () => {
     if (blockIfEnded()) return;
@@ -393,6 +407,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
     /* Tarif-Formular: InitiateCheckout beim Absenden von Schritt 1, einmal je Sitzung und Tarif (D7) */
     if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
+    /* GYM 29: OpenAI checkout_started ebenfalls in Schritt 1, einmal je Sitzung, Monatsbeitrag in Cent (B-D8). Nur nach Zustimmung, im
+       Testmodus und auf dem Studio-Gerät nie (src/lib/oaiq.ts). */
+    if (gym29) oaiqMeasureOnce("checkout-" + GYM29.key, "checkout_started", oaiqPlan(GYM29.key, GYM29.name, price === undefined ? undefined : price * 100));
     trackCustomOnce("schritt2-" + path, "Schritt2", { content_name: offerName });
     setStep(2);
   };
@@ -433,7 +450,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       /* Fehler stehen oft weit oberhalb des Knopfs (IBAN, Kontoinhaber): Hinweis direkt am Knopf und zum ersten Fehler springen */
       const missing = [...Object.values(e), ...(strokes.current.length ? [] : ["Unterschrift fehlt"])];
       setSubmitHint(missing.join(" · "));
-      window.setTimeout(() => { const el = document.querySelector<HTMLElement>("[data-err]"); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); } }, 50);
+      window.setTimeout(() => { const el = document.querySelector<HTMLElement>("[data-err]"); if (el) { el.scrollIntoView({ behavior: scrollMotion(), block: "center" }); el.querySelector("input")?.focus({ preventScroll: true }); } }, 50);
       return;
     }
     setSubmitHint("");
@@ -523,7 +540,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     <div ref={rootRef} className="border border-white/10 bg-[#1a2224] p-5 md:p-7">
       {dryLabel && <p role="status" className="campaign-mono mb-4 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
       <div className="mb-5 flex items-end justify-between gap-4">
-        <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p></div>
+        <div><h2 className="campaign-display text-3xl uppercase leading-none md:text-4xl">{isPos ? "Vertrag in drei Schritten." : "Dein Start in drei Schritten."}</h2><p className="mt-2 text-xs text-white/50">{offerName} · {priceLine}</p>{strikePrice && <p className="campaign-mono mt-1 text-[11px] text-white/50">statt <s className="decoration-2">{strikePrice}</s>{priceUnit ? ` ${priceUnit}` : ""}</p>}</div>
         <p className="campaign-mono shrink-0 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{step} von 3</p>
       </div>
       <div className="mb-6 flex gap-1" aria-hidden="true">{[1, 2, 3].map(i => <div key={i} className={`h-1 flex-1 ${i <= step ? "bg-[#FBFF00]" : "bg-white/10"}`} />)}</div>
@@ -549,7 +566,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
 
         {step === 2 && (
           <div ref={stepRef} className="scroll-mt-4 space-y-4">
-            <Field label="Geburtsdatum" error={errors.birthDate === MINOR_TEXT ? undefined : errors.birthDate}><Input type="date" autoComplete="bday" placeholder="TT.MM.JJJJ" value={form.birthDate} onChange={set("birthDate")} min="1920-01-01" max={today()} hasError={!!errors.birthDate} className="campaign-date" />{errors.birthDate === MINOR_TEXT && <MinorNotice offerName={offerName} />}</Field>
+            <Field label="Geburtsdatum" error={errors.birthDate === MINOR_TEXT ? undefined : errors.birthDate}><Input type="date" autoComplete="bday" placeholder="TT.MM.JJJJ" value={form.birthDate} onChange={set("birthDate")} min="1920-01-01" max={today()} hasError={!!errors.birthDate} className="campaign-date" />{errors.birthDate === MINOR_TEXT && <MinorNotice offerName={offerName} adultsOnly={gym29} />}</Field>
             <div className="grid grid-cols-[1fr_88px] gap-3">
               <Field label="Straße" error={errors.street}><Input value={form.street} onChange={set("street")} autoComplete="address-line1" placeholder="Musterstraße" hasError={!!errors.street} /></Field>
               <Field label="Nr." error={errors.streetNumber}><Input value={form.streetNumber} onChange={set("streetNumber")} placeholder="12a" hasError={!!errors.streetNumber} /></Field>

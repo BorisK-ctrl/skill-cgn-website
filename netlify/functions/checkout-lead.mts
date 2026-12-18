@@ -1,5 +1,6 @@
-/* Checkout-Abbrecher für /start39, /back39, /blackweek und die Tarife /mitgliedschaft/gym und /skill. Abschlüsse von /mitgliedschaft/performance,
-   die vor dem 15.12.2026 begonnen haben (PERFORMANCE nicht mehr im Verkauf), laufen als Altfall mit ihrem Namen weiter (lib/tarife.ts).
+/* Checkout-Abbrecher für /start39, /back39, /blackweek, die Tarife /mitgliedschaft/gym und /skill und GYM 29 auf /gym29. Abschlüsse von
+   /mitgliedschaft/performance, die vor dem 15.12.2026 begonnen haben (PERFORMANCE nicht mehr im Verkauf), laufen als Altfall mit ihrem Namen
+   weiter (lib/tarife.ts).
    POST { token, campaign, path, firstName, lastName, email, phone, months?, value? }  → Lead nach Schritt 1 sichern (10-Minuten-Uhr läuft ab hier)
    POST { token, done: true }                                                 → Vertrag ist da, keine Mail
    GET  ?token=…                                                              → Schritt-1-Daten für die Wiederherstellung aus der Mail */
@@ -9,14 +10,16 @@ import { getCheckoutLead, saveCheckoutLead, lockedKey, oldExpress, type Checkout
 import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { sendContractMails } from "./lib/notify";
 import { deliverWelcome } from "./lib/welcome";
-import { tariffOfPath, tariffOfLead, knownTariff, cleanPrice, cleanMonths } from "./lib/tarife";
+import { tariffOfPath, tariffOfLead, knownTariff, cleanPrice, cleanMonths, formPathOf } from "./lib/tarife";
 
 const TOKEN = /^[a-z0-9]{16,48}$/;
 /* Abschlussseite → Kampagnenname (Lead, Vertragsmail, Meta CAPI).
    Tarife GYM und SKILL (Auftrag Tarife 2027, D15), Altfall PERFORMANCE: Seite /mitgliedschaft/<tarif>, Kampagne und Angebot = Tarifname aus
    src/config/offers.ts (lib/tarife.ts). Den Namen, den der Browser schickt, prüft der Server gegen die bekannten Tarife und speichert nur den
-   aus der Konfiguration. Preis nur aus dem rate-bundle (Feld value), ohne Ersatzpreis. */
-const CAMPAIGNS = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29", "/cyberweek": "CYBER WEEK 29", "/gym29": "GYM 29" } as const;
+   aus der Konfiguration. Preis nur aus dem rate-bundle (Feld value), ohne Ersatzpreis.
+   GYM 29 (Auftrag Boris vom 15.12.2026, B-D7) gehört zu Seiten und Kampagnen wie die Tarife, nur über lib/tarife.ts statt über diese Liste:
+   Seite und Pfad /gym29 (formPathOf), Kampagne und Angebot "GYM 29", Preis nur aus dem rate-bundle, Meta wie unten nur mit Zustimmung. */
+const CAMPAIGNS = { "/start39": "START 39", "/back39": "BACK 39", "/blackweek": "BLACK WEEK 29", "/cyberweek": "CYBER WEEK 29" } as const;
 /** Monatsbeitrag für Mails und Meta, nur aus dem Browser (rate-bundle) oder aus Schritt 1, sonst keiner. Kein Ersatzpreis, auch nicht für die
  *  alten Aktionen (Entscheidung 15.12.2026): fehlt er, nennen die Mails keinen Betrag und Meta bekommt keinen Kauf. */
 const priceOf = (l: CheckoutLead, value: unknown): number | undefined => cleanPrice(value) ?? cleanPrice(l.price);
@@ -26,9 +29,9 @@ const checkName = (token: string, sent: unknown, tariff: { key: string; name: st
 };
 /* Echte Seite und echtes Angebot: /checkout läuft im Datensatz unter START 39 (Erinnerungslink, Meta). Für Teammail, Willkommensmail und Tagesbericht.
    Beim Abschluss gilt, was der Browser dann schickt: über die Erinnerung (Link auf /start39) oder nach Angebotswechsel ist es ein anderes als in Schritt 1. */
-const PAGES = ["/start39", "/back39", "/blackweek", "/cyberweek", "/gym29", "/checkout"];
-/* Tarif-Formulare als /mitgliedschaft/<tarif> (klein, ohne Schrägstrich am Ende) */
-const pageOf = (p: unknown) => { const t = tariffOfPath(p); return t ? `/mitgliedschaft/${t.key}` : PAGES.includes(String(p)) ? String(p) : undefined; };
+const PAGES = ["/start39", "/back39", "/blackweek", "/cyberweek", "/checkout"];
+/* Tarif-Formulare als /mitgliedschaft/<tarif> (klein, ohne Schrägstrich am Ende), GYM 29 als /gym29 (lib/tarife.ts formPathOf) */
+const pageOf = (p: unknown) => { const t = tariffOfPath(p); return t ? formPathOf(t) : PAGES.includes(String(p)) ? String(p) : undefined; };
 const offerOf = (o: unknown) => String(o ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
 
 export default async (req: Request) => {
@@ -68,7 +71,7 @@ export default async (req: Request) => {
     const doneTariff = tariffOfPath(b.path) ?? (donePage ? null : tariffOfLead(l));
     if (doneTariff) {
       checkName(l.token, b.offer, doneTariff);
-      l.page = `/mitgliedschaft/${doneTariff.key}`; l.campaign = doneTariff.name; l.offer = doneTariff.name;
+      l.page = formPathOf(doneTariff); l.campaign = doneTariff.name; l.offer = doneTariff.name;
       const m = cleanMonths(b.months); if (m) l.months = m;
     } else {
       if (donePage) { l.page = donePage; l.months = b.months === 12 ? 12 : b.months === 1 ? 1 : undefined; }
@@ -98,7 +101,8 @@ export default async (req: Request) => {
        event_id aus dem Checkout-Schlüssel (eventIdFor in lib/meta-capi.ts, im Browser purchaseId in src/lib/trackerId.ts), nie aus der
        Vertragsnummer: Die ist kurz und fortlaufend, ihre Kennung ließe sich zurückrechnen. */
     const consentOk = b.consent === "accepted";
-    /* Tarife: value = Monatsbeitrag aus dem rate-bundle, content_name = Tarifname (wie der Browser auf /mitgliedschaft/danke). Ohne Preis kein Purchase. */
+    /* Tarife: value = Monatsbeitrag aus dem rate-bundle, content_name = Tarifname (wie der Browser auf /mitgliedschaft/danke), bei GYM 29 "GYM 29"
+       wie auf /gym29/danke. Ohne Preis kein Purchase. */
     if (l.contractId && !already && capiConfigured() && consentOk && price) {
       try {
         const res = await sendPurchase({ eventId: l.token, value: price, contentName: l.campaign, sourceUrl: String(b.sourceUrl || "https://skill-studios.com" + l.path).slice(0, 300),
@@ -137,10 +141,10 @@ export default async (req: Request) => {
   }
   const email = normEmail(String(b.email || ""));
   const firstName = String(b.firstName || "").trim().slice(0, 80), lastName = String(b.lastName || "").trim().slice(0, 80), phone = String(b.phone || "").trim().slice(0, 40);
-  /* Tarif-Formular: Pfad, Kampagne und Angebot aus der Konfiguration (lib/tarife.ts), sonst die alten Aktionen wie bisher */
+  /* Tarif-Formular und GYM 29: Pfad, Kampagne und Angebot aus der Konfiguration (lib/tarife.ts), sonst die alten Aktionen wie bisher */
   const tariff = tariffOfPath(b.path);
   const legacyPath = (Object.keys(CAMPAIGNS).includes(b.path) ? b.path : "/start39") as keyof typeof CAMPAIGNS;
-  const path = tariff ? `/mitgliedschaft/${tariff.key}` : legacyPath;
+  const path = tariff ? formPathOf(tariff) : legacyPath;
   const campaign = tariff ? tariff.name : CAMPAIGNS[legacyPath];
   if (!firstName || !validEmail(email)) return json({ error: "Bitte Vorname und E-Mail angeben" }, 400);
   if (tariff) checkName(token, b.offer, tariff);

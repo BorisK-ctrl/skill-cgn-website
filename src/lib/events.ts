@@ -5,6 +5,7 @@
 import { marketingAllowed, trackCustomOnce, REVOKE_EVENT } from "./pixel";
 import { testModeSilent } from "./testmode";
 import { gadsLive } from "./gads";
+import { sourceFrom } from "./source";
 
 /** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
  *  Ohne Cookie-Zustimmung nur im Arbeitsspeicher (übersteht den Seitenwechsel im selben Tab, nicht das Neuladen), der Browser-Speicher wird
@@ -58,7 +59,8 @@ function collectParams(): Record<string, string> {
 /* Quelle des Besuchs fürs Team (Magicline-Notiz, Mail "Neuer Vertrag", Tagesbericht). Bestimmt bei jedem Laden der Seite (App-Start), denn die
    Links der Startseite zu /blackweek nehmen die UTM-Parameter nicht mit. Format: "utm_source / utm_medium / utm_campaign[ / utm_content]
    · Google-Anzeige · Einstieg /". Ohne UTM: Kanal aus der Klick-ID (gclid, wbraid, gbraid = Google-Anzeige; fbclid = Instagram/Facebook,
-   bezahlt oder nicht) oder aus dem Referrer, sonst "direkt".
+   bezahlt oder nicht) oder aus dem Referrer, sonst "direkt". Mit UTM und ohne Klick-ID dazu der Kanal des Referrers, nur aus dem Hostnamen
+   (Auftrag vom 15.12.2026, B-D8, src/lib/source.ts).
    Datenschutz: beim Laden nur im Arbeitsspeicher (übersteht den Wechsel Startseite → /blackweek). In den sessionStorage erst beim Absenden
    eines Formulars (persist) und nur mit Cookie-Zustimmung, gelesen wird er auch nur dann (§ 25 TDDDG), im Kassen-Tab und auf dem
    Studio-Gerät nie (marketingAllowed). Ohne Zustimmung gilt nach dem Neuladen die Quelle der neuen Adresse. Eine neue Anzeige oder Kampagne
@@ -67,40 +69,11 @@ function collectParams(): Record<string, string> {
 const SRC_KEYS = ["skill-src", "skill-src-content"] as const;
 const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "wbraid", "gbraid", "fbclid", "msclkid", "ttclid"];
 const srcMemo: Record<string, string> = {};
-const srcClean = (v: string) => v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
-/** Kanal aus Hostname oder Android-Paket (android-app://com.google.android.gm). Gleiche Regeln im Tagesbericht (lib/sales-report.ts). */
-export function channelOf(host: string, app = false): string {
-  const h = host.replace(/^www\./, "").toLowerCase();
-  if (/^com\.google\.android\.(googlequicksearchbox|apps\.maps)$/.test(h)) return "Google Suche/Maps";
-  if (h === "com.google.android.gm" || h === "mail.google.com") return "E-Mail (Gmail)";
-  if (h === "com.google.android.apps.messaging") return "SMS";
-  if (h === "com.google.android.youtube" || /(^|\.)youtube\.com$/.test(h)) return "YouTube";
-  if (/^com\.instagram\./.test(h) || /(^|\.)instagram\.com$/.test(h)) return "Instagram";
-  if (/^com\.facebook\./.test(h) || /(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/.test(h)) return "Facebook";
-  if (/^com\.whatsapp/.test(h) || /(^|\.)whatsapp\.com$/.test(h)) return "WhatsApp";
-  if (/^(com\.zhiliaoapp\.musically|com\.ss\.android\.)/.test(h) || /(^|\.)tiktok\.com$/.test(h)) return "TikTok";
-  if (/^(maps\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(h)) return "Google Suche/Maps";
-  if (h === "skill-studios.com" || h.endsWith(".skill-studios.com")) return "intern";
-  return (app ? "App " : "Referrer ") + h;
-}
-function refChannel(ref: string): string {
-  let u: URL; try { u = new URL(ref); } catch { return "direkt"; }
-  if (u.protocol === "android-app:") { const pkg = (u.hostname || u.pathname.replace(/^\/+/, "").split("/")[0]).toLowerCase(); return pkg ? channelOf(srcClean(pkg), true) : "direkt"; }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return "direkt";
-  const host = u.hostname.toLowerCase();
-  if (!host) return "direkt";
-  if (host.replace(/^www\./, "") === location.hostname.replace(/^www\./, "")) return "intern";
-  return channelOf(host);
-}
+/* Text der Quelle rein in src/lib/source.ts (Format, Kanäle, Referrer nur als Hostname), hier nur Adresse und Referrer dieses Aufrufs. */
+export { channelOf } from "./source";
 function computeSource(withContent: boolean): string {
   try {
-    const p = new URLSearchParams(window.location.search);
-    const utm = ["utm_source", "utm_medium", "utm_campaign", ...(withContent ? ["utm_content"] : [])].map(k => srcClean(p.get(k) || "")).filter(Boolean);
-    const ref = refChannel(document.referrer);
-    const ad = p.get("gclid") || p.get("wbraid") || p.get("gbraid") ? "Google-Anzeige" : p.get("msclkid") ? "Microsoft-Anzeige" : p.get("ttclid") ? "TikTok-Anzeige"
-      : p.get("fbclid") ? (ref === "Instagram" || ref === "Facebook" ? ref : "Instagram/Facebook") : "";
-    const head = utm.length ? utm.join(" / ") + (ad ? " · " + ad : "") : ad || ref;
-    return `${head} · Einstieg ${srcClean(window.location.pathname) || "/"}`.slice(0, 160); // Magicline-Notiz bleibt unter 300 Zeichen
+    return sourceFrom({ search: window.location.search, referrer: document.referrer, pathname: window.location.pathname, host: location.hostname }, withContent);
   } catch { return "unbekannt"; }
 }
 const storedSource = (key: string) => { if (!marketingAllowed()) return ""; try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };

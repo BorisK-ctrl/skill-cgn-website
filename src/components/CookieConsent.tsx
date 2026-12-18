@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { consent, setConsent, loadPixel, OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/pixel";
 import { syncOaiq, markConsentVersion, oaiqNeedsConsent } from "@/lib/oaiq";
 import { syncGads, gadsNeedsConsent } from "@/lib/gads";
+import { setCookieBannerOpen } from "@/lib/cookieBanner";
 
 type Choice = "accepted" | "denied";
 
@@ -38,6 +39,9 @@ export default function CookieConsent() {
     window.addEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
     return () => window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, open);
   }, []);
+
+  /* Offen oder zu melden (src/lib/cookieBanner.ts): Die feste Leiste auf /gym29 bleibt weg, solange der Banner offen ist (Auftrag vom 15.12.2026) */
+  useEffect(() => { setCookieBannerOpen(isVisible); return () => setCookieBannerOpen(false); }, [isVisible]);
 
   if (!isVisible) return null;
 

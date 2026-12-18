@@ -19,6 +19,10 @@
  * Die Angebote der Tarifleiter stehen schon vor dem 1.12. im rate-bundle (Prüfung 29.11.2026). Sie stehen nie in der bisherigen Liste, weder
  * vorher noch im Rückfall danach (ladderBundleIds in src/lib/tariffs.ts), dort hätten sie Texte für 4 Wochen. In der bisherigen Liste kommt
  * die Abrechnung aus dem Term (paymentFrequencyValue, paymentFrequencyUnit), bei 4 Wochen wie bisher "alle 4 Wochen".
+ * GYM 29 (Auftrag Boris vom 15.12.2026, Teil B) gibt es nur online auf /gym29: das Angebot aus VITE_BUNDLE_GYM29_1M und jedes Angebot mit dem
+ * Namen GYM 29 stehen nie auf dem iPad, auch nicht in der bisherigen Liste (gym29BundleIds in src/lib/gym29.ts). Ob es am Tresen verkauft
+ * wird, entscheidet Boris.
+ * Welche Angebote in der Liste stehen, entscheidet posChoice (rein in src/lib/posOffers.ts, npm run test:gym29 prüft die Regeln).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Lock, RotateCcw, ShieldCheck, Tablet } from "lucide-react";
@@ -30,18 +34,18 @@ import { START39_TERM_ID } from "@/lib/magicline";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { TARIFE } from "@/lib/tarife";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
-import { START39, isStart39Offer, isBack39Offer, start39Active, back39Active } from "@/lib/campaigns";
+import { isStart39Offer, isBack39Offer, start39Active, back39Active } from "@/lib/campaigns";
 import { berlinToday } from "@/lib/blackmonth";
 import { campaignToday } from "@/lib/datum";
 import { tarifeActive, TARIFF_TEXT } from "@/config/offers";
 import { studioStop } from "@/lib/pixel";
-import { ladderBundleIds, resolveTariffs, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
+import type { ResolvedTariff, ResolvedTerm } from "@/lib/tariffs";
 import { BUNDLE_ENV } from "@/lib/useTariffs";
+import { GYM29_ENV } from "@/lib/gym29Env";
+import { posChoice } from "@/lib/posOffers";
 import { cancelText, closingNote, euroText, freeMonth, laterHint, priceLine as tariffPriceLine, termName, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
-const ORDER = ["START 39", "BACK 39", "SKILL Mitgliedschaft", "SKILL Unlimited"];
-const HIDDEN = /starter|kraftwerk/i;
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const isBW = (b: { id: number } | null | undefined) => b?.id === BLACK_WEEK.rateBundleId;
@@ -89,24 +93,11 @@ export default function VorOrt() {
   const { bundles, error } = useRateBundles();
   const list = useMemo<PosOffer[]>(() => {
     if (!bundles) return [];
-    const resolved = resolveTariffs(bundles, BUNDLE_ENV);
-    /* Angebote der Tarifleiter (aufgelöst, eingetragene IDs, genauer Tarifname) nie in der bisherigen Liste: vor dem 1.12. ändert sich am iPad
-       nichts, ab 1.12. gibt es sie nur als Tarif mit eigenen Texten und monatlicher Abrechnung, auch nicht im Rückfall */
-    const ladder = ladderBundleIds(bundles, BUNDLE_ENV, resolved);
-    /* Black Week nur bis 30.11. (Berliner Datum), dann vorn und damit vorausgewählt. START 39 und BACK 39 ebenfalls nur bis 30.11.2026. */
-    const visible = bundles.filter(b => b.terms?.length && !HIDDEN.test(b.name) && !campaignEnded(b) && !ladder.has(b.id));
-    /* Ab 1.12.2026 (in Vorschauen auch ?datum=): Positivliste GYM und SKILL, dazu START 39, solange es läuft (sonst fehlt es schon in
-       visible). Ohne buchbaren Tarif weiter die bisherige Liste, ohne die Angebote der Tarifleiter. */
-    if (tarifeActive(campaignToday())) {
-      const tariffs = resolved.flatMap(t => (t.available && t.main ? [fromTariff(t, t.main)] : []));
-      if (tariffs.length) {
-        const s39 = visible.find(b => b.id === START39.rateBundleId) ?? visible.find(b => isStart39Offer(b));
-        return [...tariffs, ...(s39 ? [fromBundle(s39)] : [])];
-      }
-    }
-    const known = ORDER.map(n => visible.find(b => b.name.toLowerCase() === n.toLowerCase())).filter(Boolean) as RateBundle[];
-    const rest = visible.filter(b => !known.includes(b) && !isBW(b));
-    return [...visible.filter(isBW), ...known, ...rest].map(fromBundle);
+    /* Auswahl rein in src/lib/posOffers.ts: ohne Tarifleiter und GYM 29 in der bisherigen Liste, Black Week nur bis 30.11. (Berliner Datum),
+       dann vorn und damit vorausgewählt, START 39 und BACK 39 ebenfalls nur bis 30.11.2026. Ab 1.12.2026 (in Vorschauen auch ?datum=)
+       Positivliste GYM und SKILL, dazu START 39, solange es läuft. Ohne buchbaren Tarif weiter die bisherige Liste. */
+    const pick = posChoice(bundles, { bundleEnv: BUNDLE_ENV, gym29Env: GYM29_ENV, tarifeOn: tarifeActive(campaignToday()), ended: campaignEnded, isBW });
+    return [...pick.tariffs.map(({ tariff, main }) => fromTariff(tariff, main)), ...pick.bundles.map(fromBundle)];
   }, [bundles]);
   const [offerId, setOfferId] = useState<string | null>(null);
   const [termId, setTermId] = useState<number | null>(null);

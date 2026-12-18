@@ -217,6 +217,18 @@
   to = "/mitgliedschaft/danke"
   status = 301
   force = true
+# GYM 29 (Auftrag vom 15.12.2026, Teil B): Landingpage der Anzeigen und Dankeseite, vorgerendert. Ohne VITE_BUNDLE_GYM29_1M beim Build ist
+# /gym29 eine leere Seite, die sofort auf /mitgliedschaft weiterleitet (scripts/prerender.mjs, public/js/weiter.js).
+[[redirects]]
+  from = "/gym29.html"
+  to = "/gym29"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/gym29/danke.html"
+  to = "/gym29/danke"
+  status = 301
+  force = true
 
 # Tarifleiter ab 1.12.2026: unbekannter Tarif unter /mitgliedschaft/ auf die Übersicht. Ohne force, die vorgerenderten Seiten
 # /mitgliedschaft/gym, /skill und /danke gibt es als Datei, für sie greift die Regel nicht.

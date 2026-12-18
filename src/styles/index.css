@@ -301,3 +301,44 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
   body.gift-print .gift-print-area { margin: 0; }
   body.gift-print, body.gift-print * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 }
+
+/* ── Bausteine der Verkaufsseite /gym29 (Boris 15.12.2026). Kleine, benannte Hilfsklassen ohne Bezug auf GYM 29: Teil C kann sie auf der
+   ganzen Website übernehmen. Farben nur aus der Palette, keine Rundungen, keine Schatten, Bewegung nur über transform und opacity. ─── */
+/* Feines Korn auf dunklen Flächen: kleine SVG-Kachel als Hintergrundbild zur Hintergrundfarbe der Fläche, weiß mit höchstens 4 % Deckkraft,
+   liegt immer unter dem Inhalt. */
+.skill-noise { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -.5'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E"); background-size: 140px 140px; }
+/* Raster mit 1 px Linien in #3a4547 zwischen Karten statt weißer Lücken: die Linienfarbe als Hintergrund, 1 px Abstand. Mit grid oder flex
+   verwenden, die Karten brauchen eine eigene Hintergrundfarbe. Einen Rand rundum setzt die Seite bei Bedarf selbst (border border-[#3a4547]). */
+.skill-lines { gap: 1px; background-color: #3a4547; }
+/* Dunkler Verlauf am unteren Rand eines Fotos, damit eine Beschriftung auf dem Bild lesbar bleibt (Beschriftung mit z-index 1). */
+.skill-shade { position: relative; isolation: isolate; }
+.skill-shade::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgb(0 0 0 / .92) 0%, rgb(0 0 0 / .62) 34%, rgb(0 0 0 / 0) 64%); }
+/* Ein Auftritt beim Laden, gestaffelt über --i (0, 1, 2 und so weiter, je 70 ms später), 520 ms lang. fill-mode backwards: nach dem Auftritt
+   und ganz ohne Animation (prefers-reduced-motion, Browser ohne CSS-Animationen) ist der Inhalt normal sichtbar. Nicht auf das LCP-Bild. */
+@keyframes skill-enter { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+.skill-enter { animation: skill-enter 520ms cubic-bezier(.2, .7, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Gelber Hauptknopf, Farben und Zustände: Hover weiß, Fokusring weiß, gedrückt grau und etwas kleiner, gesperrt beim Laden halb deckend.
+   Maße und Schrift setzt die Seite (mindestens 44 px hoch). */
+.skill-cta { background-color: #FBFF00; color: #000; transition: background-color 150ms cubic-bezier(.23, 1, .32, 1), transform 150ms cubic-bezier(.23, 1, .32, 1); }
+@media (hover: hover) { .skill-cta:hover { background-color: #fff; } }
+.skill-cta:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.skill-cta:active { background-color: #d4d9db; transform: scale(.98); }
+.skill-cta:disabled, .skill-cta[aria-disabled="true"] { opacity: .6; cursor: progress; transform: none; }
+/* Zweiter gelber Knopf einer Seite (skill-cta skill-cta-second, mit border border-transparent): Auf hohen Bildschirmen ab 1040 px Höhe
+   (QHD-Monitor, iPad Pro hochkant) stünde er mit dem gelben Hauptknopf im selben Bild. Dort ist er weiß umrandet statt gelb, so bleibt es
+   bei einem gelben Knopf je Bildschirm. Fokusring wie skill-cta. */
+@media (min-height: 1040px) {
+  .skill-cta.skill-cta-second { background-color: transparent; border-color: #fff; color: #fff; }
+  .skill-cta.skill-cta-second:active { background-color: #d4d9db; color: #000; }
+}
+@media (min-height: 1040px) and (hover: hover) { .skill-cta.skill-cta-second:hover { background-color: #fff; color: #000; } }
+/* Ruhe bei prefers-reduced-motion: .skill-calm am main einer Seite schaltet dort alle Animationen und Übergänge ab, auch im Formular und im
+   Cookie-Banner dieser Seite. Andere Seiten bleiben unberührt. */
+@media (prefers-reduced-motion: reduce) {
+  .skill-enter { animation: none; }
+  .skill-cta { transition: none; }
+  .skill-cta:active { transform: none; }
+  .skill-calm *, .skill-calm *::before, .skill-calm *::after,
+  body:has(.skill-calm) .animate-slide-in-from-bottom, body:has(.skill-calm) .animate-slide-in-from-bottom * { animation: none !important; transition: none !important; }
+  .skill-calm .campaign-button:active { transform: none; }
+}

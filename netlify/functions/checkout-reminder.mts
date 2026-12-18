@@ -2,7 +2,8 @@
    Einträge älter als 30 Tage werden gelöscht. Ohne RESEND_API_KEY passiert nichts außer Aufräumen.
    Erinnerung nur für Angebote, die man noch abschließen kann (reminderEnded, Berliner Datum der Serveruhr, keine Vorschau):
    - Tarife GYM und SKILL (Auftrag Tarife 2027, D15) enden nicht. Inhalt aus src/config/offers.ts, Preis aus dem Datensatz,
-     Link zurück auf /mitgliedschaft/<tarif>?resume=TOKEN (lib/notify.ts reminderContent und reminderHtml).
+     Link zurück auf /mitgliedschaft/<tarif>?resume=TOKEN (lib/notify.ts reminderContent und reminderHtml). Ebenso GYM 29 (Auftrag vom
+     15.12.2026, B-D7) mit dem Link zurück auf /gym29?resume=TOKEN.
    - PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (LEGACY_TARIFFS in src/config/offers.ts): Altfälle bekommen keine Erinnerung,
      das Formular /mitgliedschaft/performance gibt es nicht mehr.
    - START 39 und BACK 39 enden mit ihrem Ende in src/lib/campaigns.ts (derzeit 30.11.2026). Danach geht keine Erinnerung mit diesen Angeboten
@@ -11,7 +12,7 @@
    Willkommensmails und alles andere bleiben unverändert. */
 import type { Config } from "@netlify/functions";
 import { getCheckoutLead, saveCheckoutLead, listCheckoutLeadTokens, deleteCheckoutLead, type CheckoutLead } from "./lib/store";
-import { sendCheckoutReminder, mailConfigured, reminderIsBlackWeek, isGym29 } from "./lib/notify";
+import { sendCheckoutReminder, mailConfigured, reminderIsBlackWeek } from "./lib/notify";
 import { deliverWelcome, welcomeInputFromLead, WELCOME_FORCE_AFTER_MS } from "./lib/welcome";
 import { tariffOfLead, isLegacy } from "./lib/tarife";
 import { start39Active, back39Active } from "../../src/lib/campaigns";
@@ -25,7 +26,6 @@ const WAIT_MS = 10 * 60 * 1000, KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 export function reminderEnded(l: Pick<CheckoutLead, "campaign" | "path" | "page">, today: string): boolean {
   const tariff = tariffOfLead(l);
   if (tariff) return isLegacy(tariff);
-  if (isGym29(l.campaign)) return false;
   if (reminderIsBlackWeek(l.campaign)) return tarifeActive(today);
   return /BACK\s*39|BACK TO SKILL/i.test(l.campaign) ? !back39Active(today) : !start39Active(today);
 }

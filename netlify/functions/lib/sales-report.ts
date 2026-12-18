@@ -4,6 +4,8 @@
 
    Tarifleiter ab 1.12.2026 (Auftrag Tarife 2027, D15):
    - Eigene Blöcke für GYM und SKILL in fester Reihenfolge, auch mit 0 (ab Berichtstag TARIFE_START, vorher nur mit Daten).
+   - GYM 29 von /gym29 (Auftrag Boris vom 15.12.2026, B-D7): eigener Block und eigene Zeile in der "Summe seit Start" zwischen GYM und SKILL,
+     sobald es das erste Formular gibt. Vorher nicht, solange fehlt das Angebot noch in Magicline und die Seite leitet auf /mitgliedschaft.
    - PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (LEGACY_TARIFFS in src/config/offers.ts, Entscheidung Boris): kein eigener Block und
      keine eigene Zeile in der "Summe seit Start", Altfälle zählen nur in der Summe (mit einem Satz darunter, damit die Summe stimmt) und in
      den Zahlen von gestern. Unter "Verträge gestern" steht ein Altfall mit seinem Namen und seiner Vertragsnummer.
@@ -16,7 +18,7 @@
 import { createHash } from "node:crypto";
 import type { CheckoutLead } from "./store";
 import { F_MONO } from "./notify";
-import { tariffOfLead, LEGACY_TARIFFS, TARIFFS } from "./tarife";
+import { tariffOfLead, GYM29, LEGACY_TARIFFS, TARIFFS } from "./tarife";
 import { START39, BACK39 } from "../../../src/lib/campaigns.ts";
 import { TARIFE_START, tarifeActive } from "../../../src/config/offers.ts";
 
@@ -54,7 +56,8 @@ export function sourceGroup(utm?: string): string {
 }
 /* Aktion für den Bericht: /checkout (Mitgliedschaften) läuft im Datensatz unter START 39 (Erinnerungslink, Meta), zählt hier aber als eigenes Angebot.
    Alte Datensätze ohne page: START 39 mit Laufzeit (months) kam von /checkout, START 39 selbst hat keine Laufzeitwahl.
-   Tarife GYM und SKILL, Altfall PERFORMANCE: über die Seite /mitgliedschaft/<tarif> (lib/tarife.ts), Name aus src/config/offers.ts. */
+   Tarife GYM und SKILL, Altfall PERFORMANCE: über die Seite /mitgliedschaft/<tarif> (lib/tarife.ts), Name aus src/config/offers.ts. GYM 29
+   ebenso über die Seite /gym29. */
 export function campaignOf(l: Pick<CheckoutLead, "campaign" | "page" | "offer" | "months"> & Partial<Pick<CheckoutLead, "path">>): string {
   const tariff = tariffOfLead(l);
   if (tariff) return tariff.name;
@@ -121,10 +124,10 @@ export interface SalesReport { day: string; hasData: boolean; subject: string; h
 
 const zero = (): Counts => ({ starts: 0, payment: 0, contracts: 0, reminders: 0, recovered: 0 });
 const TARIFF_NAMES: readonly string[] = TARIFFS.map(t => t.name);
+/** Feste Reihenfolge ab TARIFE_START: die Tarife wie in src/config/offers.ts, GYM 29 direkt nach GYM, also zwischen GYM und SKILL (B-D7) */
+const FIXED_NAMES: readonly string[] = TARIFFS.flatMap(t => (t.key === "gym" ? [t.name, GYM29.name] : [t.name]));
 /** Nicht mehr verkaufte Tarife (PERFORMANCE): nur in der Summe, nie als eigener Block oder eigene Zeile */
 const LEGACY_NAMES: readonly string[] = LEGACY_TARIFFS.map(t => t.name);
-/** GYM 29 (/gym29): eigener Block direkt nach GYM, sobald es Formulare oder Verträge gibt */
-const GYM29_NAME = "GYM 29";
 const isBlackWeek = (c: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(c);
 
 /** Zahlen eines Angebots aus seinen Einträgen in der Zählung. day = Berichtstag (gestern). */
@@ -147,13 +150,14 @@ function reportOf(campaign: string, entries: LedgerEntry[], day: string): Campai
   return r;
 }
 
-/** Eigener Block für den Berichtstag day? Tarife ab TARIFE_START immer (auch mit 0), START 39 bis START39.end, BACK 39 bis BACK39.end,
- *  Black Week bis zum Tag vor TARIFE_START, alte Angebote (etwa von /checkout) ebenso, danach nur mit Formularen oder Verträgen gestern. */
+/** Eigener Block für den Berichtstag day? Tarife ab TARIFE_START immer (auch mit 0), GYM 29 ab dem ersten Formular, START 39 bis
+ *  START39.end, BACK 39 bis BACK39.end, Black Week bis zum Tag vor TARIFE_START, alte Angebote (etwa von /checkout) ebenso, danach nur mit
+ *  Formularen oder Verträgen gestern. */
 export function ownBlock(campaign: string, day: string, r: CampaignReport | undefined): boolean {
   if (LEGACY_NAMES.includes(campaign)) return false;
   const hasData = !!r && r.total.starts > 0, busy = !!r && r.yesterday.starts + r.yesterday.contracts > 0;
   if (TARIFF_NAMES.includes(campaign)) return tarifeActive(day) || hasData;
-  if (campaign === GYM29_NAME) return hasData;
+  if (campaign === GYM29.name) return hasData;
   if (campaign === START39.name) return day <= START39.end && (hasData || tarifeActive(day));
   if (campaign === BACK39.name) return day <= BACK39.end && hasData;
   if (isBlackWeek(campaign)) return !tarifeActive(day) && hasData;
@@ -180,9 +184,9 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
   for (const [campaign, entries] of byCampaign) all.set(campaign, reportOf(campaign, entries, day));
   const reportFor = (c: string) => all.get(c) || reportOf(c, [], day);
 
-  /* Blöcke: ab TARIFE_START feste Reihenfolge GYM, SKILL, START 39, danach die übrigen nach Betrieb. Vorher wie bisher nach Betrieb.
-     Altfälle (PERFORMANCE) nie als Block (ownBlock). */
-  const fixed = tarifeActive(day) ? [TARIFF_NAMES[0], GYM29_NAME, ...TARIFF_NAMES.slice(1), START39.name] : [];
+  /* Blöcke: ab TARIFE_START feste Reihenfolge GYM, GYM 29 (sobald es Formulare gibt), SKILL, START 39, danach die übrigen nach Betrieb.
+     Vorher wie bisher nach Betrieb. Altfälle (PERFORMANCE) nie als Block (ownBlock). */
+  const fixed = tarifeActive(day) ? [...FIXED_NAMES, START39.name] : [];
   const campaigns: CampaignReport[] = [
     ...fixed.filter(c => ownBlock(c, day, all.get(c))).map(reportFor),
     ...[...all.values()].filter(r => !fixed.includes(r.campaign) && ownBlock(r.campaign, day, r)).sort(byActivity),
@@ -199,7 +203,7 @@ export function buildSalesReport(leads: CheckoutLead[], now = new Date(), opts: 
   }
   contractsYesterday.sort((a, b) => a.at.localeCompare(b.at));
 
-  /* Summe seit Start: alle Angebote mit Daten (ab TARIFE_START die Tarife immer), Tarife und START 39 zuerst, dann nach Verträgen.
+  /* Summe seit Start: alle Angebote mit Daten (ab TARIFE_START die Tarife immer), Tarife, GYM 29 und START 39 zuerst, dann nach Verträgen.
      Altfälle (PERFORMANCE) ohne eigene Zeile, sie zählen nur in der Summe. */
   const totalRows = [...fixed.map(reportFor), ...[...all.values()].filter(r => !fixed.includes(r.campaign))
     .sort((a, b) => b.total.contracts - a.total.contracts || b.total.starts - a.total.starts || a.campaign.localeCompare(b.campaign))]

@@ -197,22 +197,26 @@ test("Angebote der Tarifleiter für das iPad: aufgelöst, eingetragen oder mit g
   assert.deepEqual([...ladderBundleIds([bundle(1215946600, "Irgendwas", [term(1)])], {}, undefined, NO_IDS)], [1215946600]);
   assert.deepEqual([...ladderBundleIds([bundle(77, " performance ", [term(1)])], {}, undefined, NO_IDS)], [77]);
 });
-/* GYM 29 (src/lib/gym29.ts): nur über die Netlify-Variable, Preis und Rhythmus aus dem rate-bundle */
-const { resolveGym29, gym29Configured, everyText } = await import("../src/lib/gym29.ts");
-test("GYM 29: ohne ID kein Angebot, Rhythmus aus dem Bundle, nie ein Ersatzpreis", () => {
+/* GYM 29 (src/lib/gym29.ts): nur über die Netlify-Variable, Preis aus dem rate-bundle, Abrechnung genau alle 4 Wochen (GYM29.billing).
+   Ausführlich in npm run test:gym29, hier die Grundregeln neben den Tarifen. */
+const { resolveGym29, gym29Configured, gym29TermValid } = await import("../src/lib/gym29.ts");
+const NO_BLOCK = { bundleId: -1, termId: -1 };
+test("GYM 29: ohne ID kein Angebot, nur Abrechnung alle 4 Wochen, nie ein Ersatzpreis", () => {
   const four = term(901, { price: 29, paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" });
   const bundles = [bundle(900, "GYM 29", [four, term(902, { price: 29, termValue: 12, paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" })]), ...LIVE];
+  const r = (b, env) => resolveGym29(b, env, NO_BLOCK);
   assert.equal(gym29Configured(undefined), false);
   assert.equal(gym29Configured(""), false);
-  assert.equal(resolveGym29(bundles, undefined), null, "ohne Variable leitet /gym29 um");
-  assert.equal(resolveGym29(null, "900"), null, "rate-bundle noch nicht da");
-  const o = resolveGym29(bundles, "900");
-  assert.equal(o.term.id, 901); assert.equal(o.price, 29); assert.equal(o.every, "alle 4 Wochen"); assert.equal(o.fee, 0);
-  assert.equal(resolveGym29(bundles, "900:901").term.id, 901);
-  assert.equal(resolveGym29(bundles, "900:902"), null, "Term mit 12 Monaten ist nicht GYM 29");
-  assert.equal(resolveGym29(bundles, "777"), null, "Angebot nicht im rate-bundle");
-  assert.equal(resolveGym29([bundle(900, "GYM 29", [{ ...four, price: 0 }])], "900"), null, "Preis 0");
-  assert.equal(resolveGym29([bundle(900, "GYM 29", [{ ...four, paymentFrequencyValue: 2 }])], "900"), null, "unbekannter Rhythmus, kein geratenes Wort");
-  assert.equal(everyText({ paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH" }), "im Monat");
-  assert.equal(resolveGym29([bundle(900, "GYM 29", [{ ...four, flatFees: [{ price: 89 }] }])], "900").fee, 89);
+  assert.equal(r(bundles, undefined), null, "ohne Variable leitet /gym29 um");
+  assert.equal(r(null, "900"), null, "rate-bundle noch nicht da");
+  const o = r(bundles, "900");
+  assert.equal(o.term.id, 901); assert.equal(o.price, 29); assert.equal(o.fee, 0);
+  assert.equal(r(bundles, "900:901").term.id, 901);
+  assert.equal(r(bundles, "900:902"), null, "Term mit 12 Monaten ist nicht GYM 29");
+  assert.equal(r(bundles, "777"), null, "Angebot nicht im rate-bundle");
+  assert.equal(r([bundle(900, "GYM 29", [{ ...four, price: 0 }])], "900"), null, "Preis 0");
+  assert.equal(r([bundle(900, "GYM 29", [{ ...four, paymentFrequencyValue: 2 }])], "900"), null, "anderer Rhythmus, kein geratenes Wort");
+  assert.equal(r([bundle(900, "GYM 29", [{ ...four, paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH" }])], "900"), null, "jeden Monat passt nicht zu den Texten alle 4 Wochen");
+  assert.equal(gym29TermValid(four), true);
+  assert.equal(r([bundle(900, "GYM 29", [{ ...four, flatFees: [{ price: 89 }] }])], "900").fee, 89);
 });

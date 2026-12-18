@@ -61,6 +61,9 @@ export default function App() {
           {/* PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft: immer auf /mitgliedschaft (GONE in src/lib/redirects.ts) */}
           <Route path="/mitgliedschaft/performance" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
+          {/* GYM 29: Ziel der Anzeigen, von keiner Seite verlinkt, noindex (src/pages/Gym29.tsx) */}
+          <Route path="/gym29" element={<Gym29 />} />
+          <Route path="/gym29/danke" element={<Gym29Danke />} />
           <Route path="/challenge" element={<Challenge />} />
           <Route path="/challenge/hub" element={<ChallengeHub />} />
           <Route path="/challenge/danke" element={<ChallengeDanke />} />
@@ -74,8 +77,6 @@ export default function App() {
           <Route path="/blackmonth/danke" element={<BlackMonthDanke />} />
           <Route path="/blackweek" element={<DateRedirect><BlackWeek /></DateRedirect>} />
           <Route path="/blackweek/danke" element={<BlackWeekDanke />} />
-          <Route path="/gym29" element={<Gym29 />} />
-          <Route path="/gym29/danke" element={<Gym29Danke />} />
           <Route path="/cyberweek" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/cyberweek/danke" element={<CyberWeekDanke />} />
           <Route path="/weihnachten" element={<Weihnachten />} />

@@ -3,6 +3,8 @@ dist
 .netlify
 .DS_Store
 dist-ssr
+# Stand vom Build (scripts/snapshot-gym29.mjs)
+.cache
 dist-debug
 .env
 .env.local

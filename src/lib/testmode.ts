@@ -1,5 +1,5 @@
 /*
- * Testmodus der Tarif-Formulare /mitgliedschaft/gym und /skill (Auftrag Tarife 2027, D16).
+ * Testmodus der Tarif-Formulare /mitgliedschaft/gym und /skill (Auftrag Tarife 2027, D16) und von GYM 29 auf /gym29 (Auftrag vom 15.12.2026).
  * Aktiv in Netlify-Vorschauen (deploy-preview-…, …--….netlify.app, wie previewAllowed in src/lib/datum.ts, aber ohne localhost und
  * 127.0.0.1) und lokal nur mit localStorage "skill-testmodus" = "1". Nie auf skill-studios.com, www.skill-studios.com oder
  * stellular-lokum-05d42f.netlify.app.
@@ -36,8 +36,10 @@ export function testModeActive(): boolean {
   try { return testModeFor(window.location.hostname, flag); } catch { return false; }
 }
 
-/** Seiten des Testmodus: die Formulare /mitgliedschaft/gym und /skill (TARIFF_KEYS) und die Dankeseite /mitgliedschaft/danke. */
+/** Seiten des Testmodus: die Formulare /mitgliedschaft/gym und /skill (TARIFF_KEYS) und die Dankeseite /mitgliedschaft/danke, dazu GYM 29
+ *  mit Formular und Dankeseite (/gym29, /gym29/danke, Auftrag Boris vom 15.12.2026, B-D8). */
 export function isTestModePath(pathname: string): boolean {
+  if (/^\/gym29(?:\/danke)?\/?$/i.test(String(pathname || ""))) return true;
   const m = /^\/mitgliedschaft\/([a-z]+)\/?$/i.exec(String(pathname || ""));
   const key = m ? m[1].toLowerCase() : "";
   return key === "danke" || (TARIFF_KEYS as readonly string[]).includes(key);

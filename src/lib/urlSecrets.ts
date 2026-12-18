@@ -33,6 +33,7 @@ export const HARMLESS_PARAMS = {
   p: "Produkt im Shop (/shop/danke)",
   datum: "Datum für Vorschauen, nur auf Vorschau-Adressen (src/lib/datum.ts, Edge Function datum-weiterleitungen)",
   test: "Vorschau des Gutscheinverkaufs (/weihnachten)",
+  vorschau: "Vorschau von /gym29 ohne Angebot in Magicline, nur auf Vorschau-Adressen im Testmodus (src/lib/useGym29.ts, Auftrag vom 15.12.2026, B-D3)",
   abbruch: "Zahlung abgebrochen (/weihnachten)",
   redirect_status: "Stripe: succeeded oder failed, ohne Kennung",
   utm_source: "Kampagne", utm_medium: "Kampagne", utm_campaign: "Kampagne", utm_content: "Kampagne, auch Variante der Black-Month-Seite", utm_term: "Kampagne",
