@@ -34,20 +34,21 @@ export const feeLine = (rt: ResolvedTerm) => (rt.fee === 0 ? TARIFF_TEXT.noFee :
 /** Kündigung laut Magicline, etwa "1 Monat Frist zum Laufzeitende". Leer, wenn Magicline keine Frist nennt (dann keine Zeile). */
 export const cancelText = (t: RateBundleTerm) => { const p = periodText(t.cancellationPeriod, t.cancellationPeriodUnit); return p ? `${p} Frist zum Laufzeitende` : ""; };
 
-/** Zeile unter der Überschrift des Formulars: "<Preis> € im Monat, monatlich kündbar, keine Aufnahmegebühr" */
-export function priceLine(rt: ResolvedTerm): string {
-  return [`${euroText(rt.price)} ${TARIFF_TEXT.perMonth}`, rt.slot === "m1" ? "monatlich kündbar" : "12 Monate", ...(freeMonth(rt) ? ["erster Monat 0 €"] : []),
+/** Zeile unter der Überschrift des Formulars: "<Preis> € im Monat, monatlich kündbar, keine Aufnahmegebühr". per: anderer Rhythmus nach
+ *  dem Preis, etwa "alle 4 Wochen" für GYM 29 (GYM29.per in src/config/offers.ts). */
+export function priceLine(rt: ResolvedTerm, per: string = TARIFF_TEXT.perMonth): string {
+  return [`${euroText(rt.price)} ${per}`, rt.slot === "m1" ? "monatlich kündbar" : "12 Monate", ...(freeMonth(rt) ? ["erster Monat 0 €"] : []),
     rt.fee === 0 ? "keine Aufnahmegebühr" : `Aufnahmegebühr ${euroText(rt.fee)}`].join(", ");
 }
 
 /** Zusammenfassung vor der Unterschrift (D6): Tarif, Laufzeit, Preis im Monat, Erster Monat (nur bestätigt), Aufnahmegebühr, Kündigung (nur mit
- *  Frist aus Magicline). Den Start ergänzt das Formular selbst. */
-export function summaryRows(t: Pick<ResolvedTariff, "name">, rt: ResolvedTerm): SummaryRow[] {
+ *  Frist aus Magicline). Den Start ergänzt das Formular selbst. per: anderer Rhythmus (GYM 29), dann "Preis" mit "<Betrag> alle 4 Wochen". */
+export function summaryRows(t: Pick<ResolvedTariff, "name">, rt: ResolvedTerm, per?: string): SummaryRow[] {
   const cancel = cancelText(rt.term);
   return [
     { label: "Tarif", value: t.name },
     { label: "Laufzeit", value: termShort(rt) },
-    { label: "Preis im Monat", value: euroText(rt.price) },
+    per ? { label: "Preis", value: `${euroText(rt.price)} ${per}` } : { label: "Preis im Monat", value: euroText(rt.price) },
     ...(freeMonth(rt) ? [{ label: "Erster Monat", value: "0 €" }] : []),
     { label: "Aufnahmegebühr", value: euroText(rt.fee) },
     ...(cancel ? [{ label: "Kündigung", value: cancel }] : []),

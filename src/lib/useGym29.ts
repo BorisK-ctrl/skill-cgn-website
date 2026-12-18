@@ -11,14 +11,18 @@
  * sessionStorage, ?vorschau=0 beendet sie) und nur im Testmodus (src/lib/testmode.ts, es wird nichts gesendet). Fehlt GYM 29 in Magicline,
  * zeigt die Seite dann den regulären GYM-Preis (monatlich kündbar) als Platzhalter mit Hinweis, statt weiterzuleiten. Gleiche Regeln im
  * Skript für die Weiterleitung ohne Variable (public/js/weiter.js).
- * anchor: Streichpreis, der reguläre GYM-Monatspreis aus dem rate-bundle (wie die Karte GYM), nur wenn er echt höher ist als der Preis
- * von GYM 29 (Boris 15.12.2026). null in der Vorschau, ohne GYM im rate-bundle und wenn das rate-bundle nicht lädt. Die Schritte stehen rein
- * in gym29View (src/lib/gym29.ts), npm run test:gym29 prüft sie.
+ * anchor: Streichpreis, der reguläre GYM-Preis aus dem rate-bundle (wie die Karte GYM), nur wenn er echt höher ist als der Preis von
+ * GYM 29 und beide im selben Rhythmus abrechnen (Boris 15.12.2026, gym29Anchor). null in der Vorschau, ohne GYM im rate-bundle und wenn
+ * das rate-bundle nicht lädt. Die Schritte stehen rein in gym29View (src/lib/gym29.ts), npm run test:gym29 prüft sie.
+ * Preis fest im HTML (Boris 18.12.2026): GYM29_SNAPSHOT ist das rate-bundle vom Build (__GYM29_SNAPSHOT__ aus vite.config.ts,
+ * scripts/snapshot-gym29.mjs). Bis das rate-bundle live da ist, zeigt die Seite damit Preis und Gebühr, live = false. Formular und
+ * Ereignisse erst mit live.
  * useGym29Places: freie Plätze aus GET /api/gym29-plaetze (netlify/functions/gym29-plaetze.mts). undefined = lädt, null = Zähler aus
  * (keine Zahl, älter als 8 Tage oder Fehler).
  */
 import { useEffect, useMemo, useState } from "react";
-import { useRateBundles } from "./useRateBundles";
+import { useRateBundles, withStartType } from "./useRateBundles";
+import type { RateBundle } from "./magicline";
 import { freePlaces, gym29View, type Gym29Blocked, type Gym29View } from "./gym29";
 import { GYM29_ENV } from "./gym29Env";
 import { BUNDLE_ENV } from "./useTariffs";
@@ -26,6 +30,10 @@ import { BLACK_WEEK } from "./blackweek";
 import { previewAllowed } from "./datum";
 import { testModeActive } from "./testmode";
 import { GYM29 } from "@/config/offers";
+
+/** rate-bundle vom Build, wie live mit dem Vertragsbeginn je Term (withStartType). null ohne Stand (npm run dev, Magicline beim Build weg). */
+export const GYM29_SNAPSHOT: RateBundle[] | null =
+  typeof __GYM29_SNAPSHOT__ !== "undefined" && Array.isArray(__GYM29_SNAPSHOT__) ? withStartType(__GYM29_SNAPSHOT__ as RateBundle[]) : null;
 
 /** Angebot und Term der Black Week (src/lib/blackweek.ts): nie für GYM 29 */
 export const GYM29_BLOCKED: Gym29Blocked = { bundleId: BLACK_WEEK.rateBundleId, termId: BLACK_WEEK.termId };
@@ -48,15 +56,15 @@ export function gym29Preview(): boolean {
   return on && testModeActive();
 }
 
-/** Zustand der Seite: status, rt, preview und anchor (Streichpreis), siehe Gym29View in src/lib/gym29.ts */
+/** Zustand der Seite: status, rt, live, preview und anchor (Streichpreis), siehe Gym29View in src/lib/gym29.ts */
 export type Gym29State = Gym29View;
 
 export function useGym29(): Gym29State {
   const { bundles, error } = useRateBundles();
-  /* null bis nach dem Mount: Prerendering und erster Render zeigen loading, nie eine Weiterleitung oder einen Preis */
+  /* null bis nach dem Mount: Prerendering und erster Render zeigen nie eine Weiterleitung, den Preis nur aus dem Stand vom Build */
   const [preview, setPreview] = useState<boolean | null>(null);
   useEffect(() => { setPreview(gym29Preview()); }, []);
-  return useMemo<Gym29State>(() => gym29View({ bundles, error, preview, envValue: GYM29_ENV, blocked: GYM29_BLOCKED, bundleEnv: BUNDLE_ENV }), [bundles, error, preview]);
+  return useMemo<Gym29State>(() => gym29View({ bundles, error, preview, envValue: GYM29_ENV, blocked: GYM29_BLOCKED, bundleEnv: BUNDLE_ENV, snapshot: GYM29_SNAPSHOT }), [bundles, error, preview]);
 }
 
 /** Freie Plätze zum Preis von GYM 29: undefined = lädt, null = Zähler aus, sonst 0 bis 500. Nur im Browser, einmal je Aufruf der Seite. */

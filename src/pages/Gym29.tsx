@@ -2,15 +2,18 @@
  * /gym29: Landingpage GYM 29 (Auftrag Boris vom 15.12.2026, Teil B, B1 bis B6, Entscheidungen B-D1 bis B-D8, am Abend auf Verkauf
  * ausgelegt). Einziges Ziel der bezahlten Anzeigen (Meta, Google, ChatGPT). Von keiner Seite verlinkt, noindex, nofollow, nicht in der
  * Sitemap und nicht in robots.txt.
- * Angebot: GYM für den Preis aus dem rate-bundle, monatlich kündbar, für die ersten 500 Mitglieder (GYM29 in src/config/offers.ts). Preis und
- * Gebühr nur live aus Magicline über die Netlify-Variable VITE_BUNDLE_GYM29_1M (src/lib/useGym29.ts, Regeln in src/lib/gym29.ts), nie ein
- * Platzhalterpreis. Ohne Variable oder ohne gültigen Term leitet die Seite auf /mitgliedschaft (ohne Variable beim Build schon im
- * vorgerenderten HTML, scripts/prerender.mjs). Nie das Black-Week-Angebot. Vorschau mit Platzhalterpreis nur auf Vorschau-Hosts mit
- * ?vorschau=1 im Testmodus (B-D3).
- * Streichpreis (Boris 15.12.2026, laut Boris vom Anwalt freigegeben): "statt" mit dem regulären GYM-Monatspreis aus dem rate-bundle
- * (anchor aus useGym29, gym29Anchor in src/lib/gym29.ts), nur wenn er höher ist als der Preis von GYM 29, nie in der Vorschau, nie
- * ausverkauft, nie als Zahl im Code. Er steht neben der gelben Preiszeile (außerhalb der h1, die bleibt "GYM. <Preis> im Monat."), im
- * Abschluss, in der festen Leiste und im Kopf des Formulars (strikePrice). Nur Anzeige: Ereignisse und Server bekommen den Preis von GYM 29.
+ * Angebot: GYM für den Preis aus dem rate-bundle, Abrechnung alle 4 Wochen (GYM29.per, Entscheidung Boris 17.12.2026), monatlich kündbar,
+ * für die ersten 500 Mitglieder (GYM29 in src/config/offers.ts). Preis und Gebühr nur aus Magicline über die Netlify-Variable
+ * VITE_BUNDLE_GYM29_1M (src/lib/useGym29.ts, Regeln in src/lib/gym29.ts), nie ein Platzhalterpreis. Ohne Variable oder ohne gültigen Term
+ * leitet die Seite auf /mitgliedschaft (ohne Variable beim Build schon im vorgerenderten HTML, scripts/prerender.mjs). Nie das
+ * Black-Week-Angebot. Vorschau mit Platzhalterpreis nur auf Vorschau-Hosts mit ?vorschau=1 im Testmodus (B-D3).
+ * Preis fest im HTML (Boris 18.12.2026): Preis, Rhythmus, Gebühr, Kleingedrucktes und FAQ kommen im vorgerenderten HTML aus dem Stand vom
+ * Build (scripts/snapshot-gym29.mjs), danach entscheidet das live geladene rate-bundle (live). Formular und ViewContent erst mit live.
+ * Streichpreis (Boris 15.12.2026, laut Boris vom Anwalt freigegeben): "statt" mit dem regulären GYM-Preis aus dem rate-bundle (anchor aus
+ * useGym29, gym29Anchor in src/lib/gym29.ts), nur wenn er höher ist und beide im selben Rhythmus abrechnen, nie in der Vorschau, nie
+ * ausverkauft, nie als Zahl im Code. Derzeit aus: GYM jeden Monat, GYM 29 alle 4 Wochen. Er steht neben der gelben Preiszeile (außerhalb der
+ * h1), im Abschluss, in der festen Leiste und im Kopf des Formulars (strikePrice). Nur Anzeige: Ereignisse und Server bekommen den Preis von
+ * GYM 29.
  * Aufbau (B3): Kopf mit Logo und "Köln Innenstadt", kein Menü. Hero mit Studiofoto, Preis mit Streichpreis, Zähler mit Balken, Knopf und
  * Kleingedrucktem, am Handy (390 x 844) Preis, Streichpreis und Knopf über y 650, darunter liegt der Cookie-Banner. Direkt darunter ein
  * Streifen mit der Google-Bewertung, der Aufnahmegebühr (nur bei 0) und den Öffnungszeiten. Alles drin, zwei Fotos, Dein Start mit Knopf,
@@ -46,7 +49,7 @@ import { GYM_IMAGES } from "@/components/GymGallery";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { useGym29, useGym29Places } from "@/lib/useGym29";
-import { closingNote, euroText, laterHint, priceLine, summaryRows, trustLine, LATER_LABEL, TARIFF_BILLING } from "@/lib/tariffText";
+import { closingNote, euroText, laterHint, priceLine, summaryRows, trustLine, LATER_LABEL } from "@/lib/tariffText";
 import { REVIEWS, GOOGLE_RATING, GOOGLE_RATING_TEXT } from "@/lib/reviews";
 import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
@@ -80,11 +83,12 @@ const finePrint = (rt: ResolvedTerm) => `Preis inklusive Mehrwertsteuer. Für Ne
 
 /** FAQ (B3 Punkt 9, Antworten nach B-D5): Sätze aus B1, Inhalt aus GYM29, Widerruf wie auf den Tarifkarten und /mitgliedschaft/danke, mit
  *  Link auf /agb (B-D5). "Keine Aufnahmegebühr" nur bei flatFees 0, sonst die Gebühr aus den Daten. */
-function faqs(rt: ResolvedTerm): { q: string; a: ReactNode }[] {
+function faqs(rt: ResolvedTerm, per: string): { q: string; a: ReactNode }[] {
   const price = euroText(rt.price);
+  const year = per === GYM29.per ? ` Abgebucht wird alle 4 Wochen, das sind ${GYM29.perYear} Abbuchungen im Jahr.` : "";
   return [
-    { q: "Was kostet es?", a: `${price} im Monat. Preis inklusive Mehrwertsteuer. ${rt.fee === 0 ? "Keine Aufnahmegebühr." : `Aufnahmegebühr ${euroText(rt.fee)}.`}` },
-    { q: "Wie lange läuft der Vertrag?", a: `Monatlich kündbar. ${price} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.` },
+    { q: "Was kostet es?", a: `${price} ${per}.${year} Preis inklusive Mehrwertsteuer. ${rt.fee === 0 ? "Keine Aufnahmegebühr." : `Aufnahmegebühr ${euroText(rt.fee)}.`}` },
+    { q: "Wie lange läuft der Vertrag?", a: `Laufzeit 1 Monat, monatlich kündbar. ${price} gelten für die ersten ${GYM29.places} Mitglieder, solange der Vertrag läuft.` },
     { q: "Was ist drin?", a: GYM29.items.join(" ") },
     { q: "Was ist nicht drin?", a: GYM29.notIncluded },
     { q: "Wer kann buchen?", a: `Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Gilt für die ersten ${GYM29.places} Mitglieder.` },
@@ -128,7 +132,9 @@ const sameZones = (a: Zones, b: Zones) => a.hero === b.hero && a.start === b.sta
 
 export default function Gym29() {
   usePageMeta("GYM 29 bei SKILL CGN in Köln", "GYM bei SKILL CGN, HYROX Official Gym in der Kölner Innenstadt. Monatlich kündbar, online abschließen.", "noindex,nofollow");
-  const { status, rt, preview, anchor } = useGym29();
+  const { status, rt, live, preview, anchor } = useGym29();
+  /* Rhythmus nach dem Preis: GYM 29 alle 4 Wochen, der Platzhalter der Vorschau ist GYM und rechnet jeden Monat ab */
+  const per = preview ? TARIFF_TEXT.perMonth : GYM29.per;
   const places = useGym29Places();
   const { search } = useLocation();
   const resume = useResume(testModeActive);
@@ -138,11 +144,11 @@ export default function Gym29() {
   /* Streichpreis nur mit bekanntem, höherem regulärem GYM-Preis (anchor, nie in der Vorschau) und nie ausverkauft */
   const strike = anchor && !soldOut ? euroText(anchor) : "";
 
-  /* ViewContent "GYM 29", einmal beim Öffnen, sobald der Preis da ist. Nur nach Zustimmung (afterConsent), nie im Testmodus. Immer der Preis
-     von GYM 29, nie der Streichpreis. */
+  /* ViewContent "GYM 29", einmal beim Öffnen, sobald der Preis live bestätigt ist (nicht schon mit dem Stand vom Build). Nur nach Zustimmung
+     (afterConsent), nie im Testmodus. Immer der Preis von GYM 29, nie der Streichpreis. */
   const vc = useRef<number | null>(null);
-  vc.current = rt && !preview ? rt.price : null;
-  const ready = status === "ready" && !preview;
+  vc.current = rt && live && !preview ? rt.price : null;
+  const ready = status === "ready" && live && !preview;
   useEffect(() => {
     if (!ready || testModeActive()) return;
     return afterConsent(() => { const v = vc.current; if (v) track("ViewContent", { content_name: GYM29.name, content_category: "Membership", value: v, currency: "EUR" }); });
@@ -238,7 +244,7 @@ export default function Gym29() {
   return (
     <main className="skill-calm campaign-page bg-black pb-[calc(5rem+env(safe-area-inset-bottom))] text-white md:pb-0">
       {preview && (
-        <p role="status" className="campaign-mono border-b-2 border-[#FBFF00] bg-[#2A3133] px-5 py-3 text-[11px] uppercase leading-relaxed tracking-[0.12em] text-[#FBFF00]">Vorschau. Das Angebot GYM 29 fehlt noch in Magicline. Preis und Plätze sind Platzhalter, es wird nichts gesendet.</p>
+        <p role="status" className="campaign-mono border-b-2 border-[#FBFF00] bg-[#2A3133] px-5 py-3 text-[11px] uppercase leading-relaxed tracking-[0.12em] text-[#FBFF00]">Vorschau ohne Angebot GYM 29 (Netlify-Variable VITE_BUNDLE_GYM29_1M fehlt). Preis und Plätze sind Platzhalter, es wird nichts gesendet.</p>
       )}
 
       {/* 1. Kopf: Logo, rechts der Ort, kein Menü und kein Link */}
@@ -267,7 +273,8 @@ export default function Gym29() {
             <div className="relative mt-3 w-fit max-w-full">
               <h1 className="campaign-display uppercase leading-[0.86] text-[60px] min-[390px]:text-[64px] sm:text-[96px] lg:text-[112px] xl:text-[120px]">
                 <span className="skill-enter block" style={at(1)}>GYM.</span>
-                <span className="block min-h-[0.86em] text-[#FBFF00]">{rt ? <span key="preis" className="skill-enter block" style={at(2)}>{price} im Monat.</span> : <span key="laden" className="sr-only">Preis wird geladen</span>}</span>
+                {/* Preis groß, der Rhythmus direkt dahinter in derselben Zeile (Preis, dann "alle 4 Wochen."), nie der Preis allein */}
+                <span className="block min-h-[0.86em] text-[#FBFF00]">{rt ? <span key="preis" className="skill-enter block" style={at(2)}>{price}{" "}<span className="whitespace-nowrap text-[0.4em] leading-none [word-spacing:0.12em]">{per}.</span></span> : ""}</span>
               </h1>
               {strike && (
                 <p className="skill-enter absolute right-0 top-0 flex h-[0.86em] items-end pb-[0.1em] text-[60px] leading-none min-[390px]:text-[64px] sm:text-[96px] lg:text-[112px] xl:text-[120px]" style={at(3)}>
@@ -371,14 +378,14 @@ export default function Gym29() {
               <p className="campaign-display text-3xl uppercase leading-none">Die {GYM29.places} Plätze zu {price} sind vergeben.</p>
               {allMemberships(`${ghost} mt-6`)}
             </div>
-          ) : rt ? (
-            <StartCheckout term={rt.term} offerName={GYM29.name} path={GYM29.path} months={1} priceLine={priceLine(rt)} resume={resume}
-              summary={summaryRows({ name: GYM29.name }, rt)} cancelNote={closingNote(rt)} successPath={GYM29.thanks} testMode
+          ) : rt && live ? (
+            /* Formular nur mit live bestätigtem Angebot, nie mit dem Stand vom Build allein (im vorgerenderten HTML steht der Platzhalter) */
+            <StartCheckout term={rt.term} offerName={GYM29.name} path={GYM29.path} months={1} priceLine={priceLine(rt, per)} resume={resume}
+              summary={summaryRows({ name: GYM29.name }, rt, per)} cancelNote={closingNote(rt)} successPath={GYM29.thanks} testMode
               notes={{ lead: `${GYM29.name} Website, Schritt 1 abgeschickt`, contract: `Onlineabschluss ${GYM29.name}, monatlich kündbar` }}
-              billing={TARIFF_BILLING} priceUnit={TARIFF_TEXT.perMonth} strikePrice={strike || undefined} trustNote={trustLine(rt)} laterLabel={LATER_LABEL} laterHint={latest => laterHint(rt, latest)} />
+              billing={preview ? "jeden Monat" : GYM29.sepa} priceUnit={per} strikePrice={strike || undefined} trustNote={trustLine(rt)} laterLabel={LATER_LABEL} laterHint={latest => laterHint(rt, latest)} />
           ) : (
             <div className="border border-white/10 bg-[#1a2224] p-5 md:p-7" aria-busy="true">
-              <span className="sr-only">Formular wird geladen</span>
               <div className="h-9 w-3/4 bg-white/10" aria-hidden="true" />
               <div className="mt-3 h-3 w-1/2 bg-white/5" aria-hidden="true" />
               <div className="mt-6 flex gap-1" aria-hidden="true">{[1, 2, 3].map(i => <div key={i} className="h-1 flex-1 bg-white/10" />)}</div>
@@ -415,7 +422,7 @@ export default function Gym29() {
           <div className="mx-auto grid max-w-[1100px] gap-8 px-5 md:grid-cols-[1fr_2fr] md:px-10">
             <div><p className={eyebrow}>FAQ</p><h2 className={`${h2} mt-4`}>Häufige Fragen.</h2></div>
             <div className="border-t border-[#3a4547]">
-              {faqs(rt).map(f => (
+              {faqs(rt, per).map(f => (
                 <details key={f.q} className="group border-b border-l-2 border-[#3a4547] open:border-l-white open:bg-[#2A3133]">
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
                     <span className="text-sm font-black uppercase tracking-wide md:text-base">{f.q}</span>
@@ -442,7 +449,7 @@ export default function Gym29() {
               {!soldOut && (
                 <p className="campaign-mono flex flex-wrap items-baseline gap-x-3 gap-y-2">
                   <span className="text-5xl leading-none text-[#FBFF00] md:text-6xl">{price}</span>{" "}
-                  <span className="text-xs uppercase tracking-[0.14em] text-white">{TARIFF_TEXT.perMonth}</span>
+                  <span className="text-xs uppercase tracking-[0.14em] text-white">{per}</span>
                   {strike && <>{" "}<Strike amount={strike} className="text-xs tracking-[0.14em] text-[#b0b8bc]" amountClass="text-lg tracking-normal decoration-2" /></>}
                 </p>
               )}
@@ -463,7 +470,7 @@ export default function Gym29() {
           {/* Ausverkauft: kein Preis und kein Streichpreis in der Leiste, dort fehlt der Satz, dass die Plätze vergeben sind */}
           <p className="campaign-mono min-w-0 uppercase">
             <span className="flex flex-wrap items-baseline gap-x-2 text-[10px] tracking-[0.14em] text-[#d4d9db]"><span>{GYM29.name}</span>{strike && <>{" "}<Strike amount={strike} className="tracking-[0.14em] text-[#b0b8bc]" amountClass="decoration-2" /></>}</span>{" "}
-            {price && !soldOut && <span className="mt-1 flex items-baseline gap-1.5"><span className="text-lg leading-none text-[#FBFF00]">{price}</span>{" "}<span className="text-[10px] tracking-[0.12em] text-white">{TARIFF_TEXT.perMonth}</span></span>}
+            {price && !soldOut && <span className="mt-1 flex items-baseline gap-1.5"><span className="text-lg leading-none text-[#FBFF00]">{price}</span>{" "}<span className="text-[10px] tracking-[0.12em] text-white">{per}</span></span>}
           </p>
           {soldOut
             ? <Link to="/mitgliedschaft" tabIndex={barHidden ? -1 : 0} className={barCta}>Mitgliedschaften ansehen</Link>

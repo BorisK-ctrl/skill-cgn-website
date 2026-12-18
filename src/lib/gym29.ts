@@ -9,18 +9,24 @@
  * - Nie das alte Black-Week-Angebot und nie dessen Term (blocked, BLACK_WEEK in src/lib/blackweek.ts), auch nicht, wenn die Variable sie nennt.
  * - Mit Term-ID genau dieser Term im genannten Angebot. Ohne Term-ID der Term des Angebots mit 1 Monat Laufzeit. Steht statt der
  *   Angebots-ID eine Term-ID in der Variable, gilt dieser Term (wie bei den Tarifen, src/lib/tariffs.ts).
- * - Gültig nur mit Laufzeit 1 Monat, monatlicher Abrechnung und Preis über 0 (hasMonths und termValid wie bei den Tarifen). Sonst kein
- *   Angebot und nie ein Platzhalterpreis, /gym29 leitet dann auf /mitgliedschaft.
+ * - Gültig nur mit Laufzeit 1 Monat, Preis über 0 und genau dem Rhythmus aus GYM29.billing in src/config/offers.ts (alle 4 Wochen,
+ *   Entscheidung Boris 17.12.2026, gym29TermValid). Sonst kein Angebot und nie ein Platzhalterpreis, /gym29 leitet dann auf /mitgliedschaft.
+ *   Texte deshalb immer mit GYM29.per (Preis, dann "alle 4 Wochen"), nie "im Monat".
  * - "Keine Aufnahmegebühr" nur bei flatFees 0 (fee), sonst nennt die Seite die Gebühr aus den Daten.
- * - Streichpreis (Boris 15.12.2026, laut Boris vom Anwalt freigegeben): "statt" mit dem regulären GYM-Monatspreis, aufgelöst wie die Karte
- *   GYM auf /mitgliedschaft (regularGymTerm). Nur wenn beide Preise bekannt sind und der reguläre Preis echt höher ist (gym29Anchor), nie in
- *   der Vorschau mit Platzhalter, nie als Zahl im Code. Nur Anzeige: Meta, OpenAI, Google und /api bekommen immer den Preis von GYM 29.
+ * - Streichpreis (Boris 15.12.2026, laut Boris vom Anwalt freigegeben): "statt" mit dem regulären GYM-Preis, aufgelöst wie die Karte
+ *   GYM auf /mitgliedschaft (regularGymTerm). Nur wenn beide Preise bekannt sind, der reguläre Preis echt höher ist und beide im selben
+ *   Rhythmus abgerechnet werden (gym29Anchor). GYM rechnet jeden Monat ab, GYM 29 alle 4 Wochen: dann kein Streichpreis, der Vergleich
+ *   der beiden Beträge stellte 13 Abbuchungen im Jahr neben 12. Nie in der Vorschau mit Platzhalter, nie als Zahl im Code. Nur Anzeige: Meta, OpenAI, Google
+ *   und /api bekommen immer den Preis von GYM 29.
+ * - Preis fest im HTML (Boris 18.12.2026): Beim Build lädt scripts/snapshot-gym29.mjs das rate-bundle einmal, vite.config.ts setzt es als
+ *   __GYM29_SNAPSHOT__ ein. Prerendering und erster Render zeigen damit Preis, Gebühr und Kleingedrucktes (gym29View mit snapshot), bis das
+ *   live geladene rate-bundle da ist, das dann entscheidet (live). Das Formular kommt erst mit live, Ereignisse ebenso.
  * - Zustand der Seite (gym29View): dieselben Schritte wie bisher im Hook src/lib/useGym29.ts, hier rein, damit der Test jeden Fall prüft.
  * Test: npm run test:gym29.
  */
 import type { RateBundle, RateBundleTerm } from "./magicline.ts";
-import { parseMagiclineRef, tariffByKey, type MagiclineRef } from "../config/offers.ts";
-import { hasMonths, resolveTariff, termFee, termValid, type ResolvedTerm } from "./tariffs.ts";
+import { GYM29, parseMagiclineRef, tariffByKey, type MagiclineRef } from "../config/offers.ts";
+import { hasMonths, resolveTariff, termFee, type ResolvedTerm } from "./tariffs.ts";
 
 /** Gesperrte Magicline-IDs: Angebot und Term der Black Week (src/lib/blackweek.ts), nie für GYM 29. */
 export interface Gym29Blocked { bundleId: number; termId: number }
@@ -40,6 +46,15 @@ export function gym29Ref(envValue: unknown, blocked: Gym29Blocked): MagiclineRef
 
 const termsOf = (b: RateBundle): RateBundleTerm[] => (Array.isArray(b?.terms) ? b.terms : []);
 const priceOf = (t: RateBundleTerm) => (typeof t.price === "number" ? t.price : Number(String(t.price).replace(",", ".")));
+/** Rhythmus der Abbuchung eines Terms als "4 WEEK" oder "1 MONTH", leer ohne gültige Angabe */
+export function rhythmOf(t: Pick<RateBundleTerm, "paymentFrequencyValue" | "paymentFrequencyUnit"> | null | undefined): string {
+  const v = Number(t?.paymentFrequencyValue), u = String(t?.paymentFrequencyUnit ?? "").trim().toUpperCase();
+  return Number.isInteger(v) && v > 0 && u ? `${v} ${u}` : "";
+}
+/** Rhythmus von GYM 29 laut src/config/offers.ts (GYM29.billing) */
+export const GYM29_RHYTHM = `${GYM29.billing.value} ${GYM29.billing.unit}`;
+/** Term für GYM 29 gültig: Preis über 0 und genau der Rhythmus von GYM29.billing (alle 4 Wochen). Die Laufzeit prüft resolveGym29. */
+export const gym29TermValid = (t: RateBundleTerm): boolean => { const p = priceOf(t); return Number.isFinite(p) && p > 0 && rhythmOf(t) === GYM29_RHYTHM; };
 
 /** Angebot GYM 29 mit Preis und Gebühr aus dem rate-bundle, oder null (Variable fehlt, Angebot oder Term fehlen, Term ungültig, gesperrt). */
 export function resolveGym29(bundles: RateBundle[] | null | undefined, envValue: unknown, blocked: Gym29Blocked): ResolvedTerm | null {
@@ -49,14 +64,14 @@ export function resolveGym29(bundles: RateBundle[] | null | undefined, envValue:
   let bundle = all.find(b => b?.id === ref.bundleId);
   let term: RateBundleTerm | undefined;
   if (ref.termId) term = bundle ? termsOf(bundle).find(t => t.id === ref.termId) : undefined;
-  else if (bundle) { const c = termsOf(bundle).filter(t => hasMonths(t, 1)); term = c.find(termValid) ?? c[0]; }
+  else if (bundle) { const c = termsOf(bundle).filter(t => hasMonths(t, 1)); term = c.find(gym29TermValid) ?? c[0]; }
   else {
     /* Term-ID statt Angebots-ID eingetragen: dann genau dieser Term */
     for (const b of all) { const t = termsOf(b).find(x => x.id === ref.bundleId); if (t) { bundle = b; term = t; break; } }
   }
   if (!bundle || !term) return null;
   if (bundle.id === blocked.bundleId || term.id === blocked.termId) return null;
-  if (!hasMonths(term, 1) || !termValid(term)) return null;
+  if (!hasMonths(term, 1) || !gym29TermValid(term)) return null;
   return { slot: "m1", months: 1, term, bundle, price: priceOf(term), fee: termFee(term), freeFirstMonth: false };
 }
 
@@ -94,28 +109,35 @@ export const regularGymTerm = (bundles: RateBundle[] | null | undefined, bundleE
 
 const knownPrice = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
 /**
- * Streichpreis für /gym29: der reguläre GYM-Monatspreis, nur wenn beide Preise bekannt sind und er echt höher ist als der Preis von
- * GYM 29. Sonst null, also kein Streichpreis (gleich, niedriger, unbekannt, GYM 29 fehlt, derselbe Term wie GYM 29).
+ * Streichpreis für /gym29: der reguläre GYM-Preis, nur wenn beide Preise bekannt sind, er echt höher ist als der Preis von GYM 29 und beide
+ * Terms im selben Rhythmus abrechnen (rhythmOf). Sonst null, also kein Streichpreis (gleich, niedriger, unbekannt, GYM 29 fehlt, derselbe
+ * Term wie GYM 29, anderer oder unbekannter Rhythmus). Seit 17.12.2026 rechnet GYM jeden Monat ab und GYM 29 alle 4 Wochen, also kein
+ * Streichpreis, bis beide gleich abrechnen oder ein anderer Vergleich freigegeben ist.
  */
-export function gym29Anchor(regular: Pick<ResolvedTerm, "price"> & Partial<Pick<ResolvedTerm, "term">> | null | undefined,
-  offer: Pick<ResolvedTerm, "price"> & Partial<Pick<ResolvedTerm, "term">> | null | undefined): number | null {
+export function gym29Anchor(regular: Pick<ResolvedTerm, "price" | "term"> | null | undefined, offer: Pick<ResolvedTerm, "price" | "term"> | null | undefined): number | null {
   if (!regular || !offer || !knownPrice(regular.price) || !knownPrice(offer.price)) return null;
-  if (regular.term && offer.term && regular.term.id === offer.term.id) return null;
+  if (!regular.term || !offer.term || regular.term.id === offer.term.id) return null;
+  const rhythm = rhythmOf(offer.term);
+  if (!rhythm || rhythmOf(regular.term) !== rhythm) return null;
   return regular.price > offer.price ? regular.price : null;
 }
 
 /** Zustand von /gym29 (useGym29 in src/lib/useGym29.ts). */
 export interface Gym29View {
-  /** loading: Prerendering, erster Render und bis das rate-bundle da ist. ready: Preis da. none: weiterleiten. error: rate-bundle gestört. */
+  /** loading: noch kein Preis (ohne Stand vom Build, bis das rate-bundle da ist). ready: Preis da. none: weiterleiten. error: rate-bundle
+   *  gestört (mit Stand vom Build bleibt der Preis stehen, nur das Formular fehlt). */
   status: "loading" | "ready" | "none" | "error";
-  /** Laufzeit mit Preis und Gebühr aus dem rate-bundle, nur bei ready */
+  /** Laufzeit mit Preis und Gebühr aus dem rate-bundle (live oder Stand vom Build), bei ready und bei error mit Stand vom Build */
   rt: ResolvedTerm | null;
+  /** rt kommt aus dem live geladenen rate-bundle. Erst dann Formular und Ereignisse, vorher nur Anzeige aus dem Stand vom Build. */
+  live: boolean;
   /** Vorschau mit dem regulären GYM-Preis als Platzhalter (B-D3) */
   preview: boolean;
-  /** Streichpreis (gym29Anchor), nur bei ready mit dem eigenen Angebot GYM 29, nie in der Vorschau */
+  /** Streichpreis (gym29Anchor), nur mit dem eigenen Angebot GYM 29, nie in der Vorschau */
   anchor: number | null;
 }
 export interface Gym29Input {
+  /** live geladenes rate-bundle, null bis es da ist */
   bundles: RateBundle[] | null | undefined;
   /** rate-bundle nicht erreichbar */
   error: boolean;
@@ -127,21 +149,33 @@ export interface Gym29Input {
   /** Netlify-Variablen der Tarife (BUNDLE_ENV in src/lib/useTariffs.ts), für den regulären GYM-Preis wie auf der Karte GYM. Pflicht, damit
    *  tsc (npm run build) einen Aufruf ohne sie ablehnt, npm run test:gym29 prüft den Aufruf in src/lib/useGym29.ts. */
   bundleEnv: Record<string, string | undefined>;
+  /** rate-bundle vom Build (__GYM29_SNAPSHOT__, scripts/snapshot-gym29.mjs), null ohne Stand. Pflicht aus demselben Grund. */
+  snapshot: RateBundle[] | null;
 }
-/** Zustand der Seite aus rate-bundle, Variable und Vorschau. Ohne Variable beim Build und ohne Vorschau sofort none (Weiterleitung). */
+/**
+ * Zustand der Seite aus rate-bundle, Stand vom Build, Variable und Vorschau.
+ * - Ohne Variable beim Build und ohne Vorschau sofort none (Weiterleitung), vor dem Mount loading.
+ * - Live geladen entscheidet das rate-bundle: Angebot gültig ready (live), sonst none oder in der Vorschau der Platzhalter.
+ * - Bis dahin der Stand vom Build: Angebot darin gültig ready, bei Ladefehler error mit Preis. Ohne gültigen Stand loading bzw. error.
+ */
 export function gym29View(o: Gym29Input): Gym29View {
-  const off = (status: Gym29View["status"]): Gym29View => ({ status, rt: null, preview: false, anchor: null });
-  if (o.preview === null) return off("loading");
+  const off = (status: Gym29View["status"]): Gym29View => ({ status, rt: null, live: false, preview: false, anchor: null });
   const build = gym29Configured(o.envValue);
-  const own = build && o.bundles ? resolveGym29(o.bundles, o.envValue, o.blocked) : null;
-  if (own) return { status: "ready", rt: own, preview: false, anchor: gym29Anchor(regularGymTerm(o.bundles, o.bundleEnv), own) };
+  if (build && o.bundles) {
+    const own = resolveGym29(o.bundles, o.envValue, o.blocked);
+    if (own) return { status: "ready", rt: own, live: true, preview: false, anchor: gym29Anchor(regularGymTerm(o.bundles, o.bundleEnv), own) };
+  } else if (build && o.snapshot) {
+    const snap = resolveGym29(o.snapshot, o.envValue, o.blocked);
+    if (snap) return { status: o.error ? "error" : "ready", rt: snap, live: false, preview: false, anchor: o.error ? null : gym29Anchor(regularGymTerm(o.snapshot, o.bundleEnv), snap) };
+  }
+  if (o.preview === null) return off(o.error && build ? "error" : "loading");
   if (!build && !o.preview) return off("none");
   if (o.error) return off("error");
   if (!o.bundles) return off("loading");
   if (o.preview) {
     /* Platzhalter ist der reguläre GYM-Preis selbst: kein Streichpreis */
     const stand = regularGymTerm(o.bundles, o.bundleEnv);
-    return stand ? { status: "ready", rt: stand, preview: true, anchor: null } : off("none");
+    return stand ? { status: "ready", rt: stand, live: true, preview: true, anchor: null } : off("none");
   }
   return off("none");
 }

@@ -1,8 +1,10 @@
 /* Test GYM 29 (Auftrag Boris vom 15.12.2026, Teil B, B-D9) in Node, ohne Netz und ohne echte Mails:
    - Auflösung des Angebots gegen das rate-bundle (src/lib/gym29.ts): ohne Variable kein Angebot, nie das Black-Week-Angebot oder dessen Term,
-     nur 1 Monat Laufzeit mit monatlicher Abrechnung und Preis über 0, Aufnahmegebühr aus flatFees.
-   - Streichpreis (gym29Anchor, gym29View): regulärer GYM-Preis nur, wenn er bekannt und höher ist, nie in der Vorschau, ohne GYM oder ohne
-     rate-bundle, nur als Anzeige (Messung und Formular mit dem Preis von GYM 29).
+     nur 1 Monat Laufzeit mit Abrechnung alle 4 Wochen (GYM29.billing, Boris 17.12.2026) und Preis über 0, Aufnahmegebühr aus flatFees.
+   - Streichpreis (gym29Anchor, gym29View): regulärer GYM-Preis nur, wenn er bekannt und höher ist und beide im selben Rhythmus abrechnen,
+     nie in der Vorschau, ohne GYM oder ohne rate-bundle, nur als Anzeige (Messung und Formular mit dem Preis von GYM 29).
+   - Preis fest im HTML (Boris 18.12.2026): Stand vom Build (scripts/snapshot-gym29.mjs, __GYM29_SNAPSHOT__) für Prerendering und ersten
+     Render, danach entscheidet das live geladene rate-bundle, Formular und ViewContent erst mit live. Texte immer "alle 4 Wochen".
    - Zähler (netlify/functions/lib/gym29.ts, gym29-plaetze.mts): ohne Token 401, ohne Variable 503, alt oder fehlend aus, nie unter 0,
      0 heißt ausverkauft, Bremse gegen Raten, auch bei vielen gleichzeitigen Anfragen (Speicher mit Wartezeit, gezählte Vergleiche).
    - Server wie ein Tarif: Checkout-Datensatz, Mail "Neuer Vertrag" und Meta Conversions API für /gym29 (checkout-lead.mts), Erinnerung und
@@ -101,6 +103,9 @@ assert.ok(bwIds, "IDs der Black Week in src/lib/blackweek.ts gefunden");
 const BLOCKED = { bundleId: Number(bwIds[1]), termId: Number(bwIds[2]) };
 
 const term = (id, o = {}) => ({ id, price: 33, termValue: 1, termUnit: "MONTH", paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH", flatFees: [], ...o });
+/* Rhythmus der Abbuchung: GYM 29 alle 4 Wochen (GYM29.billing), die Tarife wie GYM jeden Monat */
+const R4 = { paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" }, R1 = { paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH" };
+const t4 = (id, o = {}) => term(id, { ...R4, ...o });
 const bundle = (id, name, terms) => ({ id, name, terms });
 const text = html => html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
 const kennung = raw => "e_" + createHash("sha256").update("skill-cgn:" + raw).digest("hex").slice(0, 32);
@@ -118,15 +123,17 @@ test("Selbstprüfung: der Blobs-Ersatz greift, der Zähler liegt dort und nicht 
 
 /* ---------- Auflösung gegen das rate-bundle (src/lib/gym29.ts) ---------- */
 const BUNDLES = [
-  bundle(9100, "GYM 29", [term(9101, { price: 31.5 })]),
+  bundle(9100, "GYM 29", [t4(9101, { price: 31.5 })]),
   bundle(9200, "GYM", [term(9201, { price: 41 })]),
-  bundle(BLOCKED.bundleId, "BLACK WEEK 29", [term(BLOCKED.termId, { price: 21 })]),
-  bundle(9300, "Mischangebot", [term(BLOCKED.termId, { price: 22 }), term(9302, { price: 23, termValue: 12 })]),
-  bundle(9400, "Nur 12 Monate", [term(9401, { termValue: 12 }), term(9402, { termValue: 1, termUnit: "YEAR" })]),
-  bundle(9500, "Vier Wochen", [term(9501, { paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" })]),
-  bundle(9600, "Erst ungültig", [term(9601, { price: 0 }), term(9602, { price: 35 })]),
-  bundle(9700, "Mit Gebühr", [term(9701, { price: 32, flatFees: [{ price: 10 }, { price: 9.5 }] })]),
-  bundle(9800, "Ohne Preis", [term(9801, { price: 0 }), term(9802, { price: undefined })]),
+  bundle(BLOCKED.bundleId, "BLACK WEEK 29", [t4(BLOCKED.termId, { price: 21 })]),
+  bundle(9300, "Mischangebot", [t4(BLOCKED.termId, { price: 22 }), t4(9302, { price: 23, termValue: 12 })]),
+  bundle(9400, "Nur 12 Monate", [t4(9401, { termValue: 12 }), t4(9402, { termValue: 1, termUnit: "YEAR" })]),
+  bundle(9500, "Jeden Monat", [term(9501)]),
+  bundle(9510, "Zwei Wochen", [t4(9511, { paymentFrequencyValue: 2 })]),
+  bundle(9520, "Ohne Rhythmus", [t4(9521, { paymentFrequencyUnit: undefined })]),
+  bundle(9600, "Erst ungültig", [t4(9601, { price: 0 }), t4(9602, { price: 35 })]),
+  bundle(9700, "Mit Gebühr", [t4(9701, { price: 32, flatFees: [{ price: 10 }, { price: 9.5 }] })]),
+  bundle(9800, "Ohne Preis", [t4(9801, { price: 0 }), t4(9802, { price: undefined })]),
 ];
 const resolve = env => gym29.resolveGym29(BUNDLES, env, BLOCKED);
 
@@ -167,11 +174,18 @@ test("Auflösung: nie das Black-Week-Angebot und nie dessen Term, auch nicht üb
   assert.equal(resolve("9300"), null);
 });
 
-test("Auflösung: nur 1 Monat Laufzeit, monatliche Abrechnung und Preis über 0, sonst kein Angebot und kein Platzhalterpreis", () => {
+test("Auflösung: nur 1 Monat Laufzeit, Abrechnung alle 4 Wochen und Preis über 0, sonst kein Angebot und kein Platzhalterpreis", () => {
+  assert.deepEqual([offers.GYM29.billing, offers.GYM29.per, offers.GYM29.sepa, offers.GYM29.perYear], [{ value: 4, unit: "WEEK" }, "alle 4 Wochen", "alle vier Wochen", 13], "Rhythmus von GYM 29 laut Magicline (Boris 17.12.2026)");
+  assert.equal(gym29.GYM29_RHYTHM, "4 WEEK");
+  assert.equal(resolve("9100").term.id, 9101, "alle 4 Wochen gilt");
   assert.equal(resolve("9400"), null, "nur 12 Monate");
   assert.equal(resolve("9400:9401"), null, "12 Monate über die Term-ID");
   assert.equal(resolve("9400:9402"), null, "1 Jahr");
-  assert.equal(resolve("9500"), null, "Abrechnung alle 4 Wochen");
+  assert.equal(resolve("9500"), null, "Abrechnung jeden Monat: nicht der Rhythmus von GYM 29, kein Angebot statt falscher Texte");
+  assert.equal(resolve("9510"), null, "Abrechnung alle 2 Wochen");
+  assert.equal(resolve("9520"), null, "ohne Rhythmus");
+  for (const t of [term(1, R1), t4(2, { price: 0 }), t4(3, { paymentFrequencyValue: "4" }), t4(4, { paymentFrequencyUnit: "week" })])
+    assert.equal(gym29.gym29TermValid(t), t.id >= 3, "gym29TermValid " + t.id);
   assert.equal(resolve("9800"), null, "Preis 0 oder fehlt");
   assert.equal(resolve("9800:9801"), null);
 });
@@ -180,38 +194,45 @@ test("Auflösung: nur 1 Monat Laufzeit, monatliche Abrechnung und Preis über 0,
 /* Regulärer GYM-Preis wie die Karte GYM: über die Variable der Tarife (BUNDLE_ENV), hier mit erfundener ID. Ohne sie gelten die IDs aus
    src/config/offers.ts, die es in diesen erfundenen Daten nicht gibt. */
 const GYM_ENV = { VITE_BUNDLE_GYM_1M: "9200" };
-const gymAt = price => [bundle(9100, "GYM 29", [term(9101, { price: 31.5 })]), bundle(9200, "GYM", [term(9201, { price })])];
+const gymAt = price => [bundle(9100, "GYM 29", [t4(9101, { price: 31.5 })]), bundle(9200, "GYM", [term(9201, { price })])];
 
-test("Streichpreis: nur wenn der reguläre GYM-Preis bekannt und echt höher ist als der Preis von GYM 29", () => {
+test("Streichpreis: nur wenn der reguläre GYM-Preis bekannt, echt höher und im selben Rhythmus abgerechnet ist wie GYM 29", () => {
   const a = gym29.gym29Anchor;
-  assert.equal(a({ price: 41 }, { price: 31.5 }), 41, "höher");
-  assert.equal(a({ price: 31.51 }, { price: 31.5 }), 31.51, "schon ein Cent höher zählt");
-  assert.equal(a({ price: 31.5 }, { price: 31.5 }), null, "gleich");
-  assert.equal(a({ price: 25 }, { price: 31.5 }), null, "niedriger");
+  const reg = (price, r = R4) => ({ price, term: { id: 9201, ...r } }), own = (price, r = R4) => ({ price, term: { id: 9101, ...r } });
+  assert.equal(a(reg(41), own(31.5)), 41, "höher, beide alle 4 Wochen");
+  assert.equal(a(reg(41, R1), own(31.5, R1)), 41, "höher, beide jeden Monat");
+  assert.equal(a(reg(31.51), own(31.5)), 31.51, "schon ein Cent höher zählt");
+  assert.equal(a(reg(31.5), own(31.5)), null, "gleich");
+  assert.equal(a(reg(25), own(31.5)), null, "niedriger");
+  assert.equal(a(reg(41, R1), own(31.5)), null, "GYM jeden Monat, GYM 29 alle 4 Wochen: 13 Abbuchungen im Jahr neben 12 sind kein Streichpreis");
+  assert.equal(a(reg(41), own(31.5, R1)), null, "anderer Rhythmus auch umgekehrt");
+  assert.equal(a(reg(41, { paymentFrequencyValue: 4 }), own(31.5)), null, "Rhythmus unbekannt");
+  assert.equal(a({ price: 41 }, { price: 31.5 }), null, "ohne Terms kein Vergleich des Rhythmus");
   for (const regular of [null, undefined, {}, { price: undefined }, { price: 0 }, { price: -41 }, { price: NaN }, { price: Infinity }, { price: "41" }])
-    assert.equal(a(regular, { price: 31.5 }), null, "regulärer Preis unbekannt: " + String(regular && regular.price));
+    assert.equal(a(regular && { ...regular, term: { id: 9201, ...R4 } }, own(31.5)), null, "regulärer Preis unbekannt: " + String(regular && regular.price));
   for (const offer of [null, undefined, {}, { price: 0 }, { price: -1 }, { price: NaN }, { price: "31.5" }])
-    assert.equal(a({ price: 41 }, offer), null, "GYM 29 fehlt: " + String(offer && offer.price));
-  assert.equal(a({ price: 41, term: { id: 9201 } }, { price: 31.5, term: { id: 9201 } }), null, "derselbe Term ist kein Vergleich");
-  assert.equal(a({ price: 41, term: { id: 9201 } }, { price: 31.5, term: { id: 9101 } }), 41);
+    assert.equal(a(reg(41), offer && { ...offer, term: { id: 9101, ...R4 } }), null, "GYM 29 fehlt: " + String(offer && offer.price));
+  assert.equal(a({ price: 41, term: { id: 9201, ...R4 } }, { price: 31.5, term: { id: 9201, ...R4 } }), null, "derselbe Term ist kein Vergleich");
 });
 
-test("Streichpreis auf der Seite (gym29View): regulärer Preis wie die Karte GYM, null bei gleich, niedriger, ohne GYM, ohne rate-bundle und in der Vorschau", () => {
-  const view = o => gym29.gym29View({ bundles: BUNDLES, error: false, preview: false, envValue: "9100", blocked: BLOCKED, bundleEnv: GYM_ENV, ...o });
+test("Streichpreis auf der Seite (gym29View): regulärer Preis wie die Karte GYM, derzeit nie (GYM jeden Monat, GYM 29 alle 4 Wochen), null ohne GYM, ohne rate-bundle und in der Vorschau", () => {
+  const view = o => gym29.gym29View({ bundles: BUNDLES, error: false, preview: false, envValue: "9100", blocked: BLOCKED, bundleEnv: GYM_ENV, snapshot: null, ...o });
   const v = view();
-  assert.deepEqual([v.status, v.rt.term.id, v.rt.price, v.preview, v.anchor], ["ready", 9101, 31.5, false, 41], "höher: Streichpreis aus GYM");
+  assert.deepEqual([v.status, v.rt.term.id, v.rt.price, v.live, v.preview, v.anchor], ["ready", 9101, 31.5, true, false, null], "GYM 41 jeden Monat neben GYM 29 alle 4 Wochen: kein Streichpreis");
   assert.equal(gym29.regularGymTerm(BUNDLES, GYM_ENV).term.id, 9201, "regulär ist GYM, nie GYM 29");
+  assert.equal(gym29.regularGymTerm(BUNDLES, GYM_ENV).price, 41);
   assert.equal(gym29.regularGymTerm(null, GYM_ENV), null);
-  for (const [price, why] of [[31.5, "gleich"], [25, "niedriger"], [0, "GYM ohne Preis"]]) {
+  for (const [price, why] of [[41, "höher, aber anderer Rhythmus"], [31.5, "gleich"], [25, "niedriger"], [0, "GYM ohne Preis"]]) {
     const w = view({ bundles: gymAt(price) });
     assert.deepEqual([w.status, w.rt.price, w.anchor], ["ready", 31.5, null], why + ": GYM 29 bleibt, nur ohne Streichpreis");
   }
-  assert.equal(view({ bundles: gymAt(41) }).anchor, 41);
   assert.equal(view({ bundleEnv: {} }).anchor, null, "GYM nicht auflösbar");
   assert.equal(view({ bundles: BUNDLES.filter(b => b.id !== 9200) }).anchor, null, "GYM fehlt im rate-bundle");
-  assert.deepEqual(view({ bundles: null, error: true }), { status: "error", rt: null, preview: false, anchor: null }, "rate-bundle lädt nicht");
-  assert.deepEqual(view({ bundles: null }), { status: "loading", rt: null, preview: false, anchor: null }, "rate-bundle lädt noch");
-  assert.deepEqual(view({ preview: null }), { status: "loading", rt: null, preview: false, anchor: null }, "vor dem Mount und im Prerendering");
+  const off = status => ({ status, rt: null, live: false, preview: false, anchor: null });
+  assert.deepEqual(view({ bundles: null, error: true }), off("error"), "rate-bundle lädt nicht, kein Stand vom Build");
+  assert.deepEqual(view({ bundles: null }), off("loading"), "rate-bundle lädt noch, kein Stand vom Build");
+  assert.deepEqual(view({ bundles: null, preview: null }), off("loading"), "vor dem Mount und im Prerendering ohne Stand vom Build");
+  assert.deepEqual(view({ preview: null, bundles: BUNDLES.filter(b => b.id !== 9100) }), off("loading"), "vor dem Mount nie eine Weiterleitung");
   const stand = view({ envValue: undefined, preview: true });
   assert.deepEqual([stand.status, stand.rt.term.id, stand.rt.price, stand.preview, stand.anchor], ["ready", 9201, 41, true, null], "Vorschau: Platzhalter ist der GYM-Preis, kein Streichpreis");
   const stand2 = view({ envValue: "9999", preview: true });
@@ -223,14 +244,17 @@ test("Streichpreis auf der Seite (gym29View): regulärer Preis wie die Karte GYM
 
 test("Streichpreis nur als Anzeige: Messung und Formular bekommen den Preis von GYM 29, ausverkauft kein Streichpreis, h1 unverändert", async () => {
   const page = await readFile(new URL("src/pages/Gym29.tsx", ROOT), "utf8");
-  assert.match(page, /const \{ status, rt, preview, anchor \} = useGym29\(\);/);
+  assert.match(page, /const \{ status, rt, live, preview, anchor \} = useGym29\(\);/);
   assert.match(page, /const strike = anchor && !soldOut \? euroText\(anchor\) : "";/, "Streichpreis nur mit anchor und nie ausverkauft");
-  assert.match(page, /vc\.current = rt && !preview \? rt\.price : null;/, "ViewContent mit dem Preis von GYM 29");
+  assert.match(page, /vc\.current = rt && live && !preview \? rt\.price : null;/, "ViewContent mit dem Preis von GYM 29, erst live bestätigt");
+  assert.match(page, /const ready = status === "ready" && live && !preview;/, "ViewContent nicht schon mit dem Stand vom Build");
+  assert.match(page, /\) : rt && live \? \(\s*\/\*[^*]*\*\/\s*<StartCheckout /, "Formular nur mit live bestätigtem Angebot");
   assert.match(page, /<StartCheckout term=\{rt\.term\}/, "Formular mit dem Term von GYM 29");
   assert.match(page, /strikePrice=\{strike \|\| undefined\}/, "Formular zeigt den Streichpreis nur als Zeile");
   for (const l of page.split("\n").filter(l => /track\(|oaiq|gads|fetch\(/.test(l))) assert.doesNotMatch(l, /anchor|strike/i, "Ereignis ohne Streichpreis: " + l.trim());
   const h1 = page.slice(page.indexOf("<h1"), page.indexOf("</h1>"));
-  assert.ok(h1.includes(">GYM.</span>") && h1.includes("{price} im Monat."), "h1 bleibt GYM. <Preis> im Monat.");
+  assert.ok(h1.includes(">GYM.</span>") && h1.includes('{price}{" "}<span') && h1.includes("{per}.</span>"), "h1 bleibt GYM. <Preis> <Rhythmus>.");
+  assert.doesNotMatch(h1, /im Monat|wird geladen/, "h1 ohne im Monat und ohne Ladehinweis");
   assert.doesNotMatch(h1, /strike|Strike|statt/, "Streichpreis außerhalb der h1");
   const form = await readFile(new URL("src/components/StartCheckout.tsx", ROOT), "utf8");
   const uses = form.split("\n").filter(l => l.includes("strikePrice"));
@@ -238,7 +262,7 @@ test("Streichpreis nur als Anzeige: Messung und Formular bekommen den Preis von 
   for (const l of uses) assert.doesNotMatch(l, /track\(|oaiq|gads|fetch\(|JSON\.stringify|currency/, "strikePrice nie in Ereignissen oder Anfragen: " + l.trim().slice(0, 80));
 });
 
-test("Streichpreis mit den Netlify-Variablen der Tarife: useGym29 gibt BUNDLE_ENV an gym29View, ein Override für GYM gilt auch für den Streichpreis", async () => {
+test("Streichpreis mit den Netlify-Variablen der Tarife: useGym29 gibt BUNDLE_ENV und den Stand vom Build an gym29View, der reguläre Preis folgt dem Override für GYM", async () => {
   /* Aufruf im Hook: ohne bundleEnv fiele der Streichpreis still auf die IDs aus src/config/offers.ts zurück */
   const hook = await readFile(new URL("src/lib/useGym29.ts", ROOT), "utf8");
   assert.match(hook, /import \{ BUNDLE_ENV \} from "\.\/useTariffs";/, "BUNDLE_ENV aus src/lib/useTariffs.ts, dieselbe Quelle wie die Karte GYM");
@@ -246,18 +270,87 @@ test("Streichpreis mit den Netlify-Variablen der Tarife: useGym29 gibt BUNDLE_EN
   assert.ok(at > 0, "useGym29 ruft gym29View auf");
   const call = hook.slice(at, hook.indexOf("})", at) + 2);
   assert.match(call, /\bbundleEnv: BUNDLE_ENV\b/, "Streichpreis mit Netlify-GYM-Override: " + call);
+  assert.match(call, /\bsnapshot: GYM29_SNAPSHOT\b/, "Stand vom Build an gym29View: " + call);
   /* Pflichtangabe in den Typen, damit tsc (npm run build) einen Aufruf ohne sie ablehnt */
   const lib = await readFile(new URL("src/lib/gym29.ts", ROOT), "utf8");
   assert.match(lib, /\n  bundleEnv: Record<string, string \| undefined>;/, "bundleEnv in Gym29Input ohne Fragezeichen");
+  assert.match(lib, /\n  snapshot: RateBundle\[\] \| null;/, "snapshot in Gym29Input ohne Fragezeichen");
   assert.match(lib, /regularGymTerm = \(bundles: [^)]*, bundleEnv: Record<string, string \| undefined>\): /, "regularGymTerm ohne Ersatzwert für bundleEnv");
   /* Wirkung: GYM mit den IDs aus src/config/offers.ts und ein zweites Angebot, auf das die Variable zeigt. Mit Variable gilt deren Preis. */
   const ref = offers.tariffByKey("gym").bundleIds.m1;
   assert.ok(ref && ref.bundleId && ref.env === "VITE_BUNDLE_GYM_1M", "GYM hat IDs und die Variable VITE_BUNDLE_GYM_1M");
-  const list = [bundle(9100, "GYM 29", [term(9101, { price: 31.5 })]), bundle(ref.bundleId, "GYM", [term(ref.termId || 9291, { price: 41 })]), bundle(9250, "GYM neu", [term(9251, { price: 45 })])];
-  const view = env => gym29.gym29View({ bundles: list, error: false, preview: false, envValue: "9100", blocked: BLOCKED, bundleEnv: env });
-  assert.equal(view({}).anchor, 41, "ohne Variable: IDs aus src/config/offers.ts");
-  assert.equal(view({ VITE_BUNDLE_GYM_1M: "9250" }).anchor, 45, "mit Variable: das Angebot aus Netlify, wie die Karte GYM");
-  assert.equal(gym29.regularGymTerm(list, { VITE_BUNDLE_GYM_1M: "9250" }).price, 45);
+  const list = [bundle(9100, "GYM 29", [t4(9101, { price: 31.5 })]), bundle(ref.bundleId, "GYM", [term(ref.termId || 9291, { price: 41 })]), bundle(9250, "GYM neu", [term(9251, { price: 45 })])];
+  assert.equal(gym29.regularGymTerm(list, {}).price, 41, "ohne Variable: IDs aus src/config/offers.ts");
+  assert.equal(gym29.regularGymTerm(list, { VITE_BUNDLE_GYM_1M: "9250" }).price, 45, "mit Variable: das Angebot aus Netlify, wie die Karte GYM");
+  const view = env => gym29.gym29View({ bundles: list, error: false, preview: false, envValue: "9100", blocked: BLOCKED, bundleEnv: env, snapshot: null });
+  for (const env of [{}, { VITE_BUNDLE_GYM_1M: "9250" }]) assert.equal(view(env).anchor, null, "GYM jeden Monat, GYM 29 alle 4 Wochen: kein Streichpreis " + JSON.stringify(env));
+});
+
+/* ---------- Preis fest im HTML: Stand vom Build (scripts/snapshot-gym29.mjs, vite.config.ts, gym29View mit snapshot) ---------- */
+test("Stand vom Build: Prerendering und erster Render zeigen den Preis, danach entscheidet das live geladene rate-bundle", () => {
+  const view = o => gym29.gym29View({ bundles: null, error: false, preview: null, envValue: "9100", blocked: BLOCKED, bundleEnv: GYM_ENV, snapshot: BUNDLES, ...o });
+  const pick = v => [v.status, v.rt && v.rt.term.id, v.rt && v.rt.price, v.live, v.preview, v.anchor];
+  assert.deepEqual(pick(view()), ["ready", 9101, 31.5, false, false, null], "Prerendering: Preis aus dem Stand, noch nicht live");
+  assert.deepEqual(pick(view({ preview: false })), ["ready", 9101, 31.5, false, false, null], "nach dem Mount, bevor das rate-bundle da ist");
+  assert.deepEqual(pick(view({ preview: false, error: true })), ["error", 9101, 31.5, false, false, null], "rate-bundle gestört: Preis bleibt, Formular fehlt");
+  const neu = [bundle(9100, "GYM 29", [t4(9101, { price: 30 })]), ...BUNDLES.slice(1)];
+  assert.deepEqual(pick(view({ preview: false, bundles: neu })), ["ready", 9101, 30, true, false, null], "live gilt, auch mit anderem Preis");
+  assert.equal(view({ preview: false, bundles: BUNDLES.filter(b => b.id !== 9100) }).status, "none", "live ohne Angebot: weiter, der Stand zählt dann nicht");
+  assert.equal(view({ preview: false, bundles: [bundle(9100, "GYM 29", [term(9101, { price: 31.5 })])] }).status, "none", "live jeden Monat: weiter");
+  assert.equal(view({ snapshot: BUNDLES.filter(b => b.id !== 9100) }).status, "loading", "Stand ohne gültiges Angebot: kein Preis, keine Weiterleitung vor dem Mount");
+  assert.equal(view({ snapshot: [bundle(9100, "GYM 29", [term(9101, { price: 31.5 })])] }).rt, null, "Stand mit falschem Rhythmus zeigt keinen Preis");
+  assert.equal(view({ envValue: undefined }).status, "loading", "ohne Variable zeigt auch der Stand nichts");
+  assert.equal(view({ envValue: undefined, preview: false }).status, "none");
+  assert.equal(view({ snapshot: null }).status, "loading", "ohne Stand wie bisher");
+  assert.equal(view({ envValue: `${BLOCKED.bundleId}` }).rt, null, "nie das Black-Week-Angebot, auch nicht aus dem Stand");
+});
+
+test("Stand vom Build: Skript, Einbau in vite.config.ts und npm run build, Seite ohne Ladehinweis", async () => {
+  const snap = await import("./snapshot-gym29.mjs");
+  const ml = await readFile(new URL("src/lib/magicline.ts", ROOT), "utf8");
+  const api = /export const API = "([^"]+)"/.exec(ml)[1], studio = /export const STUDIO_ID = (\d+)/.exec(ml)[1];
+  assert.equal(snap.rateBundleUrl(), `${api}/rate-bundle?studioId=${studio}`, "Adresse und Studio wie im Browser (src/lib/magicline.ts)");
+  assert.throws(() => snap.rateBundleUrl("leer"), /API oder STUDIO_ID/);
+  assert.equal(snap.validBundles(BUNDLES), true);
+  for (const v of [null, undefined, [], {}, "x", [{ id: "1", terms: [] }], [{ id: 1 }], [null]]) assert.equal(snap.validBundles(v), false, JSON.stringify(v));
+  const cfg = await readFile(new URL("vite.config.ts", ROOT), "utf8");
+  assert.match(cfg, /define: \{ __GYM29_SNAPSHOT__: JSON\.stringify\(gym29Snapshot\(\)\) \}/, "ein Stand für Browser und Prerendering");
+  assert.match(cfg, /\.cache\/gym29-snapshot\.json/);
+  const pkg = JSON.parse(await readFile(new URL("package.json", ROOT), "utf8"));
+  assert.match(pkg.scripts.build, /node scripts\/snapshot-gym29\.mjs && vite build && vite build --ssr/, "Stand vor beiden Builds");
+  assert.match(await readFile(new URL(".gitignore", ROOT), "utf8"), /^\.cache$/m, "Stand nie im Repository");
+  const hook = await readFile(new URL("src/lib/useGym29.ts", ROOT), "utf8");
+  assert.match(hook, /typeof __GYM29_SNAPSHOT__ !== "undefined" && Array\.isArray\(__GYM29_SNAPSHOT__\) \? withStartType\(/, "Stand wie live mit Vertragsbeginn je Term");
+  const page = await readFile(new URL("src/pages/Gym29.tsx", ROOT), "utf8");
+  assert.doesNotMatch(page, /wird geladen/, "kein Ladehinweis im vorgerenderten HTML");
+  assert.match(page, /billing=\{preview \? "jeden Monat" : GYM29\.sepa\} priceUnit=\{per\}/, "SEPA-Satz alle vier Wochen");
+  assert.match(page, /const per = preview \? TARIFF_TEXT\.perMonth : GYM29\.per;/);
+  assert.equal(page.match(/TARIFF_TEXT\.perMonth/g).length, 1, "im Monat nur für den Platzhalter der Vorschau");
+});
+
+test("Stand vom Build: das Skript bricht den Build nie ab, ohne Variable kein Abruf, Antwort nur als Liste von Angeboten", async () => {
+  const { execFile } = await import("node:child_process");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(tmpdir() + "/gym29-stand-");
+  const script = new URL("snapshot-gym29.mjs", import.meta.url).pathname;
+  const run = (env, fetchCode) => new Promise(res => {
+    const pre = "data:text/javascript," + encodeURIComponent(`globalThis.__calls = 0; globalThis.fetch = async (u) => { globalThis.__calls++; ${fetchCode} }; process.on("exit", () => process.stderr.write("CALLS " + globalThis.__calls));`);
+    execFile(process.execPath, ["--import", pre, script], { env: { PATH: process.env.PATH, GYM29_SNAPSHOT_FILE: dir + "/stand.json", ...env } }, (err, stdout, stderr) => res({ code: err ? err.code : 0, stdout, stderr }));
+  });
+  const stand = async () => JSON.parse(await readFile(dir + "/stand.json", "utf8"));
+  try {
+    let r = await run({}, `throw new Error("darf nicht laufen")`);
+    assert.equal(r.code, 0); assert.match(r.stderr, /CALLS 0/, "ohne Variable kein Abruf"); assert.equal((await stand()).bundles, null);
+    r = await run({ VITE_BUNDLE_GYM29_1M: "9100" }, `throw new Error("Magicline weg")`);
+    assert.equal(r.code, 0, "Magicline weg: Build läuft weiter"); assert.match(r.stderr, /WARNUNG GYM 29/); assert.match(r.stderr, /CALLS 3/, "drei Versuche"); assert.equal((await stand()).bundles, null);
+    r = await run({ VITE_BUNDLE_GYM29_1M: "9100" }, `return new Response(JSON.stringify({ fehler: 1 }), { status: 200 })`);
+    assert.equal(r.code, 0); assert.equal((await stand()).bundles, null, "keine Liste, kein Stand");
+    r = await run({ VITE_BUNDLE_GYM29_1M: "9100" }, `return new Response(${JSON.stringify(JSON.stringify(BUNDLES.slice(0, 2)))}, { status: 200 })`);
+    assert.equal(r.code, 0); assert.match(r.stderr, /CALLS 1/);
+    const s = await stand();
+    assert.deepEqual(s.bundles.map(b => b.id), [9100, 9200], "Stand aus der Antwort"); assert.ok(Date.parse(s.fetchedAt));
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test("iPad (/vor-ort): Angebote von GYM 29 über Variable und Namen erkannt, damit es dort nie erscheint", () => {
@@ -578,7 +671,7 @@ test("checkout-lead Abschluss /gym29 mit Zustimmung: Mail Neuer Vertrag mit GYM 
   assert.equal(mails.length, 1, "nur die Teammail, die Willkommensmail braucht den Magicline-Schlüssel");
   assert.equal(mails[0].subject, "Neuer Vertrag: Mara Beispiel — GYM 29");
   const body = text(mails[0].html);
-  assert.match(body, /Tarif GYM 29/); assert.match(body, /Laufzeit Monatlich kündbar/); assert.match(body, /Preis 31,50 € im Monat/);
+  assert.match(body, /Tarif GYM 29/); assert.match(body, /Laufzeit Monatlich kündbar/); assert.match(body, /Preis 31,50 € alle 4 Wochen/); assert.doesNotMatch(body, /im Monat/);
   assert.match(body, /Quelle google \/ cpc \/ gym29 · Google-Anzeige · Einstieg \/gym29/); assert.match(body, /Cookies zugestimmt/);
   assert.equal(meta.length, 1);
   const ev = meta[0].data[0];
@@ -614,9 +707,9 @@ test("Erinnerung GYM 29: Name, Inhalt wie GYM, Preis aus Schritt 1, Link zurück
   const body = text(r.html);
   assert.equal(r.subject, "Mara, deine Mitgliedschaft GYM 29 ist noch offen");
   assert.match(r.html, new RegExp(`https://skill-studios\\.com/gym29\\?resume=${tok(7)}"`));
-  assert.match(body, /31,50 € im Monat/); assert.match(body, /Du trainierst allein\./); assert.match(body, /Gym, Dusche, Getränke, Handtuch\./);
+  assert.match(body, /31,50 € alle 4 Wochen/); assert.match(body, /Du trainierst allein\./); assert.match(body, /Gym, Dusche, Getränke, Handtuch\./);
   assert.match(body, /Monatlich kündbar\./);
-  assert.doesNotMatch(body, /Kurs|Class|alle 4 Wochen|Aufnahmegebühr|Black Week|Gym Only|nur bis/);
+  assert.doesNotMatch(body, /Kurs|Class|im Monat|Aufnahmegebühr|Black Week|Gym Only|nur bis/);
   assert.doesNotMatch(r.html, /\/mitgliedschaft\/gym|\/mitgliedschaft\?/);
   const noPrice = notify.reminderHtml({ token: tok(7), campaign: "GYM 29", path: "/gym29", firstName: "Mara", months: 1 });
   assert.doesNotMatch(text(noPrice.html), /€/, "ohne Preis im Datensatz kein Betrag");
@@ -647,7 +740,8 @@ test("Willkommensmail GYM 29: Inhalt wie GYM, ohne Satz zu Kursen und ohne Link 
   const m = welcome.welcomeMail({ ...base, offerName: "GYM 29", price: 31.5, months: 1 }, { attachedDocs: 2, onboarding: {} });
   assert.equal(m.subject, "Willkommen bei SKILL CGN, Mara. Deine Mitgliedschaft GYM 29");
   for (const t of [m.text, text(m.html)]) {
-    assert.match(t, /GYM 29, 31,50 € im Monat, monatlich kündbar\. Vertrag T-2901/);
+    assert.match(t, /GYM 29, 31,50 € alle 4 Wochen, monatlich kündbar\. Vertrag T-2901/);
+    assert.doesNotMatch(t, /im Monat/, "GYM 29 nie im Monat");
     assert.match(t, /Das ist in GYM 29 drin/);
     assert.match(t, /Gym, Dusche, Getränke, Handtuch\./); assert.match(t, /Körperscan und Trainingsplan zum Start\./);
     assert.match(t, /Scan-Termin/);

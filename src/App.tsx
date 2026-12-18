@@ -38,7 +38,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Gym29 = page("Gym29"), Gym29Danke = page("Gym29Danke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
+  const Home = page("Home"), Challenge = page("Challenge"), ChallengeHub = page("ChallengeHub"), Gym29 = page("Gym29"), Gym29Danke = page("Gym29Danke"), ChallengeDanke = page("ChallengeDanke"), ChallengeBedingungen = page("ChallengeBedingungen"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
   return (
     <>
       <ScrollManager />
@@ -64,6 +64,10 @@ export default function App() {
           {/* GYM 29: Ziel der Anzeigen, von keiner Seite verlinkt, noindex (src/pages/Gym29.tsx) */}
           <Route path="/gym29" element={<Gym29 />} />
           <Route path="/gym29/danke" element={<Gym29Danke />} />
+          <Route path="/challenge" element={<Challenge />} />
+          <Route path="/challenge/hub" element={<ChallengeHub />} />
+          <Route path="/challenge/danke" element={<ChallengeDanke />} />
+          <Route path="/challenge/teilnahmebedingungen" element={<ChallengeBedingungen />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />
           <Route path="/shop" element={<Shop />} />

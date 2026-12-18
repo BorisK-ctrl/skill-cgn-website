@@ -122,7 +122,7 @@ export const tariffPath = (key: TariffKey, slot: TermSlot = "m1") => `/mitglieds
 
 /*
  * GYM 29 (Auftrag Boris vom 15.12.2026, Teil B): GYM dauerhaft zum Preis des Angebots GYM 29 in Magicline, monatlich kündbar, für die ersten
- * 500 Mitglieder. Einziges Ziel der bezahlten Anzeigen (Meta, Google, ChatGPT), Seite /gym29, von keiner Seite verlinkt, noindex, nicht in
+ * 500 Mitglieder. Abrechnung alle 4 Wochen (Entscheidung Boris 17.12.2026, billing und per), also 13 Abbuchungen im Jahr. Einziges Ziel der bezahlten Anzeigen (Meta, Google, ChatGPT), Seite /gym29, von keiner Seite verlinkt, noindex, nicht in
  * der Sitemap.
  * Kein Preis im Code: Angebot und Term kommen nur aus der Netlify-Variable VITE_BUNDLE_GYM29_1M ("Angebot" oder "Angebot:Term"), Preis und
  * Gebühr live aus dem rate-bundle (src/lib/gym29.ts). Ohne Variable oder ohne gültigen Term leitet /gym29 auf /mitgliedschaft. Nie das alte
@@ -144,6 +144,15 @@ export interface Gym29Offer extends TariffInfo {
   notIncluded: string;
   /** Wie GYM nur monatlich kündbar, also nur m1 (Typ wie bei den Tarifen, damit der Server beide gleich prüft) */
   terms: readonly TermSlot[];
+  /** Abrechnung laut Magicline-Angebot (Entscheidung Boris 17.12.2026: alle 4 Wochen). src/lib/gym29.ts nimmt nur einen Term mit genau
+   *  diesem Rhythmus, sonst gibt es kein Angebot. Kein Preis, nur der Rhythmus. Ändert Magicline den Rhythmus, hier mit ändern. */
+  billing: { value: 4; unit: "WEEK" };
+  /** Rhythmus nach dem Preis, auf der Seite, im Formular, in Mails und Bericht (Preis, dann "alle 4 Wochen"), nie "im Monat" */
+  per: "alle 4 Wochen";
+  /** Rhythmus im Satz zum SEPA-Mandat (billing in src/components/StartCheckout.tsx) */
+  sepa: "alle vier Wochen";
+  /** Abbuchungen im Jahr bei diesem Rhythmus (FAQ "Was kostet es?") */
+  perYear: 13;
 }
 const GYM = tariffByKey("gym");
 export const GYM29: Gym29Offer = {
@@ -151,6 +160,7 @@ export const GYM29: Gym29Offer = {
   env: "VITE_BUNDLE_GYM29_1M", places: 500, path: "/gym29", thanks: "/gym29/danke",
   notIncluded: "Kurse und Coaching sind nicht enthalten.",
   terms: ["m1"],
+  billing: { value: 4, unit: "WEEK" }, per: "alle 4 Wochen", sepa: "alle vier Wochen", perYear: 13,
 };
 /** Name des Angebots GYM 29 (Angebotsname aus dem Browser, Groß und klein egal, Leerzeichen am Rand egal)? */
 export const isGym29Name = (name: unknown): boolean => typeof name === "string" && sameName(name)(GYM29);

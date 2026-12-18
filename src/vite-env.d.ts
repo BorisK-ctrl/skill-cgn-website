@@ -12,3 +12,5 @@ interface ImportMetaEnv {
   readonly VITE_BUNDLE_GYM29_1M?: string;
 }
 interface ImportMeta { readonly env: ImportMetaEnv }
+/** rate-bundle vom Build für /gym29 (vite.config.ts, scripts/snapshot-gym29.mjs), null ohne Stand. Nur src/lib/useGym29.ts liest ihn. */
+declare const __GYM29_SNAPSHOT__: unknown;

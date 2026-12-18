@@ -33,7 +33,7 @@ export async function sendFrom(from: string, to: string | string[], subject: str
   console.log(`mail ${r.ok ? "gesendet" : "FEHLER " + r.status + (opts.logLabel ? "" : " " + r.body)}: "${logSubject}" an ${opts.logLabel ? list.map(maskMail).join(", ") : list.join(", ")}`);
   return r.ok;
 }
-export const send = (to: string, subject: string, htmlBody: string, replyTo?: string) => sendFrom(FROM, to, subject, htmlBody, { replyTo });
+export const send = (to: string, subject: string, htmlBody: string, replyTo?: string, attachments?: MailAttachment[]) => sendFrom(FROM, to, subject, htmlBody, { replyTo, ...(attachments?.length ? { attachments } : {}) });
 /* Mail-Rahmen in der SKILL CI: Logo (PNG aus /public/img, Gmail zeigt kein SVG), Schwarz, Gelb #FBFF00, Grau #2A3133, keine runden Ecken.
    Schriften: Bebas Neue (Überschriften), Space Grotesk (Text), IBM Plex Mono (Preise, Labels). Apple Mail lädt sie, Gmail nutzt die Ersatzschriften.
    Die Schriften kommen von unserem Server (public/fonts, wie auf der Website), nie von Google: Beim Öffnen der Mail ginge sonst die Adresse des
@@ -67,7 +67,7 @@ export async function sendCancelMail(b: Booking) {
 
 /* Abbrecher-Mail nach Schritt 1 ohne Vertrag. Absender info@, Link stellt die Sitzung per Token in Schritt 2 wieder her. */
 import type { CheckoutLead } from "./store";
-import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, isLegacy, TARIFF_TEXT } from "./tarife";
+import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, isLegacy, perText } from "./tarife";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
 const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offer);
@@ -82,7 +82,8 @@ export function reminderContent(l: ReminderLead): ReminderContent {
   /* Tarife GYM und SKILL (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
      (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist.
      Altfälle PERFORMANCE bekommen keine Erinnerung (checkout-reminder.mts reminderEnded), der Inhalt hier bliebe sonst ihr eigener.
-     GYM 29 (Auftrag vom 15.12.2026, B-D7) wie die Tarife: Name GYM 29, Inhalt wie GYM, Preis aus Schritt 1, Link zurück auf /gym29. */
+     GYM 29 (Auftrag vom 15.12.2026, B-D7) wie die Tarife: Name GYM 29, Inhalt wie GYM, Preis aus Schritt 1 mit "alle 4 Wochen" (perText,
+     nie "im Monat"), Link zurück auf /gym29. */
   const tariff = tariffOfLead(l);
   if (tariff) {
     /* Laufzeit, die der Tarif nicht mehr anbietet (GYM mit 12 Monaten aus einem Schritt 1 von vor dem 15.12.2026): das Formular öffnet
@@ -92,7 +93,7 @@ export function reminderContent(l: ReminderLead): ReminderContent {
     return {
       subject: `${firstName}, deine Mitgliedschaft ${tariff.name} ist noch offen`,
       preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
-      kicker: tariff.claim, product: tariff.name, price: price ? euro(price) : "", per: price ? TARIFF_TEXT.perMonth : "",
+      kicker: tariff.claim, product: tariff.name, price: price ? euro(price) : "", per: price ? perText(tariff) : "",
       points: [...tariff.items, ...(term ? [`${months === 12 ? `${term} Laufzeit` : term}.`] : [])],
     };
   }
@@ -182,7 +183,7 @@ export async function sendSalesReport(subject: string, html: string, text: strin
    price: Monatsbeitrag aus dem rate-bundle. Fehlt er, weil der Browser keinen geschickt hat, steht kein Betrag da (kein Ersatzpreis). */
 export interface ContractMail { firstName: string; lastName: string; email: string; phone: string; customerNumber?: string; contractId: string; offerName: string; price?: number; startDate?: string; payment: "sepa" | "card" | "express"; months?: number; token?: string; source?: string; consent?: string; reminded?: boolean }
 /** Zeilen zum Angebot. Tarife GYM und SKILL (D15) und GYM 29 (B-D7), dazu Altfälle wie PERFORMANCE mit ihrem echten Namen: Name gegen die bekannten Tarife
- *  geprüft, Tarif und Laufzeit aus src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile, der Betrag nur,
+ *  geprüft, Tarif und Laufzeit aus src/config/offers.ts, Preis im Monat (GYM 29 alle 4 Wochen, perText). Alle anderen Angebote wie bisher in einer Zeile, der Betrag nur,
  *  wenn der Browser einen geschickt hat (kein Ersatzpreis). */
 function offerRows(c: ContractMail): string {
   const row = (k: string, v: string) => `<tr><td style="padding:4px 12px 4px 0;color:#888">${k}</td><td>${v}</td></tr>`;
@@ -190,7 +191,7 @@ function offerRows(c: ContractMail): string {
   const price = cleanPrice(c.price);
   if (!tariff) return row("Angebot", `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}${price ? `, ${euro(price)} alle vier Wochen` : ""}`);
   return row("Tarif", `<strong>${tariff.name}</strong>`) + "\n" + row("Laufzeit", termText(c.months) || "nicht übermittelt, bitte in Magicline prüfen") + "\n"
-    + row("Preis", price ? `${euro(price)} ${TARIFF_TEXT.perMonth}` : "nicht übermittelt, bitte in Magicline prüfen");
+    + row("Preis", price ? `${euro(price)} ${perText(tariff)}` : "nicht übermittelt, bitte in Magicline prüfen");
 }
 export async function sendContractMails(c: ContractMail) {
   const pay = c.payment === "sepa" ? "SEPA-Lastschrift (Magicline)" : c.payment === "express" ? "Stripe-Abo (Apple Pay / Google Pay)" : "Stripe-Abo (Karte / Wallet)";

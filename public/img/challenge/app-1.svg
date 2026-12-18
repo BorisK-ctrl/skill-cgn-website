@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 470" role="img">
+<defs>
+<radialGradient id="a1g" cx="50%" cy="42%" r="60%"><stop offset="0" stop-color="#FBFF00" stop-opacity=".22"/><stop offset="1" stop-color="#FBFF00" stop-opacity="0"/></radialGradient>
+<linearGradient id="a1b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b9598"/><stop offset=".5" stop-color="#3a4245"/><stop offset="1" stop-color="#737d80"/></linearGradient>
+<linearGradient id="a1s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14181a"/><stop offset="1" stop-color="#000"/></linearGradient>
+<linearGradient id="a1c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#343d40"/><stop offset="1" stop-color="#22282a"/></linearGradient>
+<filter id="a1f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+<clipPath id="a1k"><rect x="19" y="19" width="222" height="432" rx="27"/></clipPath>
+</defs>
+<ellipse cx="130" cy="235" rx="130" ry="235" fill="url(#a1g)"/>
+<rect x="15" y="15" width="230" height="440" rx="31" fill="url(#a1b)"/>
+<rect x="19" y="19" width="222" height="432" rx="27" fill="url(#a1s)"/>
+<g clip-path="url(#a1k)" font-family="'Space Grotesk',Arial,Helvetica,sans-serif" fill="#FFFFFF">
+<rect x="98" y="27" width="64" height="14" rx="7" fill="#000"/>
+<rect x="36" y="60" width="22" height="3" fill="#FBFF00"/><text x="64" y="65" font-size="8.5" font-weight="700" fill="#FBFF00" text-anchor="start" letter-spacing="1.8">SCHRITT 1</text><text x="36" y="92" font-size="19" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">SENSOR KOPPELN</text>
+<circle cx="130" cy="196" r="60" fill="#FBFF00" opacity=".18" filter="url(#a1f)"/>
+<circle cx="130" cy="196" r="56" fill="none" stroke="#2A3133" stroke-width="9"/>
+<circle cx="130" cy="196" r="56" fill="none" stroke="#FBFF00" stroke-width="9" stroke-dasharray="264 352" transform="rotate(-90 130 196)"/>
+<path d="M130 217 l-21 -21 a13 13 0 0 1 21 -15 a13 13 0 0 1 21 15 z" fill="#FBFF00"/>
+<path d="M36 290 h46 l7 -16 l9 32 l9 -44 l9 40 l6 -12 h92" fill="none" stroke="#FBFF00" stroke-width="2.2" stroke-linejoin="round"/>
+<rect x="36" y="318" width="188" height="50" fill="url(#a1c)"/><rect x="36" y="318" width="4" height="50" fill="#FBFF00"/><text x="52" y="338" font-size="8" font-weight="700" fill="#aab3b6" text-anchor="start" letter-spacing="1.4">DEIN SENSOR</text><text x="52" y="357" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="start" letter-spacing="0">Nr. 07</text>
+<circle cx="137" cy="343.5" r="3.5" fill="#FBFF00"/><text x="212" y="347" font-size="9.5" font-weight="700" fill="#FBFF00" text-anchor="end" letter-spacing="1">VERBUNDEN</text>
+<rect x="36" y="384" width="188" height="38" fill="#FBFF00"/><text x="130" y="408" font-size="12" font-weight="700" fill="#000" text-anchor="middle" letter-spacing="1.2">TRAINING STARTEN</text>
+<rect x="100" y="438" width="60" height="4" rx="2" fill="#4a5356"/>
+</g></svg>

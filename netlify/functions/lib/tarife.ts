@@ -43,6 +43,8 @@ export function tariffOfPath(p: unknown): ServerTariff | null {
 }
 /** Seite des Formulars im Datensatz (path und page): /mitgliedschaft/<tarif> klein, ohne Schrägstrich am Ende, GYM 29 /gym29. */
 export const formPathOf = (t: ServerTariff): string => (isGym29(t) ? GYM29.path : `/mitgliedschaft/${t.key}`);
+/** Rhythmus nach dem Preis in Mails und Bericht: Tarife "im Monat", GYM 29 "alle 4 Wochen" (GYM29.per, Entscheidung Boris 17.12.2026) */
+export const perText = (t: ServerTariff): string => (isGym29(t) ? GYM29.per : TARIFF_TEXT.perMonth);
 
 /** Tarif eines Checkout-Datensatzes, nur über die Seite (page beim Abschluss, path aus Schritt 1). Ein frei geschickter Angebotsname zählt
  *  hier nicht, damit kein altes Angebot (etwa "SKILL Mitgliedschaft" von /checkout) als Tarif gilt. */
