@@ -53,7 +53,7 @@ export default function ChallengeHub() {
         {buyable && <p className="mt-6 text-sm text-white/60">Noch nicht dabei? <Link to="/challenge" className="font-bold text-[#FBFF00] underline">Hier Platz sichern</Link>.</p>}
       </section>
 
-      <section id="rangliste" className="scroll-mt-24 bg-[#2A3133]">
+      <section id="rangliste" className="bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">
           <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Rangliste</p>
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Wer führt.</h2>
@@ -63,7 +63,7 @@ export default function ChallengeHub() {
         </div>
       </section>
 
-      <section id="kurse" className="mx-auto max-w-[1100px] scroll-mt-24 px-5 py-12 md:px-10 md:py-20">
+      <section id="kurse" className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">
         <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Höchstens 2 pro Woche</p>
         <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Kurse buchen.</h2>
         <p className="mt-3 max-w-2xl text-base text-white/80">Melde dich mit der E-Mail an, mit der du gekauft hast. Siehst du deine 12 Kurse noch nicht, schreib uns per WhatsApp.</p>
@@ -71,7 +71,7 @@ export default function ChallengeHub() {
         <p className="mt-4 text-sm text-white/60">Lieber im eigenen Fenster? <a href={C.booking} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">Kursplan in neuem Fenster öffnen</a>.</p>
       </section>
 
-      <section id="regeln" className="scroll-mt-24 bg-[#2A3133]">
+      <section id="regeln" className="bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">
           <h2 className="campaign-display text-5xl uppercase md:text-7xl">Regeln.</h2>
           <dl className="mt-4">

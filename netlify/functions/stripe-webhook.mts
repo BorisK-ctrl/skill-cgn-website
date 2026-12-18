@@ -128,7 +128,8 @@ async function handleChallenge(s: any, paid: boolean) {
      Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, dann sagt der Text das auch und nennt nur den Link.
      Höchstens 4 Sekunden warten, damit der Webhook nicht in die Zeitgrenze der Function läuft (Stripe würde sonst erneut senden). */
   const pdf = late ? [] : await fetch(CHALLENGE_PDF, { signal: AbortSignal.timeout(4000) }).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
-  const payLine = paid ? `Du hast ${amount} bezahlt.` : `Du zahlst ${amount} per Lastschrift, der Einzug kann einige Tage dauern.`;
+  /* Offene Zahlung (payment_status unpaid): im Payment Link vor allem Lastschrift, möglich sind aber auch andere verzögerte Zahlarten */
+  const payLine = paid ? `Du hast ${amount} bezahlt.` : `Deine Zahlung von ${amount} ist unterwegs. Bei Lastschrift kann der Einzug einige Tage dauern.`;
   const legal = `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen, Stand ${TERMS_VERSION}</h2>`
     + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
     + `<h2 style="font-size:20px;margin:28px 0 8px">Widerrufsbelehrung</h2>` + WITHDRAWAL.map(x => p(escHtml(x))).join("")
@@ -148,12 +149,12 @@ async function handleChallenge(s: any, paid: boolean) {
       + p(pdf.length ? `Deinen Ablauf und alle Punkte der Garantie findest du im PDF im Anhang und unter ${CHALLENGE_PDF}` : `Deinen Ablauf und alle Punkte der Garantie findest du als PDF unter ${CHALLENGE_PDF}`)
       + legal;
   const customer = email ? await send(email, late ? "Dein Kauf für die Six Week Challenge bei SKILL CGN" : "Du bist dabei. Six Week Challenge bei SKILL CGN", wrap(body, late ? "Wir melden uns bei dir." : "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf, "challenge kunde").catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
-  const staff = await sendStaffAlert(`${late ? "Nach Anmeldeschluss, " : ""}${paid ? "Six Week Challenge: neuer Platz bezahlt" : "Six Week Challenge: neuer Platz, Lastschrift läuft"}`, [
-    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, paid ? `Bezahlt: ${amount}` : `Betrag: ${amount} per Lastschrift, noch nicht eingegangen`, `Stripe: ${escHtml(s.id)}`,
-    ...(paid ? [] : ["Lastschrift: Der Eingang kommt in einigen Tagen. Ob sie eingegangen oder geplatzt ist, steht in Stripe bei der Zahlung (und als eigene Mail, sobald der Webhook die Ereignisse async_payment abonniert)."]),
+  const staff = await sendStaffAlert(`${late ? "Nach Anmeldeschluss, " : ""}${paid ? "Six Week Challenge: neuer Platz bezahlt" : "Six Week Challenge: neuer Platz, Zahlung läuft"}`, [
+    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, paid ? `Bezahlt: ${amount}` : `Betrag: ${amount}, noch nicht eingegangen (verzögerte Zahlart, meist Lastschrift)`, `Stripe: ${escHtml(s.id)}`,
+    ...(paid ? [] : ["Zahlung: Der Eingang kommt in einigen Tagen. Ob sie eingegangen oder geplatzt ist, steht in Stripe bei der Zahlung (und als eigene Mail, sobald der Webhook die Ereignisse async_payment abonniert)."]),
     ...(late ? [`Achtung: gekauft nach dem Anmeldeschluss ${CHALLENGE.signupUntil}. Bitte prüfen, ob der Platz gilt, sonst erstatten.`] : []),
     paid ? "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge."
-      : "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen, die Zahlung ist noch offen. Kommt die Mail Lastschrift fehlgeschlagen, wieder entfernen.",
+      : "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen, die Zahlung ist noch offen. Kommt die Mail Zahlung fehlgeschlagen, wieder entfernen.",
     "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
     `Bestätigung an den Käufer: ${customer ? (late ? "gesendet, mit Hinweis auf den Anmeldeschluss, ohne PDF" : `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf`) : "NICHT gesendet, bitte von Hand schicken"}`,
   ]).catch(e => { console.log("challenge staff error", String(e)); return false; });
@@ -166,7 +167,7 @@ async function handleChallengeAsync(s: any, ok: boolean) {
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
   const name = String(s.customer_details?.name || "").trim();
   const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
-  const staff = await sendStaffAlert(ok ? "Six Week Challenge: Lastschrift eingegangen" : "Six Week Challenge: Lastschrift fehlgeschlagen", [
+  const staff = await sendStaffAlert(ok ? "Six Week Challenge: Zahlung eingegangen" : "Six Week Challenge: Zahlung fehlgeschlagen", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Betrag: ${amount}`, `Stripe: ${escHtml(s.id)}`,
     ok ? "Der Platz ist bezahlt." : "To-do: Kontakt aufnehmen. Der Platz ist nicht bezahlt, bis die Zahlung da ist. In Mywellness das Produkt SKILL SIX WEEK CHALLENGE 2027 wieder entfernen, falls schon zugewiesen.",
   ]).catch(e => { console.log("challenge async staff error", String(e)); return false; });

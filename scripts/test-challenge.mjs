@@ -70,19 +70,19 @@ test("Lastschrift: beim Abschluss unbezahlt, trotzdem sofort Bestätigung und Wi
   const d = await (await send("checkout.session.completed", session("cs_test_ch_sepa", "unpaid", "sepa@example.com"), "evt_ch_2")).json();
   assert.equal(d.challenge?.paid, false, JSON.stringify(d));
   const b = buyerMails("sepa@example.com"); assert.equal(b.length, 1, "Käufer per Lastschrift bekam keine Bestätigung");
-  assert.match(b[0].html, /per Lastschrift/); assert.doesNotMatch(b[0].html, /bezahlt\./); assert.match(b[0].html, /Widerrufsbelehrung/); assert.match(b[0].html, /Teilnahmebedingungen/);
-  assert.ok(staffMails().some(m => /Lastschrift läuft/.test(m.subject)), JSON.stringify(mails.map(m => m.subject)));
+  assert.match(b[0].html, /Deine Zahlung von 290,00 € ist unterwegs\. Bei Lastschrift kann der Einzug einige Tage dauern\./); assert.doesNotMatch(b[0].html, /bezahlt\./); assert.match(b[0].html, /Widerrufsbelehrung/); assert.match(b[0].html, /Teilnahmebedingungen/);
+  assert.ok(staffMails().some(m => /Zahlung läuft/.test(m.subject)), JSON.stringify(mails.map(m => m.subject)));
 });
 
 test("Lastschrift eingegangen und geplatzt: nur das Team bekommt Bescheid", async () => {
   mails.length = 0;
   let d = await (await send("checkout.session.async_payment_succeeded", session("cs_test_ch_sepa", "paid", "sepa@example.com"), "evt_ch_3")).json();
   assert.equal(d.challenge?.async, "succeeded", JSON.stringify(d));
-  assert.equal(buyerMails("sepa@example.com").length, 0); assert.ok(staffMails().some(m => /Lastschrift eingegangen/.test(m.subject)));
+  assert.equal(buyerMails("sepa@example.com").length, 0); assert.ok(staffMails().some(m => /Zahlung eingegangen/.test(m.subject)));
   mails.length = 0;
   d = await (await send("checkout.session.async_payment_failed", session("cs_test_ch_sepa2", "unpaid", "sepa2@example.com"), "evt_ch_4")).json();
   assert.equal(d.challenge?.async, "failed", JSON.stringify(d));
-  assert.equal(buyerMails("sepa2@example.com").length, 0); assert.ok(staffMails().some(m => /Lastschrift fehlgeschlagen/.test(m.subject)));
+  assert.equal(buyerMails("sepa2@example.com").length, 0); assert.ok(staffMails().some(m => /Zahlung fehlgeschlagen/.test(m.subject)));
 });
 
 test("Kauf nach dem Anmeldeschluss: Team bekommt einen Hinweis zum Prüfen", async () => {
