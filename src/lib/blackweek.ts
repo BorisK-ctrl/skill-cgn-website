@@ -43,7 +43,9 @@ const SKILL_PROMO: Promo = { key: "skill", path: tariffPath("skill"), formPath: 
   cta: `Mit ${SKILL.name} starten`, line: `${SKILL.name}. ${SKILL.claim}`, sticky: `Mit ${SKILL.name} starten`, nav: SKILL.name };
 /* Weihnachtsgutschein 7. bis 24.12.2026 (Weihnachtsplan: "Werbung nur für den Gutschein", Boris 6.12.: nur 39 €). Banner, Knopf und feste Leiste
    führen auf /weihnachten. Der Verkauf selbst endet am 24.12. um 12 Uhr (src/lib/weihnachten.ts), die Seite sagt das danach selbst. */
-export const XMAS_DAYS = { start: "2026-12-06", end: "2026-12-24" } as const;
+/* Boris 17.12.2026: Der Weihnachtsverkauf hat nichts gebracht, die Werbung dafür endet am 17.12. (Banner, Knopf, feste Leiste, Navigation).
+   Die Seite /weihnachten und verkaufte Gutscheine bleiben, wie sie sind. */
+export const XMAS_DAYS = { start: "2026-12-06", end: "2026-12-17" } as const;
 export const xmasDay = (today = campaignToday()) => today >= XMAS_DAYS.start && today <= XMAS_DAYS.end;
 export const useXmasDay = () => xmasDay(useCampaignToday());
 const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", formPath: "/weihnachten", label: "Weihnachtsgutschein:", banner: "3 Kurse und Körperscan verschenken, 39\u00a0€",
