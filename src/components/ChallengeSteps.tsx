@@ -134,6 +134,7 @@ export default function ChallengeSteps({ token }: { token: string }) {
         <div className="flex items-center gap-4"><span className={num}>1</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">App laden</h3></div>
         <p className="mt-3 text-base leading-relaxed text-white/85">Lade die Technogym App und trag im Profil Größe, Gewicht und Ziel ein. Dann liegen deine Daten zum Termin schon bei uns, und du musst nichts doppelt angeben.</p>
         <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-[56px] items-center gap-2 border-2 border-[#FBFF00] px-6 text-base font-bold uppercase tracking-wide text-[#FBFF00] transition-colors hover:bg-[#FBFF00] hover:text-black"><Smartphone className="h-5 w-5" /> App herunterladen</a>
+        <p className="mt-3 text-sm leading-relaxed text-white/60">Für iPhone und Android. Kein App Store oder Google Play auf deinem Handy? Kein Problem, wir richten im Startscan alles mit dir ein, den Sensor bekommst du trotzdem.</p>
       </li>
       <li>
         <div className="flex items-center gap-4"><span className={booked ? done : num}>{booked ? <Check className="h-6 w-6" /> : "2"}</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">Startscan buchen</h3></div>
