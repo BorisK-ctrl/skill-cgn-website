@@ -14,7 +14,7 @@ export const SECRET_PARAMS = {
   resume: "Schlüssel aus der Erinnerungsmail. GET /api/checkout-lead?token= liefert damit Name, E-Mail und Telefon (netlify/functions/checkout-lead.mts). Nimmt src/lib/resumeKey.ts aus der Adresse.",
   express: "Derselbe Schlüssel nach der Rückleitung von Stripe auf /danke. /api/stripe/express (complete) legt damit den Vertrag an, GET /api/checkout-lead?token=&status=1 nennt Vertrags- und Kundennummer. Schlüssel älterer Express-Abschlüsse (ohne expressV) öffnen nichts mehr (netlify/functions/lib/store.ts lockedKey).",
   stripe: "Stripe-Sitzung nach der Kartenzahlung (/danke). Kennung eines Kaufs, keine Function nimmt sie an.",
-  session_id: "Stripe-Sitzung nach Gutschein, Shop und Black Month. Kennung eines Kaufs, keine Function nimmt sie an. An Pixel nur pseudonym (src/lib/trackerId.ts).",
+  session_id: "Stripe-Sitzung nach Gutschein, Shop, Black Month und Six Week Challenge. Kennung eines Kaufs, keine Function nimmt sie an. An Pixel nur pseudonym (src/lib/trackerId.ts).",
   vertrag: "Magicline-Vertragsnummer auf den Dankeseiten. Kennung einer Person. /api/onboarding/token prüft sie nur zusätzlich zum Schlüssel. An Pixel nur pseudonym.",
   t: "Persönlicher Buchungslink /onboarding, verschlüsselt Name, E-Mail und Telefon (lib/onboarding.ts signToken). /api/onboarding/slots nennt damit Vorname und Termin, /api/onboarding/book bucht.",
   code: "Gutscheincode (/einloesen, /weihnachten/danke). /api/gift/voucher liefert damit Namen und Widmung (eingelöst ohne), /api/gift/redeem löst ihn ein (netlify/functions/gift.mts).",

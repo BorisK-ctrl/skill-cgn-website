@@ -1,13 +1,48 @@
-/* /challenge/danke: Ziel nach der Zahlung bei Stripe (Payment Link). Keine Kaufmeldung an Meta oder Google: Der Kauf lief über einen
-   Payment Link ohne Cookie-Wahl (wie Black Month). */
+/* /challenge/danke: Ziel nach der Zahlung bei Stripe (Payment Link, /challenge/danke?session_id={CHECKOUT_SESSION_ID}). Kaufmessung im
+   Browser für Meta und Google nur mit Zustimmung, einmal je Stripe-Sitzung und nur mit Sitzung (ohne Sitzung zählt ein bloßer Aufruf nie als
+   Kauf). Die Sitzung nimmt src/lib/cleanAddress.ts aus der Adresse (linkValue), an die Pixel geht nur trackerId("challenge_" + Sitzung).
+   Der Server meldet nichts (Payment Link ohne Cookie-Wahl, wie Black Month). Wert ist der Listenpreis, der Mitgliedercode ist hier unbekannt. */
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { CHALLENGE as C } from "@/config/challenge";
 import WhatsAppButton from "@/components/WhatsAppButton";
+import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
+import { gadsPurchase } from "@/lib/gads";
+import { linkValue } from "@/lib/urlSecrets";
+import { trackerId } from "@/lib/trackerId";
 
 export default function ChallengeDanke() {
   usePageMeta("Du bist dabei, Six Week Challenge — SKILL CGN", "Deine Zahlung ist angekommen.", "noindex,nofollow");
+  /* Erst nach dem Mount lesen: Der Prerender kennt die Sitzung nicht, sonst Hydration-Fehler */
+  const [sessionId, setSessionId] = useState("");
+  useEffect(() => { setSessionId(linkValue("session_id").slice(0, 200)); }, []);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const value = 290; /* Listenpreis in EUR, wie InitiateCheckout in src/pages/Challenge.tsx */
+    const eid = trackerId("challenge_" + sessionId);
+    const stopGads = gadsPurchase({ value, currency: "EUR", transactionId: eid });
+    let fired = false;
+    const fire = () => {
+      if (fired || !marketingAllowed()) return; fired = true;
+      const key = "skill-challenge-purchase-" + eid;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch {}
+      let tries = 0;
+      const send = () => {
+        if (window.fbq) track("Purchase", { value, currency: "EUR", content_name: "Six Week Challenge", content_type: "product" }, { eventID: eid });
+        else if (++tries < 20) setTimeout(send, 300);
+      };
+      send();
+    };
+    /* Nur mit Zustimmung, auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
+    if (marketingAllowed()) setTimeout(fire, 300);
+    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
+    window.addEventListener(CONSENT_EVENT, onConsent);
+    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
+  }, [sessionId]);
+
   return (
     <div className="campaign-page">
       <div className="mx-auto max-w-2xl px-5 py-14 md:px-10 md:py-24">
