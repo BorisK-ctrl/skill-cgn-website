@@ -144,3 +144,18 @@ test("Erinnerungsmails: Hub-Knopf, App-Link, nie Probetraining, Betreff ohne Dat
   assert.equal(d.subject, "Morgen 10:00 Uhr: dein Startscan"); assert.match(d.html, /Dienstag, 29\.12\., 10:00 Uhr<\/strong>, mit Peter/);
   assert.equal(fn.config.schedule, "20 * * * *");
 });
+
+test("Link neu anfordern: gleiche Antwort für Käufer und Fremde, Link nur an die Kaufadresse, schlechte Eingabe abgelehnt", async () => {
+  const store = await import("../netlify/functions/lib/store.ts");
+  const link = await import("../netlify/functions/challenge-link.mts");
+  const post = (body) => link.default(new Request("https://skill-studios.com/api/challenge/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+  await store.saveChallengeBuyer({ email: "kaeufer-link@example.com", name: "Kim Kauf", sessionId: "cs_test_x", paidAt: new Date().toISOString() });
+  const a = await post({ email: " Kaeufer-Link@Example.com " }), b = await post({ email: "fremd-link@example.com" });
+  assert.equal(a.status, 200); assert.equal(b.status, 200);
+  assert.deepEqual(await a.json(), await b.json(), "Antwort verrät nicht, wer gekauft hat");
+  assert.equal((await post({ email: "kein-at" })).status, 400);
+  assert.equal((await link.default(new Request("https://skill-studios.com/api/challenge/link"))).status, 405);
+  const html = link.linkMail("Kim Kauf", "https://skill-studios.com/challenge/hub?t=abc");
+  assert.match(html, /Hi Kim,/); assert.match(html, /Zu meinem Challenge Hub/); assert.match(html, /challenge\/hub\?t=abc/);
+  assert.doesNotMatch(html, /Probetraining|Boris/);
+});

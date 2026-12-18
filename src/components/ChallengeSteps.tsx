@@ -138,7 +138,7 @@ export default function ChallengeSteps({ token }: { token: string }) {
       </li>
       <li>
         <div className="flex items-center gap-4"><span className={booked ? done : num}>{booked ? <Check className="h-6 w-6" /> : "2"}</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">Startscan buchen</h3></div>
-        <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, zwischen {C.scan1}. Wir richten App und Sensor mit dir ein. Such dir deine Zeit selbst aus.</p>
+        <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, im Zeitraum {C.scan1} Wir koppeln deinen Sensor mit der App. Such dir deine Zeit selbst aus.</p>
         {token ? <div className="mt-4"><OnboardingBooking token={token} kind="startscan" waText={waText} fallback={fallback} onBooked={setBooked} /></div> : fallback}
       </li>
       <li>

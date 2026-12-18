@@ -13,6 +13,8 @@ import ClickFrame from "@/components/ClickFrame";
 import ChallengeApp from "@/components/ChallengeApp";
 import ChallengeSteps from "@/components/ChallengeSteps";
 import { linkValue } from "@/lib/urlSecrets";
+import ChallengeLinkRequest from "@/components/ChallengeLinkRequest";
+import ChallengePodium, { useChallengePhase } from "@/components/ChallengePodium";
 import { NUTRITION_WEEKS, NUTRITION_PLATE, NUTRITION_NOTE } from "@/config/challengeNutrition";
 
 const rules = [
@@ -33,6 +35,7 @@ export default function ChallengeHub() {
   /* undefined = noch nicht gelesen (Vorrendern), "" = kein Zugang */
   const [token, setToken] = useState<string | undefined>(undefined);
   useEffect(() => { setToken(linkValue("t")); }, []);
+  const ph = useChallengePhase();
   return (
     <div className="campaign-page">
       <section className="mx-auto max-w-[1100px] px-5 pb-10 pt-14 md:px-10 md:pt-24">
@@ -54,7 +57,7 @@ export default function ChallengeHub() {
           <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Dein Start</p>
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">3 Schritte.</h2>
           <p className="mt-4 text-base leading-relaxed text-white/85">{token ? "Das ist dein persönlicher Hub. Erledige die drei Schritte vor dem 02.01., dann startest du mit Plan." : "Öffne den Hub über den Knopf in deiner Bestätigungsmail. Dann kannst du deinen Termin hier selbst buchen und deine Angaben eintragen."}</p>
-          <div className="mt-8">{token !== undefined && <ChallengeSteps token={token} />}</div>
+          <div className="mt-8">{token === "" && <ChallengeLinkRequest />}{token !== undefined && <ChallengeSteps token={token} />}</div>
         </div>
       </section>
 
@@ -80,8 +83,10 @@ export default function ChallengeHub() {
         <div className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">
           <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Live aus dem Studio</p>
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Wer führt.</h2>
-          <p className="mt-3 max-w-2xl text-base text-white/80">Die Wertung startet am {C.start}. Bis dahin steht hier noch niemand.</p>
-          <ClickFrame src={C.ranking} title="Rangliste der Six Week Challenge bei Mywellness" label="Rangliste anzeigen" height={720} />
+          <p className="mt-3 max-w-2xl text-base text-white/80">{ph.phase === "before" ? "Noch steht hier niemand. Ab dem Start siehst du an dieser Stelle live, wer vorne liegt." : "Die Rangliste kommt live aus dem Studio."}</p>
+          <ChallengePodium phase={ph.phase} days={ph.days} />
+          {/* Vor dem Start ist die Rangliste von Mywellness leer, deshalb erst ab dem Start einbetten (Boris 18.12.2026). */}
+          {ph.phase !== "before" && <ClickFrame src={C.ranking} title="Rangliste der Six Week Challenge bei Mywellness" label="Rangliste anzeigen" height={720} />}
         </div>
       </section>
 
