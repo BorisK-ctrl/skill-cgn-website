@@ -11,17 +11,19 @@ import { CHALLENGE as C } from "@/config/challenge";
 const steps = [
   { when: "Heute", title: "Platz sichern", text: "Ein Klick, bezahlen, fertig. Dauert eine Minute. Die Bestätigung kommt sofort per E-Mail." },
   { when: "Direkt danach", title: "Wir melden uns", text: "Du bekommst deinen Termin für den Startscan. Dort richten wir mit dir die App und deinen Sensor ein. Du musst vorher nichts installieren." },
-  { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, dein Trainingsplan für 6 Wochen. Den Termin machst du mit uns per WhatsApp aus." },
+  { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, dein Trainingsplan und dein Ernährungsplan für 6 Wochen. Den Termin machst du mit uns per WhatsApp aus." },
   { when: C.range.replace(".2027", ""), title: "Trainieren und sammeln", text: "An der Theke bekommst du deinen Herzfrequenzsensor. 2 Kurse pro Woche plus Training an den Geräten. Jede Einheit im Studio bringt MOVEs." },
-  { when: `${C.scan2} und ${C.finale}`, title: "Zweiter Scan und Finale", text: `Zweiter Scan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${C.finale} im Studio.` },
+  { when: C.scanMid, title: "Halbzeit-Scan", text: "Nach 3 Wochen messen wir noch einmal. Du siehst deinen Zwischenstand und besprichst mit deinem Coach, was du anpasst." },
+  { when: `${C.scan2} und ${C.finale}`, title: "Schlussscan und Finale", text: `Schlussscan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${C.finale} im Studio.` },
 ];
-const included = ["2 × 3D Körperscan", "Trainingsplan für 6 Wochen", "12 Kurse, 2 pro Woche", "Training an den Geräten im Studio", "Herzfrequenzsensor leihweise"];
+const included = ["3 × 3D Körperscan, Start, Halbzeit, Schluss", "Trainingsplan für 6 Wochen", "Ernährungsplan für 6 Wochen", "12 Kurse, 2 pro Woche", "Training an den Geräten im Studio", "Herzfrequenzsensor leihweise"];
 const faq = [
   ["Muss ich Mitglied sein?", `Nein. Die Challenge ist für alle. Mitglieder zahlen ${C.memberPrice} mit dem Code ${C.memberCode}.`],
   ["Bin ich fit genug?", "Ja. Dein Plan startet da, wo du stehst. MOVEs rechnen Größe und Gewicht mit ein."],
   ["Brauche ich einen eigenen Sensor?", "Nein. Du bekommst bei jedem Training einen Sensor an der Theke."],
   ["Was, wenn zu wenige mitmachen?", "Kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
   ["Was passiert nach 6 Wochen?", "Nichts läuft automatisch weiter. Kein Vertrag. Du entscheidest selbst."],
+  ["Gibt es einen Ernährungsplan?", "Ja. Du bekommst einen Plan für 6 Wochen. Jede Woche kommt eine Gewohnheit dazu. Keine Diät, keine Verbote."],
 ];
 const Eyebrow = ({ children }: { children: string }) => <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">{children}</p>;
 
@@ -107,9 +109,9 @@ export default function Challenge() {
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-base">
             <li>Jede Woche mindestens 2 Mal im Studio.</li>
             <li>Trainingsplan in der App absolviert.</li>
-            <li>Beide Scans gemacht.</li>
+            <li>Startscan und Schlussscan gemacht.</li>
           </ol>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Hast du danach nicht mindestens 1 Prozentpunkt Körperfett verloren oder 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück.</p>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Hast du danach nicht mindestens 1 Prozentpunkt Körperfett verloren oder 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück. Du wählst selbst: Geld zurück oder Guthaben in gleicher Höhe für deine Mitgliedschaft.</p>
         </div>
       </section>
 

@@ -7,6 +7,7 @@ import { WHATSAPP } from "@/lib/magicline";
 import { CHALLENGE as C } from "@/config/challenge";
 import ClickFrame from "@/components/ClickFrame";
 import ChallengeApp from "@/components/ChallengeApp";
+import { NUTRITION_WEEKS, NUTRITION_PLATE, NUTRITION_NOTE } from "@/config/challengeNutrition";
 
 const rules = [
   ["Zeitraum", `Die Wertung läuft vom ${C.start}, 0 Uhr, bis ${C.end}, 24 Uhr.`],
@@ -15,7 +16,7 @@ const rules = [
   ["Sensor", "Den Herzfrequenzsensor bekommst du an der Theke. Dein Sensor hat eine Nummer und ist mit deinem Konto gekoppelt."],
   ["Ein Konto, eine Person", "Wer sein Konto weitergibt, einen fremden Sensor nutzt oder Daten nachträgt, scheidet ohne Erstattung aus."],
   ["Preise", `Platz 1: ${C.prizes[0]}. Platz 2: ${C.prizes[1]}. Platz 3: ${C.prizes[2]}. Wer schon Mitglied ist, erhält stattdessen 3 beitragsfreie Monate. Bei Gleichstand gewinnt, wer an mehr Tagen trainiert hat, danach entscheidet das Los.`],
-  ["Garantie", `Du warst in jeder der 6 Wochen mindestens 2 Mal im Studio, hast deinen Trainingsplan in der App absolviert und beide Scans gemacht (Start bis ${C.start}, zweiter Scan ${C.scan2}). Hast du trotzdem weder 1 Prozentpunkt Körperfett verloren noch 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück. Es zählen die Werte unseres 3D Scanners. Der Gewinner des Geldpreises erhält keine Erstattung.`],
+  ["Garantie", `Du warst in jeder der 6 Wochen mindestens 2 Mal im Studio, hast deinen Trainingsplan in der App absolviert und Startscan und Schlussscan gemacht (Start bis ${C.start}, Schlussscan ${C.scan2}). Hast du trotzdem weder 1 Prozentpunkt Körperfett verloren noch 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück, als Geld oder auf Wunsch als Guthaben für deine Mitgliedschaft. Es zählen die Werte unseres 3D Scanners. Der Gewinner des Geldpreises erhält keine Erstattung.`],
   ["Absage", `Haben bis ${C.signupUntil} weniger als 8 Teilnehmer gebucht, können wir die Challenge absagen. Dann bekommst du den vollen Preis zurück.`],
   ["Gesundheit", "Du nimmst auf eigene Verantwortung teil. Bei Vorerkrankungen oder Beschwerden klärst du die Teilnahme vorher ärztlich ab."],
 ];
@@ -31,6 +32,7 @@ export default function ChallengeHub() {
         <div className="mt-8 grid gap-1 sm:grid-cols-2 md:grid-cols-4">
           <a href="#kurse" className={tile}>Kurse buchen <ArrowRight className="h-5 w-5" /></a>
           <a href="#rangliste" className={tile}>Rangliste <ArrowRight className="h-5 w-5" /></a>
+          <a href="#ernaehrung" className={tile}>Ernährung <ArrowRight className="h-5 w-5" /></a>
           <a href="#regeln" className={tile}>Regeln <ArrowRight className="h-5 w-5" /></a>
           <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo SKILL Team, ich bin bei der Six Week Challenge dabei und habe eine Frage.")}`} target="_blank" rel="noopener noreferrer" className={tile}>WhatsApp <MessageCircle className="h-5 w-5" /></a>
         </div>
@@ -38,6 +40,22 @@ export default function ChallengeHub() {
       </section>
 
       <ChallengeApp />
+
+      <section id="ernaehrung" className="scroll-mt-24 bg-[#2A3133]">
+        <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
+          <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Ernährung</p>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">6 Wochen. 6 Gewohnheiten.</h2>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Keine Diät, keine Verbote. Jede Woche kommt eine Gewohnheit dazu, die alten bleiben. Training bringt die MOVEs, das Essen bringt das Ergebnis im Scan.</p>
+          <ol className="mt-8 grid gap-4 md:grid-cols-3">
+            {NUTRITION_WEEKS.map(([w, t, x]) => <li key={w} className="bg-black p-5"><p className="campaign-mono text-[11px] uppercase tracking-[0.16em] text-[#FBFF00]">{w}</p><h3 className="campaign-display mt-1 text-2xl uppercase">{t}</h3><p className="mt-2 text-sm leading-relaxed text-white/75">{x}</p></li>)}
+          </ol>
+          <div className="mt-8 border border-[#FBFF00] p-5 md:p-7">
+            <h3 className="campaign-display text-3xl uppercase">Dein Teller</h3>
+            <ul className="mt-3 space-y-1 text-base text-white/85">{NUTRITION_PLATE.map(x => <li key={x}>{x}</li>)}</ul>
+          </div>
+          <p className="mt-6 text-xs text-white/45">{NUTRITION_NOTE}</p>
+        </div>
+      </section>
 
       <section id="rangliste" className="scroll-mt-24 bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">

@@ -1,0 +1,59 @@
+{
+ "weeks": [
+  [
+   "Woche 1",
+   "Eiweiß zu jeder Mahlzeit",
+   "Eine Portion so groß wie deine Handfläche. Fleisch, Fisch, Eier, Quark, Hülsenfrüchte oder Tofu."
+  ],
+  [
+   "Woche 2",
+   "Wasser statt Kalorien im Glas",
+   "Rund 2 Liter Wasser am Tag, an Trainingstagen mehr. Limo, Saft und Energydrinks lässt du weg."
+  ],
+  [
+   "Woche 3",
+   "Gemüse auf den halben Teller",
+   "Mittags und abends. Frisch oder tiefgekühlt, beides zählt."
+  ],
+  [
+   "Woche 4",
+   "Alkohol an höchstens einem Tag",
+   "Alkohol bremst Erholung und Muskelaufbau. Ein Tag pro Woche reicht."
+  ],
+  [
+   "Woche 5",
+   "Essen rund ums Training",
+   "2 bis 3 Stunden vorher eine normale Mahlzeit. Danach eine Portion Eiweiß."
+  ],
+  [
+   "Woche 6",
+   "Schlafen und vorbereiten",
+   "7 Stunden Schlaf. Koch an 2 Tagen vor, dann greifst du seltener daneben."
+  ]
+ ],
+ "plate": [
+  "Die Hälfte Gemüse oder Salat.",
+  "Ein Viertel Eiweiß.",
+  "Ein Viertel Beilage. Kartoffeln, Reis, Nudeln oder Brot.",
+  "Ein Daumen Fett. Öl, Nüsse oder Avocado."
+ ],
+ "day": [
+  [
+   "Morgens",
+   "Quark oder Skyr mit Haferflocken und Obst."
+  ],
+  [
+   "Mittags",
+   "Hähnchen oder Tofu mit Reis und Gemüse."
+  ],
+  [
+   "Zwischendurch",
+   "Obst und eine Handvoll Nüsse."
+  ],
+  [
+   "Abends",
+   "Omelett oder Lachs mit Gemüse und Kartoffeln."
+  ]
+ ],
+ "note": "Allgemeiner Leitfaden, keine individuelle Ernährungsberatung. Bei Erkrankungen, Schwangerschaft oder Allergien sprich vorher mit deinem Arzt."
+}

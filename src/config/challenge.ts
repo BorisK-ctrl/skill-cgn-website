@@ -4,7 +4,7 @@
 export const CHALLENGE = {
   name: "Six Week Challenge",
   start: "02.01.2027", end: "12.02.2027", range: "02.01. bis 12.02.2027",
-  signupUntil: "Do 31.12.2026", scan1: "28.12. bis 02.01.", scan2: "08.02. bis 12.02.", finale: "Sa 13.02.",
+  signupUntil: "Do 31.12.2026", scan1: "28.12. bis 02.01.", scanMid: "21.01. bis 23.01.", scan2: "08.02. bis 12.02.", finale: "Sa 13.02.",
   price: "290 €", memberPrice: "270 €", memberCode: "MEMBER270",
   /* Kauf: Stripe Payment Link (plink_1UnkciHMQZbugHGZNQU220fp, angelegt 17.12.2026). Pflichthaken für Teilnahmebedingungen und AGB, Feld für den
      Mitglieder-Code, schließt von selbst nach 20 bezahlten Plätzen. Nach der Zahlung: /challenge/danke, Mail an Käufer und Team (stripe-webhook.mts). */
