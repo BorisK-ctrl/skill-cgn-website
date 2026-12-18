@@ -19,7 +19,10 @@ export const nextDay = (iso: string) => new Date(Date.parse(iso + "T12:00:00Z") 
 /* Tag nach der Weihnachtswerbung (XMAS_DAYS.end in src/lib/blackweek.ts, dort mit React, deshalb hier als Datum, test:redirects prüft den
    Gleichstand): ab dann wirbt die Website für die Six Week Challenge. Tag nach dem Anmeldeschluss: ohne Kaufknopf (src/config/challenge.ts). */
 export const XMAS_PROMO_END = "2026-12-24";
-export const SWITCH_DAYS: readonly string[] = [...new Set([TARIFE_START, nextDay(START39.end), nextDay(BACK39.end), nextDay(XMAS_PROMO_END), nextDay(CHALLENGE.signupEnd)])].sort();
+/* Letzter Tag des Hinweises zu den Feiertagen auf der Startseite (24.12., 25.12. und 1.1. geschlossen, GIFT.closedText). Am Tag danach
+   ein Neubau, sonst wiche das vorgerenderte HTML (mit Hinweis) vom Browser (ohne Hinweis) ab und die Startseite würde neu gerendert. */
+export const HOLIDAYS_END = "2027-01-01";
+export const SWITCH_DAYS: readonly string[] = [...new Set([TARIFE_START, nextDay(START39.end), nextDay(BACK39.end), nextDay(XMAS_PROMO_END), nextDay(CHALLENGE.signupEnd), nextDay(HOLIDAYS_END)])].sort();
 
 /** Heute (Berliner Datum JJJJ-MM-TT) neu bauen? */
 export const rebuildDue = (today: string, days: readonly string[] = SWITCH_DAYS) => days.includes(today);

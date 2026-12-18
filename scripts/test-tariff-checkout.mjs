@@ -25,8 +25,9 @@ test("Testmodus nie in Produktion, immer in Netlify-Vorschauen, lokal nur mit Sc
   assert.equal(TEST_LABEL, "Testmodus, es wird nichts gesendet");
 });
 
-test("Ohne Messung im Testmodus: nur auf den Tarif-Formularen und der Dankeseite", () => {
-  for (const p of ["/mitgliedschaft/gym", "/mitgliedschaft/skill/", "/Mitgliedschaft/SKILL", "/mitgliedschaft/danke"]) assert.equal(isTestModePath(p), true, p);
+test("Ohne Messung im Testmodus: nur auf den Tarif-Formularen, ihrer Dankeseite und der Six Week Challenge", () => {
+  for (const p of ["/mitgliedschaft/gym", "/mitgliedschaft/skill/", "/Mitgliedschaft/SKILL", "/mitgliedschaft/danke", "/challenge", "/challenge/", "/challenge/danke"]) assert.equal(isTestModePath(p), true, p);
+  for (const p of ["/challenge/hub", "/challenge/teilnahmebedingungen", "/challengex"]) assert.equal(isTestModePath(p), false, p);
   /* PERFORMANCE hat seit 15.12.2026 kein Formular mehr, die Adresse leitet auf /mitgliedschaft (src/lib/redirects.ts) */
   for (const p of ["/", "/mitgliedschaft", "/mitgliedschaft/elite", "/mitgliedschaft/performance", "/Mitgliedschaft/PERFORMANCE", "/start39", "/danke", "/mitgliedschaft/skill/extra", ""]) assert.equal(isTestModePath(p), false, p);
   assert.equal(testModeSilent(), false, "ohne window (Prerendering, Node) nie");

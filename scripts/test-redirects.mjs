@@ -6,7 +6,7 @@ import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES } 
 import { START39, BACK39 } from "../src/lib/campaigns.ts";
 import { TARIFE_START } from "../src/config/offers.ts";
 import handler, { config, edgeToday, locationFor } from "../netlify/edge-functions/datum-weiterleitungen.ts";
-import { SWITCH_DAYS, nextDay, rebuildDue, buildHookUrl, XMAS_PROMO_END } from "../src/lib/umschalttage.ts";
+import { SWITCH_DAYS, nextDay, rebuildDue, buildHookUrl, XMAS_PROMO_END, HOLIDAYS_END } from "../src/lib/umschalttage.ts";
 import { CHALLENGE, challengeSignupOpen } from "../src/config/challenge.ts";
 import { readFileSync } from "node:fs";
 
@@ -135,6 +135,8 @@ test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 
   assert.equal(XMAS_PROMO_END, xmasEnd, "XMAS_PROMO_END in src/lib/umschalttage.ts weicht von XMAS_DAYS.end ab");
   assert.ok(SWITCH_DAYS.includes("2026-12-25") && SWITCH_DAYS.includes("2027-01-01"), "Neubau am 25.12.2026 und 01.01.2027 fehlt");
   assert.ok(SWITCH_DAYS.includes(nextDay(CHALLENGE.signupEnd)), "Neubau am Tag nach dem Anmeldeschluss der Challenge fehlt");
+  /* Hinweis zu den Feiertagen auf der Startseite bis 01.01.2027: am 02.01. neu bauen, sonst weicht das vorgerenderte HTML vom Browser ab */
+  assert.equal(HOLIDAYS_END, "2027-01-01"); assert.ok(SWITCH_DAYS.includes("2027-01-02"), "Neubau nach dem Ende des Feiertagshinweises fehlt");
   assert.equal(rebuildDue("2027-01-01"), true);
   assert.equal(challengeSignupOpen("2026-12-31"), true, "am 31.12.2026 noch buchbar");
   assert.equal(challengeSignupOpen("2027-01-01"), false, "ab 01.01.2027 nicht mehr buchbar");

@@ -52,3 +52,10 @@ export function previewShiftMs(): number {
   const today = berlinToday(); const p = previewDatum();
   return p && p > today ? Date.parse(p + "T12:00:00Z") - Date.parse(today + "T12:00:00Z") : 0;
 }
+
+/** Text der Tage bis zu einem Enddatum (JJJJ-MM-TT, Berliner Kalendertag): "noch 14 Tage", "nur noch bis morgen", "nur noch heute",
+ *  danach leer. Zahl und "Tage" mit geschütztem Leerzeichen, damit "14" nie allein am Zeilenende steht. */
+export function daysLeftText(end: string, today: string): string {
+  const days = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86400000);
+  return days > 1 ? `noch ${days}\u00a0Tage` : days === 1 ? "nur noch bis morgen" : days === 0 ? "nur noch heute" : "";
+}

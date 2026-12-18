@@ -18,9 +18,9 @@ import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { trackCta } from "@/lib/events";
 import { useDaysLeft } from "@/lib/blackweek";
-import { useChallengeSignupOpen } from "@/lib/useCampaigns";
+import { useChallengeSignupOpen, useCampaignToday } from "@/lib/useCampaigns";
 import { GOOGLE_RATING, GOOGLE_REVIEW_COUNT } from "@/lib/reviews";
-import { CHALLENGE as C, CHALLENGE_GUARANTEE as G, CHALLENGE_META, challengeCounter, challengePriceValue, challengeSoldOut } from "@/config/challenge";
+import { CHALLENGE as C, CHALLENGE_GUARANTEE as G, challengeCounter, challengeMetaFor, challengePriceValue, challengeSoldOut } from "@/config/challenge";
 import Faq from "@/components/Faq";
 import ChallengeBand from "@/components/ChallengeBand";
 import ChallengePlan from "@/components/ChallengePlan";
@@ -34,12 +34,12 @@ const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const TERMS = "/challenge/teilnahmebedingungen";
 
 const included = [
-  "3D Körperscan zum Start",
+  `3D${NB}Körperscan zum Start`,
   `Trainingsplan für 6${NB}Wochen`,
-  "12 Kurse, höchstens 2 pro Woche und 1 pro Tag",
+  `12${NB}Kurse, höchstens 2 pro Woche und 1 pro Tag`,
   `Training an den Geräten im Studio bis ${C.end.slice(0, 6)}`,
   "Herzfrequenzsensor als Leihgabe im Studio",
-  "Zweiter 3D Körperscan",
+  `Zweiter 3D${NB}Körperscan`,
   `Platz in der Wertung, Siegerehrung ${C.finale}`,
 ];
 const rules: [string, string][] = [
@@ -51,12 +51,12 @@ const rules: [string, string][] = [
    Garantie steht nur in ihrem Abschnitt mit allen Bedingungen). Nach dem Anmeldeschluss fallen die Fragen zum Kauf weg (BUY_ONLY). */
 const faq: [string, string][] = [
   ["Ich fange gerade erst an. Passt das?", `Dein Trainingsplan entsteht beim Startscan und startet da, wo du stehst. Gewertet werden keine Körperwerte, sondern die MOVEs, die du vom ${C.range.replace(".2027", ".")} im Studio sammelst. Hast du Vorerkrankungen oder Beschwerden, klär die Teilnahme vorher ärztlich ab. Du nimmst auf eigene Verantwortung teil.`],
-  ["Muss ich Mitglied sein?", `Nein. Mitmachen kann jede Person ab 18. Mitglieder zahlen ${nb(C.memberPrice)} inkl. MwSt.`],
-  ["Wie viel Zeit brauche ich?", `Der Startscan dauert 30${NB}Minuten. Im Preis sind höchstens 2 Kurse pro Woche, dazu trainierst du an den Geräten. Für die Garantie checkst du in jeder der 6${NB}Wochen mindestens 2${NB}Mal im Studio ein.`],
+  ["Muss ich Mitglied sein?", `Nein. Mitmachen kann jede Person ab 18. Mitglieder von SKILL CGN zahlen ${nb(C.memberPrice)} inkl. MwSt. mit einem Code im Checkout.`],
+  ["Wie viel Zeit brauche ich?", `Der Startscan dauert 30${NB}Minuten. Im Preis sind höchstens 2 Kurse pro Woche, dazu trainierst du an den Geräten im Studio, so oft du willst.`],
   ["Was sind MOVEs?", "MOVEs sind die Einheit, in der die Mywellness App von Technogym Bewegung misst. Für die Wertung zählen nur MOVEs, die die App im Studio aufzeichnet, an den Geräten, in Kursen und mit App und Herzfrequenzsensor."],
   ["Brauche ich einen eigenen Sensor?", "Nein. Den Herzfrequenzsensor bekommst du im Studio an der Theke, als Leihgabe."],
   ["Steht mein Name öffentlich in der Rangliste?", "Nur wenn du einwilligst. Sonst steht dort ein Spitzname."],
-  ["Was passiert mit meinen Werten aus Scan und Sensor?", "Werte aus dem 3D Scan, Herzfrequenz und MOVEs nutzen wir für Wertung und Garantie nur mit deiner gesonderten Einwilligung, die du beim Startscan unterschreibst."],
+  ["Was passiert mit meinen Werten aus Scan und Sensor?", `Werte aus dem 3D${NB}Scan, Herzfrequenz, Trainingszeiten, MOVEs und Check-ins nutzen wir für Wertung und Garantie nur mit deiner gesonderten Einwilligung, die du beim Startscan unterschreibst.`],
   ["Was, wenn ich einen Kurs nicht schaffe?", `Nicht genutzte Kurse verfallen. An den Geräten trainierst du bis ${C.endShort} weiter.`],
   ["Was, wenn zu wenige mitmachen?", `Haben bis ${C.signupShort} weniger als ${C.minSeats} Personen gebucht, können wir die Challenge bis ${C.cancelUntil} absagen. Dann bekommst du den vollen Preis zurück. Wir können sie auch mit weniger Teilnehmern durchführen. Müssen wir später absagen, erstatten wir den Preis anteilig.`],
   ["Wie bezahle ich?", "Über Stripe, zum Beispiel mit Karte, Lastschrift, Apple Pay oder Google Pay, je nach Gerät und Browser. Im Checkout bestätigst du die Teilnahmebedingungen und die AGB."],
@@ -71,11 +71,15 @@ const studio = [
 
 /* Stufen wie in DESIGN.md (Abschnittsüberschrift, Fließtext, Kleintext), als feste Werte, bis PR C die Klassen dafür bringt */
 const H2 = "campaign-display mt-3 text-[clamp(2.5rem,7vw,4.5rem)] uppercase leading-[0.9] tracking-[-0.025em] focus:outline-none";
-const BODY = "text-base leading-[1.5] text-[#d4d9db] md:text-lg";
+const BODY = "text-pretty text-base leading-[1.5] text-[#d4d9db] md:text-lg";
 const SMALL = "campaign-mono text-xs leading-[1.5] text-[#b0b8bc]";
 const SECTION = "mx-auto max-w-[1180px] px-5 py-14 md:px-10 md:py-24";
-const buyClass = "campaign-button inline-flex min-h-[60px] w-full items-center justify-center gap-2 bg-[#FBFF00] px-8 text-base font-bold uppercase tracking-[0.14em] text-black transition-colors hover:bg-white sm:w-auto";
+const buyClass = "campaign-button inline-flex min-h-[60px] w-full items-center justify-center gap-2 whitespace-nowrap bg-[#FBFF00] px-6 text-base font-bold uppercase tracking-[0.14em] text-black transition-colors hover:bg-white min-[340px]:px-8 sm:w-auto";
 const outlineClass = "campaign-button inline-flex min-h-[52px] w-full items-center justify-center gap-2 border-2 border-white px-6 text-sm font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-white hover:text-black sm:w-auto";
+
+/* In der Mono-Schrift sind Leerzeichen und Komma so breit wie eine Ziffer, in großen Zahlen klaffte "290   €". Der Text bleibt gleich. */
+const BigEuro = ({ value }: { value: string }) => { const [n, unit] = value.split(" "); return <>{n}<span className="-ml-[0.3em]">{`${NB}${unit}`}</span></>; };
+const BigDecimal = ({ value }: { value: string }) => { const [a, b] = value.split(","); return b === undefined ? <>{value}</> : <>{a}<span className="-mx-[0.2em]">,</span>{b}</>; };
 
 const Eyebrow = ({ children }: { children: ReactNode }) => <p className="campaign-mono text-xs uppercase tracking-[0.2em] text-[#FBFF00]">{children}</p>;
 const TermsLink = ({ children = "Teilnahmebedingungen mit Widerrufsbelehrung" }: { children?: ReactNode }) =>
@@ -96,8 +100,11 @@ export default function Challenge() {
   const counter = challengeCounter();
   /* Tage bis zum Anmeldeschluss: kommen erst nach dem Laden (useDaysLeft), vorgerendert endet die Zeile mit dem Datum */
   const daysLeft = useDaysLeft(canBuy ? C.signupEnd : undefined);
-  usePageMeta(CHALLENGE_META.title, CHALLENGE_META.description, "index,follow", CHALLENGE_META.image);
-  useEffect(() => { if (open) return afterConsent(() => track("ViewContent", { content_name: "Six Week Challenge", content_category: "Challenge" })); }, [open]);
+  /* Kopf je Zustand (offen, ausgebucht, geschlossen), gleich wie im vorgerenderten HTML (src/routes.ts) */
+  const meta = challengeMetaFor(useCampaignToday());
+  usePageMeta(meta.title, meta.description, meta.robots, meta.image);
+  /* ViewContent nur, solange man kaufen kann: eine ausgebuchte Seite gehört nicht in Zielgruppen und Optimierung */
+  useEffect(() => { if (canBuy) return afterConsent(() => track("ViewContent", { content_name: "Six Week Challenge", content_category: "Challenge" })); }, [canBuy]);
 
   /* Tage bis Schluss als eigene Zeile ("Noch 14 Tage.", "Nur noch bis morgen.", "Nur noch heute."). Ihr Platz ist schon im
      vorgerenderten HTML frei, sonst rutschte die Zeile darunter beim Laden nach unten (CLS). */
@@ -109,18 +116,18 @@ export default function Challenge() {
           3D Scanners (LCP-Bild nur dort). Keine Garantie hier, ihre Bedingungen hätten auf dieser Höhe keinen Platz. ── */}
       <section className="relative overflow-hidden border-b border-[#FBFF00]">
         <div className="campaign-grid absolute inset-0 opacity-70" aria-hidden="true" />
-        <div className="relative mx-auto grid max-w-[1180px] gap-16 px-5 pb-14 pt-4 md:px-10 md:pt-16 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:pb-16 lg:pt-12">
+        <div className="relative mx-auto grid max-w-[1180px] gap-16 px-5 pb-14 pt-4 max-[374px]:pt-2 md:px-10 md:pt-16 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-center lg:pb-16 lg:pt-12">
           <div>
             <Eyebrow>Six Week Challenge in Köln</Eyebrow>
             {open ? <>
               <h1 className="campaign-display mt-2 text-[clamp(2.75rem,14.4vw,3.5rem)] uppercase leading-[0.88] tracking-[-0.025em] sm:text-[clamp(3.5rem,12vw,8rem)] lg:text-[clamp(3.5rem,7vw,6.5rem)]">Neues Jahr.<br />{`6${NB}Wochen.`}<br /><span className="text-[#FBFF00]">{`${nb(C.prizes[0])} für Platz${NB}1.`}</span></h1>
-              <p className={`mt-3 max-w-[34rem] md:mt-6 ${BODY}`}>{`6${NB}Wochen Training mit Plan, 12 Kurse und zwei 3D Körperscans. Platz${NB}1 ist, wer im Studio die meisten MOVEs sammelt.`}</p>
+              <p className={`mt-3 max-w-[34rem] max-[374px]:mt-2 max-[374px]:text-[15px] md:mt-6 ${BODY}`}>{`6${NB}Wochen Training mit Plan, 12${NB}Kurse und zwei 3D${NB}Körperscans. Platz${NB}1 ist, wer im Studio die meisten MOVEs sammelt.`}</p>
               {canBuy ? <>
-                <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-1">
-                  <span className="campaign-mono whitespace-nowrap text-[clamp(2.5rem,11vw,3.25rem)] font-medium leading-[0.9] text-white">{nb(C.price)}</span>
-                  <span className="campaign-mono text-xs leading-[1.4]"><span className="block text-white">einmalig inkl. MwSt.</span><span className="block text-[#b0b8bc]">{`Mitglieder ${nb(C.memberPrice)}`}</span></span>
+                <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-1 max-[374px]:mt-2">
+                  <span className="campaign-mono whitespace-nowrap text-[clamp(2.5rem,11vw,3.25rem)] font-medium leading-[0.9] text-white"><BigEuro value={C.price} /></span>
+                  <span className="campaign-mono text-xs leading-[1.4]"><span className="block text-white">einmalig inkl. MwSt.</span><span className="block text-[#b0b8bc]">{`Mitglieder ${nb(C.memberPrice)} mit Code`}</span></span>
                 </div>
-                <BuyButton where="hero" className="mt-3 md:mt-6" />
+                <BuyButton where="hero" className="mt-3 max-[374px]:mt-2 md:mt-6" />
                 <p className={`mt-2 max-w-[34rem] ${SMALL}`}>Kein Abo, keine Laufzeit. Teilnahme ab 18. Es gelten die <TermsLink />.</p>
               </> : <>
                 <p className="campaign-mono mt-5 text-sm text-white">{`Ausgebucht. Alle ${C.seats} Plätze sind vergeben.`}</p>
@@ -165,26 +172,27 @@ export default function Challenge() {
             <h2 id="wertung" className={H2}>Show up.<br /><span className="text-[#FBFF00]">Earn it.</span></h2>
             <p className={`mt-4 max-w-[42rem] ${BODY}`}>{`Platz${NB}1 ist, wer bis ${C.endShort.replace(/\.$/, "")}., 24${NB}Uhr, im Studio die meisten MOVEs sammelt. Alle starten am ${C.startShort} bei null.`}</p>
             <ol aria-label="Preise" className="mt-8 grid grid-cols-3 items-end gap-2">
-              <li className="order-2 flex h-[208px] flex-col justify-end border border-[#3a4547] bg-[#2A3133] p-2.5 min-[360px]:p-3 md:h-[280px] md:p-5">
+              {/* Mindesthöhen statt fester Höhen: Die Blöcke wachsen mit dem Inhalt, die Treppe bleibt (vorher ragte "Platz 3" über die Kante) */}
+              <li className="order-2 flex min-h-[208px] flex-col justify-end border border-[#3a4547] bg-[#2A3133] p-2 min-[360px]:p-3 md:min-h-[280px] md:p-5">
                 <p className="campaign-mono text-xs text-[#FBFF00]">Platz 1</p>
                 <p className="campaign-display mt-1 text-[64px] leading-[0.85] md:text-[88px]" aria-hidden="true">1</p>
-                <p className="campaign-mono mt-2 whitespace-nowrap text-2xl leading-none text-white md:text-[40px]">{nb(C.prizes[0])}</p>
-                <p className="campaign-mono mt-2 text-xs text-[#b0b8bc]">per Überweisung</p>
+                <p className="campaign-mono mt-2 whitespace-nowrap text-2xl leading-none text-white md:text-[40px] lg:text-[clamp(1.75rem,2.6vw,2.5rem)]">{nb(C.prizes[0])}</p>
+                <p className="campaign-mono mt-2 text-xs text-[#b0b8bc]">per Über&shy;weisung</p>
               </li>
-              <li className="order-1 flex h-[172px] flex-col justify-end border border-[#3a4547] bg-[#2A3133] p-2.5 min-[360px]:p-3 md:h-[228px] md:p-5">
+              <li className="order-1 flex min-h-[172px] flex-col justify-end border border-[#3a4547] bg-[#2A3133] p-2 min-[360px]:p-3 md:min-h-[228px] md:p-5">
                 <p className="campaign-mono text-xs text-[#b0b8bc]">Platz 2</p>
                 <p className="campaign-display mt-1 text-[48px] leading-[0.85] md:text-[64px]" aria-hidden="true">2</p>
-                <p className="campaign-mono mt-2 text-[clamp(0.9375rem,4.4vw,1.25rem)] leading-none text-white md:text-[32px]">{`3${NB}Monate`}</p>
+                <p className="campaign-mono mt-2 text-[clamp(0.9375rem,4.4vw,1.25rem)] leading-none text-white md:text-[32px] lg:text-[clamp(1.25rem,1.9vw,1.75rem)]">{`3${NB}Monate`}</p>
                 <p className="campaign-mono mt-2 text-xs text-[#b0b8bc]">SKILL Mitglied&shy;schaft</p>
               </li>
-              <li className="order-3 flex h-[144px] flex-col justify-end border border-[#3a4547] bg-[#2A3133] p-2.5 min-[360px]:p-3 md:h-[188px] md:p-5">
+              <li className="order-3 flex min-h-[144px] flex-col justify-end border border-[#3a4547] bg-[#2A3133] p-2 min-[360px]:p-3 md:min-h-[188px] md:p-5">
                 <p className="campaign-mono text-xs text-[#b0b8bc]">Platz 3</p>
                 <p className="campaign-display mt-1 text-[40px] leading-[0.85] md:text-[56px]" aria-hidden="true">3</p>
-                <p className="campaign-mono mt-2 text-[clamp(0.9375rem,4.4vw,1.25rem)] leading-none text-white md:text-[32px]">{`3${NB}Monate`}</p>
+                <p className="campaign-mono mt-2 text-[clamp(0.9375rem,4.4vw,1.25rem)] leading-none text-white md:text-[32px] lg:text-[clamp(1.25rem,1.9vw,1.75rem)]">{`3${NB}Monate`}</p>
                 <p className="campaign-mono mt-2 text-xs text-[#b0b8bc]">GYM Mitglied&shy;schaft</p>
               </li>
             </ol>
-            <p className={`mt-3 max-w-[42rem] ${SMALL}`}>Wer schon Mitglied ist, bekommt auf Platz 2 und 3 stattdessen 3 beitragsfreie Monate. Die Mitgliedschaften enden ohne Kündigung.</p>
+            <p className={`mt-3 max-w-[42rem] ${SMALL}`}>{`Wer schon Mitglied ist, bekommt auf Platz 2 und 3 stattdessen 3${NB}beitragsfreie Monate im laufenden Vertrag. Die Mitgliedschaften enden ohne Kündigung.`}</p>
           </div>
           <div className="lg:pt-24">
             <dl className="border-t border-[#3a4547]">
@@ -197,21 +205,22 @@ export default function Challenge() {
 
       {/* ── 4. GARANTIE: die einzige Stelle der Seite mit der Garantie, immer mit allen vier Punkten (CHALLENGE_GUARANTEE, wortgleich im Hub).
           Leeres Messprotokoll statt Vorher-Nachher: zeigt, was gemessen wird, ohne Werte echter Personen und ohne ein Ergebnis zu versprechen. ── */}
-      <section id="garantie" className="scroll-mt-24 bg-[#2A3133]" aria-labelledby="garantie-h">
-        <div className={`${SECTION} grid gap-10 lg:grid-cols-2 lg:gap-16`}>
+      <section id="garantie" className="bg-[#2A3133]" aria-labelledby="garantie-h">
+        <div className={SECTION}>
+          <figure className="mb-10 lg:hidden">
+            <img src="/img/gym/09-scaneca-3d-scan-m.webp" alt="Der 3D Körperscanner im Studio von SKILL CGN" width={720} height={960} loading="lazy" decoding="async" className="aspect-[16/10] w-full border border-[#3a4547] object-cover [object-position:50%_62%]" />
+            <figcaption className={`mt-2 ${SMALL}`}>Der 3D Körperscanner im Studio.</figcaption>
+          </figure>
+          <Eyebrow>Geld-zurück-Garantie</Eyebrow>
+          <h2 id="garantie-h" className={H2}>Gewertet wird dein Einsatz.<br /><span className="text-[#FBFF00]">Gemessen wird dein Körper.</span></h2>
+          <p className={`mt-4 max-w-[42rem] ${BODY}`}>{`Die Preise entscheidet die Rangliste. Ob sich dein Körper verändert hat, misst der 3D${NB}Scanner im Studio, beim Startscan und in der letzten Woche.`}</p>
+          <div className="mt-8 grid gap-10 lg:grid-cols-2 lg:items-start lg:gap-16">
           <div>
-            <figure className="mb-10 lg:hidden">
-              <img src="/img/gym/09-scaneca-3d-scan-m.webp" alt="Der 3D Körperscanner im Studio von SKILL CGN" width={720} height={960} loading="lazy" decoding="async" className="aspect-[16/10] w-full border border-[#3a4547] object-cover [object-position:50%_62%]" />
-              <figcaption className={`mt-2 ${SMALL}`}>Der 3D Körperscanner im Studio.</figcaption>
-            </figure>
-            <Eyebrow>Geld-zurück-Garantie</Eyebrow>
-            <h2 id="garantie-h" className={H2}>Gewertet wird dein Einsatz.<br /><span className="text-[#FBFF00]">Gemessen wird dein Körper.</span></h2>
-            <p className={`mt-4 max-w-[42rem] ${BODY}`}>Die Preise entscheidet die Rangliste. Ob sich dein Körper verändert hat, misst der 3D Scanner im Studio, beim Startscan und in der letzten Woche.</p>
-            <table className="campaign-mono mt-8 w-full table-fixed border border-[#3a4547] bg-black text-left text-xs">
-              <caption className="sr-only">Deine Werte. Körperfett in Prozent und Muskelmasse in kg beim Startscan und beim zweiten Scan, gemessen mit dem 3D Scanner im Studio. Die Felder sind leer.</caption>
+            {/* Sichtbare Überschrift als caption (erstes Kind der Tabelle), die lange Beschreibung für Screenreader darin */}
+            <table className="campaign-mono w-full table-fixed border border-[#3a4547] bg-black text-left text-xs">
+              <caption className="border border-b-0 border-[#3a4547] bg-black px-3 py-2.5 text-left font-normal text-[#b0b8bc] sm:px-4"><span className="flex justify-between gap-3" aria-hidden="true"><span>Deine Werte</span><span>Six Week Challenge 2027</span></span><span className="sr-only">Deine Werte. Körperfett in Prozent und Muskelmasse in kg beim Startscan und beim zweiten Scan, gemessen mit dem 3D Scanner im Studio. Die Felder sind leer.</span></caption>
               <thead>
-                <tr className="border-b border-[#3a4547]"><th colSpan={3} className="px-3 py-2.5 font-normal sm:px-4"><span className="flex justify-between gap-3 text-[#b0b8bc]"><span>Deine Werte</span><span>Six Week Challenge 2027</span></span></th></tr>
-                <tr className="align-top">
+                <tr className="align-top border-t border-[#3a4547]">
                   <th className="w-[38%] px-3 py-3 font-normal sm:px-4"><span className="sr-only">Wert</span></th>
                   <th className="px-2 py-3 font-normal text-white">Startscan<span className="mt-1 block text-[#b0b8bc]">{C.scan1}</span></th>
                   <th className="px-2 py-3 font-normal text-white">Zweiter Scan<span className="mt-1 block text-[#b0b8bc]">{C.scan2}</span></th>
@@ -228,7 +237,7 @@ export default function Challenge() {
               <tfoot><tr className="border-t border-[#3a4547]"><td colSpan={3} className="px-3 py-2.5 text-[#b0b8bc] sm:px-4">Die Felder füllt der 3D Scanner im Studio.</td></tr></tfoot>
             </table>
           </div>
-          <div className="lg:pt-24">
+          <div>
             <div className="border border-[#3a4547] bg-black p-6 md:p-8">
               <p className="text-base font-bold leading-[1.5] text-white md:text-lg">{G.intro}</p>
               <ol className="mt-4 border-t border-[#3a4547]">
@@ -241,6 +250,7 @@ export default function Challenge() {
               <p className={`mt-2 ${SMALL}`}>{`${nb(C.price)} einmalig inkl. MwSt. Teilnahme ab 18. Es gelten die `}<TermsLink />.</p>
             </>}
           </div>
+          </div>
         </div>
       </section>
 
@@ -250,9 +260,9 @@ export default function Challenge() {
           <Eyebrow>Das Studio</Eyebrow>
           <h2 id="studio" className={H2}>Hier sammelst du<br /><span className="text-[#FBFF00]">deine MOVEs.</span></h2>
           <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end">
-            <p className={`max-w-[42rem] ${BODY}`}>SKILL CGN ist HYROX Official Gym, mit Technogym Geräten und 3D Körperscanner. Herzogstraße 16 bis 20, 50667 Köln, zwei Minuten vom Neumarkt.</p>
+            <p className={`max-w-[42rem] ${BODY}`}>{`SKILL CGN ist HYROX Official Gym, mit Technogym Geräten und 3D${NB}Körperscanner. Herzogstraße 16 bis 20, 50667 Köln, zwei Minuten vom Neumarkt.`}</p>
             <div className="flex items-end gap-4">
-              <p className="campaign-mono text-[clamp(2.75rem,8vw,4.5rem)] leading-[0.9] text-white">{GOOGLE_RATING}</p>
+              <p className="campaign-mono text-[clamp(2.75rem,8vw,4.5rem)] leading-[0.9] text-white"><BigDecimal value={GOOGLE_RATING} /></p>
               <p className={SMALL}>{`Sterne bei ${GOOGLE_REVIEW_COUNT} Google Bewertungen`}<br />Bewertung des Studios bei Google</p>
             </div>
           </div>
@@ -271,7 +281,8 @@ export default function Challenge() {
       <section className="bg-[#2A3133]" aria-labelledby="fragen">
         <div className={SECTION}>
           <Eyebrow>Fragen</Eyebrow>
-          <h2 id="fragen" className={H2}>Vor dem Kauf<br /><span className="text-[#FBFF00]">geklärt.</span></h2>
+          {canBuy ? <h2 id="fragen" className={H2}>Vor dem Kauf<br /><span className="text-[#FBFF00]">geklärt.</span></h2>
+            : <h2 id="fragen" className={H2}>Gut zu<br /><span className="text-[#FBFF00]">wissen.</span></h2>}
           <Faq items={canBuy ? faq : faq.filter(([q]) => !BUY_ONLY.has(q))} />
         </div>
       </section>
@@ -279,11 +290,11 @@ export default function Challenge() {
       {/* ── 7. ABSCHLUSS #buchen: Ziel der Leiste unten und des Rahmenknopfs in der Navbar. Vor Stripe sieht jeder Preis, MwSt., Alter,
           Bedingungen und den Hinweis zu den Gesundheitsdaten. Nur solange buchbar. ── */}
       {canBuy && (
-        <section id="buchen" className="scroll-mt-24 bg-black" aria-labelledby="buchen-h">
+        <section id="buchen" className="bg-black" aria-labelledby="buchen-h">
           <div className={`${SECTION} grid gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16`}>
             <div>
-              <Eyebrow>Anmeldung bis {C.signupShort.replace(/\.$/, "")}.{daysLeft ? `, ${daysLeft}` : ""}</Eyebrow>
-              <h2 id="buchen-h" tabIndex={-1} className={H2}>Bist du am<br /><span className="text-[#FBFF00]">{`${C.startShort.slice(3)} dabei?`}</span></h2>
+              <Eyebrow>Anmeldung bis {C.signupShort.replace(/\.$/, "")}.{daysLeft ? `, ${nb(daysLeft)}` : ""}</Eyebrow>
+              <h2 id="buchen-h" className={H2}>Bist du am<br /><span className="text-[#FBFF00]">{`${C.startShort.slice(3)} dabei?`}</span></h2>
               <p className={`mt-4 ${BODY}`}>{counter ? `${counter}. Sind alle vergeben, schließt die Anmeldung.` : `${C.seats} Plätze. Sind sie vergeben, schließt die Anmeldung.`}</p>
               <p className={`mt-8 ${SMALL} uppercase tracking-[0.14em]`}>Das ist drin</p>
               <ul className="mt-2 border-t border-[#3a4547]">
@@ -292,15 +303,16 @@ export default function Challenge() {
               <p className={`mt-3 ${SMALL}`}>Kein Abo, keine Laufzeit, keine Verlängerung.</p>
             </div>
             <div>
-              <div className="border border-[#3a4547] bg-[#2A3133] p-6 md:p-8">
+              {/* Ziel der Leiste unten und der Navbar (jumpTo "buchen-karte"): Preis, MwSt., Kaufknopf, Bedingungen und Gesundheitsdaten in einem Bild */}
+              <div id="buchen-karte" tabIndex={-1} role="group" aria-label="Dein Platz in der Six Week Challenge" className="border border-[#3a4547] bg-[#2A3133] p-5 focus:outline-none min-[340px]:p-6 md:p-8">
                 <p className={SMALL}>Dein Platz</p>
-                <p className="campaign-mono mt-2 whitespace-nowrap text-[clamp(4rem,14vw,6.5rem)] font-medium leading-[0.9] text-[#FBFF00]">{nb(C.price)}</p>
-                <p className="campaign-mono mt-2 text-xs leading-[1.4]"><span className="block text-white">einmalig inkl. MwSt.</span><span className="block text-[#b0b8bc]">{`Mitglieder ${nb(C.memberPrice)}`}</span></p>
+                <p className="campaign-mono mt-2 whitespace-nowrap text-[clamp(4rem,14vw,6.5rem)] font-medium leading-[0.9] text-[#FBFF00]"><BigEuro value={C.price} /></p>
+                <p className="campaign-mono mt-2 text-xs leading-[1.4]"><span className="block text-white">einmalig inkl. MwSt.</span><span className="block text-[#b0b8bc]">{`Mitglieder ${nb(C.memberPrice)} mit Code`}</span></p>
                 <BuyButton where="abschluss" className="mt-6 sm:w-full" />
                 <p className={`mt-3 ${SMALL}`}>Zahlung über Stripe, zum Beispiel mit Karte, Lastschrift, Apple Pay oder Google Pay. Teilnahme ab 18. Es gelten die <TermsLink />.</p>
                 <div className="mt-5 space-y-3 border-t border-[#3a4547] pt-5 text-sm leading-[1.5] text-[#d4d9db]">
                   <p>Nach dem Kauf bekommst du eine E-Mail mit Bestätigung und Teilnahmebedingungen. Wir melden uns für deinen Termin zum Startscan.</p>
-                  <p>Werte aus Scan, Herzfrequenz und MOVEs nutzen wir für Wertung und Garantie nur mit deiner gesonderten Einwilligung beim Startscan.</p>
+                  <p>{`Werte aus dem 3D${NB}Scan, Herzfrequenz, Trainingszeiten, MOVEs und Check-ins nutzen wir für Wertung und Garantie nur mit deiner gesonderten Einwilligung beim Startscan.`}</p>
                   <p>{`Mitglieder geben im Checkout den Code ${C.memberCode} ein.`}</p>
                 </div>
               </div>

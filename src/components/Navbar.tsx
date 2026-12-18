@@ -46,11 +46,13 @@ export default function Navbar() {
      der Startseite und auf /mitgliedschaft, und kommt in die Leiste zurück, sobald START 39 endet.
      Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
-  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop"));
+  const pathname = useLocation().pathname;
+  /* Auf /challenge selbst steht der Menüpunkt "Challenge" nicht in der Leiste am Rechner: Dort steht der Rahmenknopf "Platz sichern",
+     sonst liefe die Leiste bei 1280 px rechts aus dem Bild (bis 24.12. ist der Angebotsknopf der Gutschein, der Punkt blieb stehen) */
+  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop") && !(pathname === "/challenge" && l.href === "/challenge"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
   /* Six Week Challenge: auf /challenge und den Seiten darunter kein Knopf für eine andere Aktion und WhatsApp nur umrandet, der einzige
      gelbe Knopf im Bild ist der Kaufknopf der Seite (bis 24.12. stand hier gelb "Gutschein", danach "SKILL") */
-  const pathname = useLocation().pathname;
   const challengePage = pathname.startsWith("/challenge");
   /* Am Rechner auf /challenge, solange buchbar, an der Stelle des Angebotsknopfs ein Rahmenknopf "Platz sichern". Er springt wie die
      Leiste unten zum Abschluss (#buchen). Kein data-promo-cta: die Navbar steht in jedem Bild. */
@@ -75,7 +77,7 @@ export default function Navbar() {
           {!challengePage && <Link to={promo.path} className="inline-flex items-center gap-2 bg-primary text-primary-foreground font-black uppercase text-sm px-6 py-3 hover:bg-white transition-all duration-200 hover:scale-[1.02]">
             {promo.nav} <ArrowRight className="w-4 h-4" />
           </Link>}
-          {challengeJump && <a href="#buchen" onClick={e => { jumpTo("buchen", e); trackCta("cta_challenge_navbar"); }} className="inline-flex items-center gap-2 border-2 border-white text-white font-black uppercase text-sm px-4 py-2.5 whitespace-nowrap hover:bg-white hover:text-black transition-colors duration-200">
+          {challengeJump && <a href="#buchen-karte" onClick={e => { jumpTo("buchen-karte", e); trackCta("cta_challenge_navbar"); }} className="inline-flex items-center gap-2 border-2 border-white text-white font-black uppercase text-sm px-4 py-2.5 whitespace-nowrap hover:bg-white hover:text-black transition-colors duration-200">
             Platz sichern <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </a>}
         </div>

@@ -36,8 +36,11 @@ export function testModeActive(): boolean {
   try { return testModeFor(window.location.hostname, flag); } catch { return false; }
 }
 
-/** Seiten des Testmodus: die Formulare /mitgliedschaft/gym und /skill (TARIFF_KEYS) und die Dankeseite /mitgliedschaft/danke. */
+/** Seiten des Testmodus: die Formulare /mitgliedschaft/gym und /skill (TARIFF_KEYS) und die Dankeseite /mitgliedschaft/danke. Dazu die
+ *  Six Week Challenge /challenge und /challenge/danke: Wer eine Vorschau abnimmt, soll keine Klicks und Käufe ins Pixel der laufenden
+ *  Kampagne schreiben. */
 export function isTestModePath(pathname: string): boolean {
+  if (/^\/challenge(\/danke)?\/?$/i.test(String(pathname || ""))) return true;
   const m = /^\/mitgliedschaft\/([a-z]+)\/?$/i.exec(String(pathname || ""));
   const key = m ? m[1].toLowerCase() : "";
   return key === "danke" || (TARIFF_KEYS as readonly string[]).includes(key);

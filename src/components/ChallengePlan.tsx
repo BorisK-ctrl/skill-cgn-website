@@ -13,7 +13,9 @@ const Boxes = ({ courses = 2, scan = false }: { courses?: number; scan?: boolean
 );
 const SR2 = <span className="sr-only">, bis zu 2 Kurse</span>;
 const scan2Line = `Zweiter Scan ${C.scan2Long}`;
-const STARTSCAN_TEXT = "30\u00a0Minuten im Studio. 3D Körperscan, dein Ziel und dein Trainingsplan für 6\u00a0Wochen. App und Sensor richten wir mit dir ein.";
+const STARTSCAN_TEXT = "30\u00a0Minuten im Studio. 3D\u00a0Körperscan, dein Ziel und dein Trainingsplan für 6\u00a0Wochen. App und Sensor richten wir mit dir ein.";
+/* Spaltentitel am Rechner: bei 1024 px war "Siegerehrung" in 30 px breiter als die Spalte. Kleiner bis 1280 px, dazu ein weiches Trennzeichen. */
+const COL_TITLE = "campaign-display mt-3 text-[clamp(1.375rem,2.2vw,1.875rem)] uppercase leading-none";
 const FINALE_TEXT = "Im Studio. Platz 1 bis 3 nach MOVEs.";
 
 function Legend() {
@@ -72,13 +74,13 @@ export default function ChallengePlan({ open }: { open: boolean }) {
         <ol aria-label={aria} className="grid gap-px border border-[#3a4547] bg-[#3a4547] [grid-template-columns:minmax(0,1.4fr)_repeat(6,minmax(0,1fr))_minmax(0,1.2fr)]">
           <li className="bg-black p-4">
             <p className="campaign-mono text-xs text-[#b0b8bc]">{C.scan1Long}</p>
-            <h3 className="campaign-display mt-3 text-[30px] uppercase leading-none">Startscan</h3>
+            <h3 className={COL_TITLE}>Startscan</h3>
             <div className="mt-3"><Boxes courses={0} scan /></div>
-            <p className="mt-3 text-sm leading-relaxed text-[#d4d9db]">30&nbsp;Minuten. 3D Körperscan, Ziel, Trainingsplan, App und Sensor.</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#d4d9db]">30&nbsp;Minuten. 3D&nbsp;Körperscan, Ziel, Trainingsplan, App und Sensor.</p>
           </li>
           {weeks.map(w => (
             <li key={w.n} className="bg-black p-4">
-              <h3 className="campaign-display text-[28px] uppercase leading-none">{`Woche\u00a0${w.n}`}{SR2}</h3>
+              <h3 className="campaign-display text-[clamp(1.375rem,2.1vw,1.75rem)] uppercase leading-none">{`Woche\u00a0${w.n}`}{SR2}</h3>
               {dated && <p className="campaign-mono mt-2 text-xs leading-snug text-[#b0b8bc]">{w.from}<br />{`bis ${w.to}`}</p>}
               <div className="mt-3"><Boxes scan={w.n === 6} /></div>
               <p className="campaign-mono mt-3 text-xs text-[#b0b8bc]">plus Geräte</p>
@@ -87,7 +89,7 @@ export default function ChallengePlan({ open }: { open: boolean }) {
           ))}
           <li className="bg-black p-4">
             <p className="campaign-mono text-xs text-[#b0b8bc]">{C.finale}</p>
-            <h3 className="campaign-display mt-3 text-[30px] uppercase leading-none">Siegerehrung</h3>
+            <h3 className={COL_TITLE}>Sieger&shy;ehrung</h3>
             <p className="mt-3 text-sm leading-relaxed text-[#d4d9db]">{FINALE_TEXT}</p>
           </li>
         </ol>

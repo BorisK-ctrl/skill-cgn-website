@@ -6,7 +6,7 @@
  * Datum aus src/lib/datum.ts (in Vorschauen auch ?datum=), START 39 und BACK 39 enden am selben Tag (src/lib/campaigns.ts).
  */
 import { useEffect, useState } from "react";
-import { campaignToday, previewShiftMs } from "./datum";
+import { campaignToday, previewShiftMs, daysLeftText } from "./datum";
 import { start39Active } from "./campaigns";
 import { tarifeActive, tariffByKey, tariffPath } from "@/config/offers";
 import { useCampaignToday } from "./useCampaigns";
@@ -54,9 +54,13 @@ const WEIHNACHTEN_PROMO: Promo = { key: "weihnachten", path: "/weihnachten", for
    (src/components/MobileContactBar.tsx). Ohne Preis der Teilnahme im Banner, der steht auf der Seite mit allen Angaben. */
 /* Phase B (nach dem Ende der Gutschein-Werbung bis zum Anmeldeschluss): Die Frist steht am Ende, damit die Tage direkt an der Anmeldung
    stehen ("Anmeldung bis Do 31.12., noch 6 Tage"). Ohne Mittelpunkt, Kommas statt " · " (Regeln für Website-Texte). */
-const CHALLENGE_PROMO: Promo = { key: "challenge", path: "/challenge", formPath: "/challenge", label: "Six Week Challenge.", banner: `${CHALLENGE.prizes[0]} für Platz 1. Anmeldung bis ${CHALLENGE.signupShort}`,
+const CHALLENGE_PROMO: Promo = { key: "challenge", path: "/challenge", formPath: "/challenge", label: "Six Week Challenge.", banner: `${CHALLENGE.prizes[0].replace(" ", "\u00a0")} für Platz\u00a01. Anmeldung bis ${CHALLENGE.signupShort}`,
   cta: "Zur Six Week Challenge", line: `${CHALLENGE.range}, ${CHALLENGE.seats} Plätze, Anmeldung bis ${CHALLENGE.signupShort}`, sticky: "Zur Six Week Challenge", nav: "Challenge", ends: CHALLENGE.signupEnd };
 export const challengePromoDay = (today = campaignToday()) => today > XMAS_DAYS.end && challengeBuyable(today);
+/** Name der Werbung in Klick-Ereignissen (cta_<name>_hero, _sticky, _banner, _gym, _footer). In Phase B "challenge_promo", damit die Werbung
+ *  der Startseite und der allgemeinen Leiste nicht dieselben Namen sendet wie die Kaufknöpfe auf /challenge (cta_challenge_hero,
+ *  cta_challenge_sticky). Ereignisse gehen je Name nur einmal je Sitzung raus, gleiche Namen hätten den Kauf-Klick verschluckt. */
+export const promoCtaKey = (p: Promo) => (p.key === "challenge" ? "challenge_promo" : p.key);
 export function usePromo(): Promo {
   const today = useCampaignToday();
   return xmasDay(today) ? WEIHNACHTEN_PROMO : challengePromoDay(today) ? CHALLENGE_PROMO : blackWeekActive(today) ? BLACKWEEK_PROMO : tarifeActive(today) ? SKILL_PROMO : start39Active(today) ? START39_PROMO : PROBETRAINING_PROMO;
@@ -80,8 +84,7 @@ export function useDaysLeft(end?: string): string {
   const today = useCampaignToday();
   useEffect(() => {
     if (!end) { setTxt(""); return; }
-    const days = Math.round((Date.parse(end + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86400000);
-    setTxt(days > 1 ? `noch ${days} Tage` : days === 1 ? "nur noch bis morgen" : days === 0 ? "nur noch heute" : "");
+    setTxt(daysLeftText(end, today));
   }, [end, today]);
   return txt;
 }

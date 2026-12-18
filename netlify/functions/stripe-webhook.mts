@@ -120,24 +120,34 @@ async function handleChallenge(s: any, paid: boolean) {
   const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
   const phone = String(s.customer_details?.phone || ""); const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
   const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${t}</p>`;
-  const body = `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
-    + p(paid ? `Dein Platz in der Six Week Challenge ist gebucht. Du hast ${amount} bezahlt. Die Challenge läuft vom 02.01. bis 12.02.2027.`
-      : `Dein Platz in der Six Week Challenge ist gebucht. Du zahlst ${amount} per Lastschrift, der Einzug kann einige Tage dauern. Die Challenge läuft vom 02.01. bis 12.02.2027.`)
-    + p("<strong>So geht es weiter</strong>")
-    + p("1. Wir melden uns für deinen Termin zum Startscan zwischen 28.12. und 02.01. Du kannst uns auch direkt per WhatsApp schreiben, https://wa.me/4917610877603")
-    + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein und du bekommst deinen Trainingsplan.")
-    + p("3. Ab 02.01.2027 zählt jede Einheit im Studio, die die Mywellness App aufzeichnet. Kurse, Rangliste und Regeln findest du im Challenge Hub, https://skill-studios.com/challenge/hub")
-    + p(`Der ganze Ablauf auf einer Seite hängt als PDF an. Du findest ihn auch unter ${CHALLENGE_PDF}`)
-    + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen, Stand ${TERMS_VERSION}</h2>`
+  /* Kauf nach dem Anmeldeschluss (der Stripe-Link schließt nur nach 20 Plätzen von selbst): Team prüft und erstattet, Berliner Datum.
+     Der Käufer liest dann nicht "gebucht" und kein Fenster für den Startscan, sondern dass wir prüfen und sonst erstatten. Bedingungen und
+     Widerrufsbelehrung bekommt er trotzdem, der Vertrag ist mit der Zahlung geschlossen. */
+  const late = new Date((s.created ? s.created * 1000 : Date.now())).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) > CHALLENGE.signupEnd;
+  /* Ablauf und Garantie als PDF im Anhang (public/docs, Quelle scripts/pdf/challenge-ablauf.html), nicht bei einem Kauf nach Schluss.
+     Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, dann sagt der Text das auch und nennt nur den Link.
+     Höchstens 4 Sekunden warten, damit der Webhook nicht in die Zeitgrenze der Function läuft (Stripe würde sonst erneut senden). */
+  const pdf = late ? [] : await fetch(CHALLENGE_PDF, { signal: AbortSignal.timeout(4000) }).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
+  const payLine = paid ? `Du hast ${amount} bezahlt.` : `Du zahlst ${amount} per Lastschrift, der Einzug kann einige Tage dauern.`;
+  const legal = `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen, Stand ${TERMS_VERSION}</h2>`
     + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
     + `<h2 style="font-size:20px;margin:28px 0 8px">Widerrufsbelehrung</h2>` + WITHDRAWAL.map(x => p(escHtml(x))).join("")
     + p("Dein SKILL Team");
-  /* Ablauf als PDF im Anhang (public/docs, Quelle scripts/pdf/challenge-ablauf.html). Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, der Link steht im Text.
-     Höchstens 4 Sekunden warten, damit der Webhook nicht in die Zeitgrenze der Function läuft (Stripe würde sonst erneut senden). */
-  const pdf = await fetch(CHALLENGE_PDF, { signal: AbortSignal.timeout(4000) }).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
-  const customer = email ? await send(email, "Du bist dabei. Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf, "challenge kunde").catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
-  /* Kauf nach dem Anmeldeschluss (der Stripe-Link schließt nur nach 20 Plätzen von selbst): Team prüft und erstattet, Berliner Datum */
-  const late = new Date((s.created ? s.created * 1000 : Date.now())).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) > CHALLENGE.signupEnd;
+  const body = late
+    ? `<h1 style="font-size:30px;margin:0 0 12px">Danke für deinen Kauf${first ? ", " + escHtml(first) : ""}.</h1>`
+      + p(`Dein Kauf für die Six Week Challenge kam nach dem Anmeldeschluss am ${CHALLENGE.signupUntil} bei uns an. ${payLine}`)
+      + p("Wir prüfen, ob wir dir noch einen Platz geben können, und melden uns in den nächsten Tagen bei dir. Bekommst du keinen Platz, erstatten wir dir den gezahlten Preis.")
+      + p("Du kannst uns auch direkt per WhatsApp schreiben, https://wa.me/4917610877603")
+      + legal
+    : `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
+      + p(`Dein Platz in der Six Week Challenge ist gebucht. ${payLine} Die Challenge läuft vom 02.01. bis 12.02.2027.`)
+      + p("<strong>So geht es weiter</strong>")
+      + p("1. Wir melden uns für deinen Termin zum Startscan zwischen 28.12. und 02.01. Du kannst uns auch direkt per WhatsApp schreiben, https://wa.me/4917610877603")
+      + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein und du bekommst deinen Trainingsplan.")
+      + p("3. Ab 02.01.2027 zählt jede Einheit im Studio, die die Mywellness App aufzeichnet. Kurse, Rangliste und Regeln findest du im Challenge Hub, https://skill-studios.com/challenge/hub")
+      + p(pdf.length ? `Deinen Ablauf und alle Punkte der Garantie findest du im PDF im Anhang und unter ${CHALLENGE_PDF}` : `Deinen Ablauf und alle Punkte der Garantie findest du als PDF unter ${CHALLENGE_PDF}`)
+      + legal;
+  const customer = email ? await send(email, late ? "Dein Kauf für die Six Week Challenge bei SKILL CGN" : "Du bist dabei. Six Week Challenge bei SKILL CGN", wrap(body, late ? "Wir melden uns bei dir." : "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf, "challenge kunde").catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
   const staff = await sendStaffAlert(`${late ? "Nach Anmeldeschluss, " : ""}${paid ? "Six Week Challenge: neuer Platz bezahlt" : "Six Week Challenge: neuer Platz, Lastschrift läuft"}`, [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, paid ? `Bezahlt: ${amount}` : `Betrag: ${amount} per Lastschrift, noch nicht eingegangen`, `Stripe: ${escHtml(s.id)}`,
     ...(paid ? [] : ["Lastschrift: Der Eingang kommt in einigen Tagen. Ob sie eingegangen oder geplatzt ist, steht in Stripe bei der Zahlung (und als eigene Mail, sobald der Webhook die Ereignisse async_payment abonniert)."]),
@@ -145,7 +155,7 @@ async function handleChallenge(s: any, paid: boolean) {
     paid ? "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge."
       : "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen, die Zahlung ist noch offen. Kommt die Mail Lastschrift fehlgeschlagen, wieder entfernen.",
     "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
-    `Bestätigung an den Käufer: ${customer ? `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf` : "NICHT gesendet, bitte von Hand schicken"}`,
+    `Bestätigung an den Käufer: ${customer ? (late ? "gesendet, mit Hinweis auf den Anmeldeschluss, ohne PDF" : `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf`) : "NICHT gesendet, bitte von Hand schicken"}`,
   ]).catch(e => { console.log("challenge staff error", String(e)); return false; });
   /* Ohne E-Mail im Log (Kundendaten nur in Stripe und in den Mails) */
   console.log(`stripe-webhook challenge ${s.id} paid=${paid} customer=${!!customer} staff=${!!staff}`);

@@ -9,9 +9,10 @@ export const CHALLENGE = {
      Website keinen Kaufknopf mehr (challengeSignupOpen), der Neubau an diesem Tag steht in src/lib/umschalttage.ts. */
   signupEnd: "2026-12-31", startDay: "2027-01-02", endDay: "2027-02-12", finaleDay: "2027-02-13",
   /* Kurzformen mit Wochentag für Zeitstrahl, Band und Garantie (Wochentage mit date geprüft, Teilnahmebedingungen Nr. 4, 7 und 8) */
-  signupShort: "Do 31.12.", startShort: "Sa 02.01.", endShort: "Fr 12.02.",
-  scan1Long: "Mo 28.12. bis Sa 02.01.", scan2Long: "Mo 08.02. bis Fr 12.02.",
-  claimUntil: "Fr 19.02.2027", refundUntil: "Fr 26.02.2027", minSeats: 8, cancelUntil: "Fr 01.01.",
+  /* Wochentag und Datum mit geschütztem Leerzeichen (\u00a0), damit nie "Mo" am Zeilenende und "28.12." in der nächsten Zeile steht */
+  signupShort: "Do\u00a031.12.", startShort: "Sa\u00a002.01.", endShort: "Fr\u00a012.02.",
+  scan1Long: "Mo\u00a028.12. bis Sa\u00a002.01.", scan2Long: "Mo\u00a008.02. bis Fr\u00a012.02.",
+  claimUntil: "Fr\u00a019.02.2027", refundUntil: "Fr\u00a026.02.2027", minSeats: 8, cancelUntil: "Fr\u00a001.01.",
   /* Zählen die 6 Wochen der Garantie von Samstag bis Freitag ab 02.01.? Erst wenn Boris das bestätigt und der Anwalt Nr. 7 ergänzt hat,
      zeigen Zeitstrahl und Hub die Daten je Woche. Bis dahin nur "Woche 1" bis "Woche 6" (Kalenderwochen gingen nicht: aus KW 53 fielen
      nur Sa 02.01. und So 03.01. in die Wertung). */
@@ -35,19 +36,20 @@ export const CHALLENGE = {
 /** Anmeldung offen bis einschließlich signupEnd (Berliner Datum JJJJ-MM-TT, src/lib/datum.ts campaignToday). */
 export const challengeSignupOpen = (today: string) => today <= CHALLENGE.signupEnd;
 
-/** Alle Plätze vergeben (nur mit echter Zahl in taken) */
-export const challengeSoldOut = (): boolean => CHALLENGE.taken !== null && CHALLENGE.taken >= CHALLENGE.seats;
+/** Alle Plätze vergeben (nur mit echter Zahl in taken). taken als Parameter für Tests, sonst aus CHALLENGE. */
+export const challengeSoldOut = (taken: number | null = CHALLENGE.taken): boolean => taken !== null && taken >= CHALLENGE.seats;
 
 /** Buchbar: Anmeldung offen und nicht ausgebucht. Nur dann werben Startseite, Leiste und Navbar für die Challenge. */
-export const challengeBuyable = (today: string) => challengeSignupOpen(today) && !challengeSoldOut();
+export const challengeBuyable = (today: string, taken: number | null = CHALLENGE.taken) => challengeSignupOpen(today) && !challengeSoldOut(taken);
 
 /** Preis als Zahl für Messereignisse (290 aus "290 €"). */
 export const challengePriceValue = (): number => Number(CHALLENGE.price.replace(/[^\d,]/g, "").replace(",", "."));
 
-/** Zähler der vergebenen Plätze, nur mit echter Zahl ab showCounterFrom und mit Stand, sonst null */
-export const challengeCounter = (): string | null =>
-  CHALLENGE.taken !== null && CHALLENGE.taken >= CHALLENGE.showCounterFrom && CHALLENGE.takenDate
-    ? `${CHALLENGE.taken} von ${CHALLENGE.seats} Plätzen vergeben, Stand ${CHALLENGE.takenDate}` : null;
+/** Zähler der vergebenen Plätze, nur mit echter Zahl ab showCounterFrom und mit Stand, sonst null. Ohne Schlusspunkt: Den Punkt setzt der
+ *  Satz ("Stand 20.12." und nicht "Stand 20.12.."), auch wenn das Team den Stand mit oder ohne Punkt einträgt. */
+export const challengeCounter = (taken: number | null = CHALLENGE.taken, takenDate: string | null = CHALLENGE.takenDate): string | null =>
+  taken !== null && taken >= CHALLENGE.showCounterFrom && takenDate
+    ? `${taken} von ${CHALLENGE.seats} Plätzen vergeben, Stand ${takenDate.trim().replace(/\.$/, "")}` : null;
 
 const WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const short = (t: number) => { const d = new Date(t); return `${WD[d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.`; };
@@ -82,7 +84,20 @@ export const CHALLENGE_GUARANTEE = {
 export const CHALLENGE_META = {
   title: `Six Week Challenge Köln, ${CHALLENGE.prizes[0]} für Platz 1, SKILL CGN`,
   description: `6 Wochen Training mit Plan, 12 Kurse und zwei 3D Körperscans in Köln. Wer bis ${CHALLENGE.endShort.slice(3)} im Studio die meisten MOVEs sammelt, gewinnt ${CHALLENGE.prizes[0]}. ${CHALLENGE.price} einmalig inkl. MwSt., kein Abo. Anmeldung bis ${CHALLENGE.signupShort.slice(3)}`,
+  /* Ohne Kaufmöglichkeit kein Preis und keine Anmeldung im Kopf (wie endedTitle und endedText bei START 39). Geschlossen mit noindex. */
+  soldOutTitle: "Six Week Challenge Köln, ausgebucht, SKILL CGN",
+  soldOutDescription: `Alle ${CHALLENGE.seats} Plätze der Six Week Challenge 2027 bei SKILL CGN in Köln sind vergeben. Die Challenge läuft vom ${CHALLENGE.range}.`,
+  closedTitle: "Six Week Challenge Köln, Anmeldung geschlossen, SKILL CGN",
+  closedDescription: `Die Anmeldung zur Six Week Challenge 2027 bei SKILL CGN in Köln ist geschlossen. Die Challenge läuft vom ${CHALLENGE.range}, die Siegerehrung ist am ${CHALLENGE.finale}`,
   image: "/img/challenge/og-challenge.jpg",
   dankeTitle: "Du bist dabei, Six Week Challenge, SKILL CGN",
   hubTitle: "Challenge Hub, Six Week Challenge, SKILL CGN",
 } as const;
+
+/** Kopf von /challenge je Zustand, eine Quelle für das Vorrendern (src/routes.ts, Build-Datum) und den Browser (usePageMeta) */
+export function challengeMetaFor(today: string, taken: number | null = CHALLENGE.taken) {
+  /* Geschlossen ohne das werbende Vorschaubild (es zeigt die Headline und "20 Plätze"), dann das allgemeine Bild der Website */
+  if (!challengeSignupOpen(today)) return { title: CHALLENGE_META.closedTitle, description: CHALLENGE_META.closedDescription, robots: "noindex,follow", image: "/img/og.jpg" };
+  if (challengeSoldOut(taken)) return { title: CHALLENGE_META.soldOutTitle, description: CHALLENGE_META.soldOutDescription, robots: "index,follow", image: CHALLENGE_META.image };
+  return { title: CHALLENGE_META.title, description: CHALLENGE_META.description, robots: "index,follow", image: CHALLENGE_META.image };
+}

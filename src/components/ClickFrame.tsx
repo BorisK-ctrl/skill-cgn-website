@@ -9,7 +9,7 @@ export default function ClickFrame({ src, title, label, height = 820 }: { src: s
   return (
     <div className="mt-6 border border-white/15 bg-black p-6 md:p-10">
       <button type="button" onClick={() => setOn(true)} className="inline-flex min-h-[56px] items-center gap-2 bg-[#FBFF00] px-8 text-base font-black uppercase tracking-wide text-black transition-colors hover:bg-white">{label} <ArrowRight className="h-5 w-5" /></button>
-      <p className="mt-3 text-xs leading-relaxed text-white/50">Der Inhalt kommt von Mywellness (Technogym). Erst mit dem Klick wird er geladen und deine IP-Adresse dorthin übertragen.</p>
+      <p className="mt-3 text-xs leading-relaxed text-white/50">Der Inhalt kommt von Mywellness, einem Dienst von Technogym. Erst mit dem Klick wird er geladen und deine IP-Adresse dorthin übertragen.</p>
     </div>
   );
 }

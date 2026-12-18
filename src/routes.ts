@@ -2,7 +2,7 @@
 import { START39, BACK39, start39Active, back39Active, endedTitle, endedText } from "./lib/campaigns";
 import { berlinToday } from "./lib/datum";
 import { tarifeActive, TARIFFS } from "./config/offers";
-import { CHALLENGE_META } from "./config/challenge";
+import { CHALLENGE_META, challengeMetaFor } from "./config/challenge";
 
 /* START 39 und BACK 39 enden am 30.11.2026 (src/lib/campaigns.ts). Ein Build danach schreibt in den Kopf von /start39 und /back39 den
    beendeten Stand (noindex) und nennt START 39 nicht mehr bei /memberships. Ein Build bis 30.11. bleibt wie bisher. Stand ist der Tag des Builds.
@@ -60,7 +60,9 @@ export const ROUTES: RouteMeta[] = [
   { path: "/einloesen", title: "Gutschein einlösen, SKILL CGN", description: "Weihnachtsgutschein von SKILL CGN einlösen und Termin für Scan und erste Class wählen.", robots: "noindex,nofollow" },
   { path: "/cyberweek/danke", title: "Du bist drin, Cyber Week bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/blackmonth/danke", title: "Du bist dabei — Black Month bei SKILL CGN", description: "Deine Zahlung ist angekommen.", robots: "noindex,nofollow" },
-  { path: "/challenge", title: CHALLENGE_META.title, description: CHALLENGE_META.description, image: CHALLENGE_META.image, priority: 0.9 },
+  /* Six Week Challenge: Kopf nach dem Stand am Tag des Builds (offen, ausgebucht, geschlossen), gleich wie im Browser (usePageMeta).
+     Geschlossen mit noindex, Neubau am Tag nach dem Anmeldeschluss (src/lib/umschalttage.ts). */
+  { path: "/challenge", ...challengeMetaFor(BUILD_DAY), priority: 0.9 },
   { path: "/challenge/danke", title: CHALLENGE_META.dankeTitle, description: "Dein Platz ist gebucht.", robots: "noindex,nofollow" },
   { path: "/challenge/teilnahmebedingungen", title: "Teilnahmebedingungen Six Week Challenge — SKILL CGN", description: "Teilnahmebedingungen und Widerrufsbelehrung der Six Week Challenge 2027 bei SKILL CGN.", robots: "noindex,follow" },
   { path: "/challenge/hub", title: CHALLENGE_META.hubTitle, description: "Kurse buchen, Rangliste und Regeln der Six Week Challenge bei SKILL CGN.", robots: "noindex,nofollow" },

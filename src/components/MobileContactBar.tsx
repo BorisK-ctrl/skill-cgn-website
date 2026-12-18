@@ -7,7 +7,7 @@ import { Link, useLocation } from "react-router-dom";
 import { trackCta } from "@/lib/events";
 import { track } from "@/lib/pixel";
 import { WHATSAPP } from "@/lib/magicline";
-import { usePromo, useDaysLeft } from "@/lib/blackweek";
+import { usePromo, useDaysLeft, promoCtaKey } from "@/lib/blackweek";
 import { useChallengeBuyable } from "@/lib/useCampaigns";
 import { CHALLENGE } from "@/config/challenge";
 import { jumpTo } from "@/lib/jump";
@@ -61,9 +61,10 @@ export default function MobileContactBar() {
   if (p.startsWith("/challenge/")) return null;
   if (challengeBar) return (
     <div className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 motion-reduce:transition-none lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
-      <a href="#buchen" tabIndex={hide ? -1 : 0} onClick={e => { jumpTo("buchen", e); trackCta("cta_challenge_sticky"); }} className="flex min-h-[56px] items-center justify-center gap-3 bg-primary px-4 text-primary-foreground">
-        <span className="text-xs font-bold uppercase tracking-[0.14em]">Platz sichern</span>
-        {challengeDays && <><span className="h-4 w-px bg-black" aria-hidden="true" /><span className="font-mono text-xs">{challengeDays}</span></>}
+      {/* Eine Zeile ab 320 px auch mit "nur noch bis morgen": kein Umbruch, unter 360 px engere Abstände */}
+      <a href="#buchen-karte" tabIndex={hide ? -1 : 0} onClick={e => { jumpTo("buchen-karte", e); trackCta("cta_challenge_sticky"); }} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-3 text-primary-foreground min-[360px]:gap-3 min-[360px]:px-4">
+        <span className="whitespace-nowrap text-xs font-bold uppercase tracking-[0.08em] min-[360px]:tracking-[0.14em]">Platz sichern</span>
+        {challengeDays && <><span className="h-4 w-px shrink-0 bg-black" aria-hidden="true" /><span className="whitespace-nowrap font-mono text-xs">{challengeDays}</span></>}
         <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </a>
     </div>
@@ -76,7 +77,7 @@ export default function MobileContactBar() {
   );
   return (
     <div className={`fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background transition-transform duration-200 motion-reduce:transition-none lg:hidden ${hide ? "translate-y-full" : "translate-y-0"}`} style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-hidden={hide}>
-      <Link to={promo.formPath} tabIndex={hide ? -1 : 0} onClick={() => trackCta(`cta_${promo.key}_sticky`)} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground">{promo.sticky} <ArrowRight className="h-4 w-4" /></Link>
+      <Link to={promo.formPath} tabIndex={hide ? -1 : 0} onClick={() => trackCta(`cta_${promoCtaKey(promo)}_sticky`)} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground">{promo.sticky} <ArrowRight className="h-4 w-4" /></Link>
     </div>
   );
 }

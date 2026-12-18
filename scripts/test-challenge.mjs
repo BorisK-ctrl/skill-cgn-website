@@ -60,6 +60,7 @@ test("PDF nicht erreichbar: Bestätigung geht trotzdem raus, ohne Anhang, mit Li
     await (await send("checkout.session.completed", session("cs_test_ch_ohnepdf", "paid", "ohnepdf@example.com"), "evt_ch_7")).json();
     const b = buyerMails("ohnepdf@example.com"); assert.equal(b.length, 1);
     assert.equal(b[0].attachments, undefined); assert.ok(b[0].html.includes(PDF_URL));
+    assert.doesNotMatch(b[0].html, /Anhang|hängt als PDF an/, "Mail ohne Anhang darf keinen Anhang nennen");
     assert.ok(staffMails().some(m => /gesendet, OHNE PDF zum Ablauf/.test(m.html)));
   } finally { pdfOnline = true; }
 });
@@ -89,6 +90,13 @@ test("Kauf nach dem Anmeldeschluss: Team bekommt einen Hinweis zum Prüfen", asy
   const late = { ...session("cs_test_ch_spaet", "paid", "spaet@example.com"), created: Math.floor(Date.parse("2027-01-03T10:00:00+01:00") / 1000) };
   await (await send("checkout.session.completed", late, "evt_ch_5")).json();
   const staff = staffMails(); assert.ok(staff.some(m => /^Nach Anmeldeschluss/.test(m.subject)), JSON.stringify(mails.map(m => m.subject)));
+  const b = buyerMails("spaet@example.com"); assert.equal(b.length, 1);
+  /* Nur der eigene Text vor den Teilnahmebedingungen (Nr. 8 dort sagt "Teilnehmer gebucht") */
+  const own = b[0].html.split("Teilnahmebedingungen, Stand")[0];
+  assert.doesNotMatch(own, /gebucht|Du bist dabei|zwischen 28\.12\. und 02\.01\./, "Kauf nach Schluss: keine Zusage eines Platzes");
+  assert.match(b[0].html, /nach dem Anmeldeschluss/); assert.match(b[0].html, /erstatten wir dir den gezahlten Preis/);
+  assert.match(b[0].html, /Teilnahmebedingungen, Stand/); assert.match(b[0].html, /Widerrufsbelehrung/);
+  assert.equal(b[0].attachments, undefined, "kein Ablauf-PDF bei einem Kauf nach Schluss");
   mails.length = 0;
   const früh = { ...session("cs_test_ch_frueh", "paid", "frueh@example.com"), created: Math.floor(Date.parse("2026-12-31T23:30:00+01:00") / 1000) };
   await (await send("checkout.session.completed", früh, "evt_ch_6")).json();
@@ -118,8 +126,25 @@ test("Seite: Wochen von Samstag bis Freitag, laufende Woche, Zähler nur mit ech
   assert.ok(w.every(x => x.from.startsWith("Sa ") && x.to.startsWith("Fr ")));
   assert.equal(w[5].to.slice(3), m.CHALLENGE.endShort.slice(3), "Woche 6 endet am Ende der Wertung");
   assert.deepEqual(["2027-01-01", "2027-01-02", "2027-01-08", "2027-01-09", "2027-02-12", "2027-02-13"].map(m.challengeWeekOn), [null, 1, 1, 2, 6, null]);
-  /* Ohne echte Zahl oder ohne Stand kein Zähler (eine erfundene Zahl wäre irreführend) */
-  assert.equal(m.CHALLENGE.taken === null || m.CHALLENGE.takenDate === null ? m.challengeCounter() : "gesetzt", null);
+  /* Zähler: ohne echte Zahl, unter 5 oder ohne Stand keiner (eine erfundene Zahl wäre irreführend). Mit Stand genau ein Punkt im Satz. */
+  assert.equal(m.challengeCounter(null, "20.12."), null); assert.equal(m.challengeCounter(4, "20.12."), null); assert.equal(m.challengeCounter(12, null), null);
+  for (const stand of ["20.12.", "20.12", " 20.12. "]) {
+    const z = m.challengeCounter(12, stand); assert.equal(z, "12 von 20 Plätzen vergeben, Stand 20.12");
+    assert.doesNotMatch(`${z}. Anmeldung bis ${m.CHALLENGE.signupShort}`, /\.\./);
+  }
+  /* Ausgebucht und buchbar */
+  assert.equal(m.challengeSoldOut(null), false); assert.equal(m.challengeSoldOut(19), false); assert.equal(m.challengeSoldOut(20), true);
+  assert.equal(m.challengeBuyable("2026-12-31", 19), true); assert.equal(m.challengeBuyable("2026-12-31", 20), false); assert.equal(m.challengeBuyable("2027-01-01", null), false);
+  /* Kopf je Zustand: ohne Kaufmöglichkeit kein Preis, geschlossen noindex */
+  assert.match(m.challengeMetaFor("2026-12-20", null).description, /290 € einmalig inkl\. MwSt\./);
+  assert.doesNotMatch(m.challengeMetaFor("2026-12-20", 20).description + m.challengeMetaFor("2027-01-01", null).description, /290|Anmeldung bis/);
+  assert.equal(m.challengeMetaFor("2027-01-01", null).robots, "noindex,follow");
+  assert.equal(m.challengeMetaFor("2027-01-01", null).image, "/img/og.jpg", "geschlossen ohne werbendes Vorschaubild");
+  assert.equal(m.challengeMetaFor("2026-12-20", null).image, m.CHALLENGE_META.image);
+  /* Tage bis Schluss (Leiste, Hero, Abschluss, Banner): Zahl und "Tage" mit geschütztem Leerzeichen */
+  const { daysLeftText } = await import("../src/lib/datum.ts");
+  assert.deepEqual([["2026-12-17"], ["2026-12-30"], ["2026-12-31"], ["2027-01-01"]].map(([d]) => daysLeftText(m.CHALLENGE.signupEnd, d)),
+    ["noch 14\u00a0Tage", "nur noch bis morgen", "nur noch heute", ""]);
   /* Kurzfassung der Garantie: alle vier Bedingungen, Fristen und Ausschluss aus Nr. 7 */
   const { TERMS } = await import("../src/config/challengeTerms.ts");
   const nr7 = TERMS.find(([t]) => t.startsWith("7."))[1];
@@ -130,6 +155,18 @@ test("Seite: Wochen von Samstag bis Freitag, laufende Woche, Zähler nur mit ech
     assert.ok(nr7.includes(k), "Nr. 7 der Teilnahmebedingungen ohne: " + k);
   }
   assert.doesNotMatch(m.CHALLENGE_META.title + m.CHALLENGE_META.description, /Garantie|Geld zurück|—/);
+});
+
+test("PDF zum Ablauf: Garantie wortgleich wie auf /challenge und im Hub, keine alten Überschriften", async () => {
+  const { readFileSync } = await import("node:fs");
+  const m = await import("../src/config/challenge.ts");
+  const norm = t => t.replace(/&nbsp;/g, " ").replace(/\u00a0/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const html = norm(readFileSync(new URL("../scripts/pdf/challenge-ablauf.html", import.meta.url), "utf8"));
+  for (const t of [m.CHALLENGE_GUARANTEE.intro, ...m.CHALLENGE_GUARANTEE.points, ...m.CHALLENGE_GUARANTEE.small.split(/(?<=\.) /)]) assert.ok(html.includes(norm(t)), "PDF ohne: " + t);
+  assert.doesNotMatch(html, /Kein Ergebnis|Ziel verfehlt|Hier steht alles|Ab jetzt zählt jede Einheit im Studio\./);
+  /* Das ausgelieferte PDF ist aus dieser Quelle erzeugt (neu erzeugen, wenn die Quelle sich ändert) */
+  const pdf = readFileSync(new URL("../public/docs/six-week-challenge-ablauf.pdf", import.meta.url));
+  assert.ok(pdf.length > 20000 && pdf.subarray(0, 5).toString() === "%PDF-");
 });
 
 test("Kein Kundenkontakt im Log, auch nicht im Protokoll der Mails", () => {

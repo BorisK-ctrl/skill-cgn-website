@@ -13,7 +13,7 @@
  * die alten Tarife), die FAQ nennt die neuen Tarife und hat keine Frage zum Parken mehr. Läuft START 39 noch, steht der Hinweis unter den
  * Karten. Vorher bleibt alles wie bisher.
  */
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, MapPin, Clock, Phone, Star, Check, CalendarDays, ScanLine, Users, GlassWater, ShowerHead, Dumbbell, Bike, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
@@ -32,7 +32,8 @@ import { GIFT } from "@/lib/weihnachten";
 import { CHALLENGE, challengeCounter } from "@/config/challenge";
 import ChallengeBand from "@/components/ChallengeBand";
 import { useBlackMonthActive } from "@/lib/blackmonth";
-import { useBlackWeekActive, usePromo, blackWeekPrices, useDaysLeft } from "@/lib/blackweek";
+import { useBlackWeekActive, usePromo, blackWeekPrices, useDaysLeft, promoCtaKey } from "@/lib/blackweek";
+import { HOLIDAYS_END } from "@/lib/umschalttage";
 import { useStart39Active, useTarifeActive, useChallengeBuyable, useCampaignToday } from "@/lib/useCampaigns";
 import { GYM_ONLY_FEATURES } from "@/components/BlackWeekCard";
 import { useTariffs } from "@/lib/useTariffs";
@@ -166,7 +167,11 @@ export default function Home() {
   /* Six Week Challenge: Hinweis direkt unter dem Hero bis zum Anmeldeschluss (src/config/challenge.ts) */
   const challengeOpen = useChallengeBuyable();
   /* Feiertage bis einschließlich 1.1.2027 (GIFT.closedText, Boris 3.12.2026): Die Seite sagt sonst "täglich geöffnet" */
-  const holidays = useCampaignToday() <= "2027-01-01";
+  /* Erst nach dem Laden: Fehlt der Neubau am 02.01. (BUILD_HOOK_URL nicht gesetzt), wiche das vorgerenderte HTML sonst vom Browser ab und
+     React renderte die ganze Startseite neu. Der Hinweis steht weit unten, er verschiebt im ersten Bild nichts. */
+  const today = useCampaignToday();
+  const [holidays, setHolidays] = useState(false);
+  useEffect(() => { setHolidays(today <= HOLIDAYS_END); }, [today]);
   const price = (key: "start39" | "mitgliedschaft" | "unlimited", months: 1 | 12) => fmtPrice(offerPrice(bundles, key, months) ?? 0);
 
   /* Die Abschnitte der Startseite. Welche in welcher Reihenfolge erscheinen, steht in ORDER_BLACKWEEK und ORDER. */
@@ -185,7 +190,7 @@ export default function Home() {
               <p className={`campaign-display mt-4 text-3xl md:text-5xl uppercase leading-none text-foreground/80 ${bwHero ? "hidden sm:block" : ""}`}>Show up. Earn it.</p>
               <p className={`mt-5 max-w-xl text-base md:text-lg text-foreground/70 leading-relaxed ${bwHero ? "hidden sm:block" : ""}`}>{bwHero ? BW_HERO_TEXT : "Betreutes Training mit System: Coach in jeder Class, 3D Körperscan und ein Plan mit deinem Namen. Boutique Gym mit Technogym, zwei Minuten vom Neumarkt."}</p>
               <div className="mt-8 max-w-md">
-                <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_hero`)} className={`${ctaBtn} w-full`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
+                <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promoCtaKey(promo)}_hero`)} className={`${ctaBtn} w-full`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
                 {promo.line && <p className="mt-2 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{promo.line}</p>}
                 {bwHero && <Countdown variant="home" className="mt-5" />}
                 {blackMonth && <Link to="/blackmonth" onClick={() => trackCta("cta_blackmonth_hero")} className="campaign-button mt-4 inline-flex w-full items-center justify-center gap-2 border-2 border-primary bg-black px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Black Month ansehen <ArrowRight className="w-4 h-4" /></Link>}
@@ -408,7 +413,7 @@ export default function Home() {
         <div className="container">
           <div className="mb-8 grid md:grid-cols-[1fr_2fr] gap-6 items-end"><div><div className={badge}>Herzogstraße 16–20</div><h2 className="text-4xl md:text-5xl font-black uppercase tracking-tight leading-none">Ein Blick<br />ins Gym.</h2></div><p className="hidden sm:block text-sm text-foreground/60 leading-relaxed max-w-xl">Technogym, Freihantelbereich, Kunstrasenbahn mit HYROX Schlitten, 3D-Körperscan, Wasserbar und Duschen.</p></div>
           <GymGallery variant="home" limit={6} />
-          {bwHero && <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_gym`)} className={`${ctaBtn} mt-8 w-full sm:w-auto`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
+          {bwHero && <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promoCtaKey(promo)}_gym`)} className={`${ctaBtn} mt-8 w-full sm:w-auto`}>{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
         </div>
       </section>
   
@@ -462,7 +467,7 @@ export default function Home() {
           {bwHero ? <>
           <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tight text-primary-foreground leading-none">Black Week.<br />Gym Only {fmtPrice(bw.now)}&nbsp;€.</h2>
           <p className="mt-5 text-primary-foreground/70 text-lg max-w-xl mx-auto leading-relaxed">Alle 4 Wochen, dauerhaft. Monatlich kündbar, 3D Scan zum Start. Abschluss bis 30.11.</p>
-          <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promo.key}_footer`)} className="campaign-button mt-8 inline-flex items-center justify-center gap-3 bg-black text-primary font-black uppercase tracking-widest text-sm px-10 py-5 min-h-[60px] hover:bg-white hover:text-black">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
+          <Link data-promo-cta to={promo.formPath} onClick={() => trackCta(`cta_${promoCtaKey(promo)}_footer`)} className="campaign-button mt-8 inline-flex items-center justify-center gap-3 bg-black text-primary font-black uppercase tracking-widest text-sm px-10 py-5 min-h-[60px] hover:bg-white hover:text-black">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
           <p className="mt-5 text-sm text-primary-foreground/70">Lieber erst ansehen? <Link to="/probetraining" onClick={() => trackCta("cta_probetraining_footer")} className="font-bold text-primary-foreground underline underline-offset-4">Kostenloses Probetraining mit 3D Scan</Link></p>
           </> : <>
           <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tight text-primary-foreground leading-none">Dein Coach.<br />Dein Plan.</h2>
@@ -479,7 +484,7 @@ export default function Home() {
       <FaqJsonLd items={faqItems} />
 
       {/* ── 0. KAMPAGNEN-BANNER: immer nur ein Angebot (usePromo: bis 30.11. Black Week, solange es läuft START 39, ab 1.12.2026 das Probetraining) ── */}
-      {!blackMonth && <Link to={promo.path} onClick={() => trackCta(`cta_${promo.key}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
+      {!blackMonth && <Link to={promo.path} onClick={() => trackCta(`cta_${promoCtaKey(promo)}_banner`)} className="campaign-button relative z-20 mt-20 flex items-center justify-center gap-3 bg-primary px-4 py-3 text-center text-primary-foreground hover:bg-white">
         <Zap className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
         <span className="font-mono text-[11px] uppercase tracking-[0.16em] sm:text-xs"><span className="font-black">{promo.label}</span> {promo.banner}{daysLeft && <>, <span className="font-black">{daysLeft}</span></>}</span>
         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
