@@ -155,7 +155,8 @@ async function handleChallenge(s: any) {
   const customer = email ? await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf).catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
   const staff = await sendStaffAlert("Six Week Challenge: neuer Platz bezahlt", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, `Bezahlt: ${amount}`, `Stripe: ${escHtml(s.id)}`,
-    "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge.",
+    "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge. Stripe meldet den Kauf nicht an Mywellness, ohne diesen Schritt fehlt er im Ranking.",
+    "Pflicht beim Startscan: Sensor koppeln und in Mywellness prüfen, dass der Kontakt in der Gruppe SKILL SIX WEEK CHALLENGE 2027 steht und in der Challenge als Teilnehmer erscheint.",
     hub ? "To-do 2: Der Käufer wählt seinen Startscan selbst im Hub (28.12. bis 02.01.). Du bekommst eine eigene Mail, sobald er gebucht hat. Hat er bis 27.12. nicht gebucht, bitte nachfassen." : "To-do 2: Termin für den Startscan ausmachen (28.12. bis 02.01.).",
     hub ? "Die Angaben für den Ernährungsplan kommen ebenfalls per Mail, sobald er sie im Hub einträgt." : "",
     "To-do 3: Halbzeit-Scan mit Gespräch einplanen (21.01. bis 23.01.).",
