@@ -129,14 +129,14 @@ export default function OnboardingBooking({ token: givenToken, checkoutToken, co
           {booked.ics && <a href={booked.ics} className="campaign-button flex min-h-12 items-center justify-center gap-2 border-2 border-white/30 px-3 text-[11px] font-bold uppercase tracking-[0.12em] hover:border-[#FBFF00]"><CalendarPlus className="h-4 w-4 shrink-0" /> Apple / Outlook</a>}
         </div>
       )}
-      <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Termin verschieben? Schreib Boris</a>
+      <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Termin verschieben? Schreib uns</a>
     </div>
   );
 
   if (phase === "past" && booked) return (
     <div className="mt-6 border-2 border-white/15 p-5 text-sm leading-relaxed text-white/80">
-      Dein {label} war am {longDay(booked.start)} um {timeOf(booked.start)} Uhr. Für einen neuen Termin schreib Boris kurz.
-      <a href={wa} target="_blank" rel="noopener noreferrer" className="campaign-button mt-4 flex min-h-12 items-center justify-center gap-2 bg-[#FBFF00] px-4 text-xs font-bold uppercase tracking-[0.12em] text-black"><MessageCircle className="h-4 w-4" /> WhatsApp an Boris</a>
+      Dein {label} war am {longDay(booked.start)} um {timeOf(booked.start)} Uhr. Für einen neuen Termin schreib uns kurz.
+      <a href={wa} target="_blank" rel="noopener noreferrer" className="campaign-button mt-4 flex min-h-12 items-center justify-center gap-2 bg-[#FBFF00] px-4 text-xs font-bold uppercase tracking-[0.12em] text-black"><MessageCircle className="h-4 w-4" /> WhatsApp an uns</a>
     </div>
   );
 
@@ -160,7 +160,7 @@ export default function OnboardingBooking({ token: givenToken, checkoutToken, co
       {note && <p role="alert" className="mt-3 border-l-4 border-[#FBFF00] bg-[#FBFF00]/10 px-3 py-2 text-sm font-bold text-[#FBFF00]">{note}</p>}
       {days.length === 0 ? (
         <div className="mt-3 border-2 border-white/15 p-5 text-sm leading-relaxed text-white/75">
-          In den nächsten drei Wochen ist online gerade nichts frei. Schreib Boris, ihr findet einen Termin.
+          In den nächsten drei Wochen ist online gerade nichts frei. Schreib uns, wir finden einen Termin.
           <a href={wa} target="_blank" rel="noopener noreferrer" className="campaign-button mt-4 flex min-h-12 items-center justify-center gap-2 bg-[#FBFF00] px-4 text-xs font-bold uppercase tracking-[0.12em] text-black"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a>
         </div>
       ) : (
@@ -181,7 +181,7 @@ export default function OnboardingBooking({ token: givenToken, checkoutToken, co
             className={`campaign-button mt-4 flex min-h-14 w-full items-center justify-center gap-2 px-4 text-sm font-bold uppercase tracking-[0.1em] ${pick && !busy ? "bg-[#FBFF00] text-black hover:bg-white" : "cursor-not-allowed bg-white/10 text-white/40"}`}>
             {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Wird eingetragen …</> : pick ? <>{dayChip(day)}, {timeOf(pick.start)} Uhr buchen <ArrowRight className="h-4 w-4 shrink-0" /></> : <><Clock className="h-4 w-4" /> Uhrzeit wählen</>}
           </button>
-          <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Keine passende Zeit? Schreib Boris</a>
+          <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Keine passende Zeit? Schreib uns</a>
         </>
       )}
     </div>
