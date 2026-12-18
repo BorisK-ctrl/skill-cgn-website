@@ -19,10 +19,17 @@ export const PT_EXPECT = [
   ["Mit Boris", "45 Minuten Personal Training, 1:1 im Gym. Technik, Plan und das, was diese Woche dran ist."],
   ["Adresse", "Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt."],
 ] as const;
+/* Six Week Challenge: Startscan mit erster Beratung (Boris 18.12.2026) */
+export const STARTSCAN_EXPECT = [
+  ["3D Körperscan", "Körperfett, Muskelmasse und Haltung als Zahlen. Das ist dein Startwert für die Challenge."],
+  ["Erste Beratung", "Dein Ziel für 6 Wochen, dein Trainingsplan und dein Ernährungsplan mit deinen Zielwerten."],
+  ["App und Sensor", "Wir verbinden deinen Herzfrequenzsensor mit der Technogym App. Bring dein Handy mit."],
+] as const;
 const COPY = {
   onboarding: { label: "Onboarding", expect: ONBOARDING_EXPECT, calendarName: "Onboarding" },
   probetraining: { label: "Probetraining", expect: PROBE_EXPECT, calendarName: "Probetraining" },
   personaltraining: { label: "Personal Training", expect: PT_EXPECT, calendarName: "Personal Training" },
+  startscan: { label: "Startscan", expect: STARTSCAN_EXPECT, calendarName: "Onboarding" },
 } as const;
 /* Startmonat (Boris, 6.12.2026): der Beschenkte liest nie "Probetraining". Kunde: Starttermin. Team: Startmonat. Kalender bleibt "Probetraining". */
 const STARTTERMIN = { label: "Starttermin", expect: PROBE_EXPECT, calendarName: "Probetraining" } as const;
@@ -32,7 +39,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("de-DE", { weekday
 const time = (iso: string) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
 const first = (name: string) => name.trim().split(/\s+/)[0] || "";
 
-export interface OnboardingMail { kind?: "onboarding" | "probetraining" | "personaltraining"; name: string; email: string; phone?: string; offer?: string; start: string; end: string; coach: string; coachFull: string; google: string; ics: string; minutes: number; uncertain?: string[]; ref?: string }
+export interface OnboardingMail { kind?: "onboarding" | "probetraining" | "personaltraining" | "startscan"; name: string; email: string; phone?: string; offer?: string; start: string; end: string; coach: string; coachFull: string; google: string; ics: string; minutes: number; uncertain?: string[]; ref?: string }
 
 export function onboardingCustomerMail(o: OnboardingMail) {
   const kind = o.kind || "onboarding";
@@ -52,15 +59,15 @@ ${label("Das erwartet dich")}
 <p style="margin:0 0 6px;font-size:14px;color:#d4d8d9">${o.minutes} Minuten mit deinem Coach.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${c.expect.map(([t, d], i) => step(i + 1, `<strong style="color:#fff">${t}</strong><br>${d}`)).join("")}</table>
 <p style="margin:10px 0 0;padding:12px 14px;border:1px solid #3a4245;font-size:14px;color:#d4d8d9"><strong style="color:#fff">Mitbringen:</strong> ${MITBRINGEN}</p>
-${kind === "onboarding" ? `${label("Deine App")}
-<p style="margin:0;font-size:14px;line-height:1.6;color:#d4d8d9">Lade dir schon jetzt unsere App von Technogym herunter, dann ist zum Onboarding alles startklar: <a href="${TECHNOGYM_APP}" style="color:#FBFF00">App herunterladen</a></p>` : ""}
+${kind === "onboarding" || kind === "startscan" ? `${label("Deine App")}
+<p style="margin:0;font-size:14px;line-height:1.6;color:#d4d8d9">Lade dir schon jetzt unsere App von Technogym herunter, dann ist zum Termin alles startklar: <a href="${TECHNOGYM_APP}" style="color:#FBFF00">App herunterladen</a></p>` : ""}
 ${label("Termin passt doch nicht?")}
 <p style="margin:0;font-size:14px;line-height:1.6;color:#d4d8d9">Schreib Boris per <a href="${wa}" style="color:#FBFF00">WhatsApp ${WA_DISPLAY}</a> oder antworte auf diese Mail. Wir finden einen neuen Termin.</p>`,
     `${when}, ${hours}: dein ${c.label} bei SKILL CGN.`);
   const text = [`Termin steht, ${first(o.name)}.`, "", `${c.label}: ${when}, ${hours}`, `Mit ${o.coach}, Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt.`, "",
     `In Google Kalender: ${o.google}`, `Apple / Outlook: ${o.ics}`, "",
     `Das erwartet dich (${o.minutes} Minuten mit deinem Coach):`, ...c.expect.map(([t, d], i) => `${i + 1}. ${t}: ${d}`), `Mitbringen: ${MITBRINGEN}`, "",
-    ...(kind === "onboarding" ? [`Deine App: Lade dir unsere App von Technogym herunter: ${TECHNOGYM_APP}`, ""] : []),
+    ...(kind === "onboarding" || kind === "startscan" ? [`Deine App: Lade dir unsere App von Technogym herunter: ${TECHNOGYM_APP}`, ""] : []),
     `Termin passt doch nicht? WhatsApp ${WA_DISPLAY} oder auf diese Mail antworten.`, "", `SKILL CGN · Herzogstraße 16–20 · 50667 Köln · ${SITE.replace(/^https?:\/\//, "")}`].join("\n");
   return { subject: `Dein ${c.label}: ${day(o.start)}, ${time(o.start)} Uhr`, html, text };
 }

@@ -1,5 +1,9 @@
-/* /challenge/hub: Seite für Teilnehmer der Six Week Challenge. Ohne Login, deshalb keine persönlichen Daten: nur Links und die
-   eingebetteten Bausteine von Mywellness (Kursbuchung, Rangliste). Die Rangliste zeigt nur, wer in Mywellness in der Challenge ist. */
+/* /challenge/hub: Seite für Teilnehmer der Six Week Challenge. Mit dem persönlichen Zugang aus der Bestätigungsmail (/challenge/hub?t=…,
+   verschlüsselt, ohne Passwort; src/lib/cleanAddress.ts nimmt ihn beim Laden aus der Adresse, die Seite liest ihn mit linkValue) zeigt sie die
+   drei Schritte bis zum Start: App, Startscan selbst buchen, Angaben für den Ernährungsplan (src/components/ChallengeSteps.tsx).
+   Ohne Zugang: dieselben Schritte mit Hinweis auf die Mail. Kursbuchung und Rangliste sind die eingebetteten Bausteine von Mywellness und
+   kommen live von dort. Die Rangliste zeigt nur, wer in Mywellness in der Challenge ist. */
+import { useEffect, useState } from "react";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
@@ -7,6 +11,8 @@ import { WHATSAPP } from "@/lib/magicline";
 import { CHALLENGE as C } from "@/config/challenge";
 import ClickFrame from "@/components/ClickFrame";
 import ChallengeApp from "@/components/ChallengeApp";
+import ChallengeSteps from "@/components/ChallengeSteps";
+import { linkValue } from "@/lib/urlSecrets";
 import { NUTRITION_WEEKS, NUTRITION_PLATE, NUTRITION_NOTE } from "@/config/challengeNutrition";
 
 const rules = [
@@ -24,12 +30,16 @@ const tile = "flex min-h-[64px] items-center justify-between bg-[#2A3133] px-5 t
 
 export default function ChallengeHub() {
   usePageMeta("Challenge Hub, Six Week Challenge — SKILL CGN", "Kurse buchen, Rangliste und Regeln der Six Week Challenge bei SKILL CGN.", "noindex,nofollow");
+  /* undefined = noch nicht gelesen (Vorrendern), "" = kein Zugang */
+  const [token, setToken] = useState<string | undefined>(undefined);
+  useEffect(() => { setToken(linkValue("t")); }, []);
   return (
     <div className="campaign-page">
       <section className="mx-auto max-w-[1100px] px-5 pb-10 pt-14 md:px-10 md:pt-24">
         <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Six Week Challenge · {C.range}</p>
         <h1 className="campaign-display mt-3 text-[64px] uppercase leading-[0.88] md:text-[112px]">Dein Hub.</h1>
         <div className="mt-8 grid gap-1 sm:grid-cols-2 md:grid-cols-4">
+          <a href="#start" className={tile}>Dein Start <ArrowRight className="h-5 w-5" /></a>
           <a href="#kurse" className={tile}>Kurse buchen <ArrowRight className="h-5 w-5" /></a>
           <a href="#rangliste" className={tile}>Rangliste <ArrowRight className="h-5 w-5" /></a>
           <a href="#ernaehrung" className={tile}>Ernährung <ArrowRight className="h-5 w-5" /></a>
@@ -37,6 +47,15 @@ export default function ChallengeHub() {
           <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo SKILL Team, ich bin bei der Six Week Challenge dabei und habe eine Frage.")}`} target="_blank" rel="noopener noreferrer" className={tile}>WhatsApp <MessageCircle className="h-5 w-5" /></a>
         </div>
         <p className="mt-6 text-sm text-white/60">Noch nicht dabei? <Link to="/challenge" className="font-bold text-[#FBFF00] underline">Hier Platz sichern</Link>.</p>
+      </section>
+
+      <section id="start" className="scroll-mt-24 bg-[#2A3133]">
+        <div className="mx-auto max-w-[760px] px-5 py-12 md:px-10 md:py-20">
+          <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Dein Start</p>
+          <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">3 Schritte.</h2>
+          <p className="mt-4 text-base leading-relaxed text-white/85">{token ? "Das ist dein persönlicher Hub. Erledige die drei Schritte vor dem 02.01., dann startest du mit Plan." : "Öffne den Hub über den Knopf in deiner Bestätigungsmail. Dann kannst du deinen Termin hier selbst buchen und deine Angaben eintragen."}</p>
+          <div className="mt-8">{token !== undefined && <ChallengeSteps token={token} />}</div>
+        </div>
       </section>
 
       <ChallengeApp />

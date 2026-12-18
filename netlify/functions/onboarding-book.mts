@@ -13,7 +13,7 @@ import type { Config } from "@netlify/functions";
 import { createHash } from "node:crypto";
 import { json, clientKey } from "./lib/util";
 import { gcalConfigured } from "./lib/gcal";
-import { verifyToken, KINDS, STAFF, sessionEnd, type Kind, type OnbToken } from "./lib/onboarding";
+import { verifyToken, tokenKind, KINDS, STAFF, sessionEnd, type Kind, type OnbToken } from "./lib/onboarding";
 import { bookAppointment, checkStart, currentBooking, bookedView, findWebsiteBooking, googleCalLink, icsLink } from "./lib/booking";
 import { acquireLock, releaseLock, saveOnboarding, allowHit, personKey, type OnboardingRecord } from "./lib/store";
 import { sendOnboardingMails, sendOnboardingCustomerMail } from "./lib/onboarding-mail";
@@ -27,7 +27,7 @@ export default async (req: Request) => {
   const t = verifyToken(typeof b.t === "string" ? b.t : "");
   if (!t) return json({ error: "Der Link ist ungültig oder abgelaufen. Schreib uns kurz per WhatsApp, wir schicken dir einen neuen." }, 401);
   if (!gcalConfigured()) return json({ error: "Terminbuchung gerade nicht verfügbar." }, 503);
-  const kind: Kind = t.k === "probetraining" || t.k === "personaltraining" ? t.k : "onboarding";
+  const kind: Kind = tokenKind(t.k);
   const label = KINDS[kind].label;
   const open = kind === "probetraining" || kind === "personaltraining" || t.s === 1; // selbst ausgestellt
   /* Jeder Versuch zählt (auch mit ungültiger Zeit), sonst ließe sich die Bremse mit Fehlversuchen austesten */
@@ -91,7 +91,7 @@ async function bookPersonal(t: OnbToken, startMs: number) {
 /** Termin schon vorhanden (offene Seiten): neutrale Antwort, Bestätigung erneut an die gespeicherte Adresse (höchstens einmal je 24 Stunden). */
 async function alreadyBooked(rec: OnboardingRecord, past: boolean, kind: Kind) {
   const start = kind === "probetraining" && rec.ref === "startmonat";
-  const label = start ? "Starttermin" : KINDS[kind].label, art = start ? "ein Starttermin" : kind === "probetraining" ? "ein Probetraining" : "ein Onboarding";
+  const label = start ? "Starttermin" : KINDS[kind].label, art = start ? "ein Starttermin" : kind === "probetraining" ? "ein Probetraining" : kind === "startscan" ? "ein Startscan" : "ein Onboarding";
   if (past) return { alreadyBooked: true, error: `Für diese E-Mail gab es schon ${art}. Für einen weiteren Termin schreib uns kurz per WhatsApp.` };
   let resent = false;
   if (!rec.resentAt || Date.now() - Date.parse(rec.resentAt) > 86400000) {

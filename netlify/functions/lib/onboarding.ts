@@ -62,9 +62,15 @@ export const KINDS = {
   onboarding: { label: "Onboarding", calendar: CALENDARS.onboarding, durationMin: 90, sessionMin: 90, leadHours: 12, source: "website-onboarding" },
   probetraining: { label: "Probetraining", calendar: CALENDARS.probetraining, durationMin: 30, sessionMin: 30, leadHours: 3, source: "website-probetraining" },
   personaltraining: { label: "Personal Training", calendar: CALENDARS.personaltraining, durationMin: 60, sessionMin: 45, leadHours: 24, source: "website-personaltraining" },
+  /* Six Week Challenge (Boris 18.12.2026): Startscan mit erster Beratung, der Käufer wählt den Termin selbst im persönlichen Hub.
+     Schichten und Belegung wie Onboarding und Probetraining, eingetragen im Kalender Onboarding, nur im Fenster STARTSCAN_WINDOW. */
+  startscan: { label: "Startscan", calendar: CALENDARS.onboarding, durationMin: 30, sessionMin: 30, leadHours: 12, source: "website-startscan" },
 } as const;
+/** Berliner Tage, an denen der Startscan buchbar ist (Teilnahmebedingungen: 28.12. bis 02.01.), ohne Schließtage. */
+export const STARTSCAN_WINDOW = { from: "2026-12-28", to: "2027-01-02", closed: ["2027-01-01"] as string[] } as const;
+export const inStartscanWindow = (startMs: number) => { const d = berlinDate(new Date(startMs)); return d >= STARTSCAN_WINDOW.from && d <= STARTSCAN_WINDOW.to && !STARTSCAN_WINDOW.closed.includes(d); };
 export type Kind = keyof typeof KINDS;
-export function tokenKind(k: unknown): Kind { return k === "probetraining" || k === "personaltraining" ? k : "onboarding"; }
+export function tokenKind(k: unknown): Kind { return k === "probetraining" || k === "personaltraining" || k === "startscan" ? k : "onboarding"; }
 export const SOURCES: string[] = Object.values(KINDS).map(k => k.source);
 
 /** Google-Kalender-Termin, so wie events.list ihn liefert (nur die Felder, die hier zählen). calendarId setzt der Lader. */
@@ -233,7 +239,8 @@ export function computeWindowSlots(d: CalData, o: { from: Date; to: Date; now?: 
 export function slotsFor(d: CalData, kind: Kind, o: { from: Date; to: Date; now?: Date }): OnbSlot[] {
   const k = KINDS[kind];
   if (kind === "personaltraining") return computeWindowSlots(d, { ...o, durationMin: k.durationMin, leadHours: k.leadHours, staff: PT_STAFF, dayStart: PT_WINDOW.start, dayEnd: PT_WINDOW.end });
-  return computeSlots(d, { ...o, durationMin: k.durationMin, leadHours: k.leadHours });
+  const slots = computeSlots(d, { ...o, durationMin: k.durationMin, leadHours: k.leadHours });
+  return kind === "startscan" ? slots.filter(s => inStartscanWindow(Date.parse(s.start))) : slots;
 }
 /** true, wenn der eigene Kalender von Boris fehlt oder Google ihn nicht geliefert hat. Dann ist er nicht buchbar. */
 export function borisCalendarBlocked(d: CalData): boolean { return buildModel(d).blocked.has(PT_STAFF); }
