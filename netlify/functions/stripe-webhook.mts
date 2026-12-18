@@ -118,8 +118,17 @@ async function handleChallenge(s: any) {
   const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
   const phone = String(s.customer_details?.phone || ""); const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
   const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${t}</p>`;
+  const total = s.amount_total ?? 29000;
+  const vat = (Math.round(total * 19 / 119) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+  const paidOn = berlinDate(new Date()).split("-").reverse().join(".");
+  const receiptRef = String(typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id || s.id).slice(-12).toUpperCase();
   const body = `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
     + p(`Dein Platz in der Six Week Challenge ist gebucht. Bezahlt: ${amount}. Zeitraum: 02.01. bis 12.02.2027.`)
+    /* Zahlungsbeleg in der Mail: Stripe stellt für diesen Payment Link keine Rechnung aus (Boris 18.12.2026), die Quittung steht hier. */
+    + `<div style="border:1px solid #FBFF00;padding:14px 16px;margin:0 0 16px">`
+    + p("<strong>Zahlungsbeleg</strong>")
+    + p(`Leistung: SKILL Six Week Challenge 2027, 02.01. bis 12.02.2027<br>Bezahlt am: ${paidOn}<br>Betrag: ${amount}, darin 19 % Umsatzsteuer ${vat}<br>Zahlung über Stripe, Beleg ${escHtml(receiptRef)}${name ? `<br>Zahler: ${escHtml(name)}` : ""}`)
+    + `<p style="margin:0;line-height:1.6">Impetus Kraftkonzept UG (haftungsbeschränkt), Turiner Str. 10, 50668 Köln, USt-IdNr. DE369181654</p></div>`
     + p("<strong>So geht es weiter</strong>")
     + p("1. Wir melden uns bei dir wegen deines Termins für den Startscan (28.12. bis 02.01.). Du kannst uns auch direkt per WhatsApp schreiben: https://wa.me/4917610877603")
     + p("2. Beim Startscan richten wir mit dir die App und deinen Herzfrequenzsensor ein. Du bekommst deinen Trainingsplan und deinen Ernährungsplan für 6 Wochen.")
