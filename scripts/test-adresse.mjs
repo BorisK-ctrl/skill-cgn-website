@@ -470,7 +470,7 @@ test("Persönliche Seiten: Titel ohne Werte aus dem Link, Werbe-Kennungen nur ü
    Zufallswert, purchaseId(Checkout-Schlüssel) oder trackerId(Stripe-Sitzung aus linkValue("session_id")), direkt oder über genau eine
    Konstante daraus, die nirgends neu gesetzt wird. Nie aus Vertragsnummer oder Gutscheincode (kurz, ließen sich zurückrechnen) und nie der
    Rohwert. Auf dem Server: sendPurchase nur mit Checkout-Schlüssel (l.token) oder Stripe-Sitzung (g.sessionId). */
-const SESSION_ARG = /^(?:"shop_" \+ )?(session|sessionId|sid)(?: \|\| "blackmonth_" \+ new Date\(\)\.toISOString\(\)\.slice\(0, 10\))?$/;
+const SESSION_ARG = /^(?:"(?:shop|challenge)_" \+ )?(session|sessionId|sid)(?: \|\| "blackmonth_" \+ new Date\(\)\.toISOString\(\)\.slice\(0, 10\))?$/;
 function idSourceOk(expr, t) {
   if (/^purchaseId\([^()]*\)$/.test(expr)) return true;
   const m = expr.match(/^trackerId\((.+)\)$/); if (!m) return false;
