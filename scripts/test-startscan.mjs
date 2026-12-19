@@ -159,3 +159,35 @@ test("Link neu anfordern: gleiche Antwort für Käufer und Fremde, Link nur an d
   assert.match(html, /Hi Kim,/); assert.match(html, /Zu meinem Challenge Hub/); assert.match(html, /challenge\/hub\?t=abc/);
   assert.doesNotMatch(html, /Probetraining|Boris/);
 });
+
+test("Scan-Ergebnisse: nur Käufer mit Einwilligung, Art nach Datum, unplausible Werte raus, Garantie-Rechnung, Widerruf löscht", async () => {
+  const store = await import("../netlify/functions/lib/store.ts");
+  const scan = await import("../netlify/functions/lib/challenge-scan.ts");
+  const erg = await import("../netlify/functions/challenge-ergebnis.mts");
+  const acc = await import("../netlify/functions/lib/challenge.ts");
+  const email = "scan-test@example.com";
+  const t = acc.challengeAccess.token({ name: "Sam Scan", email });
+  const call = (method, body) => erg.default(new Request("https://skill-studios.com/api/challenge/ergebnis" + (method === "GET" ? `?t=${encodeURIComponent(t)}` : ""), { method, headers: { "Content-Type": "application/json" }, body: method === "POST" ? JSON.stringify({ t, ...body }) : undefined }));
+  assert.equal(scan.scanKind("2026-12-29"), "start"); assert.equal(scan.scanKind("2027-01-22"), "mid"); assert.equal(scan.scanKind("2027-02-10"), "end"); assert.equal(scan.scanKind("2026-11-24"), null);
+  assert.equal(await scan.addScan(email, { day: "2026-12-29", weightKg: 82.4, fatPct: 24.1, muscleKg: 35.2 }), "nobuyer");
+  await store.saveChallengeBuyer({ email, name: "Sam Scan", sessionId: "cs_test_s", paidAt: new Date().toISOString() });
+  assert.equal(await scan.addScan(email, { day: "2026-12-29", weightKg: 82.4, fatPct: 24.1, muscleKg: 35.2 }), "noconsent", "ohne Einwilligung wird nichts gespeichert");
+  assert.equal((await call("POST", {})).status, 400);
+  let j = await (await call("GET")).json(); assert.equal(j.consent, false); assert.deepEqual(j.scans, []);
+  j = await (await call("POST", { consent: true })).json(); assert.equal(j.consent, true);
+  assert.equal(await scan.addScan(email, { day: "2026-12-29", weightKg: 82.44, fatPct: 24.1, muscleKg: 35.2, waistCm: 900 }), "stored");
+  assert.equal(await scan.addScan(email, { day: "2027-01-22", weightKg: 5, fatPct: 99 }), "invalid", "unplausible Werte werden nicht gezeigt");
+  assert.equal(await scan.addScan(email, { day: "2027-01-22", weightKg: 81.0, fatPct: 23.4, muscleKg: 35.6 }), "stored");
+  j = await (await call("GET")).json();
+  assert.equal(j.scans.length, 2); assert.equal(j.scans[0].weightKg, 82.4); assert.equal(j.scans[0].waistCm, undefined);
+  assert.equal(j.summary.final, false); assert.equal(j.summary.goalReached, null); assert.equal(j.summary.fatChange, -0.7);
+  assert.equal(j.scans[0].email, undefined); assert.ok(!JSON.stringify(j).includes(email), "keine Adresse in der Antwort");
+  assert.equal(await scan.addScan(email, { day: "2027-02-10", weightKg: 80.1, fatPct: 23.3, muscleKg: 36.3 }), "stored");
+  j = await (await call("GET")).json(); assert.equal(j.summary.final, true); assert.equal(j.summary.goalReached, true, "1,1 kg Muskel reicht");
+  assert.equal(await scan.addScan(email, { day: "2027-02-11", weightKg: 81.9, fatPct: 23.6, muscleKg: 35.5 }), "stored");
+  j = await (await call("GET")).json(); assert.equal(j.scans.length, 3, "neuer Schlussscan ersetzt den alten"); assert.equal(j.summary.goalReached, false);
+  assert.equal(scan.summarize({ scans: [{ kind: "start", day: "2026-12-29", fatPct: 24 }, { kind: "end", day: "2027-02-10", fatPct: 23.5 }] }).goalReached, null, "fehlt die Muskelmasse, bleibt es offen");
+  j = await (await call("POST", { remove: true })).json(); assert.equal(j.consent, false);
+  assert.equal(await store.getChallengeResults(email), null);
+  assert.equal((await erg.default(new Request("https://skill-studios.com/api/challenge/ergebnis?t=falsch"))).status, 401);
+});

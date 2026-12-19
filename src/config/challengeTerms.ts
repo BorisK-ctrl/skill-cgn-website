@@ -1,6 +1,6 @@
 /* Teilnahmebedingungen der Six Week Challenge 2027. Eine Quelle für die Seite /challenge/teilnahmebedingungen und für die
    Bestätigungsmail nach dem Kauf (netlify/functions/stripe-webhook.mts). Entwurf vom 17.12.2026, anwaltliche Prüfung steht aus. */
-export const TERMS_VERSION = "18.12.2026";
+export const TERMS_VERSION = "19.12.2026";
 export const TERMS: [string, string][] = [
   ["1. Veranstalter", "Impetus Kraftkonzept UG (haftungsbeschränkt), SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln."],
   ["2. Teilnahme", "Teilnehmen kann jede Person ab 18 Jahren, die einen Platz in der Six Week Challenge gekauft hat. Es gibt 20 Plätze. Mitarbeiter und Coaches von SKILL CGN nehmen außer Wertung teil."],
@@ -14,7 +14,8 @@ export const TERMS: [string, string][] = [
   ["10. Gesundheit", "Die Teilnahme erfolgt auf eigene Verantwortung. Wer Vorerkrankungen oder Beschwerden hat, klärt die Teilnahme vorher ärztlich ab. Die Coaches dürfen eine Einheit abbrechen, wenn sie ein Risiko sehen."],
   ["11. Haftung", "Der Veranstalter haftet unbeschränkt bei Vorsatz, grober Fahrlässigkeit und bei Verletzung von Leben, Körper und Gesundheit. Im Übrigen haftet er nur bei Verletzung wesentlicher Vertragspflichten und begrenzt auf den vorhersehbaren, vertragstypischen Schaden."],
   ["12. Datenschutz", "Es gilt die Datenschutzerklärung von SKILL CGN (skill-studios.com/datenschutz). Körpergewicht, Körperfett und Muskelmasse aus dem 3D Scan sowie Herzfrequenz, Trainingszeiten, MOVEs und Check-ins sind Gesundheitsdaten. Sie werden für Wertung und Garantie nur mit gesonderter Einwilligung verarbeitet, die der Teilnehmer beim Start-Scan unterschreibt. Auf der Rangliste steht ein Name nur mit Einwilligung, sonst ein Spitzname."],
-  ["13. Recht", "Es gilt deutsches Recht. Im Übrigen gelten die AGB von SKILL CGN (skill-studios.com/agb). Diese Teilnahmebedingungen gehen den AGB vor."],
+  ["13. Foto und Video", "Während der Challenge macht SKILL CGN Foto- und Videoaufnahmen im Studio, vor allem in Kursen, beim Training und bei der Siegerehrung, und nutzt sie für Website, Social Media und Werbeanzeigen. Übersichts- und Gruppenaufnahmen entstehen auf Grundlage unseres berechtigten Interesses an der Darstellung der Challenge (Art. 6 Abs. 1 lit. f DSGVO). Wer nicht aufgenommen werden will, sagt es dem Team vor Ort oder schreibt an info@skill-studios.com. Dann nehmen wir die Person nicht auf oder entfernen die Aufnahme. Aufnahmen, auf denen eine Person einzeln im Mittelpunkt steht, Aufnahmen aus dem 3D Körperscan und Vorher-Nachher-Bilder veröffentlichen wir nur mit gesonderter Einwilligung, die jederzeit widerrufen werden kann. Die Teilnahme und die Wertung hängen nicht von einer Einwilligung ab."],
+  ["14. Recht", "Es gilt deutsches Recht. Im Übrigen gelten die AGB von SKILL CGN (skill-studios.com/agb). Diese Teilnahmebedingungen gehen den AGB vor."],
 ];
 /* Widerrufsbelehrung nach dem gesetzlichen Muster (Anlage 1 zu Art. 246a § 1 Abs. 2 EGBGB), Fassung für Dienstleistungen. */
 export const WITHDRAWAL: string[] = [

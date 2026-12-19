@@ -254,6 +254,15 @@ export async function getChallengeProfile(email: string) { return getJSON<Challe
 export async function saveChallengeProfile(p: ChallengeProfile) { await setJSON("challenge", "profil/" + hashKey(personKey(p.email)), p); }
 export async function deleteChallengeProfile(email: string) { const key = "profil/" + hashKey(personKey(email)); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
 
+/* Six Week Challenge: Ergebnisse der 3D Körperscans für den Hub (Gesundheitsdaten, nur mit ausdrücklicher Einwilligung, challenge-ergebnis.mts,
+   lib/challenge-scan.ts). Je Person ein Eintrag, Schlüssel gehasht aus der E-Mail. Ohne Einwilligung wird kein Scan gespeichert, der Widerruf löscht alles. */
+export interface ChallengeScan { kind: "start" | "mid" | "end"; day: string; weightKg?: number; fatPct?: number; muscleKg?: number; waistCm?: number; receivedAt: string }
+export interface ChallengeResults { email: string; name: string; consentAt: string; consentText: string; scans: ChallengeScan[]; updatedAt: string }
+const resultKey = (email: string) => "ergebnis/" + hashKey(personKey(email));
+export async function getChallengeResults(email: string) { return getJSON<ChallengeResults>("challenge", resultKey(email)); }
+export async function saveChallengeResults(r: ChallengeResults) { await setJSON("challenge", resultKey(r.email), r); }
+export async function deleteChallengeResults(email: string) { const key = resultKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+
 /* Six Week Challenge: Käufer für die automatischen Erinnerungen (challenge-erinnerung.mts). Schlüssel gehasht aus der E-Mail, je Person ein
    Eintrag. remind: wann welche Erinnerung rausging (jede höchstens einmal). */
 export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; remind?: { book?: string; dayBefore?: string } }

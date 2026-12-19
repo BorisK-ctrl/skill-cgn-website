@@ -13,6 +13,7 @@ import ClickFrame from "@/components/ClickFrame";
 import ChallengeApp from "@/components/ChallengeApp";
 import ChallengeSteps from "@/components/ChallengeSteps";
 import { linkValue } from "@/lib/urlSecrets";
+import ChallengeResults from "@/components/ChallengeResults";
 import ChallengeLinkRequest from "@/components/ChallengeLinkRequest";
 import ChallengePodium, { useChallengePhase } from "@/components/ChallengePodium";
 import { NUTRITION_WEEKS, NUTRITION_PLATE, NUTRITION_NOTE } from "@/config/challengeNutrition";
@@ -43,6 +44,7 @@ export default function ChallengeHub() {
         <h1 className="campaign-display mt-3 text-[64px] uppercase leading-[0.88] md:text-[112px]">Dein Hub.</h1>
         <div className="mt-8 grid gap-1 sm:grid-cols-2 md:grid-cols-4">
           <a href="#start" className={tile}>Dein Start <ArrowRight className="h-5 w-5" /></a>
+          {token && <a href="#ergebnis" className={tile}>Dein Ergebnis <ArrowRight className="h-5 w-5" /></a>}
           <a href="#kurse" className={tile}>Kurse buchen <ArrowRight className="h-5 w-5" /></a>
           <a href="#rangliste" className={tile}>Rangliste <ArrowRight className="h-5 w-5" /></a>
           <a href="#ernaehrung" className={tile}>Ernährung <ArrowRight className="h-5 w-5" /></a>
@@ -78,6 +80,16 @@ export default function ChallengeHub() {
           <p className="mt-6 text-xs text-white/45">{NUTRITION_NOTE}</p>
         </div>
       </section>
+
+      {token && (
+        <section id="ergebnis" className="scroll-mt-24">
+          <div className="mx-auto max-w-[760px] px-5 py-12 md:px-10 md:py-20">
+            <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">3 Scans, ein Vergleich</p>
+            <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Ergebnis.</h2>
+            <ChallengeResults token={token} />
+          </div>
+        </section>
+      )}
 
       <section id="rangliste" className="scroll-mt-24 bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-12 md:px-10 md:py-20">
