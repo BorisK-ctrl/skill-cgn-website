@@ -63,6 +63,7 @@ export const ROUTES: RouteMeta[] = [
   { path: "/challenge/danke", title: "Du bist dabei, Six Week Challenge — SKILL CGN", description: "Deine Zahlung ist angekommen.", robots: "noindex,nofollow" },
   { path: "/challenge/teilnahmebedingungen", title: "Teilnahmebedingungen Six Week Challenge — SKILL CGN", description: "Teilnahmebedingungen und Widerrufsbelehrung der Six Week Challenge 2027 bei SKILL CGN.", robots: "noindex,follow" },
   { path: "/challenge/hub", title: "Challenge Hub, Six Week Challenge — SKILL CGN", description: "Kurse buchen, Rangliste und Regeln der Six Week Challenge bei SKILL CGN.", robots: "noindex,nofollow" },
+  { path: "/challenge/coach", title: "Ernährungspläne, Six Week Challenge — SKILL CGN", description: "Interne Seite für Coaches.", robots: "noindex,nofollow" },
   { path: "/shop", title: "Tickets und Pässe fürs Gym in Köln — SKILL CGN", description: "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.", priority: 0.8 },
   { path: "/kursplan", title: "Kursplan & Buchung — SKILL CGN Köln", description: "Alle Classes der nächsten sieben Tage. Platz sichern mit E-Mail und Handynummer, ohne Login.", robots: "noindex,nofollow" },
   { path: "/shop/danke", title: "Danke für deinen Kauf — SKILL CGN", description: "Dein Ticket ist bestätigt.", robots: "noindex,nofollow" },

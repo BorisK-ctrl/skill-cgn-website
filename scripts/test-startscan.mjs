@@ -191,3 +191,80 @@ test("Scan-Ergebnisse: nur Käufer mit Einwilligung, Art nach Datum, unplausible
   assert.equal(await store.getChallengeResults(email), null);
   assert.equal((await erg.default(new Request("https://skill-studios.com/api/challenge/ergebnis?t=falsch"))).status, 401);
 });
+
+test("Ernährungsplan: Coach-Zugang, Vorschlag, Entwurf bleibt unsichtbar, Freigabe zeigt den Plan, Rücksprache bei medizinischem Hinweis", async () => {
+  const store = await import("../netlify/functions/lib/store.ts");
+  const lib = await import("../netlify/functions/lib/challenge-plan.ts");
+  const acc = await import("../netlify/functions/lib/challenge.ts");
+  const coach = await import("../netlify/functions/challenge-coach.mts");
+  const planFn = await import("../netlify/functions/challenge-plan.mts");
+  const email = "plan-test@example.com", med = "plan-med@example.com";
+  const now = new Date().toISOString();
+  await store.saveChallengeBuyer({ email, name: "Paula Plan", sessionId: "cs_test_p", paidAt: now });
+  await store.saveChallengeBuyer({ email: med, name: "Mia Med", sessionId: "cs_test_m", paidAt: now });
+  const base = { avoid: ["Laktose"], intolerances: "", dislikes: "Pilze", meals: "3", cooking: "", work: "Sitzend", tracking: "", notes: "", consentAt: now, consentText: "x", updatedAt: now };
+  await store.saveChallengeProfile({ ...base, email, name: "Paula Plan", goal: "Fett verlieren", diet: "Vegetarisch", medical: false });
+  await store.saveChallengeProfile({ ...base, email: med, name: "Mia Med", goal: "Beides", diet: "Alles", medical: true });
+  await store.saveChallengeResults({ email, name: "Paula Plan", consentAt: now, consentText: "x", updatedAt: now, scans: [{ kind: "start", day: "2026-12-29", weightKg: 80, fatPct: 25, muscleKg: 34, receivedAt: now }] });
+  const post = async (body) => { const r = await coach.default(new Request("https://skill-studios.com/api/challenge/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })); return { status: r.status, j: await r.json() }; };
+  const member = async (mail, name) => { const r = await planFn.default(new Request("https://skill-studios.com/api/challenge/plan?t=" + encodeURIComponent(acc.challengeAccess.token({ name, email: mail })))); return r.json(); };
+
+  /* Zugang */
+  const t = lib.coachAccess.token();
+  assert.equal(lib.coachAccess.valid(t), true); assert.equal(lib.coachAccess.valid(t + "x"), false); assert.equal(lib.coachAccess.valid(lib.coachAccess.token(14, Date.now() - 15 * 86400000)), false, "nach 14 Tagen abgelaufen");
+  assert.equal(lib.coachAccess.valid(acc.challengeAccess.token({ name: "Paula Plan", email })), false, "der Hub-Zugang eines Teilnehmers öffnet die Coach-Seite nicht");
+  assert.equal((await post({ t: "falsch", action: "list" })).status, 401);
+  assert.equal((await post({ action: "list" })).status, 401);
+  assert.equal((await coach.default(new Request("https://skill-studios.com/api/challenge/coach"))).status, 405);
+  assert.deepEqual([...new URL(lib.coachAccess.link(t)).searchParams.keys()], ["t"]);
+  assert.equal((await post({ action: "link" })).j.ok, true);
+
+  /* Vorschlag: 80 kg, 25 % Fett → 60 kg fettfrei, Grundumsatz 1666, sitzend 1,45, Fett verlieren 0,8 → 1950 kcal */
+  const s = lib.suggestTargets({ goal: "Fett verlieren", work: "Sitzend", medical: false }, { weightKg: 80, fatPct: 25 });
+  assert.equal(s.kcal, 1950); assert.equal(s.proteinG, 145); assert.equal(s.fatG, 70); assert.equal(s.carbsG, 185);
+  assert.ok(Math.abs(lib.macroKcal(s) - s.kcal) <= 40, "Makros passen zu den Kalorien");
+  assert.equal(lib.suggestTargets({ goal: "Beides", work: "Sitzend", medical: true }, { weightKg: 80, fatPct: 25 }), null, "kein Vorschlag bei medizinischem Hinweis");
+  assert.equal(lib.suggestTargets({ goal: "Beides", work: "Sitzend", medical: false }, null), null, "kein Vorschlag ohne Gewicht");
+  assert.ok(lib.suggestTargets({ goal: "Fett verlieren", work: "", medical: false }, { weightKg: 60 }).kcal >= 22 * 60, "nie unter dem Grundumsatz");
+
+  /* Liste und Detail ohne Adressen */
+  const l = await post({ t, action: "list" });
+  const paula = l.j.people.find(x => x.name === "Paula Plan"), mia = l.j.people.find(x => x.name === "Mia Med");
+  assert.equal(paula.profile, true); assert.equal(paula.scan, true); assert.equal(paula.plan, "none"); assert.equal(mia.medical, true); assert.equal(mia.scan, false);
+  assert.ok(!JSON.stringify(l.j).includes("@"), "keine Adresse in der Liste");
+  const g = await post({ t, action: "get", who: paula.who });
+  assert.equal(g.j.profile.diet, "Vegetarisch"); assert.equal(g.j.scan.weightKg, 80); assert.equal(g.j.suggestion.kcal, 1950); assert.equal(g.j.plan, null); assert.ok(!JSON.stringify(g.j).includes("@"));
+  assert.equal((await post({ t, action: "get", who: "gibtesnicht" })).status, 404);
+
+  /* Platzhalter, Entwurf, Freigabe */
+  let m = await member(email, "Paula Plan"); assert.equal(m.ready, false); assert.equal(m.profile, true); assert.equal(m.scan, true); assert.equal(m.plan, undefined);
+  const days = Array.from({ length: 7 }, () => ["Skyr mit Hafer", "", "Tofu mit Reis", "", "Omelett <b>mit</b> Salat"]);
+  const plan = { kcal: 1950, proteinG: 145, fatG: 70, carbsG: 185, days, note: "Viel trinken." };
+  assert.equal((await post({ t, action: "save", who: paula.who, plan: { ...plan, kcal: 300 } })).status, 400, "unplausible Kalorien");
+  let sv = await post({ t, action: "save", who: paula.who, plan }); assert.equal(sv.j.plan.status, "draft");
+  m = await member(email, "Paula Plan"); assert.equal(m.ready, false, "Entwurf sieht der Teilnehmer nicht");
+  assert.equal((await post({ t, action: "save", who: paula.who, release: true, plan: { ...plan, days: days.map((d, i) => (i === 6 ? ["", "", "", "", ""] : d)) } })).status, 400, "Freigabe braucht jeden Tag");
+  sv = await post({ t, action: "save", who: paula.who, release: true, plan }); assert.equal(sv.j.plan.status, "released");
+  m = await member(email, "Paula Plan");
+  assert.equal(m.ready, true); assert.equal(m.plan.kcal, 1950); assert.equal(m.plan.days.length, 7); assert.equal(m.plan.days[0].day, "Montag");
+  assert.deepEqual(m.plan.days[0].meals.map(x => x.slot), ["Frühstück", "Mittagessen", "Abendessen"], "leere Plätze fehlen");
+  assert.doesNotMatch(JSON.stringify(m), /<b>|@/, "kein HTML und keine Adresse im Plan");
+  sv = await post({ t, action: "save", who: paula.who, plan: { ...plan, kcal: 2000 } }); assert.equal(sv.j.plan.status, "released", "Änderung nach Freigabe bleibt freigegeben");
+  assert.equal((await member(email, "Paula Plan")).plan.kcal, 2000);
+
+  /* Medizinischer Hinweis: Freigabe nur mit Haken */
+  assert.equal((await post({ t, action: "get", who: mia.who })).j.suggestion, null);
+  assert.equal((await post({ t, action: "save", who: mia.who, release: true, plan })).status, 400);
+  assert.equal((await post({ t, action: "save", who: mia.who, release: true, medicalCleared: true, plan })).j.plan.status, "released");
+  assert.equal((await planFn.default(new Request("https://skill-studios.com/api/challenge/plan?t=falsch"))).status, 401);
+
+  /* Mails und Vorlagen */
+  const html = coach.planMail("Paula Plan", "https://skill-studios.com/challenge/hub?t=abc");
+  assert.match(html, /Hi Paula,/); assert.match(html, /challenge\/hub\?t=abc#ernaehrung/); assert.doesNotMatch(html, /kcal|1950|Boris/);
+  assert.match(coach.coachMail("https://skill-studios.com/challenge/coach?t=c1.x"), /Gesundheitsdaten/);
+  const tpl = await import("../src/config/challengePlanTemplates.ts");
+  for (const n of tpl.TEMPLATE_NAMES) for (const k of ["2", "3", "4", "5 oder mehr"]) { const w = tpl.buildTemplate(n, k); assert.equal(w.length, 7); assert.ok(w.every(d => d.length === 5 && d[2] && d[4])); }
+  assert.equal(tpl.buildTemplate("Alles", "3")[0][1], ""); assert.equal(tpl.templateFor("Halal"), "Alles"); assert.equal(tpl.templateFor("Vegan"), "Vegan");
+  assert.doesNotMatch(JSON.stringify(tpl.buildTemplate("Vegan", "5 oder mehr")), /Quark|Skyr mit|Ei[er ]|Feta|Hähnchen|Lachs|Honig|Hüttenkäse/, "vegane Vorlage ohne Tierisches");
+  assert.doesNotMatch(JSON.stringify(tpl.buildTemplate("Vegetarisch", "5 oder mehr")), /Hähnchen|Lachs|Pute|Rind|Thunfisch|Garnelen|Wurst/);
+});

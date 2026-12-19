@@ -274,3 +274,13 @@ export async function listChallengeBuyers(): Promise<ChallengeBuyer[]> {
   for (const k of await listKeys("challenge", "kauf/")) { const b = await getJSON<ChallengeBuyer>("challenge", k); if (b) out.push(b); }
   return out;
 }
+
+/* Six Week Challenge: persönlicher Ernährungsplan (challenge-plan.mts, challenge-coach.mts, lib/challenge-plan.ts). Der Coach legt ihn an,
+   der Hub zeigt ihn erst nach der Freigabe. Je Person ein Eintrag, Schlüssel gehasht aus der E-Mail. 7 Tage (Montag bis Sonntag), je Tag
+   5 feste Plätze (Frühstück, Snack, Mittagessen, Snack, Abendessen), leere Plätze zeigt der Hub nicht. */
+export interface ChallengePlan { email: string; name: string; status: "draft" | "released"; kcal: number; proteinG: number; fatG: number; carbsG: number;
+  days: string[][]; note: string; medicalCleared?: boolean; updatedAt: string; releasedAt?: string; mailedAt?: string }
+export const challengePersonId = (email: string) => hashKey(personKey(email));
+const planKey = (email: string) => "plan/" + challengePersonId(email);
+export async function getChallengePlan(email: string) { return getJSON<ChallengePlan>("challenge", planKey(email)); }
+export async function saveChallengePlan(p: ChallengePlan) { await setJSON("challenge", planKey(p.email), p); }

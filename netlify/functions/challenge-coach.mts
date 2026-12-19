@@ -1,0 +1,78 @@
+/* Six Week Challenge: Oberfläche der Coaches für die Ernährungspläne (/challenge/coach, Boris 19.12.2026). Nur POST, nichts in der Adresse.
+   { action: "link" }                       → schickt den Zugang an die Team-Adresse (und nur dorthin), höchstens 5 Mal am Tag
+   { t, action: "list" }                    → Teilnehmer mit Stand: Angaben da, Startscan da, Plan offen, Entwurf oder freigegeben
+   { t, action: "get", who }                → Angaben, Werte des Startscans, Vorschlag der Zielwerte, gespeicherter Plan
+   { t, action: "save", who, plan, release, medicalCleared } → Entwurf speichern oder freigeben. Die erste Freigabe schickt dem Teilnehmer
+                                              eine Mail mit dem Link in seinen Hub. Im Betreff und in der Mail stehen keine Werte.
+   who ist die gehashte Kennung aus der Liste, nie eine Adresse. Die Angaben sind Gesundheitsdaten: Zugang nur mit dem Coach-Link
+   (lib/challenge-plan.ts coachAccess), Antworten ohne E-Mail-Adressen. */
+import type { Config } from "@netlify/functions";
+import { json, clientKey, STAFF_EMAIL } from "./lib/util";
+import { allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, type ChallengePlan } from "./lib/store";
+import { coachAccess, cleanPlan, planHasMeals, suggestTargets, PLAN_DAYS, PLAN_SLOTS } from "./lib/challenge-plan";
+import { challengeAccess } from "./lib/challenge";
+import { send, wrap } from "./lib/notify";
+
+const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const btn = (href: string, label: string) => `<p style="margin:18px 0 22px"><a href="${href}" style="display:inline-block;background:#FBFF00;color:#000;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:16px 22px;text-decoration:none">${label}</a></p>`;
+export const coachMail = (link: string) => wrap(
+  `<h1 style="font-size:24px;margin:0 0 12px">Ernährungspläne der Six Week Challenge</h1>`
+  + `<p style="margin:0 0 12px;line-height:1.6">Über diesen Link erstellt ihr die Ernährungspläne der Teilnehmer und gebt sie frei. Der Link gilt 14 Tage.</p>${btn(link, "Pläne öffnen")}`
+  + `<p style="margin:0;line-height:1.6">Hinter dem Link stehen Gesundheitsdaten der Teilnehmer. Bitte nicht weiterleiten.</p>`, "Zugang für Coaches.");
+export const planMail = (name: string, hub: string) => wrap(
+  `<p style="margin:0 0 12px;line-height:1.6">Hi ${escHtml(name.split(" ")[0] || "") || "du"},</p>`
+  + `<p style="margin:0 0 12px;line-height:1.6">dein Ernährungsplan ist fertig. Du findest ihn in deinem Challenge Hub: deine Tagesziele und dein Wochenplan von Montag bis Sonntag.</p>${btn(hub + "#ernaehrung", "Zu meinem Ernährungsplan")}`
+  + `<p style="margin:0 0 12px;line-height:1.6">Fragen dazu? Antworte auf diese Mail oder sprich uns im Studio an.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, "Dein Ernährungsplan ist fertig.");
+
+const stateOf = (p: ChallengePlan | null) => (p ? p.status : "none");
+export default async (req: Request) => {
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const raw = await req.json().catch(() => null);
+  const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (!coachAccess.configured()) return json({ ok: false, available: false });
+  if (b.action === "link") {
+    if (!(await allowHit("challenge-coach-link/" + clientKey(req), 5, 3600000).catch(() => true))) return json({ ok: false, error: "Zu viele Versuche. Bitte später noch einmal." }, 429);
+    if (await allowHit("challenge-coach-link-mail", 5, 86400000).catch(() => false))
+      await send(STAFF_EMAIL, "Six Week Challenge: Zugang für die Ernährungspläne", coachMail(coachAccess.link(coachAccess.token()))).catch(e => console.log("challenge coach mail error", String(e)));
+    return json({ ok: true });
+  }
+  if (!coachAccess.valid(b.t)) return json({ error: "Der Zugang ist ungültig oder abgelaufen. Fordere einen neuen an." }, 401);
+  if (!(await allowHit("challenge-coach/" + clientKey(req), 600, 3600000).catch(() => true))) return json({ error: "Zu viele Anfragen. Bitte später noch einmal." }, 429);
+  const buyers = (await listChallengeBuyers()).sort((a, z) => a.name.localeCompare(z.name, "de"));
+  if (b.action === "list") {
+    const people = await Promise.all(buyers.map(async x => {
+      const [profile, results, plan] = await Promise.all([getChallengeProfile(x.email), getChallengeResults(x.email), getChallengePlan(x.email)]);
+      return { who: challengePersonId(x.email), name: x.name, profile: !!profile, medical: !!profile?.medical, scan: !!results?.scans.some(s => s.kind === "start"), plan: stateOf(plan) };
+    }));
+    return json({ ok: true, people, days: PLAN_DAYS, slots: PLAN_SLOTS });
+  }
+  const buyer = buyers.find(x => challengePersonId(x.email) === b.who);
+  if (!buyer) return json({ error: "Teilnehmer nicht gefunden." }, 404);
+  const [profile, results, plan] = await Promise.all([getChallengeProfile(buyer.email), getChallengeResults(buyer.email), getChallengePlan(buyer.email)]);
+  const start = results?.scans.find(s => s.kind === "start") || null;
+  const detail = (p: ChallengePlan | null) => ({ ok: true, who: b.who, name: buyer.name, days: PLAN_DAYS, slots: PLAN_SLOTS,
+    profile: profile ? { goal: profile.goal, diet: profile.diet, avoid: profile.avoid, intolerances: profile.intolerances, dislikes: profile.dislikes, meals: profile.meals, cooking: profile.cooking, work: profile.work, tracking: profile.tracking, medical: profile.medical, notes: profile.notes } : null,
+    scan: start ? { day: start.day, weightKg: start.weightKg, fatPct: start.fatPct, muscleKg: start.muscleKg } : null,
+    suggestion: suggestTargets(profile, start),
+    plan: p ? { status: p.status, kcal: p.kcal, proteinG: p.proteinG, fatG: p.fatG, carbsG: p.carbsG, days: p.days, note: p.note, medicalCleared: !!p.medicalCleared, updatedAt: p.updatedAt, releasedAt: p.releasedAt } : null });
+  if (b.action === "get") return json(detail(plan));
+  if (b.action !== "save") return json({ error: "Unbekannte Aktion." }, 400);
+  const input = cleanPlan(b.plan);
+  if (!input) return json({ error: "Bitte Kalorien, Eiweiß, Fett und Kohlenhydrate mit plausiblen Werten eintragen." }, 400);
+  const release = b.release === true, cleared = b.medicalCleared === true;
+  if (release && !planHasMeals(input)) return json({ error: "Für die Freigabe braucht jeder Tag mindestens 2 Mahlzeiten." }, 400);
+  if (release && profile?.medical && !cleared) return json({ error: "Dieser Teilnehmer hat Erkrankung, Medikamente oder Schwangerschaft angegeben. Freigabe erst nach Rücksprache, bitte den Haken setzen." }, 400);
+  const now = new Date().toISOString();
+  const next: ChallengePlan = { email: buyer.email, name: buyer.name, ...input, status: release || plan?.status === "released" ? "released" : "draft",
+    medicalCleared: cleared || plan?.medicalCleared, updatedAt: now, releasedAt: plan?.releasedAt || (release ? now : undefined), mailedAt: plan?.mailedAt };
+  await saveChallengePlan(next);
+  let mailed = false;
+  if (next.status === "released" && !next.mailedAt && challengeAccess.configured()) {
+    const hub = challengeAccess.hubLink(challengeAccess.token({ name: buyer.name, email: buyer.email, phone: buyer.phone }));
+    mailed = !!(await send(buyer.email, "Dein Ernährungsplan ist fertig", planMail(buyer.name, hub), "info@skill-studios.com").catch(e => { console.log("challenge plan mail error", String(e)); return false; }));
+    if (mailed) { next.mailedAt = now; await saveChallengePlan(next).catch(() => {}); }
+  }
+  console.log(`challenge-coach plan status=${next.status} mail=${mailed}`);
+  return json({ ...detail(next), mailed });
+};
+export const config: Config = { path: "/api/challenge/coach" };

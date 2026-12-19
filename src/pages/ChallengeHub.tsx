@@ -14,6 +14,7 @@ import ChallengeApp from "@/components/ChallengeApp";
 import ChallengeSteps from "@/components/ChallengeSteps";
 import { linkValue } from "@/lib/urlSecrets";
 import ChallengeResults from "@/components/ChallengeResults";
+import ChallengePlan from "@/components/ChallengePlan";
 import ChallengeLinkRequest from "@/components/ChallengeLinkRequest";
 import ChallengePodium, { useChallengePhase } from "@/components/ChallengePodium";
 import { NUTRITION_WEEKS, NUTRITION_PLATE, NUTRITION_NOTE } from "@/config/challengeNutrition";
@@ -67,6 +68,13 @@ export default function ChallengeHub() {
 
       <section id="ernaehrung" className="scroll-mt-24 bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
+          {token && (
+            <div className="mb-14 max-w-[760px] md:mb-20">
+              <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Nur für dich</p>
+              <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Ernährungsplan.</h2>
+              <ChallengePlan token={token} />
+            </div>
+          )}
           <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Ernährung</p>
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">6 Wochen. 6 Gewohnheiten.</h2>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Keine Diät, keine Verbote. Jede Woche kommt eine Gewohnheit dazu, die alten bleiben. Training bringt die MOVEs, das Essen bringt das Ergebnis im Scan.</p>

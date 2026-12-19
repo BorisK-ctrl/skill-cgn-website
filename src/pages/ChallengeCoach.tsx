@@ -1,0 +1,178 @@
+/* /challenge/coach: Oberfläche der Coaches für die Ernährungspläne der Six Week Challenge (Boris 19.12.2026). Nicht verlinkt, noindex.
+   Zugang über einen Link, den die Seite nur an die Team-Adresse schickt (/api/challenge/coach, action link). Der Link steht nie in der
+   Adresse (src/lib/cleanAddress.ts), die Seite liest ihn mit linkValue. Ablauf: Teilnehmer wählen, Angaben und Scanwerte lesen, Zielwerte
+   setzen (Vorschlag als Rechenhilfe), Vorlage laden und anpassen, als Entwurf speichern oder freigeben. Erst die Freigabe zeigt den Plan im Hub. */
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Check, Copy, Loader2, Mail, Send, TriangleAlert } from "lucide-react";
+import { usePageMeta } from "@/lib/meta";
+import { linkValue } from "@/lib/urlSecrets";
+import { TEMPLATE_NAMES, templateFor, buildTemplate } from "@/config/challengePlanTemplates";
+
+type Person = { who: string; name: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
+type Profile = { goal: string; diet: string; avoid: string[]; intolerances: string; dislikes: string; meals: string; cooking: string; work: string; tracking: string; medical: boolean; notes: string };
+type Targets = { kcal: number; proteinG: number; fatG: number; carbsG: number };
+type Detail = { who: string; name: string; days: string[]; slots: string[]; profile: Profile | null; scan: { day: string; weightKg?: number; fatPct?: number; muscleKg?: number } | null;
+  suggestion: (Targets & { basis: string }) | null; plan: (Targets & { status: "draft" | "released"; days: string[][]; note: string; medicalCleared: boolean; updatedAt: string }) | null };
+type Draft = { kcal: string; proteinG: string; fatG: string; carbsG: string; days: string[][]; note: string };
+const EMPTY_DAYS = () => Array.from({ length: 7 }, () => ["", "", "", "", ""]);
+const de = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+const STATE = { none: "Offen", draft: "Entwurf", released: "Freigegeben" } as const;
+const field = "w-full border border-white/25 bg-black px-3 py-3 text-base text-white placeholder:text-white/35 focus:border-[#FBFF00] focus:outline-none";
+const label = "campaign-mono text-[11px] uppercase tracking-[0.16em] text-[#FBFF00]";
+const btnY = "inline-flex min-h-12 items-center justify-center gap-2 bg-[#FBFF00] px-5 text-sm font-black uppercase tracking-[0.12em] text-black disabled:opacity-50";
+const btnO = "inline-flex min-h-12 items-center justify-center gap-2 border border-white/40 px-5 text-sm font-black uppercase tracking-[0.12em] text-white hover:border-[#FBFF00] disabled:opacity-50";
+
+async function api(body: Record<string, unknown>) {
+  const r = await fetch("/api/challenge/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => null);
+  return { ok: r.ok && !!d?.ok, status: r.status, d };
+}
+
+function Row({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
+  return <div className="border-t border-white/15 py-2 md:grid md:grid-cols-[190px_1fr] md:gap-4"><dt className="campaign-mono text-[11px] uppercase tracking-[0.14em] text-white/55">{k}</dt><dd className={`text-base ${warn ? "font-bold text-[#FBFF00]" : "text-white/90"}`}>{v}</dd></div>;
+}
+
+function Editor({ token, who, onBack }: { token: string; who: string; onBack: () => void }) {
+  const [d, setD] = useState<Detail | null>(null);
+  const [f, setF] = useState<Draft>({ kcal: "", proteinG: "", fatG: "", carbsG: "", days: EMPTY_DAYS(), note: "" });
+  const [day, setDay] = useState(0);
+  const [tpl, setTpl] = useState("Alles");
+  const [cleared, setCleared] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState("");
+  const load = (x: Detail) => {
+    setD(x); setCleared(!!x.plan?.medicalCleared); setTpl(templateFor(x.profile?.diet || ""));
+    if (x.plan) setF({ kcal: String(x.plan.kcal), proteinG: String(x.plan.proteinG), fatG: String(x.plan.fatG), carbsG: String(x.plan.carbsG), days: x.days.map((_, i) => x.slots.map((_, s) => x.plan!.days[i]?.[s] || "")), note: x.plan.note });
+  };
+  useEffect(() => { let off = false; api({ t: token, action: "get", who }).then(r => { if (off) return; if (r.ok) load(r.d); else setNote(r.d?.error || "Laden hat nicht geklappt."); }); return () => { off = true; }; }, [token, who]);
+  const sum = useMemo(() => (Number(f.proteinG) || 0) * 4 + (Number(f.fatG) || 0) * 9 + (Number(f.carbsG) || 0) * 4, [f.proteinG, f.fatG, f.carbsG]);
+  if (!d) return <p className="mt-8 inline-flex items-center gap-2 text-sm text-white/70">{note || <><Loader2 className="h-4 w-4 animate-spin" /> Lädt</>}</p>;
+  const diff = sum - (Number(f.kcal) || 0), off = !!f.kcal && Math.abs(diff) > 100;
+  const hasMeals = f.days.some(x => x.some(Boolean));
+  const setMeal = (s: number, v: string) => setF(p => ({ ...p, days: p.days.map((x, i) => (i === day ? x.map((y, j) => (j === s ? v : y)) : x)) }));
+  const save = async (release: boolean) => {
+    setBusy(release ? "release" : "draft"); setNote("");
+    const r = await api({ t: token, action: "save", who, release, medicalCleared: cleared, plan: { kcal: Number(f.kcal), proteinG: Number(f.proteinG), fatG: Number(f.fatG), carbsG: Number(f.carbsG), days: f.days, note: f.note } });
+    if (r.ok) { load(r.d); setNote(release ? (r.d.mailed ? "Freigegeben. Der Teilnehmer hat eine Mail bekommen und sieht den Plan im Hub." : "Freigegeben. Der Plan steht im Hub.") : "Entwurf gespeichert. Der Teilnehmer sieht ihn noch nicht."); }
+    else setNote(r.d?.error || "Speichern hat nicht geklappt.");
+    setBusy("");
+  };
+  const p = d.profile;
+  return (
+    <div className="mt-6">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-bold text-[#FBFF00]"><ArrowLeft className="h-4 w-4" /> Alle Teilnehmer</button>
+      <h2 className="campaign-display mt-3 text-5xl uppercase md:text-6xl">{d.name}</h2>
+      <p className="campaign-mono mt-1 text-xs uppercase tracking-[0.16em] text-white/60">Plan: {STATE[d.plan?.status || "none"]}</p>
+
+      {p?.medical && <p className="mt-5 flex items-start gap-3 border-2 border-[#FBFF00] bg-black p-4 text-base font-bold leading-relaxed text-white"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Erkrankung, Medikamente oder Schwangerschaft angegeben. Keine Zielwerte ohne Rücksprache. Im Startscan klären und ärztliche Abklärung empfehlen.</p>}
+
+      <section className="mt-6 bg-[#2A3133] p-5">
+        <h3 className="campaign-display text-3xl uppercase">Angaben</h3>
+        {p ? (
+          <dl className="mt-3">
+            <Row k="Ziel" v={p.goal} /><Row k="Ernährungsweise" v={p.diet} /><Row k="Mahlzeiten am Tag" v={p.meals} />
+            <Row k="Verträgt nicht" v={[...p.avoid, p.intolerances].filter(Boolean).join(", ") || "nichts genannt"} warn={p.avoid.length > 0 || !!p.intolerances} />
+            <Row k="Isst nicht gern" v={p.dislikes || "nichts genannt"} /><Row k="Kochen" v={p.cooking || "keine Angabe"} /><Row k="Alltag" v={p.work || "keine Angabe"} /><Row k="Tracking" v={p.tracking || "keine Angabe"} />
+            <Row k="Anmerkung" v={p.notes || "keine"} />
+          </dl>
+        ) : <p className="mt-3 text-base text-white/80">Noch keine Angaben im Hub. Erinnere den Teilnehmer an Schritt 3, sonst planst du blind.</p>}
+        <h3 className="campaign-display mt-6 text-3xl uppercase">Startscan</h3>
+        {d.scan ? <dl className="mt-3"><Row k="Gewicht" v={d.scan.weightKg !== undefined ? `${de(d.scan.weightKg)} kg` : "fehlt"} /><Row k="Körperfett" v={d.scan.fatPct !== undefined ? `${de(d.scan.fatPct)} %` : "fehlt"} /><Row k="Muskelmasse" v={d.scan.muscleKg !== undefined ? `${de(d.scan.muscleKg)} kg` : "fehlt"} /></dl>
+          : <p className="mt-3 text-base text-white/80">Noch keine Werte im System. Nimm Gewicht und Körperfett aus dem Scanbericht und trag die Zielwerte selbst ein.</p>}
+      </section>
+
+      <section className="mt-6">
+        <h3 className="campaign-display text-3xl uppercase">Tagesziele</h3>
+        {d.suggestion && (
+          <div className="mt-3 border-l-4 border-[#FBFF00] bg-black p-4">
+            <p className="text-base text-white/90">Vorschlag: <strong>{d.suggestion.kcal} kcal</strong>, {d.suggestion.proteinG} g Eiweiß, {d.suggestion.fatG} g Fett, {d.suggestion.carbsG} g Kohlenhydrate.</p>
+            <p className="mt-1 text-sm text-white/60">{d.suggestion.basis} Rechenhilfe, du entscheidest.</p>
+            <button type="button" onClick={() => setF(x => ({ ...x, kcal: String(d.suggestion!.kcal), proteinG: String(d.suggestion!.proteinG), fatG: String(d.suggestion!.fatG), carbsG: String(d.suggestion!.carbsG) }))} className={`${btnO} mt-3`}>Vorschlag übernehmen</button>
+          </div>
+        )}
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          {([["kcal", "Kalorien (kcal)"], ["proteinG", "Eiweiß (g)"], ["fatG", "Fett (g)"], ["carbsG", "Kohlenhydrate (g)"]] as const).map(([k, t]) => (
+            <label key={k} className="block"><span className={label}>{t}</span><input type="number" inputMode="numeric" min={0} value={f[k]} onChange={e => setF(x => ({ ...x, [k]: e.target.value }))} className={`${field} mt-2`} /></label>
+          ))}
+        </div>
+        <p className={`campaign-mono mt-3 text-sm ${off ? "text-[#FBFF00]" : "text-white/60"}`}>Makros ergeben {sum} kcal{f.kcal ? `, ${diff === 0 ? "passt genau" : `${diff > 0 ? "+" : ""}${diff} zum Tagesziel`}` : ""}.{off ? " Mehr als 100 kcal Abweichung, bitte anpassen." : ""}</p>
+      </section>
+
+      <section className="mt-8">
+        <h3 className="campaign-display text-3xl uppercase">Wochenplan</h3>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="block"><span className={label}>Vorlage</span><select value={tpl} onChange={e => setTpl(e.target.value)} className={`${field} mt-2 min-w-[180px]`}>{TEMPLATE_NAMES.map(n => <option key={n}>{n}</option>)}</select></label>
+          <button type="button" onClick={() => { if (!hasMeals || window.confirm("Die Vorlage ersetzt alle Mahlzeiten dieser Woche. Fortfahren?")) setF(x => ({ ...x, days: buildTemplate(tpl, p?.meals || "") })); }} className={btnO}>Vorlage laden</button>
+          <button type="button" onClick={() => setF(x => ({ ...x, days: x.days.map(() => [...x.days[day]]) }))} className={btnO}><Copy className="h-4 w-4" /> {d.days[day]} auf alle Tage</button>
+        </div>
+        <p className="mt-2 text-sm text-white/60">Die Vorlage ist ein Startpunkt. Prüfe jede Zeile gegen "Verträgt nicht" und "Isst nicht gern". Leere Felder sieht der Teilnehmer nicht.</p>
+        <div className="mt-4 grid grid-cols-7 gap-1" role="tablist" aria-label="Wochentag">
+          {d.days.map((x, i) => <button key={x} type="button" role="tab" aria-selected={i === day} aria-label={x} onClick={() => setDay(i)} className={`campaign-mono min-h-[48px] text-sm font-bold uppercase ${i === day ? "bg-[#FBFF00] text-black" : "bg-[#2A3133] text-white"}`}>{x.slice(0, 2)}{f.days[i].some(Boolean) ? "" : " ·"}</button>)}
+        </div>
+        <div className="mt-1 bg-[#2A3133] p-5">
+          <p className="campaign-display text-3xl uppercase">{d.days[day]}</p>
+          {d.slots.map((s, i) => <label key={i} className="mt-4 block"><span className={label}>{s}</span><textarea rows={2} maxLength={240} value={f.days[day][i]} onChange={e => setMeal(i, e.target.value)} className={`${field} mt-2`} placeholder={i === 1 || i === 3 ? "leer lassen, wenn kein Snack" : ""} /></label>)}
+        </div>
+        <label className="mt-6 block"><span className={label}>Hinweis an den Teilnehmer</span><textarea rows={3} maxLength={600} value={f.note} onChange={e => setF(x => ({ ...x, note: e.target.value }))} className={`${field} mt-2`} placeholder="Zum Beispiel: An Trainingstagen die Beilage verdoppeln. Wasser 2,5 Liter." /></label>
+      </section>
+
+      {p?.medical && <label className="mt-6 flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={cleared} onChange={e => setCleared(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>Rücksprache mit dem Teilnehmer ist erfolgt. Die Zielwerte sind abgestimmt.</span></label>}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button type="button" disabled={!!busy} onClick={() => save(false)} className={btnO}>{busy === "draft" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {d.plan?.status === "released" ? "Änderung speichern" : "Entwurf speichern"}</button>
+        {d.plan?.status !== "released" && <button type="button" disabled={!!busy} onClick={() => save(true)} className={btnY}>{busy === "release" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Freigeben und Teilnehmer benachrichtigen</button>}
+      </div>
+      {d.plan?.status === "released" && <p className="mt-3 text-sm text-white/60">Der Plan ist freigegeben. Jede gespeicherte Änderung steht sofort im Hub, ohne neue Mail.</p>}
+      {note && <p className="mt-4 border-l-4 border-[#FBFF00] bg-black p-4 text-base text-white" role="status">{note}</p>}
+    </div>
+  );
+}
+
+export default function ChallengeCoach() {
+  usePageMeta("Ernährungspläne, Six Week Challenge — SKILL CGN", "Interne Seite für Coaches.", "noindex,nofollow");
+  const [token, setToken] = useState<string | undefined>(undefined);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [who, setWho] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | "sent" | "error" | "denied">("idle");
+  useEffect(() => { setToken(linkValue("t")); }, []);
+  const list = () => { if (token) api({ t: token, action: "list" }).then(r => { if (r.ok) setPeople(r.d.people); else setState(r.status === 401 ? "denied" : "error"); }); };
+  useEffect(list, [token]);
+  const ask = async () => { setState("busy"); const r = await api({ action: "link" }); setState(r.ok ? "sent" : "error"); };
+  const open = people && state !== "denied";
+  return (
+    <div className="campaign-page">
+      <section className="mx-auto max-w-[900px] px-5 pb-24 pt-14 md:px-10 md:pt-24">
+        <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Six Week Challenge · intern</p>
+        <h1 className="campaign-display mt-3 text-[56px] uppercase leading-[0.88] md:text-[96px]">Ernährungspläne.</h1>
+        {token === undefined ? null : !token || state === "denied" || (!people && state === "error") ? (
+          <div className="mt-8 border-l-4 border-[#FBFF00] bg-[#2A3133] p-5">
+            <p className="text-base leading-relaxed text-white/85">{state === "denied" ? "Dein Zugang ist abgelaufen." : "Diese Seite ist nur für das Team."} Der Zugang kommt per Mail an info@skill-studios.com. Öffne den Link aus der Mail auf diesem Gerät.</p>
+            {state === "sent" ? <p className="mt-4 text-base font-bold text-[#FBFF00]">Unterwegs. Schau ins Postfach von info@skill-studios.com.</p>
+              : <button type="button" disabled={state === "busy"} onClick={ask} className={`${btnY} mt-4`}>{state === "busy" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Zugang an info@ schicken</button>}
+            {state === "error" && <p className="mt-3 text-sm text-white/80">Das hat gerade nicht geklappt. Versuch es später noch einmal.</p>}
+          </div>
+        ) : !open ? <p className="mt-8 inline-flex items-center gap-2 text-sm text-white/70"><Loader2 className="h-4 w-4 animate-spin" /> Lädt</p>
+          : who ? <Editor token={token} who={who} onBack={() => { setWho(""); list(); window.scrollTo(0, 0); }} />
+          : (
+            <div className="mt-8">
+              <p className="text-base text-white/80">{people!.length} Teilnehmer. {people!.filter(x => x.plan === "released").length} Pläne freigegeben, {people!.filter(x => x.plan === "draft").length} im Entwurf.</p>
+              <ul className="mt-4 space-y-1">
+                {people!.map(x => (
+                  <li key={x.who}>
+                    <button type="button" onClick={() => { setWho(x.who); window.scrollTo(0, 0); }} className="flex w-full flex-wrap items-center justify-between gap-2 bg-[#2A3133] px-5 py-4 text-left hover:bg-black">
+                      <span className="text-lg font-black uppercase tracking-wide text-white">{x.name}{x.medical && <TriangleAlert className="ml-2 inline h-4 w-4 text-[#FBFF00]" aria-label="Rücksprache nötig" />}</span>
+                      <span className="campaign-mono flex flex-wrap gap-2 text-[11px] uppercase tracking-[0.12em]">
+                        <span className={x.profile ? "text-white/70" : "text-white/35"}>Angaben {x.profile ? "da" : "fehlen"}</span>
+                        <span className={x.scan ? "text-white/70" : "text-white/35"}>Scan {x.scan ? "da" : "fehlt"}</span>
+                        <span className={x.plan === "released" ? "bg-[#FBFF00] px-2 text-black" : x.plan === "draft" ? "border border-[#FBFF00] px-2 text-[#FBFF00]" : "border border-white/30 px-2 text-white/60"}>{STATE[x.plan]}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {people!.length === 0 && <p className="mt-4 text-base text-white/70">Noch keine Käufer.</p>}
+            </div>
+          )}
+      </section>
+    </div>
+  );
+}

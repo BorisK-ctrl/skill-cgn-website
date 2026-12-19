@@ -1,0 +1,20 @@
+/* Six Week Challenge: persönlicher Ernährungsplan im Hub (Boris 19.12.2026).
+   GET /api/challenge/plan?t=<Zugang> → { ready: false, profile, scan } solange kein Plan freigegeben ist (Platzhalter im Hub),
+   sonst { ready: true, plan } mit Tageszielen und Wochenplan. Zugang wie überall im Hub: der persönliche Link aus der Bestätigungsmail.
+   Entwürfe des Coaches sieht der Teilnehmer nie. */
+import type { Config } from "@netlify/functions";
+import { json } from "./lib/util";
+import { verifyToken } from "./lib/onboarding";
+import { getChallengePlan, getChallengeProfile, getChallengeResults } from "./lib/store";
+import { planView, PLAN_NOTE } from "./lib/challenge-plan";
+
+export default async (req: Request) => {
+  if (req.method !== "GET") return json({ error: "Method not allowed" }, 405);
+  const t = verifyToken(new URL(req.url).searchParams.get("t") || "");
+  if (!t || t.k !== "startscan") return json({ error: "Der Link ist ungültig oder abgelaufen. Öffne den Hub über den Link in deiner Bestätigungsmail." }, 401);
+  const p = await getChallengePlan(t.e);
+  if (p?.status === "released") return json({ ready: true, note: PLAN_NOTE, plan: planView(p) });
+  const [profile, results] = await Promise.all([getChallengeProfile(t.e), getChallengeResults(t.e)]);
+  return json({ ready: false, note: PLAN_NOTE, profile: !!profile, scan: !!results?.scans.some(s => s.kind === "start") });
+};
+export const config: Config = { path: "/api/challenge/plan" };
