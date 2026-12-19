@@ -10,11 +10,16 @@ import { CHALLENGE as C } from "@/config/challenge";
 
 const steps = [
   { when: "Heute", title: "Platz sichern", text: "Ein Klick, bezahlen, fertig. Dauert eine Minute. Die Bestätigung kommt sofort per E-Mail." },
-  { when: "Direkt danach", title: "Wir melden uns", text: "Du bekommst deinen Termin für den Startscan. Dort richten wir mit dir die App und deinen Sensor ein. Du musst vorher nichts installieren." },
-  { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, dein Trainingsplan und dein Ernährungsplan für 6 Wochen. Den Termin machst du mit uns per WhatsApp aus." },
+  { when: "Direkt danach", title: "Dein Hub, 3 Schritte", text: "In der Bestätigung steht der Knopf zu deinem persönlichen Hub. Dort lädst du die App, wählst deinen Startscan selbst und trägst ein, wie du isst." },
+  { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, erste Beratung, dein Trainingsplan und dein Ernährungsplan für 6 Wochen. Wir koppeln deinen Sensor mit der App." },
   { when: C.range.replace(".2027", ""), title: "Trainieren und sammeln", text: "An der Theke bekommst du deinen Herzfrequenzsensor. 2 Kurse pro Woche plus Training an den Geräten. Jede Einheit im Studio bringt MOVEs." },
   { when: C.scanMid, title: "Halbzeit-Scan", text: "Nach 3 Wochen messen wir noch einmal. Du siehst deinen Zwischenstand und besprichst mit deinem Coach, was du anpasst." },
   { when: `${C.scan2} und ${C.finale}`, title: "Schlussscan und Finale", text: `Schlussscan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${C.finale} im Studio.` },
+];
+const core = [
+  { big: "3 ×", title: "3D Körperscan", text: "Start, Halbzeit und Schluss. Du siehst Körperfett und Muskelmasse schwarz auf weiß, nicht nur die Zahl auf der Waage." },
+  { big: "6", title: "Wochen Trainingsplan", text: "Dein Plan startet da, wo du stehst. Du hakst ihn in der App ab, dein Coach passt ihn zur Halbzeit an." },
+  { big: "1", title: "Ernährungsplan", text: "Du sagst uns vorab, wie du isst und was du nicht verträgst. Jede Woche kommt eine Gewohnheit dazu. Keine Diät, keine Verbote." },
 ];
 const included = ["3 × 3D Körperscan, Start, Halbzeit, Schluss", "Trainingsplan für 6 Wochen", "Ernährungsplan für 6 Wochen", "12 Kurse, 2 pro Woche", "Training an den Geräten im Studio", "Herzfrequenzsensor leihweise"];
 const faq = [
@@ -45,6 +50,9 @@ export default function Challenge() {
           <h1 className="campaign-display mt-3 text-[50px] uppercase leading-[0.88] sm:text-8xl md:text-[128px]">Neues Jahr.<br />6 Wochen.<br /><span className="text-[#FBFF00]">{C.prizes[0]} für den Besten.</span></h1>
           <p className="campaign-display mt-4 text-3xl uppercase leading-none text-white md:text-5xl">Ziel verfehlt? Geld zurück.</p>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/85">Du trainierst 6 Wochen mit Plan bei SKILL CGN. Wer im Studio die meisten MOVEs sammelt, gewinnt {C.prizes[0]}. Wer dranbleibt und trotzdem kein Ergebnis sieht, bekommt sein Geld zurück.</p>
+          <ul className="mt-5 flex flex-wrap gap-2">
+            {["3 × 3D Körperscan", "Trainingsplan", "Ernährungsplan"].map(x => <li key={x} className="campaign-mono inline-flex items-center gap-2 border border-[#FBFF00] px-3 py-2 text-xs uppercase tracking-[0.12em] text-[#FBFF00]"><Check className="h-4 w-4" />{x}</li>)}
+          </ul>
           <div className="mt-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
             <span className="campaign-mono text-sm text-white/70">einmalig. Mitglieder {C.memberPrice}.</span>
@@ -66,10 +74,27 @@ export default function Challenge() {
         </div>
       </section>
 
+      {/* Die drei Kernleistungen gross, direkt nach den Preisen (Boris 19.12.2026: 3 Scans und Ernährungsplan hervorheben). */}
+      <section className="bg-[#2A3133]">
+        <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-20">
+          <Eyebrow>Für jeden, nicht nur für den Sieger</Eyebrow>
+          <h2 className="campaign-display mt-2 text-5xl uppercase leading-[0.92] md:text-7xl">Messen. Planen. Essen.</h2>
+          <div className="mt-8 grid gap-3 md:grid-cols-3">
+            {core.map(c => (
+              <div key={c.title} className="border-t-4 border-[#FBFF00] bg-black p-6">
+                <p className="campaign-display text-7xl leading-none text-[#FBFF00]">{c.big}</p>
+                <h3 className="campaign-display mt-3 text-3xl uppercase">{c.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-white/80">{c.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="bg-[#2A3133]">
         <div className="mx-auto max-w-[1100px] px-5 py-14 md:px-10 md:py-24">
           <Eyebrow>So läuft es</Eyebrow>
-          <h2 className="campaign-display mt-2 text-5xl uppercase leading-[0.92] md:text-7xl">5 Schritte. Kein Rätsel.</h2>
+          <h2 className="campaign-display mt-2 text-5xl uppercase leading-[0.92] md:text-7xl">6 Schritte. Kein Rätsel.</h2>
           <ol className="mt-10 space-y-8 border-l border-white/20 pl-6 md:pl-10">
             {steps.map((s, i) => (
               <li key={s.title}>
