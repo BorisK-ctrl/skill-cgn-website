@@ -9,10 +9,14 @@ import App from "./App";
 import "./styles/index.css";
 import { initGads } from "./lib/gads";
 import { addressClean } from "./lib/urlSecrets";
+import { guardAdFreeLinks } from "./lib/adFree";
 
 /* Google-Tag: lädt erst nach Zustimmung (src/lib/gads.ts) und nur mit geräumter Adresse, er schickt sie mit jedem Seitenaufruf mit. Bleibt
    sie stehen (Adresse nicht änderbar), lädt er in diesem Dokument nicht, auch nicht nach einer Zustimmung (loadGads prüft das ebenso). */
 if (addressClean()) initGads();
+
+/* Werbefreie Seiten (src/lib/adFree.ts): Klicks auf Links dorthin vor dem Router prüfen, bei schon geladenem Werbe-Skript ganz neu laden */
+guardAdFreeLinks();
 
 const root = document.getElementById("root")!;
 const tree = <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>;

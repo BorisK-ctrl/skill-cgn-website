@@ -31,7 +31,7 @@
    Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): Das Tag lädt dort nie, auch nicht mit gespeicherter Zustimmung, und
    es gibt keine Conversion. Wird ein Tab mit geladenem Tag zum Studio-Gerät (TRACKING_OFF_EVENT), stoppt es wie beim Widerruf. Ohne
    Zustimmung wird das Studio-Kennzeichen dafür nicht gelesen, das Tag lädt dann ohnehin nicht. */
-import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
+import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff, adFreePath } from "./pixel";
 import { consentVersion } from "./oaiq";
 import { testModeActive, testModeSilent } from "./testmode";
 import { addressClean } from "./urlSecrets";
@@ -76,8 +76,9 @@ export const GADS_BANNERSTAND: string = "3";
 
 export function gadsConfigured() { return /^AW-\d+$/.test(GADS_ID) && !PLACEHOLDER.test(GADS_ID); }
 /** Zustimmung, die für Google gilt: "Marketing akzeptieren" zum Bannertext GADS_BANNERSTAND, und sie gilt hier (marketingAllowed: nicht im
- *  Kassen-Tab, nicht auf dem Studio-Gerät). Solange GADS_BANNERSTAND leer ist, nie. */
-function gadsConsent() { return GADS_BANNERSTAND !== "" && consentVersion() === GADS_BANNERSTAND && marketingAllowed(); }
+ *  Kassen-Tab, nicht auf dem Studio-Gerät, und keine werbefreie Seite, adFreePath in src/lib/pixel.ts). Solange GADS_BANNERSTAND leer ist, nie.
+ *  Damit lädt das Tag auf werbefreien Seiten nicht, und weder Ereignis noch Conversion geht dort an Google. */
+function gadsConsent() { return GADS_BANNERSTAND !== "" && consentVersion() === GADS_BANNERSTAND && marketingAllowed() && !adFreePath(); }
 /** Gespeicherte Zustimmung zu einem älteren Bannertext, Google eingeschaltet und eingerichtet: Banner noch einmal zeigen (CookieConsent). */
 export function gadsNeedsConsent() { return typeof window !== "undefined" && GADS_BANNERSTAND !== "" && gadsConfigured() && consent() === "accepted" && consentVersion() !== GADS_BANNERSTAND; }
 function labelConfigured() { return GADS_LABEL.length > 0 && !PLACEHOLDER.test(GADS_LABEL); }
@@ -88,6 +89,8 @@ let stopped = false;
 const GRANTED = { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "denied" } as const;
 const DENIED = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" } as const;
 
+/** Google-Tag in diesem Dokument eingefügt (src/lib/adFree.ts), auch nach einem Widerruf. */
+export function gadsLoaded() { return loaded; }
 /** Tag geladen, nicht gestoppt und die Zustimmung gilt hier (gadsConsent: zum Bannertext GADS_BANNERSTAND, nicht im Kassen-Tab, nicht auf
  *  dem Studio-Gerät). Nur dann bekommt Google eigene Befehle, auch Klick-Ereignisse (src/lib/events.ts) und den WhatsApp-Knopf. */
 export function gadsLive() { return typeof window !== "undefined" && loaded && !stopped && !!window.gtag && gadsConsent(); }
@@ -144,7 +147,8 @@ const studioWithConsent = () => consent() === "accepted" && trackingOff();
 /* "sent": eben gemeldet. "never": nie mehr in diesem Dokument (schon gemeldet, Sperre, Testmodus, Studio-Gerät, gestoppt). "later": wartet auf
    die Zustimmung. Ohne Zustimmung wird weder das Studio-Kennzeichen (trackingOff) noch der sessionStorage gelesen. */
 function sendPurchase(key: string, p: Purchase): "sent" | "never" | "later" {
-  if (stopped || convMemo.has(key) || testModeSilent()) return "never";
+  /* Werbefreie Seite (adFreePath): keine Conversion, auch nicht später auf der nächsten Seite */
+  if (stopped || convMemo.has(key) || testModeSilent() || adFreePath()) return "never";
   if (consent() !== "accepted") return "later";
   if (studioWithConsent()) return "never";
   if (!gadsLive()) return "later";

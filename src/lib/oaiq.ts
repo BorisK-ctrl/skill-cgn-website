@@ -26,7 +26,7 @@
  * /gutschein/<code>)? Was nimmt die erweiterte Zuordnung aus Formularen (E-Mail des Beschenkten auf /weihnachten, /kuendigung)? Setzt es
  * __oppref und __obref wie beschrieben?
  */
-import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, trackingOff, revokedSince } from "./pixel";
+import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, trackingOff, revokedSince, adFreePath } from "./pixel";
 import { testModeSilent } from "./testmode";
 import { addressClean } from "./urlSecrets";
 
@@ -103,9 +103,12 @@ function revokeOaiq() {
 
 /** Pixel an die gespeicherte Wahl anpassen. Zustimmung zum aktuellen Bannertext: laden (beim ersten Mal mit page_viewed) oder nach einem
  *  Widerruf wieder freigeben. Sonst: Widerruf, falls geladen. Aufruf beim Start (gespeicherte Wahl), nach jedem Klick im Banner und bei einer
- *  Wahl in einem anderen Tab (unten). Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): wie ohne Zustimmung. */
+ *  Wahl in einem anderen Tab (unten). Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): wie ohne Zustimmung.
+ *  Werbefreie Seiten (adFreePath in src/lib/pixel.ts) ebenso, zurück auf einer normalen Seite ruft src/lib/adFree.ts es wieder auf. */
 export function syncOaiq() {
   if (typeof window === "undefined" || !oaiqConfigured()) return;
+  /* Werbefreie Seite: nichts laden, nichts freigeben. Ein Widerruf erreicht ein geladenes Pixel trotzdem (REVOKE_EVENT unten). */
+  if (adFreePath()) return;
   /* Steht noch ein Schlüssel oder Code in der Adresse (nicht änderbar, src/lib/urlSecrets.ts), startet das Pixel nicht */
   if (oaiqConsent() && !trackingOff() && addressClean()) {
     if (!loaded) load();
@@ -147,8 +150,10 @@ if (typeof window !== "undefined") {
   window.addEventListener("pageshow", (e) => { if ((e as PageTransitionEvent).persisted) syncOaiq(); });
 }
 
-/** Bereit zum Senden: geladen, freigegeben und die Zustimmung steht noch im Browser. */
-export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && oaiqConsent() && !trackingOff(); }
+/** OpenAI-Pixel in diesem Dokument eingefügt (src/lib/adFree.ts), auch nach einem Widerruf. */
+export function oaiqLoaded() { return loaded; }
+/** Bereit zum Senden: geladen, freigegeben, die Zustimmung steht noch im Browser und die Seite ist nicht werbefrei (adFreePath). */
+export function oaiqReady() { return typeof window !== "undefined" && loaded && granted && oaiqConsent() && !trackingOff() && !adFreePath(); }
 
 export type OaiqEvent = "page_viewed" | "lead_created" | "appointment_scheduled" | "checkout_started" | "order_created";
 interface OaiqItem { id: string; name: string; content_type: "page" | "product"; quantity?: number; amount?: number; currency?: "EUR" }

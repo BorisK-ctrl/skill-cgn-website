@@ -2,7 +2,7 @@
    Nur nach Cookie-Zustimmung ("Marketing akzeptieren"). Das Meta-Pixel und das Google-Tag (src/lib/gads.ts) laden erst dann. trackEvent
    prüft die Zustimmung trotzdem selbst, und an Google geht ein Ereignis nur, solange das Tag läuft (gadsLive): Nach einem Widerruf bleibt es
    im selben Dokument gestoppt, auch bei erneuter Zustimmung, und die Einmal-Sperre für Google wird dann nicht verbraucht. */
-import { marketingAllowed, trackCustomOnce, REVOKE_EVENT } from "./pixel";
+import { marketingAllowed, trackCustomOnce, REVOKE_EVENT, adFreePath } from "./pixel";
 import { testModeSilent } from "./testmode";
 import { gadsLive } from "./gads";
 
@@ -143,7 +143,8 @@ function onceKey(name: string) { try { const k = "skill-ev-" + name; if (session
 export function trackEvent(name: string, params: Record<string, unknown> = {}) {
   /* Testmodus auf den Tarif-Formularen und der Dankeseite (src/lib/testmode.ts): weder Meta noch Google. Ohne Zustimmung ebenso nichts
      (siehe oben), das gilt auch für onceKey im sessionStorage. Kassen-Tab und Studio-Gerät (trackingOff in src/lib/pixel.ts): auch nichts. */
-  if (typeof window === "undefined" || testModeSilent() || !marketingAllowed()) return;
+  /* Werbefreie Seite (adFreePath in src/lib/pixel.ts): kein Ereignis an Meta oder Google */
+  if (typeof window === "undefined" || testModeSilent() || !marketingAllowed() || adFreePath()) return;
   trackCustomOnce(name, name, { ...utmParams("meta"), ...params });
   if (gadsLive() && onceKey("g-" + name)) window.gtag!("event", name, { ...utmParams("google"), ...params });
 }

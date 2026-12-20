@@ -166,6 +166,17 @@ export function handOver(pathname: string, v: Values): void {
   remember(pagePath(pathname).path, v, true);
 }
 
+/** Seite ganz neu laden, als "reload" (werbefreie Seiten, src/lib/adFree.ts): mit to erst einen Eintrag im Verlauf anlegen, ohne to die
+ *  aktuelle Adresse. Beim Neuladen vergisst takeSecretsFromUrl die Werte der Seite nicht, das tut nur ein neuer Aufruf. Werte aus handOver
+ *  und aus einem früheren Link dieser Seite bleiben so wie beim Wechsel in der App. Steht im Ziel doch etwas Geheimes, nimmt die Räumung beim
+ *  Laden es heraus, bevor ein Pixel startet. */
+export function reloadAt(to?: string): void {
+  try {
+    if (to !== undefined) window.history.pushState(null, "", to);
+    window.location.reload();
+  } catch { if (to !== undefined) window.location.assign(to); }
+}
+
 /** Geheimer Wert, der noch in der Adresse steht, weil sie beim Laden nicht änderbar war, sonst "". */
 export function stillInAddress(name: SecretName): string {
   try { return new URLSearchParams(window.location.search).get(name) || ""; } catch { return ""; }

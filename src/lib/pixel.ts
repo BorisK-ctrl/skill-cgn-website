@@ -28,6 +28,25 @@ export function trackingOff(): boolean {
   try { if ((window.location.pathname.replace(/\/+$/, "") || "/") === "/vor-ort") return true; } catch {}
   return studioDevice();
 }
+/* Werbefreie Seiten (Boris 20.12.2026): Auf diesen Pfaden läuft keine Werbemessung, auch nicht mit gespeicherter Zustimmung. Dort stehen
+   Daten Dritter (die Beschenkten auf /weihnachten, Kundendaten, die das Team auf /challenge/coach eintippt), Gesundheitsdaten (Challenge-Hub
+   und Dankeseite mit den Angaben für den Ernährungsplan) oder Formulare mit eigenem Zweck (/kuendigung, die Buchung im /kursplan). Weder das
+   Meta-Pixel noch das Google-Tag noch das OpenAI-Pixel laden dort, kein Befehl und kein Ereignis geht an Meta, Google oder OpenAI. Gilt nur für
+   genau diese Pfade, ohne Groß- und Kleinschreibung und ohne Schrägstrich am Ende, wie der Router sie findet. /weihnachten/danke,
+   /kuendigung-bestaetigt und alle anderen Seiten messen wie bisher. Was die Website mit Zustimmung im eigenen Browser-Speicher ablegt
+   (Klick-IDs, UTM, Quelle, src/lib/events.ts), bleibt wie bisher, es geht erst auf einer normalen Seite mit. Wechsel in der App auf eine
+   werbefreie Seite mit schon geladenem Skript: ganzes Neuladen, zurück auf eine normale Seite: Skripte laden wie beim Laden (src/lib/adFree.ts). */
+export const AD_FREE_PATHS = ["/weihnachten", "/kuendigung", "/kursplan", "/challenge/hub", "/challenge/danke", "/challenge/coach"] as const;
+const AD_FREE = new Set<string>(AD_FREE_PATHS);
+/** Werbefreie Seite? Ohne Angabe die aktuelle Adresse. Beim Vorrendern (ohne window) nie. */
+export function adFreePath(pathname?: string): boolean {
+  let p = pathname;
+  if (p === undefined) {
+    if (typeof window === "undefined") return false;
+    try { p = window.location.pathname; } catch { return false; }
+  }
+  return AD_FREE.has((String(p || "/").replace(/\/+$/, "") || "/").toLowerCase());
+}
 /** "Marketing akzeptieren" gewählt und weder Kassen-Tab noch Studio-Gerät. */
 export function marketingAllowed(): boolean { return consent() === "accepted" && !trackingOff(); }
 /** Wahl, wie sie an den Server geht (checkout-lead.mts, stripe-express.mts, die Meta-Meldung hängt daran): Auf einem Studio-Gerät und im
@@ -194,13 +213,20 @@ function dropCookies(match: (name: string) => boolean) {
   for (const n of names) for (const d of domains) document.cookie = `${n}=; Max-Age=0; path=/${d}`;
 }
 export function openCookieSettings() { window.dispatchEvent(new Event(OPEN_COOKIE_SETTINGS_EVENT)); }
+/* Hat loadPixel das Meta-Pixel in diesem Dokument eingefügt? Für src/lib/adFree.ts: nur die eigenen Skripte zählen, nicht ein fbq, das eine
+   Erweiterung im Browser anlegt (sonst lüde eine werbefreie Seite immer wieder neu). */
+let pixelInDoc = false;
+export function pixelLoaded() { return pixelInDoc; }
 export function loadPixel() {
+  /* Werbefreie Seite (adFreePath oben): nie, auch nicht mit Zustimmung. Zurück auf einer normalen Seite lädt src/lib/adFree.ts nach. */
+  if (adFreePath()) return;
   /* Kassen-Tab /vor-ort und Studio-Geräte: nie, auch nicht mit gespeicherter Zustimmung (trackingOff, nur nach Zustimmung aufgerufen) */
   if (trackingOff()) return;
   /* Steht noch ein Schlüssel oder Code in der Adresse (nicht änderbar, src/lib/urlSecrets.ts), lädt das Pixel nicht: Es schickt die Adresse mit */
   if (!addressClean()) return;
   /* Schon geladen (Zustimmung nach einem Widerruf im selben Tab): wieder freigeben statt neu laden */
   if (window.fbq) { try { window.fbq("consent", "grant"); } catch {} return; }
+  pixelInDoc = true;
   /* eslint-disable */
   (function(f: any,b: any,e: any,v: any,n?: any,t?: any,s?: any){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)})(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
   /* Nur unsere eigenen Ereignisse (PageView, ViewContent, InitiateCheckout, Lead, Purchase ...): Vor init schaltet autoConfig das automatische
@@ -212,8 +238,9 @@ export function loadPixel() {
   window.fbq("init", PIXEL_ID); if (!testModeSilent()) window.fbq("track", "PageView");
 }
 /* Im Testmodus auf den Tarif-Formularen und der Dankeseite geht kein Ereignis raus (testModeSilent), in Produktion nie betroffen.
-   Nur mit Zustimmung: nach einem Widerruf bleibt fbq im selben Tab geladen, sendet aber nichts mehr. Kassen-Tab und Studio-Gerät: nie. */
-const allowed = () => marketingAllowed() && !testModeSilent();
+   Nur mit Zustimmung: nach einem Widerruf bleibt fbq im selben Tab geladen, sendet aber nichts mehr. Kassen-Tab, Studio-Gerät und werbefreie
+   Seiten (adFreePath): nie. */
+const allowed = () => marketingAllowed() && !testModeSilent() && !adFreePath();
 export function track(event: string, params?: Record<string, any>, opts?: Record<string, any>) { if (window.fbq && allowed()) window.fbq("track", event, params, opts); }
 export function trackCustom(event: string, params?: Record<string, any>) { if (window.fbq && allowed()) window.fbq("trackCustom", event, params); }
 
@@ -231,7 +258,8 @@ export function afterConsent(send: () => void): () => void {
   const fire = () => {
     if (fired || stopped) return; fired = true;
     let tries = 0;
-    const go = () => { if (stopped || !marketingAllowed()) return; if (window.fbq) send(); else if (++tries < 20) timer = window.setTimeout(go, 300); };
+    /* Werbefreie Seite (adFreePath): nie, auch wenn die Zustimmung dort erteilt wird */
+    const go = () => { if (stopped || !marketingAllowed() || adFreePath()) return; if (window.fbq) send(); else if (++tries < 20) timer = window.setTimeout(go, 300); };
     go();
   };
   if (consent() === "accepted") fire();

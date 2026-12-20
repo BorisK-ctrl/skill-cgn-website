@@ -1,6 +1,8 @@
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { page } from "@/pages/registry";
-import { track, CONSENT_EVENT } from "@/lib/pixel";
+import { track, CONSENT_EVENT, adFreePath } from "@/lib/pixel";
+import { adScriptsLoaded, resumeAds } from "@/lib/adFree";
+import { reloadAt } from "@/lib/urlSecrets";
 import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
 import { Routes, Route, useLocation } from "react-router-dom";
@@ -9,12 +11,16 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import PreviewDate from "@/components/PreviewDate";
 import DateRedirect from "@/components/DateRedirect";
 
+/* Vor dem Anzeigen der Seite prüfen (useLayoutEffect), beim Vorrendern ohne window wie useEffect (sonst warnt React) */
+const useBeforePaint = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
   /* PageView (Meta) und page_viewed (OpenAI, src/lib/oaiq.ts) je Seitenwechsel innerhalb der App. Den ersten sendet jeweils das Pixel
      beim Laden, deshalb hier nicht beim ersten Aufruf. Ohne Zustimmung verwerfen beide Helfer das Ereignis. */
   const first = useRef(true);
+  const prev = useRef(pathname);
   /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert. Ohne Zustimmung
      nur im Arbeitsspeicher (src/lib/events.ts). Kommt die Zustimmung später (Banner nach dem Landen), sofort in den Browser-Speicher, damit
      ein Abschluss nach Neuladen oder an einem anderen Tag der Anzeige zugeordnet bleibt. Die Quelle fürs Team nur, wenn in diesem Tab schon
@@ -25,7 +31,22 @@ function ScrollManager() {
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
   }, []);
-  useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
+  /* Werbefreie Seite (adFreePath in src/lib/pixel.ts) mit schon geladenem Werbe-Skript, erreicht ohne Link (navigate im Code, Zurück oder
+     Vor im Verlauf): ganz neu laden, bevor die Seite angezeigt wird, dann läuft dort kein Skript mit. Links fängt src/lib/adFree.ts schon vor
+     dem Router ab (guardAdFreeLinks in src/main.tsx). */
+  useBeforePaint(() => { if (adFreePath(pathname) && adScriptsLoaded()) reloadAt(); }, [pathname]);
+  useEffect(() => {
+    const from = prev.current; prev.current = pathname;
+    if (first.current) { first.current = false; return; }
+    /* Werbefreie Seite: kein PageView, kein page_viewed (die Helfer prüfen es ohnehin selbst) */
+    if (adFreePath(pathname)) return;
+    /* Zurück von einer werbefreien Seite: Skripte laden wie beim Laden einer normalen Seite (resumeAds). Ein eben geladenes Meta-Pixel sendet
+       seinen ersten PageView selbst, das OpenAI-Pixel ebenso (page_viewed zählt derselbe Pfad nur einmal). */
+    const metaBefore = typeof window !== "undefined" && !!window.fbq;
+    if (adFreePath(from)) resumeAds();
+    if (metaBefore) track("PageView");
+    oaiqPageView(pathname);
+  }, [pathname]);
   useEffect(() => {
     if (!hash) { window.scrollTo(0, 0); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
