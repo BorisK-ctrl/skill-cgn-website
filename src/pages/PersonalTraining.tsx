@@ -7,7 +7,8 @@
  * Preis und Einheiten (units), hier steht kein Preis fest. Ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke, mit derselben
  * Terminwahl wie auf der ungelisteten PT-Buchungsseite (ProbetrainingBooking kind="personaltraining", nur Boris, 12 bis 20 Uhr).
  * Ohne Stripe-Link führt der Knopf zu WhatsApp statt zur Zahlung.
- * Geld-zurück-Garantie nur für 5er- und 10er-Karte (Kleingedrucktes), deshalb überall mit "ab der 5er-Karte".
+ * Entscheidungen Boris 20.12.2026: Einzeltermin 110 € für 45 Minuten, Geld-zurück-Garantie erst ab der 5er-Karte (deshalb überall mit
+ * "ab der 5er-Karte"), der erste Termin ist bei Boris, gebucht wird ohne Zahlungsprüfung wie auf der ungelisteten PT-Buchungsseite.
  * Bewertungen aus src/lib/reviews.ts, dieselben wie auf der Startseite und /hyrox.
  * Alle Knöpfe zu den Preisen und die Preiskarten tragen data-promo-cta: Solange einer davon im Bild ist, blendet sich die Leiste unten aus
  * (src/components/MobileContactBar.tsx).
@@ -52,7 +53,7 @@ const FOR = [
 ] as const;
 const STEPS = [
   ["Karte kaufen", "Einzeltermin, 5er- oder 10er-Karte online kaufen. Ersten Termin direkt nach dem Kauf online wählen."],
-  ["Erster Termin", "45 Minuten im Gym mit deinem Coach. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
+  ["Erster Termin", "45 Minuten im Gym mit Boris. Scan, Bewegung, Kraft, Gespräch. Danach kennen wir dein Ziel und den Weg dahin."],
   ["Dein Plan", "Dein Coach plant deine nächsten 6 Wochen. Du siehst vorher, was in den nächsten Wochen passiert."],
   ["Training und Kontrolle", "Folgetermine stimmst du mit deinem Coach ab. Check-ins dazwischen, Scan zur Kontrolle. Bis das Ziel steht."],
 ] as const;
@@ -60,7 +61,7 @@ const COACHES = [["Nic", "Coach"], ["Peter", "Coach"], ["Boris", "Founder und Co
 const FAQ: [string, string][] = [
   ["Wie buche ich einen Termin?", "Du kaufst deine Karte online und wählst direkt danach deinen ersten Termin aus den freien Zeiten. Folgetermine stimmst du mit deinem Coach ab."],
   ["Wie lange dauert eine Einheit?", "Jede Einheit dauert 45 Minuten, 1:1 mit deinem Coach, fokussiert und ohne Leerlauf."],
-  ["Wer ist mein Coach?", "Nic, Peter oder Boris. Beim ersten Termin wählst du die Zeit, wir planen den Coach dazu."],
+  ["Wer ist mein Coach?", "Nic, Peter oder Boris. Deinen ersten Termin mit Scan und Planung machst du bei Boris, die Zeit wählst du direkt nach dem Kauf online."],
   ["Was ist im Preis enthalten?", "Immer: 3D Scan, Anamnese und Trainingsplanung für 6 Wochen. Ab der 5er-Karte dazu das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
   ["Wie funktioniert die Geld-zurück-Garantie?", "Sie gilt für die 5er- und die 10er-Karte. Im Assessment legen wir dein Ziel messbar fest. Hast du alle Einheiten deiner Karte absolviert und das Ziel ist nicht erreicht, bekommst du den Kartenpreis zurück."],
   ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt eine Mitgliedschaft dazu."],
