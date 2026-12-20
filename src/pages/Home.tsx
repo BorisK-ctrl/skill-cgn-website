@@ -13,6 +13,7 @@
  * die alten Tarife), die FAQ nennt die neuen Tarife und hat keine Frage zum Parken mehr. Läuft START 39 noch, steht der Hinweis unter den
  * Karten. Vorher bleibt alles wie bisher.
  */
+import ChallengeTeaser from "@/components/ChallengeTeaser";
 import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, MapPin, Clock, Phone, Star, Check, CalendarDays, ScanLine, Users, GlassWater, ShowerHead, Dumbbell, Bike, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -241,6 +242,7 @@ export default function Home() {
       <section className="py-20 bg-background border-b border-foreground/10" id="memberships">
         <div className="container">
           <div className="mb-10"><div className={badge}>Mitgliedschaft</div><h2 className="text-4xl md:text-6xl font-black uppercase tracking-tight leading-none">{head[0]}<br /><span className="text-primary">{head[1]}</span></h2></div>
+          <ChallengeTeaser className="mb-8" />
           <TariffCards state={tariffs} place="home" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
           <TariffNotes state={tariffs} />
           <Start39Hint />

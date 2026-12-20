@@ -8,6 +8,7 @@
  * erst mit den Daten, sonst nur die festen Antworten aus dem Auftrag. Solange START 39 läuft, darunter der Hinweis auf /start39.
  * Tracking (D7): ViewContent "Mitgliedschaft" einmal beim Öffnen dieser Seite (nicht je Tarif), nur nach Cookie-Zustimmung.
  */
+import ChallengeTeaser from "@/components/ChallengeTeaser";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ChevronDown } from "lucide-react";
@@ -118,6 +119,7 @@ export default function Mitgliedschaft() {
       {/* ── KARTEN ── */}
       <section id="tarife" className="scroll-mt-24 bg-background py-16 md:py-20">
         <div className="container">
+          <ChallengeTeaser className="mb-8" />
           <TariffCards state={state} place="mitgliedschaft" promoCta={promo.key === "skill" || promo.key === "weihnachten"} />
           <TariffNotes state={state} />
           <Start39Hint />

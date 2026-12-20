@@ -1,6 +1,7 @@
 /* Mitgliedschaft per Stripe abschließen: Magicline-Vertrag für den Interessenten (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein),
    Purchase serverseitig an Meta. Genutzt vom Stripe-Webhook (Payment Link, invoice.paid) und vom Express-Abschluss (/api/stripe/express). */
 import { type CheckoutLead, saveCheckoutLead } from "./store";
+import { enrolByContract, contractOfferOpen } from "./challenge-enrol";
 import { createContractServer } from "./connect";
 import { sendPurchase, capiConfigured } from "./meta-capi";
 import { sendContractMails, sendContractFailedMails } from "./notify";
@@ -44,6 +45,10 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
     } catch (e) { l.capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; }
   }
   await saveCheckoutLead(l);
+  /* Six Week Challenge inklusive bei 12 Monaten (Boris 20.12.2026, lib/challenge-enrol.ts), wie beim SEPA-Weg in checkout-lead.mts */
+  if (l.months === 12 && (c.offerName === "SKILL" || c.offerName === "GYM") && contractOfferOpen() && l.email)
+    (l as any).challenge = await enrolByContract({ name: `${l.firstName} ${l.lastName}`.trim(), email: l.email, phone: l.phone, tariff: `${c.offerName} 12 Monate`, source: "online" })
+      .then(x => x.status).catch(e => { console.log("challenge enrol error", String(e)); return "error"; });
   const mails = await sendContractMails({ firstName: l.firstName, lastName: l.lastName, email: l.email, phone: l.phone, customerNumber: l.customerNumber, contractId: r.contractId, offerName: c.offerName, price: price || undefined, startDate: c.startDate, payment: l.express ? "express" : "card", months: l.months, token: l.token, source: l.utm, reminded: !!l.mailedAt }).catch(e => { console.log("contract mail error", String(e)); return { staff: false, customer: false }; });
   /* Ein Paket (Issue #2): Willkommensmail mit Vertrag und SEPA-Mandat, Rest über checkout-reminder */
   l.welcome = { pendingSince: new Date().toISOString(), ...(Number(r.customerId) > 0 ? { customerId: Number(r.customerId) } : {}), input: { offerName: c.offerName, price, startDate: c.startDate } };

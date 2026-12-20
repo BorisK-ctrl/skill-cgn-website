@@ -268,3 +268,45 @@ test("Ernährungsplan: Coach-Zugang, Vorschlag, Entwurf bleibt unsichtbar, Freig
   assert.doesNotMatch(JSON.stringify(tpl.buildTemplate("Vegan", "5 oder mehr")), /Quark|Skyr mit|Ei[er ]|Feta|Hähnchen|Lachs|Honig|Hüttenkäse/, "vegane Vorlage ohne Tierisches");
   assert.doesNotMatch(JSON.stringify(tpl.buildTemplate("Vegetarisch", "5 oder mehr")), /Hähnchen|Lachs|Pute|Rind|Thunfisch|Garnelen|Wurst/);
 });
+
+test("Platz über Mitgliedschaft: nur mit Coach-Zugang, legt Platz und Hub-Zugang an, kein doppelter Platz, höchstens 20, Bedingungen nennen die Regel", async () => {
+  const store = await import("../netlify/functions/lib/store.ts");
+  const lib = await import("../netlify/functions/lib/challenge-plan.ts");
+  const acc = await import("../netlify/functions/lib/challenge.ts");
+  const coach = await import("../netlify/functions/challenge-coach.mts");
+  const planFn = await import("../netlify/functions/challenge-plan.mts");
+  const post = async (body) => { const r = await coach.default(new Request("https://skill-studios.com/api/challenge/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })); return { status: r.status, j: await r.json() }; };
+  const t = lib.coachAccess.token();
+  const neu = { action: "add", name: "Vera Vertrag", email: "Vera.Vertrag@Example.com", phone: "0170 1234567", tariff: "SKILL 12 Monate" };
+  assert.equal((await post(neu)).status, 401, "ohne Coach-Zugang kein Platz");
+  assert.equal((await post({ t, ...neu, tariff: "GYM 29" })).status, 400, "nur Tarife mit 12 Monaten");
+  assert.equal((await post({ t, ...neu, email: "kaputt" })).status, 400);
+  const before = (await store.listChallengeBuyers()).length;
+  const r = await post({ t, ...neu });
+  assert.equal(r.status, 200); assert.equal(r.j.ok, true); assert.equal(r.j.taken, before + 1); assert.equal(r.j.seats, 20);
+  const b = await store.getChallengeBuyer("vera.vertrag@example.com");
+  assert.equal(b.via, "vertrag"); assert.equal(b.tariff, "SKILL 12 Monate"); assert.match(b.sessionId, /^vertrag-\d+$/); assert.equal(b.name, "Vera Vertrag");
+  assert.equal((await post({ t, ...neu })).status, 409, "kein zweiter Platz für dieselbe Adresse");
+  /* Der Hub öffnet sich für sie wie für Käufer */
+  const hubTok = acc.challengeAccess.token({ name: "Vera Vertrag", email: "vera.vertrag@example.com" });
+  assert.equal((await (await planFn.default(new Request("https://skill-studios.com/api/challenge/plan?t=" + encodeURIComponent(hubTok)))).json()).ready, false);
+  const l = await post({ t, action: "list" });
+  assert.equal(l.j.people.find(x => x.name === "Vera Vertrag").via, "SKILL 12 Monate"); assert.ok(!JSON.stringify(l.j).includes("@"));
+  /* Volle Challenge */
+  const have = (await store.listChallengeBuyers()).length;
+  for (let i = have; i < 20; i++) await store.saveChallengeBuyer({ email: `voll${i}@example.com`, name: `Voll ${i}`, sessionId: "cs_test_v" + i, paidAt: new Date().toISOString() });
+  assert.equal((await post({ t, ...neu, email: "zuviel@example.com", name: "Zoe Zuviel" })).status, 409, "bei 20 ist Schluss");
+  /* Mail und Bedingungen */
+  const html = coach.contractMail("Vera Vertrag", "SKILL 12 Monate", "https://skill-studios.com/challenge/hub?t=abc");
+  assert.match(html, /Hi Vera,/); assert.match(html, /in deiner Mitgliedschaft SKILL 12 Monate enthalten/); assert.match(html, /challenge\/hub\?t=abc/);
+  assert.doesNotMatch(html, /290|Bezahlt|Beleg|Boris/, "keine Zahlung in der Mail eines Vertragskunden");
+  const terms = await import("../src/config/challengeTerms.ts");
+  const all = terms.TERMS.map(x => x.join(" ")).join(" ");
+  assert.match(all, /Mitgliedschaft GYM oder SKILL mit 12 Monaten Laufzeit/); assert.match(all, /beitragsfreier Monat/); assert.match(all, /als Guthaben auf die ersten Beiträge/);
+  assert.equal(terms.TERMS_VERSION, "20.12.2026");
+  /* Frist: nach dem 31.12.2026 kein Platz mehr über einen Vertrag */
+  const enrol = await import("../netlify/functions/lib/challenge-enrol.ts");
+  assert.equal(enrol.contractOfferOpen(Date.parse("2026-12-31T22:00:00Z")), true); assert.equal(enrol.contractOfferOpen(Date.parse("2026-12-31T23:30:00Z")), false);
+  assert.equal((await enrol.enrolByContract({ name: "Nora Neujahr", email: "nora@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2027-01-02T10:00:00Z"))).status, "closed");
+  assert.equal((await enrol.enrolByContract({ name: "Vera Vertrag", email: "vera.vertrag@example.com", tariff: "SKILL 12 Monate", source: "online" })).status, "exists");
+});

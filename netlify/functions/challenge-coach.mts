@@ -4,6 +4,8 @@
    { t, action: "get", who }                → Angaben, Werte des Startscans, Vorschlag der Zielwerte, gespeicherter Plan
    { t, action: "save", who, plan, release, medicalCleared } → Entwurf speichern oder freigeben. Die erste Freigabe schickt dem Teilnehmer
                                               eine Mail mit dem Link in seinen Hub. Im Betreff und in der Mail stehen keine Werte.
+   { t, action: "add", name, email, phone, tariff } → Teilnehmer über eine Mitgliedschaft mit 12 Monaten eintragen (Boris 20.12.2026): legt den
+                                              Platz ohne Stripe an und schickt die Bestätigung mit dem Link in den Hub. Höchstens 20 Plätze.
    who ist die gehashte Kennung aus der Liste, nie eine Adresse. Die Angaben sind Gesundheitsdaten: Zugang nur mit dem Coach-Link
    (lib/challenge-plan.ts coachAccess), Antworten ohne E-Mail-Adressen. */
 import type { Config } from "@netlify/functions";
@@ -12,6 +14,8 @@ import { allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults
 import { coachAccess, cleanPlan, planHasMeals, suggestTargets, PLAN_DAYS, PLAN_SLOTS } from "./lib/challenge-plan";
 import { challengeAccess } from "./lib/challenge";
 import { send, wrap } from "./lib/notify";
+import { SEATS, CONTRACT_TARIFFS, enrolByContract, contractMail } from "./lib/challenge-enrol";
+export { contractMail };
 
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const btn = (href: string, label: string) => `<p style="margin:18px 0 22px"><a href="${href}" style="display:inline-block;background:#FBFF00;color:#000;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:16px 22px;text-decoration:none">${label}</a></p>`;
@@ -42,9 +46,22 @@ export default async (req: Request) => {
   if (b.action === "list") {
     const people = await Promise.all(buyers.map(async x => {
       const [profile, results, plan] = await Promise.all([getChallengeProfile(x.email), getChallengeResults(x.email), getChallengePlan(x.email)]);
-      return { who: challengePersonId(x.email), name: x.name, profile: !!profile, medical: !!profile?.medical, scan: !!results?.scans.some(s => s.kind === "start"), plan: stateOf(plan) };
+      return { who: challengePersonId(x.email), name: x.name, via: x.via === "vertrag" ? x.tariff || "Mitgliedschaft" : "Kauf", profile: !!profile, medical: !!profile?.medical, scan: !!results?.scans.some(s => s.kind === "start"), plan: stateOf(plan) };
     }));
-    return json({ ok: true, people, days: PLAN_DAYS, slots: PLAN_SLOTS });
+    return json({ ok: true, people, days: PLAN_DAYS, slots: PLAN_SLOTS, seats: SEATS, tariffs: CONTRACT_TARIFFS });
+  }
+  if (b.action === "add") {
+    const name = String(b.name ?? "").replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    const email = String(b.email ?? "").trim().toLowerCase().slice(0, 120);
+    const phone = String(b.phone ?? "").replace(/[^\d+ ]/g, "").trim().slice(0, 30);
+    const tariff = CONTRACT_TARIFFS.find(x => x === b.tariff);
+    if (name.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !tariff) return json({ error: "Bitte Vor- und Nachname, eine gültige E-Mail-Adresse und den Tarif angeben." }, 400);
+    const r = await enrolByContract({ name, email, phone, tariff, source: "studio" });
+    if (r.status === "exists") return json({ error: "Diese Person hat schon einen Platz. Den Link in den Hub kann sie auf skill-studios.com/challenge/hub neu anfordern." }, 409);
+    if (r.status === "full") return json({ error: `Alle ${SEATS} Plätze sind vergeben.` }, 409);
+    if (r.status === "closed") return json({ error: "Das Angebot galt für Abschlüsse bis 31.12.2026." }, 409);
+    if (r.status !== "added") return json({ error: "Der Zugang zum Hub ist gerade nicht eingerichtet. Bitte später noch einmal." }, 503);
+    return json({ ok: true, mailed: r.mailed, taken: r.taken, seats: SEATS });
   }
   const buyer = buyers.find(x => challengePersonId(x.email) === b.who);
   if (!buyer) return json({ error: "Teilnehmer nicht gefunden." }, 404);
