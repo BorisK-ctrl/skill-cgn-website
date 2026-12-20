@@ -22,11 +22,11 @@ const ENV_ID = ((import.meta.env.VITE_BUNDLE_GYM29_1M as string | undefined) || 
 const forYou = [
   "Du trainierst lieber allein und brauchst keine Kurse.",
   "Du willst ein gutes Gym in der Innenstadt, ohne lange Bindung.",
-  "Du willst wissen, wo du stehst. Körperscan und Trainingsplan zum Start.",
+  "Du willst wissen, wo du stehst. Körperscan, Trainingseinweisung und Trainingsplan zum Start.",
 ] as const;
 
 export default function Gym29() {
-  usePageMeta("GYM bei SKILL CGN in Köln, monatlich kündbar", "GYM bei SKILL CGN in der Kölner Innenstadt. Monatlich kündbar, keine Aufnahmegebühr, Körperscan und Trainingsplan zum Start.", "noindex,nofollow");
+  usePageMeta("GYM bei SKILL CGN in Köln, monatlich kündbar", "GYM bei SKILL CGN in der Kölner Innenstadt. Monatlich kündbar, keine Aufnahmegebühr, Körperscan, Trainingseinweisung und Trainingsplan zum Start.", "noindex,nofollow");
   const { bundles, error } = useRateBundles();
   const offer = resolveGym29(bundles, ENV_ID);
   const resume = useResume();
@@ -48,7 +48,7 @@ export default function Gym29() {
   const faqs = offer ? [
     ["Was kostet es?", `${p} € ${every}, dauerhaft. Kein Preissprung.${per4 ? " Abgebucht wird alle 4 Wochen, das sind 13 Abbuchungen im Jahr." : ""}`],
     ["Wie lange läuft der Vertrag?", "Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat. Monatlich kündbar."],
-    ["Was ist drin?", "Gym, Dusche, Getränke, Handtuch. Körperscan und Trainingsplan zum Start."],
+    ["Was ist drin?", "Gym, Dusche, Getränke, Handtuch. Zum Start ein Termin mit Körperscan, Trainingseinweisung und deinem Trainingsplan."],
     ["Was ist nicht drin?", "Kurse und Coaching. Ein Extra-Kurs kostet 15 €. Oder du wechselst auf SKILL."],
     ["Wer kann buchen?", `Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${p} € gelten für die ersten ${GYM29.seats} Mitglieder, solange der Vertrag läuft.`],
     ["Widerruf?", "14 Tage ab Abschluss, Details in den AGB."],
@@ -86,7 +86,7 @@ export default function Gym29() {
       forYou={forYou}
       frame={[
         { t: "ONLINE ABSCHLIESSEN.", c: "Drei Schritte, zwei Minuten. Alle Bedingungen siehst du vorher." },
-        { t: "TERMIN WÄHLEN.", c: "Du wählst deinen Termin für Körperscan und Trainingsplan selbst." },
+        { t: "TERMIN WÄHLEN.", c: "Du wählst deinen Termin für Körperscan, Trainingseinweisung und Trainingsplan selbst." },
         { t: "LOSLEGEN.", c: "Bändchen abholen und trainieren, wann es dir passt." },
       ]}
       urbanText="Dann kennst du unsere Kurse schon. GYM gibt dir, was Urban Sports nicht hat: das Gym mit allen Geräten, so oft du willst, dazu Körperscan und Trainingsplan zum Start."
