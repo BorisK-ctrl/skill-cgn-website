@@ -85,7 +85,7 @@ export default async (req: Request) => {
         source: l.utm, consent: typeof b.consent === "string" ? b.consent : "", reminded: !!l.mailedAt }).catch(e => { console.log("contract mail error", String(e)); return { staff: false, customer: false }; });
       /* Ein Paket (Issue #2): eine Willkommensmail mit Vertrag und SEPA-Mandat als PDF. Kurzes Zeitbudget, sonst übernimmt checkout-reminder.
          price 0 = unbekannt (kein Preis aus dem rate-bundle): dann nennt die Mail keinen Betrag. */
-      /* Six Week Challenge inklusive bei 12 Monaten (Boris 20.12.2026, lib/challenge-enrol.ts): nur GYM und SKILL, nur bis 31.12.2026, nur
+      /* Six Week Challenge inklusive bei 12 Monaten (Boris 20.12.2026, lib/challenge-enrol.ts): nur GYM und SKILL, nur bis 14.01.2027 (Platz in der nächsten offenen Welle), nur
          solange Plätze frei sind. Ein Fehler hier hält den Abschluss nie auf. */
       if (l.months === 12 && (offerName === "SKILL" || offerName === "GYM") && contractOfferOpen() && l.email)
         (l as any).challenge = await enrolByContract({ name: `${l.firstName} ${l.lastName}`.trim(), email: l.email, phone: l.phone, tariff: `${offerName} 12 Monate`, source: "online" })

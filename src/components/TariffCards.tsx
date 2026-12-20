@@ -10,7 +10,7 @@
  * "Keine Aufnahmegebühr" nur bei flatFees 0.
  * Auch hier zu finden: Vergleichstabelle (TariffCompare) und Mitgliederpreise (MemberPricesTable), beide mit hinterlegter SKILL-Spalte.
  */
-import { CHALLENGE_OFFER, useChallengeOffer } from "@/config/challengeOffer";
+import { challengeOfferTexts, useChallengeOffer } from "@/config/challengeOffer";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Dumbbell, ScanLine, X } from "lucide-react";
@@ -31,7 +31,7 @@ const feeLabel = feeLine;
 /** Laufzeit-Schalter "Monatlich kündbar" oder "12 Monate" (mit bestätigtem Geschenk "12 Monate, 1 Monat geschenkt"). Nur zeigen, wenn
  *  beide Laufzeiten gültig sind (t.m1 und t.m12). Karten und Formularseite /mitgliedschaft/<tarif>. */
 export function TermSwitch({ t, value, onChange, className = "mt-5" }: { t: ResolvedTariff; value: TermSlot | undefined; onChange: (s: TermSlot) => void; className?: string }) {
-  /* Six Week Challenge inklusive bei 12 Monaten, bis 31.12.2026 (src/config/challengeOffer.ts). Hinweis direkt am Schalter, in beiden Stellungen. */
+  /* Six Week Challenge inklusive bei 12 Monaten, bis 14.01.2027 (src/config/challengeOffer.ts). Hinweis direkt am Schalter, in beiden Stellungen. */
   const offer = useChallengeOffer() && !!t.m12 && !!t.m1;
   return (
     <>
@@ -40,7 +40,7 @@ export function TermSwitch({ t, value, onChange, className = "mt-5" }: { t: Reso
         <button key={s} type="button" role="radio" aria-checked={on} onClick={() => onChange(s)} className={`min-h-[44px] px-2 py-2 font-sans text-[11px] font-black uppercase leading-tight tracking-wider transition-colors duration-200 ${on ? "bg-primary text-primary-foreground" : "text-foreground/60 hover:text-foreground"}`}>{termLabel(rt)}</button>
       ) : null; })}
     </div>
-    {offer && <p className={`mt-2 border-l-4 border-primary bg-primary/10 px-3 py-2 font-sans text-xs font-bold leading-snug text-foreground ${className.includes("max-w-md") ? "max-w-md" : ""}`} role="note">{value === "m12" ? CHALLENGE_OFFER.hintM12 : CHALLENGE_OFFER.hintM1}</p>}
+    {offer && <p className={`mt-2 border-l-4 border-primary bg-primary/10 px-3 py-2 font-sans text-xs font-bold leading-snug text-foreground ${className.includes("max-w-md") ? "max-w-md" : ""}`} role="note">{value === "m12" ? challengeOfferTexts().hintM12 : challengeOfferTexts().hintM1}</p>}
     </>
   );
 }

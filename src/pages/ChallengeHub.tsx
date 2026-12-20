@@ -8,7 +8,8 @@ import { ArrowRight, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { WHATSAPP } from "@/lib/magicline";
-import { CHALLENGE as C } from "@/config/challenge";
+import { CHALLENGE as C, type Wave } from "@/config/challenge";
+import { useChallengeWave } from "@/lib/challengeWave";
 import ClickFrame from "@/components/ClickFrame";
 import ChallengeApp from "@/components/ChallengeApp";
 import ChallengeSteps from "@/components/ChallengeSteps";
@@ -19,15 +20,15 @@ import ChallengeLinkRequest from "@/components/ChallengeLinkRequest";
 import ChallengePodium, { useChallengePhase } from "@/components/ChallengePodium";
 import { NUTRITION_WEEKS, NUTRITION_PLATE, NUTRITION_NOTE } from "@/config/challengeNutrition";
 
-const rules = [
-  ["Zeitraum", `Die Wertung läuft vom ${C.start}, 0 Uhr, bis ${C.end}, 24 Uhr.`],
+const rulesFor = (W: Wave | null) => [
+  ["Zeitraum", W ? `Die Wertung läuft vom ${W.start}, 0 Uhr, bis ${W.end}, 24 Uhr.` : "Die Wertung läuft 6 Wochen, vom ersten Tag deiner Runde, 0 Uhr, bis zum letzten Tag, 24 Uhr."],
   ["Nur im Studio", "MOVEs zählen nur bei SKILL CGN: an den Geräten, in Kursen und mit App und Herzfrequenzsensor im Studio. MOVEs von draußen zählen nicht."],
   ["Kurse", "12 Kurse, höchstens 2 pro Woche und 1 pro Tag. Wer mehr sammeln will, trainiert an den Geräten."],
   ["Sensor", "Den Herzfrequenzsensor bekommst du an der Theke. Dein Sensor hat eine Nummer und ist mit deinem Konto gekoppelt."],
   ["Ein Konto, eine Person", "Wer sein Konto weitergibt, einen fremden Sensor nutzt oder Daten nachträgt, scheidet ohne Erstattung aus."],
   ["Preise", `Platz 1: ${C.prizes[0]}. Platz 2: ${C.prizes[1]}. Platz 3: ${C.prizes[2]}. Wer schon Mitglied ist, erhält stattdessen 3 beitragsfreie Monate. Bei Gleichstand gewinnt, wer an mehr Tagen trainiert hat, danach entscheidet das Los.`],
-  ["Garantie", `Du warst in jeder der 6 Wochen mindestens 2 Mal im Studio, hast deinen Trainingsplan in der App absolviert und Startscan und Schlussscan gemacht (Start bis ${C.start}, Schlussscan ${C.scan2}). Hast du trotzdem weder 1 Prozentpunkt Körperfett verloren noch 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück, als Geld oder auf Wunsch als Guthaben für deine Mitgliedschaft. Es zählen die Werte unseres 3D Scanners. Der Gewinner des Geldpreises erhält keine Erstattung.`],
-  ["Absage", `Haben bis ${C.signupUntil} weniger als 8 Teilnehmer gebucht, können wir die Challenge absagen. Dann bekommst du den vollen Preis zurück.`],
+  ["Garantie", `Du warst in jeder der 6 Wochen mindestens 2 Mal im Studio, hast deinen Trainingsplan in der App absolviert und Startscan und Schlussscan gemacht ${W ? `(Start bis ${W.start}, Schlussscan ${W.scan2.replace(/\.$/, "")})` : ""}. Hast du trotzdem weder 1 Prozentpunkt Körperfett verloren noch 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück, als Geld oder auf Wunsch als Guthaben für deine Mitgliedschaft. Es zählen die Werte unseres 3D Scanners. Der Gewinner des Geldpreises erhält keine Erstattung.`],
+  ["Absage", "Haben bis zum Anmeldeschluss einer Runde weniger als 8 Teilnehmer gebucht, können wir sie mit der anderen Runde zusammenlegen oder absagen. Bei einer Absage bekommst du den vollen Preis zurück. Passt dir der neue Zeitraum nicht, ebenfalls."],
   ["Gesundheit", "Du nimmst auf eigene Verantwortung teil. Bei Vorerkrankungen oder Beschwerden klärst du die Teilnahme vorher ärztlich ab."],
 ];
 const tile = "flex min-h-[64px] items-center justify-between bg-[#2A3133] px-5 text-base font-black uppercase tracking-wide text-white transition-colors hover:bg-[#FBFF00] hover:text-black";
@@ -37,11 +38,13 @@ export default function ChallengeHub() {
   /* undefined = noch nicht gelesen (Vorrendern), "" = kein Zugang */
   const [token, setToken] = useState<string | undefined>(undefined);
   useEffect(() => { setToken(linkValue("t")); }, []);
-  const ph = useChallengePhase();
+  const W = useChallengeWave(token);
+  const ph = useChallengePhase(W);
+  const rules = rulesFor(W);
   return (
     <div className="campaign-page">
       <section className="mx-auto max-w-[1100px] px-5 pb-10 pt-14 md:px-10 md:pt-24">
-        <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Six Week Challenge · {C.range}</p>
+        <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Six Week Challenge{W ? ` · ${W.range}` : ""}</p>
         <h1 className="campaign-display mt-3 text-[64px] uppercase leading-[0.88] md:text-[112px]">Dein Hub.</h1>
         <div className="mt-8 grid gap-1 sm:grid-cols-2 md:grid-cols-4">
           <a href="#start" className={tile}>Dein Start <ArrowRight className="h-5 w-5" /></a>
@@ -59,8 +62,8 @@ export default function ChallengeHub() {
         <div className="mx-auto max-w-[760px] px-5 py-12 md:px-10 md:py-20">
           <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Dein Start</p>
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">3 Schritte.</h2>
-          <p className="mt-4 text-base leading-relaxed text-white/85">{token ? "Das ist dein persönlicher Hub. Erledige die drei Schritte vor dem 02.01., dann startest du mit Plan." : "Öffne den Hub über den Knopf in deiner Bestätigungsmail. Dann kannst du deinen Termin hier selbst buchen und deine Angaben eintragen."}</p>
-          <div className="mt-8">{token === "" && <ChallengeLinkRequest />}{token !== undefined && <ChallengeSteps token={token} />}</div>
+          <p className="mt-4 text-base leading-relaxed text-white/85">{token ? "Das ist dein persönlicher Hub. Erledige die drei Schritte vor deinem Start, dann startest du mit Plan." : "Öffne den Hub über den Knopf in deiner Bestätigungsmail. Dann kannst du deinen Termin hier selbst buchen und deine Angaben eintragen."}</p>
+          <div className="mt-8">{token === "" && <ChallengeLinkRequest />}{token !== undefined && <ChallengeSteps token={token} W={W} />}</div>
         </div>
       </section>
 
@@ -104,7 +107,7 @@ export default function ChallengeHub() {
           <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Live aus dem Studio</p>
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Wer führt.</h2>
           <p className="mt-3 max-w-2xl text-base text-white/80">{ph.phase === "before" ? "Noch steht hier niemand. Ab dem Start siehst du an dieser Stelle live, wer vorne liegt." : "Die Rangliste kommt live aus dem Studio."}</p>
-          <ChallengePodium phase={ph.phase} days={ph.days} />
+          <ChallengePodium phase={ph.phase} days={ph.days} W={W} />
           {/* Vor dem Start ist die Rangliste von Mywellness leer, deshalb erst ab dem Start einbetten (Boris 18.12.2026). */}
           {ph.phase !== "before" && <ClickFrame src={C.ranking} title="Rangliste der Six Week Challenge bei Mywellness" label="Rangliste anzeigen" height={720} />}
         </div>
@@ -124,7 +127,7 @@ export default function ChallengeHub() {
           <dl className="mt-4">
             {rules.map(([t, x]) => <div key={t} className="border-b border-white/15 py-5 md:grid md:grid-cols-[220px_1fr] md:gap-8"><dt className="campaign-mono text-sm uppercase tracking-wide text-[#FBFF00]">{t}</dt><dd className="mt-1 text-base leading-relaxed text-white/85 md:mt-0">{x}</dd></div>)}
           </dl>
-          <p className="mt-6 text-sm text-white/70"><a href="/docs/six-week-challenge-ablauf.pdf" target="_blank" rel="noopener" className="font-bold text-[#FBFF00] underline">Dein Ablauf als PDF</a></p>
+          {W && <p className="mt-6 text-sm text-white/70"><a href={W.pdf} target="_blank" rel="noopener" className="font-bold text-[#FBFF00] underline">Dein Ablauf als PDF</a></p>}
           <p className="mt-6 text-sm text-white/70">Das ist die Kurzfassung. Verbindlich sind die <Link to="/challenge/teilnahmebedingungen" className="font-bold text-[#FBFF00] underline">Teilnahmebedingungen</Link>.</p>
           <p className="mt-6 text-xs leading-relaxed text-white/50">Veranstalter: Impetus Kraftkonzept UG (haftungsbeschränkt), SKILL CGN, Herzogstraße 16 bis 20, 50667 Köln. Teilnahme ab 18. Es gilt die <Link to="/datenschutz" className="underline">Datenschutzerklärung</Link>.</p>
         </div>

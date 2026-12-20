@@ -5,7 +5,8 @@
 import type { Config } from "@netlify/functions";
 import { json } from "./lib/util";
 import { gcalConfigured } from "./lib/gcal";
-import { verifyToken, KINDS, type Kind } from "./lib/onboarding";
+import { verifyToken, KINDS, inStartscanWindow, type Kind } from "./lib/onboarding";
+import { buyerWave } from "./lib/challenge";
 import { freeByDay, currentBooking, bookedView } from "./lib/booking";
 
 export default async (req: Request) => {
@@ -20,7 +21,10 @@ export default async (req: Request) => {
     const cur = await currentBooking(t.e, kind);
     if (cur.state === "booked") return json({ firstName, booked: bookedView(cur.rec) });
     if (cur.state === "past") return json({ firstName, past: { start: cur.rec.start, end: cur.rec.end } });
-    return json({ firstName, kind, durationMin: KINDS[kind].durationMin, byDay: await freeByDay(kind) });
+    let byDay = await freeByDay(kind);
+    /* Six Week Challenge: nur das Fenster der eigenen Welle */
+    if (kind === "startscan") { const w = (await buyerWave(t.e, t)).id; byDay = Object.fromEntries(Object.entries(byDay).filter(([, v]) => v.length && inStartscanWindow(Date.parse(v[0].start), w))); }
+    return json({ firstName, kind, durationMin: KINDS[kind].durationMin, byDay });
   } catch (e) {
     console.log("onboarding-slots", String(e));
     return json({ error: "Kalender gerade nicht erreichbar. Bitte in ein paar Minuten noch einmal versuchen." }, 502);

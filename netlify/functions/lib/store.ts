@@ -267,7 +267,8 @@ export async function deleteChallengeResults(email: string) { const key = result
    Eintrag. remind: wann welche Erinnerung rausging (jede höchstens einmal). */
 /* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen, ohne Stripe.
    sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über Stripe. */
-export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string } }
+/* wave: Welle 1 (Start 02.01.) oder 2 (Start 16.01.), ohne Angabe Welle 1. */
+export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string } }
 const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
 export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
 export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }

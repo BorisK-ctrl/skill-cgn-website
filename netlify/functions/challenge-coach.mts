@@ -10,11 +10,12 @@
    (lib/challenge-plan.ts coachAccess), Antworten ohne E-Mail-Adressen. */
 import type { Config } from "@netlify/functions";
 import { json, clientKey, STAFF_EMAIL } from "./lib/util";
-import { allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, type ChallengePlan } from "./lib/store";
+import { saveChallengeBuyer, allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, type ChallengePlan } from "./lib/store";
 import { coachAccess, cleanPlan, planHasMeals, suggestTargets, PLAN_DAYS, PLAN_SLOTS } from "./lib/challenge-plan";
 import { challengeAccess } from "./lib/challenge";
 import { send, wrap } from "./lib/notify";
 import { SEATS, CONTRACT_TARIFFS, enrolByContract, contractMail } from "./lib/challenge-enrol";
+import { WAVES, wave as waveOf, type Wave } from "../../src/config/challenge";
 export { contractMail };
 
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -27,6 +28,14 @@ export const planMail = (name: string, hub: string) => wrap(
   `<p style="margin:0 0 12px;line-height:1.6">Hi ${escHtml(name.split(" ")[0] || "") || "du"},</p>`
   + `<p style="margin:0 0 12px;line-height:1.6">dein Ernährungsplan ist fertig. Du findest ihn in deinem Challenge Hub: deine Tagesziele und dein Wochenplan von Montag bis Sonntag.</p>${btn(hub + "#ernaehrung", "Zu meinem Ernährungsplan")}`
   + `<p style="margin:0 0 12px;line-height:1.6">Fragen dazu? Antworte auf diese Mail oder sprich uns im Studio an.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, "Dein Ernährungsplan ist fertig.");
+
+/* Umzug in die andere Welle (Teilnahmebedingungen Ziffer 8): neue Termine und neuer Knopf in den Hub. */
+export const moveMail = (name: string, W: Wave, hub: string) => wrap(
+  `<p style="margin:0 0 12px;line-height:1.6">Hi ${escHtml(name.split(" ")[0] || "") || "du"},</p>`
+  + `<p style="margin:0 0 12px;line-height:1.6">dein Platz in der Six Week Challenge liegt jetzt in der Runde mit Start am ${W.start}. Dein Platz, dein Preis und alle Leistungen bleiben gleich.</p>`
+  + `<p style="margin:0 0 12px;line-height:1.6"><strong>Deine Termine:</strong><br>Startscan: ${W.scan1}<br>Wertung: ${W.range}<br>Halbzeit-Scan: ${W.scanMid}<br>Schlussscan: ${W.scan2}<br>Siegerehrung: ${W.finaleDate}</p>`
+  + `<p style="margin:0 0 12px;line-height:1.6">Deinen Startscan wählst du wie gewohnt selbst im Hub. Ein schon gebuchter Termin bleibt bestehen, sag uns kurz Bescheid, wenn du ihn verlegen willst.</p>${btn(hub, "Zu meinem Challenge Hub")}`
+  + `<p style="margin:0 0 12px;line-height:1.6">Passt dir der neue Zeitraum nicht? Antworte auf diese Mail, dann finden wir eine Lösung.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, `Dein Platz liegt jetzt in der Runde mit Start am ${W.start}.`);
 
 const stateOf = (p: ChallengePlan | null) => (p ? p.status : "none");
 export default async (req: Request) => {
@@ -46,9 +55,9 @@ export default async (req: Request) => {
   if (b.action === "list") {
     const people = await Promise.all(buyers.map(async x => {
       const [profile, results, plan] = await Promise.all([getChallengeProfile(x.email), getChallengeResults(x.email), getChallengePlan(x.email)]);
-      return { who: challengePersonId(x.email), name: x.name, via: x.via === "vertrag" ? x.tariff || "Mitgliedschaft" : "Kauf", profile: !!profile, medical: !!profile?.medical, scan: !!results?.scans.some(s => s.kind === "start"), plan: stateOf(plan) };
+      return { who: challengePersonId(x.email), name: x.name, wave: x.wave || 1, via: x.via === "vertrag" ? x.tariff || "Mitgliedschaft" : "Kauf", profile: !!profile, medical: !!profile?.medical, scan: !!results?.scans.some(s => s.kind === "start"), plan: stateOf(plan) };
     }));
-    return json({ ok: true, people, days: PLAN_DAYS, slots: PLAN_SLOTS, seats: SEATS, tariffs: CONTRACT_TARIFFS });
+    return json({ ok: true, people, days: PLAN_DAYS, slots: PLAN_SLOTS, seats: SEATS, tariffs: CONTRACT_TARIFFS, waves: WAVES.map(w => ({ id: w.id, short: w.short, range: w.range })) });
   }
   if (b.action === "add") {
     const name = String(b.name ?? "").replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -58,10 +67,21 @@ export default async (req: Request) => {
     if (name.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !tariff) return json({ error: "Bitte Vor- und Nachname, eine gültige E-Mail-Adresse und den Tarif angeben." }, 400);
     const r = await enrolByContract({ name, email, phone, tariff, source: "studio" });
     if (r.status === "exists") return json({ error: "Diese Person hat schon einen Platz. Den Link in den Hub kann sie auf skill-studios.com/challenge/hub neu anfordern." }, 409);
-    if (r.status === "full") return json({ error: `Alle ${SEATS} Plätze sind vergeben.` }, 409);
-    if (r.status === "closed") return json({ error: "Das Angebot galt für Abschlüsse bis 31.12.2026." }, 409);
+    if (r.status === "full") return json({ error: `Alle Plätze der offenen Runden sind vergeben.` }, 409);
+    if (r.status === "closed") return json({ error: "Das Angebot galt für Abschlüsse bis 14.01.2027." }, 409);
     if (r.status !== "added") return json({ error: "Der Zugang zum Hub ist gerade nicht eingerichtet. Bitte später noch einmal." }, 503);
-    return json({ ok: true, mailed: r.mailed, taken: r.taken, seats: SEATS });
+    return json({ ok: true, mailed: r.mailed, taken: r.taken, seats: SEATS, wave: r.wave, start: waveOf(r.wave).short });
+  }
+  /* Teilnehmer in die andere Welle setzen, mit Mail an den Teilnehmer. Das Team setzt ihn in Mywellness von Hand in die andere Gruppe. */
+  if (b.action === "move") {
+    const x = buyers.find(y => challengePersonId(y.email) === b.who), W = WAVES.find(w => w.id === Number(b.wave));
+    if (!x || !W) return json({ error: "Teilnehmer oder Runde nicht gefunden." }, 404);
+    if ((x.wave || 1) === W.id) return json({ ok: true, mailed: false, wave: W.id });
+    if (buyers.filter(y => (y.wave || 1) === W.id).length >= SEATS) return json({ error: `Die Runde mit Start ${W.short} ist voll.` }, 409);
+    x.wave = W.id; await saveChallengeBuyer(x);
+    const hub = challengeAccess.hubLink(challengeAccess.token({ name: x.name, email: x.email, phone: x.phone, wave: W.id }));
+    const mailed = !!(await send(x.email, `Six Week Challenge: dein Start ist am ${W.start}`, moveMail(x.name, W, hub), "info@skill-studios.com").catch(() => false));
+    return json({ ok: true, mailed, wave: W.id });
   }
   const buyer = buyers.find(x => challengePersonId(x.email) === b.who);
   if (!buyer) return json({ error: "Teilnehmer nicht gefunden." }, 404);
@@ -85,7 +105,7 @@ export default async (req: Request) => {
   await saveChallengePlan(next);
   let mailed = false;
   if (next.status === "released" && !next.mailedAt && challengeAccess.configured()) {
-    const hub = challengeAccess.hubLink(challengeAccess.token({ name: buyer.name, email: buyer.email, phone: buyer.phone }));
+    const hub = challengeAccess.hubLink(challengeAccess.token({ name: buyer.name, email: buyer.email, phone: buyer.phone, wave: buyer.wave }));
     mailed = !!(await send(buyer.email, "Dein Ernährungsplan ist fertig", planMail(buyer.name, hub), "info@skill-studios.com").catch(e => { console.log("challenge plan mail error", String(e)); return false; }));
     if (mailed) { next.mailedAt = now; await saveChallengePlan(next).catch(() => {}); }
   }

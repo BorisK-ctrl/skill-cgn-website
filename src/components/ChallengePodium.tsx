@@ -3,21 +3,21 @@
    (die kommen allein aus Mywellness). Tage in Berliner Zeit. */
 import { useEffect, useState } from "react";
 import { Trophy, Flame, Activity } from "lucide-react";
-import { CHALLENGE as C } from "@/config/challenge";
+import { CHALLENGE as C, type Wave } from "@/config/challenge";
 
-const START = "2027-01-02", END = "2027-02-12";
 const berlinDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
 
 /* "before" | "running" | "over". Beim Vorrendern "before" (gilt bis zum Start), der Browser stellt nach dem Laden um. */
-export function useChallengePhase() {
+export function useChallengePhase(W: Wave | null) {
   const [s, setS] = useState<{ phase: "before" | "running" | "over"; days: number | null }>({ phase: "before", days: null });
   useEffect(() => {
-    const t = berlinDay();
+    if (!W) return;
+    const t = berlinDay(), START = W.startIso, END = W.endIso;
     if (t < START) setS({ phase: "before", days: daysBetween(t, START) });
     else if (t <= END) setS({ phase: "running", days: daysBetween(t, END) + 1 });
     else setS({ phase: "over", days: 0 });
-  }, []);
+  }, [W]);
   return s;
 }
 
@@ -27,7 +27,7 @@ const steps = [
   { place: 3, prize: C.prizes[2], h: "h-20 md:h-28", bar: "bg-white/10", text: "text-white" },
 ] as const;
 
-export default function ChallengePodium({ phase, days }: { phase: "before" | "running" | "over"; days: number | null }) {
+export default function ChallengePodium({ phase, days, W }: { phase: "before" | "running" | "over"; days: number | null; W: Wave | null }) {
   return (
     <div className="mt-8 border border-white/10 bg-black">
       <div className="grid gap-px bg-white/10 md:grid-cols-[1fr_1.4fr]">
@@ -38,12 +38,12 @@ export default function ChallengePodium({ phase, days }: { phase: "before" | "ru
             {phase !== "over" && <span className="ml-3 text-3xl text-white/60 md:text-5xl">{days === 1 ? "Tag" : "Tagen"}</span>}
           </p>
           <p className="mt-4 text-sm leading-relaxed text-white/75">
-            {phase === "before" ? `Die Wertung startet am ${C.start} um 0 Uhr. Ab dann zählt jede Einheit im Studio.` : phase === "running" ? `Die Wertung läuft bis ${C.end}, 24 Uhr. Jede Einheit im Studio zählt.` : `Die Wertung ist geschlossen. Siegerehrung am ${C.finale}.`}
+            {!W ? "Ab dem Start zählt jede Einheit im Studio." : phase === "before" ? `Die Wertung startet am ${W.start} um 0 Uhr. Ab dann zählt jede Einheit im Studio.` : phase === "running" ? `Die Wertung läuft bis ${W.end}, 24 Uhr. Jede Einheit im Studio zählt.` : `Die Wertung ist geschlossen. Siegerehrung am ${W.finale}`}
           </p>
           <ul className="mt-6 space-y-3 text-sm text-white/85">
             <li className="flex items-start gap-3"><Activity className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /> MOVEs gibt es nur im Studio, mit Sensor und App.</li>
             <li className="flex items-start gap-3"><Flame className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /> 12 Kurse sind drin. Wer mehr will, geht an die Geräte.</li>
-            <li className="flex items-start gap-3"><Trophy className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /> Wer am 12.02. die meisten MOVEs hat, gewinnt.</li>
+            <li className="flex items-start gap-3"><Trophy className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /> Wer am letzten Tag{W ? `, ${W.end.slice(0, 6)},` : ""} die meisten MOVEs hat, gewinnt.</li>
           </ul>
         </div>
         <div className="flex flex-col justify-end bg-black p-6 md:p-8">

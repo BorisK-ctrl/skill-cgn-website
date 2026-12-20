@@ -13,7 +13,8 @@ import type { Config } from "@netlify/functions";
 import { createHash } from "node:crypto";
 import { json, clientKey } from "./lib/util";
 import { gcalConfigured } from "./lib/gcal";
-import { verifyToken, tokenKind, KINDS, STAFF, sessionEnd, type Kind, type OnbToken } from "./lib/onboarding";
+import { verifyToken, tokenKind, KINDS, STAFF, sessionEnd, inStartscanWindow, type Kind, type OnbToken } from "./lib/onboarding";
+import { buyerWave } from "./lib/challenge";
 import { bookAppointment, checkStart, currentBooking, bookedView, findWebsiteBooking, googleCalLink, icsLink } from "./lib/booking";
 import { acquireLock, releaseLock, saveOnboarding, allowHit, personKey, type OnboardingRecord } from "./lib/store";
 import { sendOnboardingMails, sendOnboardingCustomerMail } from "./lib/onboarding-mail";
@@ -34,6 +35,7 @@ export default async (req: Request) => {
   const bookLimit = kind === "personaltraining" ? 24 : 5;
   if (open && !(await allowHit(`${kind}book/` + clientKey(req), bookLimit, 86400000).catch(() => true))) return json({ error: "Zu viele Buchungsversuche. Schreib uns bitte kurz per WhatsApp." }, 429);
   const chk = checkStart(kind, b.start); if (!chk.ok) return json({ error: chk.error }, chk.status);
+  if (kind === "startscan" && !inStartscanWindow(chk.startMs, (await buyerWave(t.e, t)).id)) return json({ error: "Bitte eine Zeit aus der Liste wählen." }, 400);
   if (kind === "personaltraining") return bookPersonal(t, chk.startMs);
 
   /* Eine Buchung je Kunde gleichzeitig */

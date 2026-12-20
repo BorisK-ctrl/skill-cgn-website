@@ -26,7 +26,7 @@ export default async (req: Request) => {
   if (!(await allowHit("challenge-link/" + clientKey(req), 10, 3600000).catch(() => true))) return json({ ok: false, error: "rate" }, 429);
   const b = await getChallengeBuyer(email).catch(() => null);
   if (b && (await allowHit("challenge-link-mail/" + email, 3, 86400000).catch(() => false))) {
-    const hub = challengeAccess.hubLink(challengeAccess.token({ name: b.name, email: b.email, phone: b.phone }));
+    const hub = challengeAccess.hubLink(challengeAccess.token({ name: b.name, email: b.email, phone: b.phone, wave: b.wave }));
     await send(b.email, "Dein Zugang zum Challenge Hub", linkMail(b.name, hub), "info@skill-studios.com").catch(e => console.log("challenge link mail error", String(e)));
   }
   return json({ ok: true });

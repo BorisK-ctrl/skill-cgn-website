@@ -12,17 +12,19 @@ import { getChallengeBuyer, getChallengeResults, saveChallengeResults, type Chal
 
 export const SCAN_CONSENT_TEXT = "Ich willige ein, dass SKILL CGN die Ergebnisse meiner 3D Körperscans (zum Beispiel Gewicht, Körperfett, Muskelmasse und Umfänge) speichert, in meinem persönlichen Challenge Hub anzeigt und für die Auswertung der Six Week Challenge nutzt. Das Team von SKILL CGN sieht die Werte. Ich kann die Einwilligung jederzeit widerrufen, dann werden die Ergebnisse im Hub gelöscht.";
 
-/* Welcher Scan ist es? Nach dem Tag des Scans, mit etwas Luft um die Termine (Start 28.12. bis 02.01., Halbzeit 21. bis 23.01., Schluss 08. bis 12.02.). */
-export function scanKind(day: string): ChallengeScan["kind"] | null {
+/* Welcher Scan ist es? Nach dem Tag des Scans, mit etwas Luft um die Termine. Welle 1: Start 28.12. bis 02.01., Halbzeit 21. bis 23.01.,
+   Schluss 08. bis 12.02. Welle 2 (Start 16.01.): Start 11. bis 16.01., Halbzeit 01. bis 03.02., Schluss 22. bis 26.02. */
+const KIND_RANGES: Record<1 | 2, [ChallengeScan["kind"], string, string][]> = {
+  1: [["start", "2026-12-20", "2027-01-10"], ["mid", "2027-01-16", "2027-01-30"], ["end", "2027-02-03", "2027-02-20"]],
+  2: [["start", "2027-01-04", "2027-01-24"], ["mid", "2027-01-28", "2027-02-12"], ["end", "2027-02-17", "2027-03-06"]],
+};
+export function scanKind(day: string, wave: 1 | 2 = 1): ChallengeScan["kind"] | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  if (day >= "2026-12-20" && day <= "2027-01-10") return "start";
-  if (day >= "2027-01-16" && day <= "2027-01-30") return "mid";
-  if (day >= "2027-02-03" && day <= "2027-02-20") return "end";
-  return null;
+  return KIND_RANGES[wave].find(([, a, z]) => day >= a && day <= z)?.[0] || null;
 }
 const inRange = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? Math.round(v * 10) / 10 : undefined;
-export function cleanScan(v: { day: string; weightKg?: number; fatPct?: number; muscleKg?: number; waistCm?: number }, now = new Date()): ChallengeScan | null {
-  const kind = scanKind(v.day); if (!kind) return null;
+export function cleanScan(v: { day: string; weightKg?: number; fatPct?: number; muscleKg?: number; waistCm?: number }, now = new Date(), wave: 1 | 2 = 1): ChallengeScan | null {
+  const kind = scanKind(v.day, wave); if (!kind) return null;
   const s: ChallengeScan = { kind, day: v.day, receivedAt: now.toISOString(),
     weightKg: inRange(v.weightKg, 35, 250), fatPct: inRange(v.fatPct, 3, 65), muscleKg: inRange(v.muscleKg, 10, 120), waistCm: inRange(v.waistCm, 40, 200) };
   for (const k of ["weightKg", "fatPct", "muscleKg", "waistCm"] as const) if (s[k] === undefined) delete s[k];
@@ -32,7 +34,7 @@ export type AddScanResult = "stored" | "nobuyer" | "noconsent" | "invalid";
 export async function addScan(email: string, v: Parameters<typeof cleanScan>[0], now = new Date()): Promise<AddScanResult> {
   const buyer = await getChallengeBuyer(email); if (!buyer) return "nobuyer";
   const r = await getChallengeResults(email); if (!r) return "noconsent";
-  const s = cleanScan(v, now); if (!s) return "invalid";
+  const s = cleanScan(v, now, buyer.wave || 1); if (!s) return "invalid";
   r.scans = [...r.scans.filter(x => x.kind !== s.kind), s].sort((a, b) => a.day.localeCompare(b.day));
   r.updatedAt = now.toISOString();
   await saveChallengeResults(r);

@@ -1,20 +1,21 @@
-/* /challenge: Landingpage der SKILL Six Week Challenge 2027. Kauf im eingebetteten Shop von Mywellness (src/config/challenge.ts).
-   Kein eigener Checkout, keine Kaufmeldung an Meta oder Google: die Zahlung findet bei Mywellness statt. */
-import { useEffect } from "react";
+/* /challenge: Landingpage der SKILL Six Week Challenge 2027. Kauf über den Stripe Payment Link der gewählten Welle (src/config/challenge.ts
+   WAVES, Boris 20.12.2026: zwei Starttermine, 02.01. und 16.01.). Der Besucher wählt seinen Start, alle Termine auf der Seite folgen der
+   Wahl. Eine Welle verschwindet nach ihrem Anmeldeschluss von selbst (erst im Browser, die vorgerenderte Seite zeigt beide). */
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import ChallengeApp from "@/components/ChallengeApp";
-import { CHALLENGE as C } from "@/config/challenge";
+import { CHALLENGE as C, WAVES, openWaves, wave, type Wave, type WaveId } from "@/config/challenge";
 
-const steps = [
+const stepsFor = (W: Wave) => [
   { when: "Heute", title: "Platz sichern", text: "Ein Klick, bezahlen, fertig. Dauert eine Minute. Die Bestätigung kommt sofort per E-Mail." },
   { when: "Direkt danach", title: "Dein Hub, 3 Schritte", text: "In der Bestätigung steht der Knopf zu deinem persönlichen Hub. Dort lädst du die App, wählst deinen Startscan selbst und trägst ein, wie du isst." },
-  { when: C.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, erste Beratung, dein Trainingsplan und dein Ernährungsplan für 6 Wochen. Wir koppeln deinen Sensor mit der App." },
-  { when: C.range.replace(".2027", ""), title: "Trainieren und sammeln", text: "An der Theke bekommst du deinen Herzfrequenzsensor. 2 Kurse pro Woche plus Training an den Geräten. Jede Einheit im Studio bringt MOVEs." },
-  { when: C.scanMid, title: "Halbzeit-Scan", text: "Nach 3 Wochen messen wir noch einmal. Du siehst deinen Zwischenstand und besprichst mit deinem Coach, was du anpasst." },
-  { when: `${C.scan2} und ${C.finale}`, title: "Schlussscan und Finale", text: `Schlussscan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${C.finale} im Studio.` },
+  { when: W.scan1, title: "Startscan und Plan", text: "30 Minuten im Studio. 3D Körperscan, dein Ziel, erste Beratung, dein Trainingsplan und dein Ernährungsplan für 6 Wochen. Wir koppeln deinen Sensor mit der App." },
+  { when: W.range.replace(".2027", ""), title: "Trainieren und sammeln", text: "An der Theke bekommst du deinen Herzfrequenzsensor. 2 Kurse pro Woche plus Training an den Geräten. Jede Einheit im Studio bringt MOVEs." },
+  { when: W.scanMid, title: "Halbzeit-Scan", text: "Nach 3 Wochen messen wir noch einmal. Du siehst deinen Zwischenstand und besprichst mit deinem Coach, was du anpasst." },
+  { when: `${W.scan2} und ${W.finale}`, title: "Schlussscan und Finale", text: `Schlussscan in der letzten Woche. Du siehst schwarz auf weiß, was 6 Wochen gebracht haben. Siegerehrung am ${W.finale} im Studio.` },
 ];
 const core = [
   { big: "3 ×", title: "3D Körperscan", text: "Start, Halbzeit und Schluss. Du siehst Körperfett und Muskelmasse schwarz auf weiß, nicht nur die Zahl auf der Waage." },
@@ -26,7 +27,8 @@ const faq = [
   ["Muss ich Mitglied sein?", `Nein. Die Challenge ist für alle. Mitglieder zahlen ${C.memberPrice} mit dem Code ${C.memberCode}.`],
   ["Bin ich fit genug?", "Ja. Dein Plan startet da, wo du stehst. MOVEs rechnen Größe und Gewicht mit ein."],
   ["Brauche ich einen eigenen Sensor?", "Nein. Du bekommst bei jedem Training einen Sensor an der Theke."],
-  ["Was, wenn zu wenige mitmachen?", "Kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
+  ["Welchen Starttermin soll ich nehmen?", "Beide Runden sind gleich: 6 Wochen, eigene Rangliste, eigene Preise, je 20 Plätze. Nimm den Termin, an dem du in den ersten Wochen sicher da bist."],
+  ["Was, wenn zu wenige mitmachen?", "Dann legen wir beide Runden zusammen. Passt dir der neue Zeitraum nicht oder kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
   ["Was passiert nach 6 Wochen?", "Nichts läuft automatisch weiter. Kein Vertrag. Du entscheidest selbst."],
   ["Gibt es einen Ernährungsplan?", "Ja. Du bekommst einen Plan für 6 Wochen. Jede Woche kommt eine Gewohnheit dazu. Keine Diät, keine Verbote."],
 ];
@@ -36,6 +38,30 @@ export default function Challenge() {
   usePageMeta(`Six Week Challenge Köln: ${C.prizes[0]} für den Besten, Ergebnis oder Geld zurück — SKILL CGN`, `6 Wochen Training mit Plan bei SKILL CGN in Köln. Wer im Studio die meisten MOVEs sammelt, gewinnt ${C.prizes[0]}. Mit Geld-zurück-Garantie. ${C.price} einmalig, ${C.seats} Plätze.`);
   useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Six Week Challenge", content_category: "Challenge" })), []);
   const showCounter = C.taken !== null && C.taken >= C.showCounterFrom;
+  /* Offene Wellen und die Wahl des Besuchers. Vorgerendert: alle Wellen, erste gewählt. Der Browser nimmt geschlossene Wellen heraus. */
+  const [waves, setWaves] = useState<Wave[]>(WAVES);
+  const [sel, setSel] = useState<WaveId>(WAVES[0].id);
+  useEffect(() => { const o = openWaves(); setWaves(o); if (o.length) setSel(s => (o.some(w => w.id === s) ? s : o[0].id)); }, []);
+  const W = waves.find(w => w.id === sel) || waves[0] || wave(WAVES[WAVES.length - 1].id);
+  const open = waves.length > 0;
+  const steps = stepsFor(W);
+  const buyClick = () => track("InitiateCheckout", { content_name: "Six Week Challenge", content_category: `Start ${W.short}`, value: 290, currency: "EUR" });
+  const picker = waves.length > 1 && (
+    <fieldset className="mt-6">
+      <legend className="campaign-mono text-xs uppercase tracking-[0.18em] text-white/80">Wähle deinen Start</legend>
+      <div className="mt-2 grid max-w-xl gap-2 sm:grid-cols-2">
+        {waves.map(w => (
+          <button key={w.id} type="button" aria-pressed={sel === w.id} onClick={() => setSel(w.id)} className={`border-2 px-4 py-3 text-left transition-colors ${sel === w.id ? "border-[#FBFF00] bg-black text-[#FBFF00]" : "border-white/30 bg-black/40 text-white/80 hover:border-[#FBFF00]"}`}>
+            <span className="campaign-display flex items-center justify-between text-3xl uppercase leading-none">{w.label}{sel === w.id && <Check className="h-6 w-6" aria-hidden="true" />}</span>
+            <span className="campaign-mono mt-1 block text-[11px] uppercase tracking-[0.08em]">{w.range.replace("2027", "")} · Anmeldung bis {w.signupUntil.replace(/\.\d{4}$/, ".")}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+  const buy = open
+    ? <a href={W.buy} onClick={buyClick} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Platz sichern · Start {W.short} <ArrowRight className="h-5 w-5" /></a>
+    : <p className="mt-6 inline-flex min-h-[60px] items-center border-2 border-white/40 px-8 text-lg font-black uppercase tracking-wide text-white">Die Anmeldung ist geschlossen.</p>;
   return (
     <div className="campaign-page">
       <section className="relative overflow-hidden border-b border-white/10">
@@ -46,7 +72,7 @@ export default function Challenge() {
         <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20" />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black to-transparent" />
         <div className="relative mx-auto max-w-[1100px] px-5 pb-12 pt-16 md:px-10 md:pb-20 md:pt-28">
-          <Eyebrow>{`Six Week Challenge · ${C.range}`}</Eyebrow>
+          <Eyebrow>{waves.length > 1 ? "Six Week Challenge · 2 Starttermine" : `Six Week Challenge · ${W.range}`}</Eyebrow>
           <h1 className="campaign-display mt-3 text-[50px] uppercase leading-[0.88] sm:text-8xl md:text-[128px]">Neues Jahr.<br />6 Wochen.<br /><span className="text-[#FBFF00]">{C.prizes[0]} für den Besten.</span></h1>
           <p className="campaign-display mt-4 text-3xl uppercase leading-none text-white md:text-5xl">Ziel verfehlt? Geld zurück.</p>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-white/85">Du trainierst 6 Wochen mit Plan bei SKILL CGN. Wer im Studio die meisten MOVEs sammelt, gewinnt {C.prizes[0]}. Wer dranbleibt und trotzdem kein Ergebnis sieht, bekommt sein Geld zurück.</p>
@@ -57,9 +83,10 @@ export default function Challenge() {
             <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
             <span className="campaign-mono text-sm text-white/70">einmalig. Mitglieder {C.memberPrice}.</span>
           </div>
-          <a href={C.buy} onClick={() => track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" })} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Jetzt Platz sichern <ArrowRight className="h-5 w-5" /></a>
+          {picker}
+          {buy}
           {showCounter && <p className="campaign-mono mt-4 text-sm text-white">{C.taken} von {C.seats} Plätzen vergeben, noch {C.seats - (C.taken ?? 0)} frei.</p>}
-          <p className="campaign-mono mt-3 text-xs text-white/60">Nur {C.seats} Plätze. Anmeldung bis {C.signupUntil}.</p>
+          <p className="campaign-mono mt-3 text-xs text-white/60">{open ? `Nur ${C.seats} Plätze je Starttermin. Anmeldung bis ${W.signupUntil}.` : `${C.seats} Plätze je Starttermin.`}</p>
         </div>
       </section>
 
@@ -150,7 +177,8 @@ export default function Challenge() {
             <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
             <span className="campaign-mono text-sm text-white/70">einmalig, kein Vertrag</span>
           </div>
-          <a href={C.buy} onClick={() => track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" })} className="mt-6 inline-flex min-h-[60px] items-center gap-2 bg-[#FBFF00] px-8 text-lg font-black uppercase tracking-wide text-black transition-colors hover:bg-white">Jetzt Platz sichern <ArrowRight className="h-5 w-5" /></a>
+          {picker}
+          {buy}
           <ul className="mt-6 space-y-2 text-base text-white/85">
             <li>Sicher bezahlen mit Apple Pay, Google Pay, Karte oder Lastschrift.</li>
             <li>Mitglieder geben den Code <span className="campaign-mono text-[#FBFF00]">{C.memberCode}</span> ein und zahlen {C.memberPrice}.</li>

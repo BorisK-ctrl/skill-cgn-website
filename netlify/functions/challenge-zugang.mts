@@ -6,7 +6,7 @@ import type { Config } from "@netlify/functions";
 import { json, clientKey, normEmail } from "./lib/util";
 import { stripe, stripeConfigured } from "./lib/stripe";
 import { allowHit } from "./lib/store";
-import { challengeAccess, isChallengeSession } from "./lib/challenge";
+import { challengeAccess, isChallengeSession, sessionWave } from "./lib/challenge";
 
 export default async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -21,6 +21,6 @@ export default async (req: Request) => {
   if (Date.now() / 1000 - Number(s.created || 0) > 14 * 86400) return json({ available: false });
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
   if (!email) return json({ available: false });
-  return json({ available: true, t: challengeAccess.token({ name: String(s.customer_details?.name || "").trim(), email, phone: String(s.customer_details?.phone || "") }) });
+  return json({ available: true, t: challengeAccess.token({ name: String(s.customer_details?.name || "").trim(), email, phone: String(s.customer_details?.phone || ""), wave: sessionWave(s) }) });
 };
 export const config: Config = { path: "/api/challenge/zugang" };

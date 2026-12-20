@@ -39,7 +39,7 @@ export default function MobileContactBar() {
   if (p.startsWith("/challenge/")) return null;
   if (p === "/challenge") return (
     <div className="fixed bottom-0 left-0 right-0 z-50 border-t-2 border-primary bg-background lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <a href={CHALLENGE.buy} onClick={() => { track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" }); trackCta("cta_challenge_sticky"); }} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground">Platz sichern · {CHALLENGE.price} <ArrowRight className="h-4 w-4" /></a>
+      <a href="#buchen" onClick={() => { track("InitiateCheckout", { content_name: "Six Week Challenge", value: 290, currency: "EUR" }); trackCta("cta_challenge_sticky"); }} className="flex min-h-[56px] items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground">Platz sichern · {CHALLENGE.price} <ArrowRight className="h-4 w-4" /></a>
     </div>
   );
   if (p.startsWith("/personal-training")) return (

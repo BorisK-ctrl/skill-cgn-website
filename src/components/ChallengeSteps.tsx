@@ -1,7 +1,7 @@
 /*
  * Six Week Challenge: die drei Schritte bis zum Start (Boris 18.12.2026), gleich auf Dankeseite, in der Mail und im Hub.
  * 1. App laden und Profil ausfüllen (Größe, Gewicht, Ziel stehen dann in Mywellness, wir fragen sie nicht doppelt ab).
- * 2. Startscan selbst buchen: 30 Minuten, 28.12. bis 02.01., live aus den Google-Kalendern (OnboardingBooking, Art startscan).
+ * 2. Startscan selbst buchen: 30 Minuten, im Fenster der eigenen Welle (28.12. bis 02.01. oder 11.01. bis 16.01.), live aus den Google-Kalendern (OnboardingBooking, Art startscan).
  * 3. Angaben für den Ernährungsplan (/api/challenge/profil): Gesundheitsdaten, nur mit ausdrücklicher Einwilligung.
  * token = persönlicher Zugang aus der Bestätigungsmail oder von /api/challenge/zugang. Ohne Zugang zeigt die Komponente die Schritte mit dem
  * Hinweis auf die Mail und den Weg über WhatsApp.
@@ -10,7 +10,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Check, Loader2, MessageCircle, Smartphone } from "lucide-react";
 import OnboardingBooking from "@/components/OnboardingBooking";
 import { TECHNOGYM_APP, WHATSAPP } from "@/lib/magicline";
-import { CHALLENGE as C } from "@/config/challenge";
+import type { Wave } from "@/config/challenge";
 
 interface Options { goal: string[]; diet: string[]; avoid: string[]; meals: string[]; cooking: string[]; work: string[]; tracking: string[] }
 interface Profile { goal: string; diet: string; avoid: string[]; intolerances: string; dislikes: string; meals: string; cooking: string; work: string; tracking: string; medical: boolean; notes: string }
@@ -118,13 +118,14 @@ function NutritionForm({ token, onSaved }: { token: string; onSaved: (saved: boo
   );
 }
 
-export default function ChallengeSteps({ token }: { token: string }) {
+export default function ChallengeSteps({ token, W }: { token: string; W: Wave | null }) {
+  const scan1 = W ? `im Zeitraum ${W.scan1}` : "in der Woche vor deinem Start.";
   const [booked, setBooked] = useState(false);
   const [saved, setSaved] = useState(false);
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const fallback = (
     <div className="mt-4 border-l-4 border-[#FBFF00] bg-black p-5 text-sm leading-relaxed text-white/85">
-      <p>{token ? "Der Kalender ist gerade nicht erreichbar." : "Deinen Termin wählst du über den Knopf in deiner Bestätigungsmail."} Du kannst uns auch direkt schreiben, wann du zwischen {C.scan1} kannst.</p>
+      <p>{token ? "Der Kalender ist gerade nicht erreichbar." : "Deinen Termin wählst du über den Knopf in deiner Bestätigungsmail."} Du kannst uns auch direkt schreiben, wann du kannst{W ? `, ${scan1}` : "."}</p>
       <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 font-bold text-[#FBFF00] underline"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp ausmachen</a>
     </div>
   );
@@ -138,7 +139,7 @@ export default function ChallengeSteps({ token }: { token: string }) {
       </li>
       <li>
         <div className="flex items-center gap-4"><span className={booked ? done : num}>{booked ? <Check className="h-6 w-6" /> : "2"}</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">Startscan buchen</h3></div>
-        <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, im Zeitraum {C.scan1} Wir koppeln deinen Sensor mit der App. Such dir deine Zeit selbst aus.</p>
+        <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, {scan1} Wir koppeln deinen Sensor mit der App. Such dir deine Zeit selbst aus.</p>
         {token ? <div className="mt-4"><OnboardingBooking token={token} kind="startscan" waText={waText} fallback={fallback} onBooked={setBooked} /></div> : fallback}
       </li>
       <li>

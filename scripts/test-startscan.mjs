@@ -85,12 +85,52 @@ const access = ch.challengeAccess.token({ name: "Eva Test", email: "eva@example.
 test("Zugang: Art startscan, Bezug challenge, gültig bis nach der Siegerehrung, Hub-Link trägt nur den Zugang", () => {
   const t = lib.verifyToken(access);
   assert.equal(t.k, "startscan"); assert.equal(t.r, "challenge"); assert.equal(t.e, "eva@example.com");
-  assert.ok(t.x * 1000 > Date.parse("2027-02-14T00:00:00+01:00") && t.x * 1000 < Date.parse("2027-03-01T00:00:00+01:00"));
+  assert.ok(t.x * 1000 > Date.parse("2027-02-14T00:00:00+01:00") && t.x * 1000 < Date.parse("2027-03-15T00:00:00+01:00"));
   const u = new URL(ch.challengeAccess.hubLink(access));
   assert.equal(u.pathname, "/challenge/hub"); assert.deepEqual([...u.searchParams.keys()], ["t"]);
   assert.equal(ch.isChallengeSession({ payment_link: "plink_1UnkciHMQZbugHGZNQU220fp" }), true);
   assert.equal(ch.isChallengeSession({ metadata: { campaign: "six_week_2027" } }), true);
   assert.equal(ch.isChallengeSession({ payment_link: "plink_anders", metadata: {} }), false);
+  /* Zwei Wellen: der Zahlungslink bestimmt die Welle, der Zugang trägt sie */
+  assert.equal(ch.isChallengeSession({ payment_link: "plink_1UopANHMQZbugHGZ538P3Qas" }), true);
+  assert.equal(ch.sessionWave({ payment_link: "plink_1UnkciHMQZbugHGZNQU220fp", metadata: { campaign: "six_week_2027" } }), 1);
+  assert.equal(ch.sessionWave({ payment_link: "plink_1UopANHMQZbugHGZ538P3Qas", metadata: { campaign: "six_week_2027", wave: "2" } }), 2);
+  assert.equal(ch.sessionWave({ metadata: { campaign: "six_week_2027", wave: "2" } }), 2);
+  assert.equal(lib.verifyToken(ch.challengeAccess.token({ name: "Zoe", email: "zoe@example.com", wave: 2 })).w, 2);
+  assert.equal(lib.verifyToken(access).w, undefined);
+});
+test("Zwei Wellen: Termine, Buchungsfenster je Welle, Scan-Art je Welle, Erinnerung je Welle", async () => {
+  const cfg = await import("../src/config/challenge.ts");
+  const [w1, w2] = cfg.WAVES;
+  /* Samstag bis Freitag, 6 Wochen */
+  for (const w of cfg.WAVES) {
+    assert.equal(new Date(w.startIso + "T12:00:00Z").getUTCDay(), 6, "Start an einem Samstag");
+    assert.equal((Date.parse(w.endIso) - Date.parse(w.startIso)) / 86400000, 41, "6 Wochen");
+    assert.match(w.buy, /^https:\/\/buy\.stripe\.com\//); assert.ok(w.start.startsWith(w.short)); assert.equal(w.scan1To, w.startIso);
+  }
+  assert.notEqual(w1.buy, w2.buy); assert.equal(w2.start, "16.01.2027"); assert.equal(w2.end, "26.02.2027");
+  /* Halbzeit-Scan der Welle 2 vor Weiberfastnacht (04.02.2027), Schlussscan nach Aschermittwoch (10.02.2027) */
+  assert.match(w2.scanMid, /^01\.02\. bis 03\.02\.$/); assert.match(w2.scan2, /^22\.02\. bis 26\.02\.$/);
+  /* Offene Wellen nach Datum */
+  assert.deepEqual(cfg.openWaves(Date.parse("2026-12-21T10:00:00Z")).map(w => w.id), [1, 2]);
+  assert.deepEqual(cfg.openWaves(Date.parse("2027-01-02T10:00:00Z")).map(w => w.id), [2]);
+  assert.deepEqual(cfg.openWaves(Date.parse("2027-01-15T10:00:00Z")).map(w => w.id), []);
+  assert.equal(cfg.currentWave(Date.parse("2027-01-20T10:00:00Z")).id, 2);
+  /* Buchungsfenster: ohne Welle jedes Fenster, mit Welle nur das eigene */
+  const at = d => Date.parse(d + "T10:00:00+01:00");
+  assert.equal(lib.inStartscanWindow(at("2026-12-29")), true); assert.equal(lib.inStartscanWindow(at("2027-01-12")), true); assert.equal(lib.inStartscanWindow(at("2027-01-05")), false);
+  assert.equal(lib.inStartscanWindow(at("2026-12-29"), 2), false); assert.equal(lib.inStartscanWindow(at("2027-01-12"), 2), true);
+  assert.equal(lib.inStartscanWindow(at("2027-01-12"), 1), false); assert.equal(lib.inStartscanWindow(at("2027-01-01"), 1), false);
+  assert.equal(lib.horizonDays("startscan"), 35); assert.equal(lib.horizonDays("onboarding"), 21);
+  /* Scan-Art je Welle */
+  const scan = await import("../netlify/functions/lib/challenge-scan.ts");
+  assert.equal(scan.scanKind("2027-01-13"), null); assert.equal(scan.scanKind("2027-01-13", 2), "start");
+  assert.equal(scan.scanKind("2027-02-02", 2), "mid"); assert.equal(scan.scanKind("2027-02-24", 2), "end"); assert.equal(scan.scanKind("2027-02-10", 1), "end");
+  /* Erinnerung "Termin fehlt": Welle 2 auch nach dem 02.01. */
+  const er = await import("../netlify/functions/lib/challenge-erinnerung.ts");
+  const now = new Date("2027-01-08T11:00:00+01:00"), paidAt = "2027-01-04T10:00:00Z";
+  assert.equal(er.dueReminder({ email: "a@example.com", name: "A", sessionId: "x", paidAt }, null, now), null, "Welle 1: Fenster vorbei");
+  assert.equal(er.dueReminder({ email: "a@example.com", name: "A", sessionId: "x", paidAt, wave: 2 }, null, now), "book", "Welle 2: Fenster offen");
 });
 test("Ernährungsangaben: nur mit Challenge-Zugang und Einwilligung, Pflichtfelder, Lesen, Ändern, Löschen", async () => {
   assert.equal((await call("GET", null, "v2.kaputt")).status, 401);
@@ -295,7 +335,22 @@ test("Platz über Mitgliedschaft: nur mit Coach-Zugang, legt Platz und Hub-Zugan
   /* Volle Challenge */
   const have = (await store.listChallengeBuyers()).length;
   for (let i = have; i < 20; i++) await store.saveChallengeBuyer({ email: `voll${i}@example.com`, name: `Voll ${i}`, sessionId: "cs_test_v" + i, paidAt: new Date().toISOString() });
-  assert.equal((await post({ t, ...neu, email: "zuviel@example.com", name: "Zoe Zuviel" })).status, 409, "bei 20 ist Schluss");
+  /* Welle 1 voll: der nächste Platz liegt in Welle 2, mit deren Terminen. Sind beide voll, ist Schluss. */
+  const z = await post({ t, ...neu, email: "zuviel@example.com", name: "Zoe Zuviel" });
+  assert.equal(z.status, 200); assert.equal(z.j.wave, 2); assert.equal(z.j.taken, 1);
+  assert.equal((await store.getChallengeBuyer("zuviel@example.com")).wave, 2);
+  assert.equal((await (await planFn.default(new Request("https://skill-studios.com/api/challenge/plan?t=" + encodeURIComponent(acc.challengeAccess.token({ name: "Zoe Zuviel", email: "zuviel@example.com" }))))).json()).wave, 2, "der Hub kennt die Welle aus dem gespeicherten Platz");
+  /* Umzug in die andere Welle: nur mit Platz dort */
+  const zoe = (await post({ t, action: "list" })).j.people.find(x => x.name === "Zoe Zuviel");
+  assert.equal(zoe.wave, 2);
+  assert.equal((await post({ t, action: "move", who: zoe.who, wave: 1 })).status, 409, "Welle 1 ist voll");
+  const vera = (await post({ t, action: "list" })).j.people.find(x => x.name === "Vera Vertrag");
+  const mv = await post({ t, action: "move", who: vera.who, wave: 2 });
+  assert.equal(mv.status, 200); assert.equal(mv.j.wave, 2); assert.equal((await store.getChallengeBuyer("vera.vertrag@example.com")).wave, 2);
+  assert.equal((await post({ t, action: "move", who: vera.who, wave: 1 })).status, 200, "und zurück, der Platz in Welle 1 ist wieder frei");
+  assert.match(coach.moveMail("Vera Vertrag", (await import("../src/config/challenge.ts")).WAVES[1], "https://skill-studios.com/challenge/hub?t=abc"), /Start am 16\.01\.2027/);
+  for (let i = 1; i < 20; i++) await store.saveChallengeBuyer({ email: `zwei${i}@example.com`, name: `Zwei ${i}`, sessionId: "cs_test_z" + i, paidAt: new Date().toISOString(), wave: 2 });
+  assert.equal((await post({ t, ...neu, email: "nochmehr@example.com", name: "Nina Nochmehr" })).status, 409, "beide Wellen voll");
   /* Mail und Bedingungen */
   const html = coach.contractMail("Vera Vertrag", "SKILL 12 Monate", "https://skill-studios.com/challenge/hub?t=abc");
   assert.match(html, /Hi Vera,/); assert.match(html, /in deiner Mitgliedschaft SKILL 12 Monate enthalten/); assert.match(html, /challenge\/hub\?t=abc/);
@@ -303,10 +358,11 @@ test("Platz über Mitgliedschaft: nur mit Coach-Zugang, legt Platz und Hub-Zugan
   const terms = await import("../src/config/challengeTerms.ts");
   const all = terms.TERMS.map(x => x.join(" ")).join(" ");
   assert.match(all, /Mitgliedschaft GYM oder SKILL mit 12 Monaten Laufzeit/); assert.match(all, /beitragsfreier Monat/); assert.match(all, /als Guthaben auf die ersten Beiträge/);
-  assert.equal(terms.TERMS_VERSION, "20.12.2026");
-  /* Frist: nach dem 31.12.2026 kein Platz mehr über einen Vertrag */
+  assert.equal(terms.TERMS_VERSION, "20.12.2026 (2)");
+  assert.match(all, /Runde 2: Die Wertung läuft von Samstag, 16\.01\.2027/); assert.match(all, /in die andere Runde umbuchen/); assert.match(all, /erhält den vollen Preis zurück/); assert.doesNotMatch(all, /\$\{/);
+  /* Frist: bis zum Anmeldeschluss der Welle 2 (14.01.2027), danach kein Platz mehr über einen Vertrag */
   const enrol = await import("../netlify/functions/lib/challenge-enrol.ts");
-  assert.equal(enrol.contractOfferOpen(Date.parse("2026-12-31T22:00:00Z")), true); assert.equal(enrol.contractOfferOpen(Date.parse("2026-12-31T23:30:00Z")), false);
-  assert.equal((await enrol.enrolByContract({ name: "Nora Neujahr", email: "nora@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2027-01-02T10:00:00Z"))).status, "closed");
+  assert.equal(enrol.contractOfferOpen(Date.parse("2027-01-14T22:00:00Z")), true); assert.equal(enrol.contractOfferOpen(Date.parse("2027-01-14T23:30:00Z")), false);
+  assert.equal((await enrol.enrolByContract({ name: "Nora Neujahr", email: "nora@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2027-01-15T10:00:00Z"))).status, "closed");
   assert.equal((await enrol.enrolByContract({ name: "Vera Vertrag", email: "vera.vertrag@example.com", tariff: "SKILL 12 Monate", source: "online" })).status, "exists");
 });

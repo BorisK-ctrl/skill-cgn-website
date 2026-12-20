@@ -18,6 +18,7 @@
  * - Eigener Kalender eines Coaches nicht lesbar: dieser Coach ist nicht buchbar.
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { WAVES } from "../../../src/config/challenge";
 import { berlinToDate, berlinDate, addDays } from "./util";
 
 /** emailHashes: SHA-256 (erste 16 Hex-Zeichen) der Kalender-Adressen, an denen der Coach als Gast erkannt wird. Keine Klartext-Adressen im
@@ -54,6 +55,8 @@ export const CALENDARS = {
 export const PERSONAL: Record<string, string[]> = { boris: ["boris.k@skill-studios.com"] };
 
 export const STEP_MIN = 30, HORIZON_DAYS = 21;
+/** Startscan: 35 Tage, damit Käufer der Welle 2 ihr Fenster ab dem Kauf sehen. Alle anderen Arten drei Wochen. */
+export const horizonDays = (kind: string) => kind === "startscan" ? 35 : HORIZON_DAYS;
 /** Personal Training: nur dieser Coach, dieses Berliner Fenster (Ende exklusiv, letzter Start 19:00 bei 60 Minuten Belegung). */
 export const PT_STAFF = "boris";
 export const PT_WINDOW = { start: "12:00", end: "20:00" } as const;
@@ -66,9 +69,11 @@ export const KINDS = {
      Schichten und Belegung wie Onboarding und Probetraining, eingetragen im Kalender Onboarding, nur im Fenster STARTSCAN_WINDOW. */
   startscan: { label: "Startscan", calendar: CALENDARS.onboarding, durationMin: 30, sessionMin: 30, leadHours: 12, source: "website-startscan" },
 } as const;
-/** Berliner Tage, an denen der Startscan buchbar ist (Teilnahmebedingungen: 28.12. bis 02.01.), ohne Schließtage. */
-export const STARTSCAN_WINDOW = { from: "2026-12-28", to: "2027-01-02", closed: ["2027-01-01"] as string[] } as const;
-export const inStartscanWindow = (startMs: number) => { const d = berlinDate(new Date(startMs)); return d >= STARTSCAN_WINDOW.from && d <= STARTSCAN_WINDOW.to && !STARTSCAN_WINDOW.closed.includes(d); };
+/** Berliner Tage, an denen der Startscan buchbar ist, je Welle (src/config/challenge.ts WAVES: Welle 1 28.12. bis 02.01., Welle 2 11.01. bis
+ *  16.01.), ohne Schließtage. Ohne Welle gilt jedes der Fenster (Kalenderberechnung), mit Welle nur das eigene (Teilnehmer). */
+export const STARTSCAN_WINDOWS: Record<1 | 2, { from: string; to: string; closed: string[] }> = Object.fromEntries(WAVES.map(w => [w.id, { from: w.scan1From, to: w.scan1To, closed: w.scan1Closed }])) as any;
+export const STARTSCAN_WINDOW = STARTSCAN_WINDOWS[1];
+export const inStartscanWindow = (startMs: number, wave?: 1 | 2) => { const d = berlinDate(new Date(startMs)); return (wave ? [STARTSCAN_WINDOWS[wave]] : Object.values(STARTSCAN_WINDOWS)).some(w => d >= w.from && d <= w.to && !w.closed.includes(d)); };
 export type Kind = keyof typeof KINDS;
 export function tokenKind(k: unknown): Kind { return k === "probetraining" || k === "personaltraining" || k === "startscan" ? k : "onboarding"; }
 export const SOURCES: string[] = Object.values(KINDS).map(k => k.source);
@@ -257,7 +262,8 @@ export function unclearAt(d: CalData, start: string, end: string): string[] {
 
 /* ---------- Link-Token: verschlüsselt (AES-256-GCM, Schlüssel aus ONBOARDING_SECRET). In der URL stehen keine Kundendaten. ---------- */
 /** s=1: selbst ausgestellt auf einer offenen Seite (/probetraining, /onboarding ohne Link), E-Mail nicht bestätigt: keine Auskunft über Termine */
-export interface OnbToken { n: string; e: string; p?: string; o?: string; r?: string; k?: Kind; s?: 1; x: number }
+/* w: Welle der Six Week Challenge (nur Art startscan), ohne Angabe Welle 1 */
+export interface OnbToken { n: string; e: string; p?: string; o?: string; r?: string; k?: Kind; s?: 1; w?: 1 | 2; x: number }
 const SECRET = () => (process.env.ONBOARDING_SECRET || "").trim();
 const key = () => createHash("sha256").update("skill-onboarding-token:" + SECRET()).digest();
 export function signToken(t: Omit<OnbToken, "x">, days = 60): string {

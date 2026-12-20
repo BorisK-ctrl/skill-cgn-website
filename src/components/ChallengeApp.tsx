@@ -5,7 +5,7 @@ const STEPS = [
   { img: "/img/challenge/app-1.svg", title: "Sensor koppeln", text: "Du bekommst im Studio deinen Herzfrequenzsensor. Er hat eine Nummer und wird einmal mit deiner App verbunden. Das machen wir beim Startscan mit dir." },
   { img: "/img/challenge/app-2.svg", title: "Trainieren", text: "Sensor an, App an. Jede Einheit im Studio bringt MOVEs, an den Geräten und in Kursen. MOVEs, Puls und Kalorien siehst du sofort in der App." },
   { img: "/img/challenge/app-3.svg", title: "Kurs buchen", text: "Deine Kurse buchst du in der App oder hier im Hub. 12 Kurse sind drin, höchstens 2 pro Woche und 1 pro Tag." },
-  { img: "/img/challenge/app-4.svg", title: "Rangliste", text: "In der App und im Hub siehst du, wer führt. Gewertet wird vom 02.01. bis 12.02.2027." },
+  { img: "/img/challenge/app-4.svg", title: "Rangliste", text: "In der App und im Hub siehst du, wer führt. Gewertet werden die 6 Wochen deiner Runde, vom ersten bis zum letzten Tag." },
 ] as const;
 
 export default function ChallengeApp({ dark = false }: { dark?: boolean }) {

@@ -6,7 +6,7 @@
    wenn die erste eingetragen ist, und sieht deren Termin. Überschneidungen über Onboarding und Probetraining hinweg sind damit auch abgedeckt. */
 import { berlinDate, berlinToDate, addDays, SITE } from "./util";
 import { insertEvent, listEvents, getEvent } from "./gcal";
-import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, tokenKind, inStartscanWindow, KINDS, HORIZON_DAYS, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
+import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, tokenKind, inStartscanWindow, KINDS, HORIZON_DAYS, horizonDays, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
 import { loadCalData } from "./onboarding-live";
 import { acquireLock, releaseLock, getOnboarding, saveOnboarding, type OnboardingRecord } from "./store";
 
@@ -27,7 +27,7 @@ export function lockCells(kind: Kind, startMs: number): string[] {
 /** Freie Starts der nächsten drei Wochen, je Berliner Tag. Mitarbeiter werden nicht herausgegeben.
  *  Personal Training: wirft, wenn der Kalender von Boris nicht lesbar ist (dann lieber keine Zeiten als Zeiten an seinen privaten Terminen vorbei). */
 export async function freeByDay(kind: Kind, now = new Date()) {
-  const to = new Date(now.getTime() + HORIZON_DAYS * 86400000);
+  const to = new Date(now.getTime() + horizonDays(kind) * 86400000);
   const data = await loadCalData(now, to);
   if (kind === "personaltraining" && borisCalendarBlocked(data)) throw new Error("personaltraining: Kalender von Boris nicht lesbar");
   const slots = slotsFor(data, kind, { from: now, to, now });
@@ -54,7 +54,7 @@ export async function cachedFreeByDay(kind: Kind) {
 export function checkStart(kind: Kind, startIso: unknown, now = Date.now()): { ok: true; startMs: number } | { ok: false; status: number; error: string } {
   const startMs = typeof startIso === "string" ? Date.parse(startIso) : NaN;
   if (!Number.isFinite(startMs) || startMs % STEP !== 0) return { ok: false, status: 400, error: "Bitte eine Zeit aus der Liste wählen." };
-  if (startMs < now + KINDS[kind].leadHours * 3600000 || startMs > now + HORIZON_DAYS * 86400000) return { ok: false, status: 409, error: GONE };
+  if (startMs < now + KINDS[kind].leadHours * 3600000 || startMs > now + horizonDays(kind) * 86400000) return { ok: false, status: 409, error: GONE };
   if (kind === "startscan" && !inStartscanWindow(startMs)) return { ok: false, status: 400, error: "Bitte eine Zeit aus der Liste wählen." };
   if (kind === "personaltraining") {
     const date = berlinDate(new Date(startMs));

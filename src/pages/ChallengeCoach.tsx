@@ -8,7 +8,7 @@ import { usePageMeta } from "@/lib/meta";
 import { linkValue } from "@/lib/urlSecrets";
 import { TEMPLATE_NAMES, templateFor, buildTemplate } from "@/config/challengePlanTemplates";
 
-type Person = { who: string; name: string; via?: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
+type Person = { who: string; name: string; wave?: number; via?: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
 type Profile = { goal: string; diet: string; avoid: string[]; intolerances: string; dislikes: string; meals: string; cooking: string; work: string; tracking: string; medical: boolean; notes: string };
 type Targets = { kcal: number; proteinG: number; fatG: number; carbsG: number };
 type Detail = { who: string; name: string; days: string[]; slots: string[]; profile: Profile | null; scan: { day: string; weightKg?: number; fatPct?: number; muscleKg?: number } | null;
@@ -138,14 +138,14 @@ function AddPerson({ token, tariffs, full, onDone }: { token: string; tariffs: s
     setBusy(true); setNote("");
     const r = await api({ t: token, action: "add", ...f });
     setBusy(false);
-    if (r.ok) { setNote(r.d.mailed ? `Eingetragen. Die Bestätigung mit dem Link in den Hub ist verschickt. Platz ${r.d.taken} von ${r.d.seats}.` : "Eingetragen, aber die Mail ging nicht raus. Der Teilnehmer fordert den Link auf skill-studios.com/challenge/hub an."); setF({ name: "", email: "", phone: "", tariff: "" }); setSure(false); onDone(); }
+    if (r.ok) { setNote(r.d.mailed ? `Eingetragen für den Start ${r.d.start || ""}. Die Bestätigung mit dem Link in den Hub ist verschickt. Platz ${r.d.taken} von ${r.d.seats}.` : "Eingetragen, aber die Mail ging nicht raus. Der Teilnehmer fordert den Link auf skill-studios.com/challenge/hub an."); setF({ name: "", email: "", phone: "", tariff: "" }); setSure(false); onDone(); }
     else setNote(r.d?.error || "Das hat nicht geklappt.");
   };
   if (!open) return <div className="mt-8"><button type="button" onClick={() => setOpen(true)} className={btnO}>Teilnehmer über Mitgliedschaft eintragen</button>{note && <p className="mt-3 border-l-4 border-[#FBFF00] bg-black p-4 text-base text-white" role="status">{note}</p>}</div>;
   return (
     <div className="mt-8 bg-[#2A3133] p-5">
       <h2 className="campaign-display text-3xl uppercase">Platz über Mitgliedschaft</h2>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">Nur für neue Verträge mit 12 Monaten Laufzeit, GYM oder SKILL, abgeschlossen bis 31.12. Wer online SKILL mit 12 Monaten abschließt, wird automatisch eingetragen. Erst den Vertrag in Magicline anlegen, dann hier eintragen.</p>
+      <p className="mt-2 text-sm leading-relaxed text-white/70">Nur für neue Verträge mit 12 Monaten Laufzeit, GYM oder SKILL, abgeschlossen bis 14.01. Bis 31.12. liegt der Platz in der Runde mit Start 02.01., danach in der Runde mit Start 16.01. Wer online SKILL mit 12 Monaten abschließt, wird automatisch eingetragen. Erst den Vertrag in Magicline anlegen, dann hier eintragen.</p>
       {full ? <p className="mt-4 text-base font-bold text-[#FBFF00]">Alle Plätze sind vergeben.</p> : (
         <>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -170,11 +170,14 @@ export default function ChallengeCoach() {
   usePageMeta("Ernährungspläne, Six Week Challenge — SKILL CGN", "Interne Seite für Coaches.", "noindex,nofollow");
   const [token, setToken] = useState<string | undefined>(undefined);
   const [people, setPeople] = useState<Person[] | null>(null);
-  const [meta, setMeta] = useState<{ seats: number; tariffs: string[] }>({ seats: 20, tariffs: [] });
+  const [meta, setMeta] = useState<{ seats: number; tariffs: string[]; waves: { id: number; short: string; range: string }[] }>({ seats: 20, tariffs: [], waves: [] });
+  const [moving, setMoving] = useState("");
+  const [moveNote, setMoveNote] = useState("");
+  const move = (who: string, wave: number) => api({ t: token, action: "move", who, wave }).then(r => { setMoving(""); setMoveNote(r.ok ? (r.d.mailed ? "Verschoben. Der Teilnehmer hat eine Mail mit den neuen Terminen. Bitte in Mywellness in die andere Gruppe setzen." : "Verschoben, aber die Mail ging nicht raus. Bitte den Teilnehmer selbst informieren und in Mywellness umsetzen.") : r.d?.error || "Das hat nicht geklappt."); list(); });
   const [who, setWho] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "sent" | "error" | "denied">("idle");
   useEffect(() => { setToken(linkValue("t")); }, []);
-  const list = () => { if (token) api({ t: token, action: "list" }).then(r => { if (r.ok) { setPeople(r.d.people); setMeta({ seats: r.d.seats || 20, tariffs: r.d.tariffs || [] }); } else setState(r.status === 401 ? "denied" : "error"); }); };
+  const list = () => { if (token) api({ t: token, action: "list" }).then(r => { if (r.ok) { setPeople(r.d.people); setMeta({ seats: r.d.seats || 20, tariffs: r.d.tariffs || [], waves: r.d.waves || [] }); } else setState(r.status === 401 ? "denied" : "error"); }); };
   useEffect(list, [token]);
   const ask = async () => { setState("busy"); const r = await api({ action: "link" }); setState(r.ok ? "sent" : "error"); };
   const open = people && state !== "denied";
@@ -194,24 +197,33 @@ export default function ChallengeCoach() {
           : who ? <Editor token={token} who={who} onBack={() => { setWho(""); list(); window.scrollTo(0, 0); }} />
           : (
             <div className="mt-8">
-              <p className="text-base text-white/80">{people!.length} von {meta.seats} Plätzen vergeben, davon {people!.filter(x => x.via && x.via !== "Kauf").length} über Mitgliedschaft. {people!.filter(x => x.plan === "released").length} Pläne freigegeben, {people!.filter(x => x.plan === "draft").length} im Entwurf.</p>
+              <p className="text-base text-white/80">{meta.waves.length ? meta.waves.map(w => `Start ${w.short}: ${people!.filter(x => (x.wave || 1) === w.id).length} von ${meta.seats}`).join(". ") + ". " : `${people!.length} von ${meta.seats} Plätzen vergeben. `}Davon {people!.filter(x => x.via && x.via !== "Kauf").length} über Mitgliedschaft. {people!.filter(x => x.plan === "released").length} Pläne freigegeben, {people!.filter(x => x.plan === "draft").length} im Entwurf.</p>
               <ul className="mt-4 space-y-1">
                 {people!.map(x => (
                   <li key={x.who}>
                     <button type="button" onClick={() => { setWho(x.who); window.scrollTo(0, 0); }} className="flex w-full flex-wrap items-center justify-between gap-2 bg-[#2A3133] px-5 py-4 text-left hover:bg-black">
                       <span className="text-lg font-black uppercase tracking-wide text-white">{x.name}{x.medical && <TriangleAlert className="ml-2 inline h-4 w-4 text-[#FBFF00]" aria-label="Rücksprache nötig" />}</span>
                       <span className="campaign-mono flex flex-wrap gap-2 text-[11px] uppercase tracking-[0.12em]">
+                        <span className="text-white">Start {meta.waves.find(w => w.id === (x.wave || 1))?.short || "02.01."}</span>
                         {x.via && x.via !== "Kauf" && <span className="text-[#FBFF00]">{x.via}</span>}
                         <span className={x.profile ? "text-white/70" : "text-white/35"}>Angaben {x.profile ? "da" : "fehlen"}</span>
                         <span className={x.scan ? "text-white/70" : "text-white/35"}>Scan {x.scan ? "da" : "fehlt"}</span>
                         <span className={x.plan === "released" ? "bg-[#FBFF00] px-2 text-black" : x.plan === "draft" ? "border border-[#FBFF00] px-2 text-[#FBFF00]" : "border border-white/30 px-2 text-white/60"}>{STATE[x.plan]}</span>
                       </span>
                     </button>
+                    {meta.waves.filter(w => w.id !== (x.wave || 1)).map(w => (
+                      <p key={w.id} className="bg-[#2A3133] px-5 pb-3 text-right text-xs text-white/60">
+                        {moving === x.who + w.id
+                          ? <><span className="mr-3">Wirklich in die Runde mit Start {w.short} verschieben? Der Teilnehmer bekommt eine Mail.</span><button type="button" onClick={() => move(x.who, w.id)} className="mr-3 font-bold text-[#FBFF00] underline">Ja, verschieben</button><button type="button" onClick={() => setMoving("")} className="underline">Abbrechen</button></>
+                          : <button type="button" onClick={() => { setMoveNote(""); setMoving(x.who + w.id); }} className="underline hover:text-white">In Start {w.short} verschieben</button>}
+                      </p>
+                    ))}
                   </li>
                 ))}
               </ul>
+              {moveNote && <p className="mt-3 border-l-4 border-[#FBFF00] bg-black px-4 py-3 text-sm text-white" role="status">{moveNote}</p>}
               {people!.length === 0 && <p className="mt-4 text-base text-white/70">Noch keine Teilnehmer.</p>}
-              <AddPerson token={token} tariffs={meta.tariffs} full={people!.length >= meta.seats} onDone={list} />
+              <AddPerson token={token} tariffs={meta.tariffs} full={people!.length >= meta.seats * Math.max(1, meta.waves.length)} onDone={list} />
             </div>
           )}
       </section>

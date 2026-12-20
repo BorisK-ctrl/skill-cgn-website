@@ -16,7 +16,7 @@
  * keine Messung, keine Terminbuchung, nur der Hinweis. Auch der Knopf zur App misst dann nichts (noTrack), und in der Vorschau geht auf
  * dieser Seite gar kein Ereignis an Meta oder Google, auch kein PageView (testModeSilent in src/lib/testmode.ts).
  */
-import { useChallengeOffer } from "@/config/challengeOffer";
+import { useChallengeOffer, challengeOfferTexts } from "@/config/challengeOffer";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check, ClipboardList, Dumbbell, MessageCircle, ScanLine, Watch } from "lucide-react";
@@ -102,7 +102,7 @@ export default function MitgliedschaftDanke() {
         <p className="mt-5 font-sans text-lg leading-relaxed text-foreground/80">{name ? `Dein Vertrag für ${name} ist angelegt.` : "Dein Vertrag ist angelegt."} Die Bestätigung mit allen Unterlagen kommt in den nächsten Minuten per E-Mail.</p>
         {facts && <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.16em] text-foreground/45">{facts}</p>}
         {/* Six Week Challenge inklusive bei 12 Monaten (src/config/challengeOffer.ts). Den Platz vergibt der Server, solange welche frei sind, deshalb "kommt per Mail". */}
-        {challengeOn && c?.months === 12 && !c.test && <p className="mt-5 max-w-xl border-l-4 border-primary bg-primary/10 px-4 py-3 font-sans text-sm leading-relaxed text-foreground" role="note"><b>Six Week Challenge inklusive.</b> Solange Plätze frei sind, ist deiner reserviert. Die Bestätigung mit dem Link in deinen Challenge Hub kommt gleich per Mail. Start ist am 02.01.</p>}
+        {challengeOn && c?.months === 12 && !c.test && <p className="mt-5 max-w-xl border-l-4 border-primary bg-primary/10 px-4 py-3 font-sans text-sm leading-relaxed text-foreground" role="note"><b>Six Week Challenge inklusive.</b> Solange Plätze frei sind, ist deiner reserviert. Die Bestätigung mit dem Link in deinen Challenge Hub kommt gleich per Mail. Start ist am {challengeOfferTexts().start}</p>}
 
         <div className="mt-8 flex flex-col gap-4 border-l-4 border-primary bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="font-sans text-sm leading-relaxed text-foreground/80">Lieber kurz schreiben? Dann finden wir per WhatsApp einen Termin für deinen Scan.</p>
