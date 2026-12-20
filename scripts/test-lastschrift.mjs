@@ -74,3 +74,13 @@ test("Andere Ereignisse bleiben unbeachtet", async () => {
   const d = await send("payment_intent.processing", { id: "pi_test" }, "evt_ls_5");
   assert.equal(d.ignored, "payment_intent.processing");
 });
+test("PT-Einzeltermin 110 €: über die Metadaten des neuen Links und ohne Metadaten über den Betrag erkannt", async () => {
+  mails.length = 0;
+  const a = await send("checkout.session.completed", { id: "cs_test_pt_single_md", mode: "payment", status: "complete", payment_status: "paid", amount_total: 11000,
+    metadata: { product_id: "pt-single", purchase_type: "shop" }, customer_details: { email: "paula.pt@example.com", name: "Paula PT" } }, "evt_pt_1");
+  assert.equal(a.ptCredits, 1, JSON.stringify(a));
+  const b = await send("checkout.session.completed", { id: "cs_test_pt_single_betrag", mode: "payment", status: "complete", payment_status: "paid", amount_total: 11000,
+    metadata: {}, customer_details: { email: "pia.pt@example.com", name: "Pia PT" } }, "evt_pt_2");
+  assert.equal(b.ptCredits, 1, JSON.stringify(b));
+  assert.ok(mails.some(m => [].concat(m.to).includes("paula.pt@example.com") && /Einzeltermin/.test(m.html + m.subject)));
+});

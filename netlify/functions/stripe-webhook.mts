@@ -85,7 +85,9 @@ const PRODUCTS: Record<string, { name: string; credits: number; pt: number; vali
   "drop-in": { name: "Drop In", credits: 1, pt: 0, validDays: 30, link: "plink_8x27sLdIv0g7cU86Hd5EY04", amount: 2000 },
   "5-pass": { name: "5 Pass", credits: 5, pt: 0, validDays: 42, link: "plink_4gM14ncEr4wn2fuc1x5EY01", amount: 9000 },
   "10-pass": { name: "10 Pass", credits: 10, pt: 0, validDays: 84, link: "plink_8x28wP0VJ9QH7zO9Tp5EY05", amount: 17000 },
-  "pt-single": { name: "Personal Training Einzelstunde", credits: 0, pt: 1, validDays: 60, link: "plink_3cIcN50VJd2TcU8d5B5EY06", amount: 12000 },
+  /* Einzeltermin seit 29.11.2026 (Boris): 45 Minuten, 110 €, neuer Link plink_1UhCfGHMQZbugHGZ51ysgiCu mit metadata.product_id pt-single.
+     Ein Kauf über den alten 120-€-Link trägt dieselbe product_id und wird ebenso erkannt; der Betrag dient nur als Rückfall ohne Metadaten. */
+  "pt-single": { name: "Personal Training Einzeltermin", credits: 0, pt: 1, validDays: 60, link: "plink_1UhCfGHMQZbugHGZ51ysgiCu", amount: 11000 },
   "pt-5er": { name: "Personal Training 5er-Karte", credits: 0, pt: 5, validDays: 120, link: "plink_bJe8wPdIvgf51bq3v15EY02", amount: 50000 },
   "pt-10er": { name: "Personal Training 10er-Karte", credits: 0, pt: 10, validDays: 240, link: "plink_4gM9AT9sffb107m9Tp5EY03", amount: 90000 },
   "black-month": { name: "Black Month: 6 Monate Gym", credits: 0, pt: 0, validDays: 182, link: "", amount: 14900 },
