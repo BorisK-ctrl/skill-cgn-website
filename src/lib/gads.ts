@@ -1,7 +1,7 @@
 /* Google Ads Conversion-Messung mit Consent Mode v2 im Basis-Modus: Das Google Tag lädt erst nach "Marketing akzeptieren".
-   DERZEIT AUS (GADS_BANNERSTAND unten leer): Eingeschaltet wird es zusammen mit einem Bannertext und einem Abschnitt in der
-   Datenschutzerklärung, die Google Ads nennen. Bis dahin lädt das Tag nie, auch nicht mit Zustimmung, und weder Conversion noch Ereignis geht
-   an Google. Alles Weitere beschreibt, wie es danach läuft.
+   EINGESCHALTET seit 20.12.2026 (GADS_BANNERSTAND unten = 3, Auftrag Boris, Anwalt hat laut Boris zugestimmt): zusammen mit dem Bannertext
+   und dem Abschnitt 4a der Datenschutzerklärung, die Google Ads nennen. Wäre GADS_BANNERSTAND leer, lüde das Tag nie, auch nicht mit
+   Zustimmung, und weder Conversion noch Ereignis ginge an Google.
    Ohne Zustimmung (keine Wahl oder "Nur notwendige") gibt es kein Skript von googletagmanager.com, keinen gtag-Befehl und keine Anfrage an
    Google, auf jeder Seite, auch beim Seitenwechsel in der App und im Testmodus. Mit Zustimmung (Klick im Banner, gespeichert beim Laden, aus
    einem anderen Tab oder nach der Rückkehr aus dem Zurück-Speicher, beides über CONSENT_EVENT aus src/lib/pixel.ts) lädt es genau einmal: erst
@@ -41,8 +41,12 @@ declare global { interface Window { dataLayer?: any[]; gtag?: (...args: any[]) =
 
 const PLACEHOLDER = /X{4,}/i;
 
-export const GADS_ID = (import.meta.env.VITE_GADS_ID || "").trim();
-export const GADS_LABEL = (import.meta.env.VITE_GADS_LABEL || "").trim();
+/* Konto und Aktion "Kauf" des Google-Ads-Kontos von SKILL CGN (189-243-0344, angelegt 18.09.2026). Beide Werte stehen ohnehin im Quelltext
+   jeder Seite, die das Tag lädt, sie sind keine Geheimnisse. Sie gelten, solange die Netlify-Variablen leer sind, eine gesetzte Variable
+   geht vor (Boris 20.12.2026). Die Aktion "Probetraining Anfrage" hat noch kein Label, sie bleibt aus. */
+const DEFAULT_GADS_ID = "AW-18459895304", DEFAULT_GADS_LABEL = "cXO3CMLmq_wcEIjMruJE";
+export const GADS_ID = (import.meta.env.VITE_GADS_ID || "").trim() || DEFAULT_GADS_ID;
+export const GADS_LABEL = (import.meta.env.VITE_GADS_LABEL || "").trim() || DEFAULT_GADS_LABEL;
 /* Label einer Aktion: der Teil nach dem Schrägstrich in send_to (Buchstaben, Ziffern, - und _). Steht das ganze send_to in der Variable
    (AW-18459895304/abc…), gilt der Teil nach dem Schrägstrich, wenn die Konto-ID davor genau VITE_GADS_ID ist. Leerzeichen am Rand fallen weg.
    Platzhalter oder anderes zählt als leer. Dieselbe Regel prüft scripts/check-deploy-env.mjs vor dem Deploy von Hand. */
@@ -68,7 +72,7 @@ export const ENHANCED_CONVERSIONS: boolean = false;
    Datenschutzerklärung (src/pages/Datenschutz.tsx), alles im selben Commit: CONSENT_VERSION in src/lib/oaiq.ts eins höher setzen und denselben
    Wert hier eintragen. Dann gilt nur eine Zustimmung zu genau diesem Text, ältere laden das Tag nicht, und der Banner kommt dafür einmal neu
    (gadsNeedsConsent). npm run test:messung prüft beides: aus, solange der Banner Google nicht nennt, und mit Wert nur zu diesem Stand. */
-export const GADS_BANNERSTAND: string = "";
+export const GADS_BANNERSTAND: string = "3";
 
 export function gadsConfigured() { return /^AW-\d+$/.test(GADS_ID) && !PLACEHOLDER.test(GADS_ID); }
 /** Zustimmung, die für Google gilt: "Marketing akzeptieren" zum Bannertext GADS_BANNERSTAND, und sie gilt hier (marketingAllowed: nicht im

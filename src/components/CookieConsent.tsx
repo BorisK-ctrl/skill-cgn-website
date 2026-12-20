@@ -1,6 +1,6 @@
 /* Cookie-Banner (manus-src/client/src/components/CookieConsent.tsx) mit src/lib/pixel.ts.
-   "Marketing akzeptieren" gilt für das Meta-Pixel und das OpenAI-Pixel der ChatGPT Ads (src/lib/oaiq.ts), kein zweites Banner. Google Ads
-   (src/lib/gads.ts) erst, wenn dieser Text Google nennt und GADS_BANNERSTAND auf seinen Stand gesetzt ist, bis dahin nie. */
+   "Marketing akzeptieren" gilt für das Meta-Pixel und das OpenAI-Pixel der ChatGPT Ads (src/lib/oaiq.ts), kein zweites Banner. Seit 20.12.2026 auch für
+   Google Ads (src/lib/gads.ts): Der Text nennt Google Ads, GADS_BANNERSTAND steht auf seinem Stand (3). */
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -47,7 +47,7 @@ export default function CookieConsent() {
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
             <p className="text-xs leading-relaxed text-white/90 md:text-sm">
-              Notwendige Funktionen laufen ohne Marketing-Cookies. Meta-Pixel, die ChatGPT-Ads-Messung von OpenAI und personalisierte Werbemessung werden erst nach deiner Zustimmung geladen.{" "}
+              Notwendige Funktionen laufen ohne Marketing-Cookies. Meta-Pixel, die Conversion-Messung von Google Ads, die ChatGPT-Ads-Messung von OpenAI und personalisierte Werbemessung werden erst nach deiner Zustimmung geladen.{" "}
               <Link to="/datenschutz" className="font-medium text-[#FBFF00] hover:underline">Datenschutz</Link>{" · "}
               <Link to="/impressum" className="font-medium text-[#FBFF00] hover:underline">Impressum</Link>
             </p>

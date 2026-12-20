@@ -19,6 +19,13 @@ export default function Datenschutz() {
       <p>Nur wenn du im Cookie-Hinweis auf „Marketing akzeptieren“ klickst, laden wir das Measurement Pixel der OpenAI Ireland Ltd. bzw. OpenAI, USA, von den Domains bzrcdn.openai.com und bzr.openai.com. Damit messen wir, ob Anzeigen in ChatGPT zu Seitenaufrufen, Probetraining-Anfragen, Terminbuchungen oder Käufen (zum Beispiel Trial Pass oder Kurskarten im Shop) führen.</p>
       <p>Dabei können geräte- und nutzungsbezogene Daten sowie die URL-Parameter der Anzeige verarbeitet werden. Nach der Einwilligung setzt das Pixel die First-Party-Cookies __oppref (Speicherdauer laut Anbieter 30 Tage nach dem Schreiben, zum Zuordnen eines Anzeigenklicks) und __obref (Speicherdauer laut Anbieter 365 Tage, zufällige Browser-Referenz). Die automatische erweiterte Zuordnung kann vom Pixel unterstützte Angaben aus Formularen im Browser erkennen, mit SHA-256 hashen und mit den Ereignissen mitsenden.</p>
       <p>Rechtsgrundlage ist deine Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO und § 25 Abs. 1 TDDDG. Du kannst die Einwilligung jederzeit über „Cookie-Einstellungen“ im Fußbereich widerrufen. Deine Wahl speichern wir lokal in deinem Browser. Daten können in die USA übermittelt werden; die konkrete vertragliche Grundlage (etwa Standardvertragsklauseln oder Data Privacy Framework) ist mit OpenAI zu prüfen und hier nachzutragen, sobald sie feststeht.</p>
+      {/* Abschnitt 4a: eingefügt 20.12.2026 mit dem Einschalten der Google-Ads-Messung (src/lib/gads.ts), Auftrag Boris, der Anwalt hat laut Boris
+          zugestimmt. Der Wortlaut beschreibt genau, was der Code tut. Ändert sich der Code (zum Beispiel erweiterte Conversions), ändert sich
+          dieser Abschnitt im selben Commit. */}
+      <h2>4a. Google Ads Conversion-Messung</h2>
+      <p>Nur wenn du im Cookie-Hinweis auf „Marketing akzeptieren“ klickst, laden wir das Google Tag der Google Ireland Ltd., Gordon House, Barrow Street, Dublin 4, Irland, von der Domain googletagmanager.com. Damit messen wir, ob ein Klick auf eine unserer Anzeigen bei Google zu einem Abschluss oder Kauf auf unserer Website führt. Ohne deine Zustimmung wird kein Skript von Google geladen und es werden keine Daten an Google Ads übertragen.</p>
+      <p>Nach der Einwilligung verarbeitet Google deine IP-Adresse, Angaben zu Browser und Gerät, die aufgerufene Seite sowie die Klick-Kennung der Anzeige (gclid, wbraid oder gbraid). Das Tag setzt dafür Cookies mit dem Präfix _gcl_ mit einer Laufzeit von bis zu 90 Tagen. Bei einem Abschluss übermitteln wir den Wert des Kaufs und eine pseudonyme Kennung, damit derselbe Kauf nicht doppelt gezählt wird. Deinen Namen, deine E-Mail-Adresse oder deine Telefonnummer geben wir dabei nicht an Google weiter. Google Analytics setzen wir nicht ein.</p>
+      <p>Rechtsgrundlage ist deine Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO und § 25 Abs. 1 TDDDG. Du kannst die Einwilligung jederzeit über „Cookie-Einstellungen“ im Fußbereich widerrufen, dann löschen wir die genannten Cookies und übertragen nichts mehr. Google kann die Daten auch in den USA verarbeiten. Die Google LLC ist nach dem EU-US Data Privacy Framework zertifiziert. Weitere Informationen findest du in der Datenschutzerklärung von Google unter policies.google.com/privacy.</p>
       <h2>5. Vertragsabschluss und Mitgliederverwaltung</h2>
       <p>Mitgliedschaften werden über die Schnittstelle unseres Mitgliedersystems Magicline der Sport Alliance GmbH, Hamburg, abgeschlossen und verwaltet. Die dort eingegebenen Daten verarbeiten wir zur Erfüllung des Vertrags nach Art. 6 Abs. 1 lit. b DSGVO. Für die Datenverarbeitung auf den Magicline-Seiten gilt ergänzend die Datenschutzerklärung von Sport Alliance.</p>
       <h2>6. Kursplan</h2>
@@ -35,7 +42,7 @@ export default function Datenschutz() {
       <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Schreib dazu an info@skill-studios.com. Du kannst dich außerdem bei einer Aufsichtsbehörde beschweren, zuständig ist die Landesbeauftragte für Datenschutz und Informationsfreiheit Nordrhein-Westfalen.</p>
       <h2>11. Speicherdauer</h2>
       <p>Wir speichern personenbezogene Daten nur so lange, wie es für den jeweiligen Zweck erforderlich ist oder gesetzliche Aufbewahrungsfristen es verlangen.</p>
-      <p className="text-sm">Stand: September 2026</p>
+      <p className="text-sm">Stand: Dezember 2026</p>
     </div></section>
   );
 }

@@ -100,7 +100,7 @@ function start(m) {
 }
 /* Klick im Banner wie choose in src/components/CookieConsent.tsx (Reihenfolge prüft der erste Test) */
 function klick(m, wahl) { m.pixel.setConsent(wahl); m.oaiq.markConsentVersion(); m.oaiq.syncOaiq(); m.gads.syncGads(); }
-const zustimmung = (version = "2") => ({ [KEY]: "accepted", [VERSION_KEY]: version });
+const zustimmung = (version = "3") => ({ [KEY]: "accepted", [VERSION_KEY]: version });
 
 const ohneKommentare = (s) => s.replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
 
@@ -137,12 +137,12 @@ test("Google aus, solange GADS_BANNERSTAND leer ist: kein Tag, kein gtag, keine 
   }
 });
 
-test("Google an (Stand 2): ohne Zustimmung, mit Nur notwendige, mit alter Zustimmung, auf dem Studio-Gerät und mit Schlüssel in der Adresse nichts", async () => {
+test("Google an (Stand 3): ohne Zustimmung, mit Nur notwendige, mit alter Zustimmung, auf dem Studio-Gerät und mit Schlüssel in der Adresse nichts", async () => {
   const fälle = [
     ["keine Wahl", "https://skill-studios.com/probetraining?gclid=G1", {}, null],
     ["Nur notwendige", "https://skill-studios.com/probetraining?gclid=G1", {}, "denied"],
-    ["Nur notwendige gespeichert", "https://skill-studios.com/", { [KEY]: "denied", [VERSION_KEY]: "2" }, null],
-    ["Zustimmung zum alten Text", "https://skill-studios.com/", zustimmung("1"), null],
+    ["Nur notwendige gespeichert", "https://skill-studios.com/", { [KEY]: "denied", [VERSION_KEY]: "3" }, null],
+    ["Zustimmung zum alten Text", "https://skill-studios.com/", zustimmung("2"), null],
     ["Zustimmung ohne Stand", "https://skill-studios.com/", { [KEY]: "accepted" }, null],
     ["Studio-Gerät", "https://skill-studios.com/", { ...zustimmung(), "skill-pos-staff": "" }, "accepted"],
     ["Kassen-Tab", "https://skill-studios.com/vor-ort", zustimmung(), "accepted"],
@@ -151,7 +151,7 @@ test("Google an (Stand 2): ohne Zustimmung, mit Nur notwendige, mit alter Zustim
   ];
   for (const [name, href, local, wahl] of fälle) {
     const b = browser(href, { local });
-    const m = await app("2");
+    const m = await app("3");
     start(m);
     if (wahl) klick(m, wahl);
     m.gads.syncGads();
@@ -163,8 +163,8 @@ test("Google an (Stand 2): ohne Zustimmung, mit Nur notwendige, mit alter Zustim
     assert.equal(m.gads.gadsLive(), false, name);
   }
   /* Alte Zustimmung: Banner kommt neu, nach dem Klick lädt das Tag */
-  const b = browser("https://skill-studios.com/", { local: zustimmung("1") });
-  const m = await app("2");
+  const b = browser("https://skill-studios.com/", { local: zustimmung("2") });
+  const m = await app("3");
   start(m);
   assert.equal(m.gads.gadsNeedsConsent(), true);
   klick(m, "accepted");
@@ -172,9 +172,9 @@ test("Google an (Stand 2): ohne Zustimmung, mit Nur notwendige, mit alter Zustim
   assert.deepEqual(b.skripte.filter(u => u.includes("google")), [GTAG]);
 });
 
-test("Google an (Stand 2): erst mit dem Klick auf Marketing akzeptieren, consent default denied vor allem anderen, Seitenadresse ohne fremde Klick-Kennungen", async () => {
+test("Google an (Stand 3): erst mit dem Klick auf Marketing akzeptieren, consent default denied vor allem anderen, Seitenadresse ohne fremde Klick-Kennungen", async () => {
   const b = browser("https://skill-studios.com/probetraining?utm_source=google&gclid=G1&fbclid=F1&oppref=O1&msclkid=M1#oben");
-  const m = await app("2");
+  const m = await app("3");
   start(m);
   assert.equal(b.win.dataLayer, undefined, "vor der Wahl nichts");
   assert.equal(b.win.gtag, undefined);
@@ -201,15 +201,15 @@ test("Google an (Stand 2): erst mit dem Klick auf Marketing akzeptieren, consent
   klick(m, "accepted");
   assert.equal(b.skripte.filter(u => u.includes("google")).length, 1);
   const b2 = browser("https://skill-studios.com/", { local: Object.fromEntries(b.local) });
-  const m2 = await app("2");
+  const m2 = await app("3");
   start(m2);
   assert.deepEqual(b2.skripte.filter(u => u.includes("google")), [GTAG]);
   assert.deepEqual(ohneJs(google(b2.win)).slice(0, 2), [["consent", "default", DENIED], ["consent", "update", GRANTED]]);
 });
 
-test("Google an (Stand 2): Widerruf stoppt das Tag, danach erreicht kein Befehl mehr Google, auch nicht nach neuer Zustimmung", async () => {
+test("Google an (Stand 3): Widerruf stoppt das Tag, danach erreicht kein Befehl mehr Google, auch nicht nach neuer Zustimmung", async () => {
   const b = browser("https://skill-studios.com/", { local: zustimmung() });
-  const m = await app("2");
+  const m = await app("3");
   start(m);
   const alt = b.win.dataLayer;
   assert.ok(alt?.length, "geladen");
@@ -228,7 +228,7 @@ test("Google an (Stand 2): Widerruf stoppt das Tag, danach erreicht kein Befehl 
   assert.equal(b.skripte.filter(u => u.includes("google")).length, 1, "kein zweites Tag");
   /* Studio-Gerät geworden (anderer Tab öffnet /vor-ort): ebenso */
   const b2 = browser("https://skill-studios.com/", { local: zustimmung() });
-  const m2 = await app("2");
+  const m2 = await app("3");
   start(m2);
   assert.ok(b2.win.dataLayer.length);
   b2.local.set("skill-pos-staff", "");

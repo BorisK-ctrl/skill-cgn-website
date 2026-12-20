@@ -45,10 +45,12 @@ export function oaiqConfigured() { return OAIQ_PIXEL_ID.length > 0 && !/^[x-]+$/
 /* Stand des Bannertextes, zu dem die gespeicherte Wahl gehört (localStorage, neben skill-cgn-cookie-consent aus src/lib/pixel.ts).
    "2": Text nennt die ChatGPT-Ads-Messung (ab diesem Release). Bis dahin nannte er nur Meta-Pixel und Werbemessung, eine Zustimmung von damals
    nennt OpenAI also nicht. Ob sie trotzdem reicht, entscheidet der Anwalt. Wenn ja: oaiqConsent nur noch consent() === "accepted" prüfen lassen
-   und oaiqNeedsConsent false liefern lassen, dann gilt die alte Zustimmung auch für OpenAI und der Banner kommt nicht neu. */
+   und oaiqNeedsConsent false liefern lassen, dann gilt die alte Zustimmung auch für OpenAI und der Banner kommt nicht neu.
+   "3": Text nennt zusätzlich die Conversion-Messung von Google Ads (20.12.2026, src/lib/gads.ts GADS_BANNERSTAND). Eine Zustimmung zu "2" lädt
+   weiter Meta, OpenAI und Google erst nach dem neuen Klick. */
 export const CONSENT_VERSION_KEY = "skill-cgn-consent-version";
 /* Google Ads (src/lib/gads.ts GADS_BANNERSTAND) hängt am selben Stand: Nennt ein neuer Bannertext Google, hier eins höher und dort derselbe Wert. */
-export const CONSENT_VERSION = "2";
+export const CONSENT_VERSION = "3";
 /** Wahl im Banner mit dem aktuellen Text merken. CookieConsent ruft es bei jedem Klick nach setConsent auf (Grund steht dort). */
 export function markConsentVersion() { try { localStorage.setItem(CONSENT_VERSION_KEY, CONSENT_VERSION); } catch { /* Speicher gesperrt: dann auch keine Zustimmung für OpenAI */ } }
 /** Stand des Bannertextes zur gespeicherten Wahl, leer ohne oder bei gesperrtem Speicher. */
