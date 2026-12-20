@@ -77,7 +77,7 @@ export default function ShopDanke() {
         {isPt ? (
           <div className="border-2 border-primary p-5 md:p-8 bg-card mb-8">
             <h2 className="text-sm font-black uppercase tracking-widest text-primary">{ptDone ? "Dein erster Termin" : "Wähl deinen ersten Termin"}</h2>
-            <p className="mt-2 mb-6 text-sm text-foreground/70">45 Minuten 1:1, inklusive 3D Scan und Trainingsplanung für 6 Wochen. Folgetermine stimmst du danach mit deinem Coach ab.</p>
+            <p className="mt-2 mb-6 text-sm text-foreground/70">Inklusive 3D Scan und Trainingsplanung für 6 Wochen.</p>
             <ProbetrainingBooking kind="personaltraining" onBooked={setPtDone}
               fallback={<div className="border-2 border-foreground/15 p-5 text-sm leading-relaxed text-foreground/80">Die Terminwahl ist gerade nicht erreichbar. Schreib uns kurz per WhatsApp, wir machen deinen ersten Termin direkt aus.
                 <a href={`${WHATSAPP}?text=${encodeURIComponent(ptWaText)}`} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-12 items-center justify-center gap-2 bg-primary px-4 text-xs font-black uppercase tracking-widest text-primary-foreground"><MessageCircle className="h-4 w-4" /> Termin per WhatsApp</a></div>} />
