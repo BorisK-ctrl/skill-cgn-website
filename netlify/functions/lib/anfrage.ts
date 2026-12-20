@@ -75,8 +75,11 @@ const stamp = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const label = (t: string) => `<p style="margin:26px 0 8px;font-family:${F_MONO};font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#9aa3a6">${t}</p>`;
 
 /** Ein Klick fürs Team: Termin in Google Kalender anlegen (passenden Kalender wählen) und Bestätigung an den Kunden vorschreiben. */
+/** Startmonat (Boris, 6.12.2026): der Beschenkte liest nie "Probetraining" (Kunde: Starttermin, Team: Startmonat). */
+const isStart = (a: Anfrage) => a.kind === "probetraining" && /^Startmonat/.test(a.offer || "");
+const planOf = (a: Anfrage, who: "kunde" | "team") => isStart(a) ? { ...PLAN.probetraining, label: who === "kunde" ? "Starttermin" : "Startmonat" } : PLAN[a.kind || "onboarding"];
 export function teamLinks(a: Anfrage) {
-  const p = PLAN[a.kind || "onboarding"];
+  const p = planOf(a, "kunde");
   const details = [a.name, a.phone, a.email, a.contract ? `Vertrag ${a.contract}` : "", a.plz ? `PLZ ${a.plz}` : "", a.usc ? `Urban Sports Club: ${a.usc}` : "", a.note ? `Anmerkung: ${a.note}` : "", "Wunschtermin über die Website"].filter(Boolean).join("\n");
   const calendar = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`${p.label} ${a.name}`)}&dates=${stamp(a.start)}/${stamp(a.end)}&location=${encodeURIComponent("SKILL CGN, Herzogstraße 16-20, 50667 Köln")}&details=${encodeURIComponent(details)}`;
   const body = `Hi ${first(a.name)},\n\ndein ${p.label} steht: ${day(a.start)}, ${time(a.start)} bis ${time(a.end)} Uhr, bei uns in der Herzogstraße 16–20, zwei Minuten vom Neumarkt.\n\nMitbringen: ${MITBRINGEN}\n\nBis bald\nSKILL CGN`;
@@ -86,7 +89,7 @@ export function teamLinks(a: Anfrage) {
 
 /** Anfrage ans Team (info@). Antworten gehen direkt an den Kunden. */
 export async function sendAnfrageTeam(a: Anfrage): Promise<boolean> {
-  const kind = a.kind || "onboarding", p = PLAN[kind];
+  const kind = a.kind || "onboarding", p = planOf(a, "team");
   const { calendar, confirm } = teamLinks(a);
   const rows: [string, string][] = [
     ["Wunschtermin", `${day(a.start)}, ${time(a.start)} bis ${time(a.end)} Uhr`],
@@ -102,16 +105,16 @@ export async function sendAnfrageTeam(a: Anfrage): Promise<boolean> {
   const html = wrap(`<p style="margin:0 0 10px;font-family:${F_MONO};font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#FBFF00">Wunschtermin von der Website</p>
 <h1 style="font-size:30px;margin:0 0 14px">${p.label}-Anfrage</h1>
 <table style="border-collapse:collapse;color:#fff;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#9aa3a6;vertical-align:top">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>
-<p style="margin:16px 0 0;padding:12px 14px;border-left:6px solid #FBFF00;background:#2A3133;font-size:14px;line-height:1.5;color:#fff">Steht noch nicht im Kalender. Bitte Coach finden, im Kalender ${p.label} eintragen und dem Kunden bestätigen. Wenn ihr auf diese Mail antwortet, geht die Antwort direkt an den Kunden. Passt die Zeit nicht, schlagt ihm die nächste freie vor.</p>
+<p style="margin:16px 0 0;padding:12px 14px;border-left:6px solid #FBFF00;background:#2A3133;font-size:14px;line-height:1.5;color:#fff">Steht noch nicht im Kalender. Bitte Coach finden, im Kalender ${PLAN[kind].label} eintragen und dem Kunden bestätigen. Wenn ihr auf diese Mail antwortet, geht die Antwort direkt an den Kunden. Passt die Zeit nicht, schlagt ihm die nächste freie vor.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 0"><tr>${btn(calendar, "In Kalender eintragen")}${btn(confirm, "Bestätigung schreiben")}</tr></table>`, `${a.name}: ${dayShort(a.start)}, ${time(a.start)} Uhr`);
   const text = [`${p.label}-Anfrage (Wunschtermin von der Website, steht noch nicht im Kalender)`, "", ...rows.map(([k, v]) => `${k}: ${v}`), "",
-    `Bitte Coach finden, im Kalender ${p.label} eintragen und dem Kunden bestätigen. Antworten auf diese Mail gehen direkt an den Kunden.`, "", `In Kalender eintragen: ${calendar}`].join("\n");
+    `Bitte Coach finden, im Kalender ${PLAN[kind].label} eintragen und dem Kunden bestätigen. Antworten auf diese Mail gehen direkt an den Kunden.`, "", `In Kalender eintragen: ${calendar}`].join("\n");
   return sendFrom(CHECKOUT_FROM, STAFF_EMAIL, `${p.label}-Anfrage: ${a.name}, ${dayShort(a.start)} ${time(a.start)} Uhr, bitte bestätigen`, html, { replyTo: a.email, text, logLabel: `${kind}-anfrage team` });
 }
 
 /** Eingangsbestätigung an den Kunden: Wunschtermin, Bestätigung folgt innerhalb von 24 Stunden. */
 export async function sendAnfrageKunde(a: Anfrage): Promise<boolean> {
-  const kind = a.kind || "onboarding", p = PLAN[kind];
+  const kind = a.kind || "onboarding", p = planOf(a, "kunde");
   const expect = kind === "onboarding" ? ONBOARDING_EXPECT : PROBE_EXPECT;
   const step = (n: number, t: string) => `<tr><td width="38" valign="top" style="padding:8px 0;font-family:${F_DISPLAY};font-size:28px;line-height:1;color:#FBFF00">0${n}</td><td style="padding:8px 0;font-family:${F_TEXT};font-size:15px;line-height:1.5;color:#d4d8d9">${t}</td></tr>`;
   const app = kind === "onboarding" ? `${label("Deine App")}

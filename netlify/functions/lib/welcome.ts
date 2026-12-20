@@ -9,10 +9,12 @@
  * - Spätestens 10 Minuten nach Abschluss geht die Mail auch ohne vollständige Dokumente raus (mit dem, was da ist, und dem Hinweis,
  *   dass der Vertrag separat kommt) und das Team bekommt eine Info, damit es den Vertrag von Hand nachschickt. Kein Käufer bleibt ohne Mail.
  *
- * Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D15): Name und Inhalt aus src/config/offers.ts (lib/tarife.ts), Preis im Monat aus dem
+ * Tarife GYM und SKILL (Auftrag Tarife 2027, D15): Name und Inhalt aus src/config/offers.ts (lib/tarife.ts), Preis im Monat aus dem
  * rate-bundle (fehlt er, steht keiner da), Laufzeit "monatlich kündbar" oder "12 Monate". Kein Geschenkmonat und keine Aufnahmegebühr, die
- * bestätigt nur Magicline. Nächster Schritt ist der Scan-Termin mit derselben Buchung, Liste wie auf /mitgliedschaft/danke (ohne
- * Trainingsplan). Bei GYM kein Satz über Kurse oder Kursbuchung, bei SKILL und PERFORMANCE der Hinweis, wo man Kurse bucht.
+ * bestätigt nur Magicline. Nächster Schritt ist der Scan-Termin mit derselben Buchung, Liste wie auf /mitgliedschaft/danke. Bei GYM kein
+ * Satz über Kurse oder Kursbuchung, bei SKILL der Hinweis, wo man Kurse bucht. Altfälle von PERFORMANCE (vor dem 15.12.2026 begonnen)
+ * bekommen dieselbe Mail mit ihrem Namen und ihrem Inhalt aus LEGACY_TARIFFS.
+ * Alte Angebote ohne Preis aus dem rate-bundle (price 0) nennen keinen Betrag, es gibt keinen Ersatzpreis.
  * Schreibweise der Tarife (copy.plain, D18): nur Punkt, Komma und Fragezeichen, also keine Überschrift mit Doppelpunkt, keine Klammern,
  * kein Strich als Aufzählung oder Satzzeichen, Uhrzeiten ohne Doppelpunkt (10 Uhr, 10.30 Uhr). Die alten Angebote bleiben wie bisher.
  */
@@ -38,7 +40,7 @@ const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/<
 interface OfferCopy { product: string; summary: (c: WelcomeInput) => string; steps: string[]; waText: string;
   /** Termin, Standard "Onboarding-Termin". Tarife: "Scan-Termin" wie auf /mitgliedschaft/danke. */
   appointment?: string;
-  /** Was beim Termin passiert, Standard ONBOARDING_EXPECT. Tarife: SCAN_EXPECT ohne Trainingsplan. */
+  /** Was beim Termin passiert, Standard ONBOARDING_EXPECT. Tarife: SCAN_EXPECT wie auf /mitgliedschaft/danke. */
   expect?: readonly (readonly [string, string])[];
   /** Überschrift über steps, Standard "Danach" */
   stepsTitle?: string;
@@ -72,6 +74,8 @@ const PLAIN: typeof OLD = {
 const kursplan = `Classes buchst du über die App oder auf <a href="${SITE}/classes" style="color:#FBFF00">skill-studios.com/classes</a>.`;
 const facilities = "Dusche, Getränke und Handtuch sind drin.";
 const vertragZeile = (c: WelcomeInput) => `Vertrag ${c.contractId}${de(c.startDate) ? `, Start ${de(c.startDate)}` : ""}.`;
+/** Betrag der alten Angebote im Satz, etwa ", 39 € alle 4 Wochen". Ohne Preis (0, kein Ersatzpreis) nichts. */
+const alle4 = (c: WelcomeInput) => (c.price > 0 ? `, ${eur(c.price)} alle 4 Wochen` : "");
 
 /** Inhalte je Angebot (Magicline-Name wie in CAMPAIGNS bzw. offerName). */
 export function offerCopy(offerName: string, months?: number): OfferCopy {
@@ -90,30 +94,37 @@ export function offerCopy(offerName: string, months?: number): OfferCopy {
     };
   }
   const o = offerName.toUpperCase();
+  /* GYM 29 (/gym29): ohne Satz zu Kursen und ohne Probetraining (Auftrag B5) */
+  if (/^\s*GYM\s*29\s*$/.test(o)) return {
+    product: "GYM",
+    summary: c => `GYM${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar. ${vertragZeile(c)}`,
+    steps: ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", "Dusche, Getränke und Handtuch sind drin. Körperscan und Trainingsplan bekommst du bei deinem ersten Termin."],
+    waText: "Hi, ich habe gerade GYM gebucht. Wann passt mein Termin für Körperscan und Trainingsplan?",
+  };
   if (/BLACK WEEK|CYBER WEEK|GYM ONLY/.test(o)) return {
     product: "ONLY GYM 29",
-    summary: c => `ONLY GYM 29, ${eur(c.price)} alle 4 Wochen, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums, danach ${eur(c.price)} alle 4 Wochen.`,
+    summary: c => `ONLY GYM 29${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)} Erste Abbuchung anteilig bis zum Ende des Abrechnungszeitraums${c.price > 0 ? `, danach ${eur(c.price)} alle 4 Wochen` : ""}.`,
     steps: ["Mit deinem Bändchen trainierst du zu den Öffnungszeiten, so oft du willst.", `Dusche, Getränke, Handtuch sind drin. Classes nicht, Drop In und Trial Pass gibt es im <a href="${SITE}/shop" style="color:#FBFF00">Shop</a>.`],
-    waText: "Hi Boris, ich habe gerade Gym Only 29 gebucht. Wann passt mein Onboarding?",
+    waText: "Hallo SKILL Team, ich habe gerade Gym Only 29 gebucht. Wann passt mein Onboarding?",
   };
   if (o.includes("START 39")) return {
     product: "START 39",
-    summary: c => `START 39, ${eur(c.price)} alle 4 Wochen, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
+    summary: c => `START 39${alle4(c)}, Laufzeit 1 Monat, monatlich kündbar, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
     steps: [`4 Classes je 4 Wochen mit Coach. ${kursplan}`, facilities],
-    waText: "Hi Boris, ich habe gerade START 39 gebucht. Wann passt mein Onboarding?",
+    waText: "Hallo SKILL Team, ich habe gerade START 39 gebucht. Wann passt mein Onboarding?",
   };
   if (o.includes("BACK 39")) return {
     product: "BACK 39",
-    summary: c => `BACK 39, ${eur(c.price)} alle 4 Wochen, ${months === 12 ? "12 Monate Laufzeit mit Recovery Bonus" : "monatlich kündbar"}, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
+    summary: c => `BACK 39${alle4(c)}, ${months === 12 ? "12 Monate Laufzeit mit Recovery Bonus" : "monatlich kündbar"}, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
     steps: [`Coach in jeder Class. ${kursplan}`, facilities],
-    waText: "Hi Boris, ich bin mit BACK 39 zurück. Wann passt mein Onboarding?",
+    waText: "Hallo SKILL Team, ich bin mit BACK 39 zurück. Wann passt mein Onboarding?",
   };
   const name = offerName.replace(/\s+/g, " ").trim() || "Mitgliedschaft";
   return {
     product: name,
-    summary: c => `${name}, ${eur(c.price)} alle 4 Wochen, ${months === 12 ? "12 Monate Laufzeit" : "monatlich kündbar"}, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
+    summary: c => `${name}${alle4(c)}, ${months === 12 ? "12 Monate Laufzeit" : "monatlich kündbar"}, 0&nbsp;€ Aufnahmegebühr. ${vertragZeile(c)}`,
     steps: [`Classes laut deinem Tarif. ${kursplan}`, facilities],
-    waText: `Hi Boris, ich habe gerade ${name} abgeschlossen. Wann passt mein Onboarding?`,
+    waText: `Hallo SKILL Team, ich habe gerade ${name} abgeschlossen. Wann passt mein Onboarding?`,
   };
 }
 
@@ -157,7 +168,7 @@ ${booked ? `${label(`Dein ${apptShort}`)}
 <p style="margin:6px 0 0;font-size:14px;color:#d4d8d9">Die Bestätigung mit Kalendereintrag hast du separat bekommen.</p>` : `${label("Dein nächster Schritt")}
 <p style="margin:0 0 10px;font-family:${F_DISPLAY};font-size:30px;line-height:1;text-transform:uppercase;color:#fff">Buch deinen ${appt}.</p>
 ${button(btn)}
-${btn.direct ? `<p style="margin:8px 0 0;text-align:center;font-family:${F_MONO};font-size:11px;letter-spacing:1px;color:#9aa3a6">Oder schreib Boris per <a href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(copy.waText)}" style="color:#FBFF00">WhatsApp</a></p>` : ""}`}
+${btn.direct ? `<p style="margin:8px 0 0;text-align:center;font-family:${F_MONO};font-size:11px;letter-spacing:1px;color:#9aa3a6">Oder schreib uns per <a href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(copy.waText)}" style="color:#FBFF00">WhatsApp</a></p>` : ""}`}
 ${label(`Das erwartet dich beim ${apptShort}`)}
 <p style="margin:0 0 6px;font-size:14px;color:#d4d8d9">90 Minuten mit Coach, bei uns in der Herzogstraße.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${expect.map(([t, d], i) => step(i + 1, `<strong style="color:#fff">${t}</strong><br>${d}`)).join("")}</table>

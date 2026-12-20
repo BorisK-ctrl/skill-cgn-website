@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useRef } from "react";
 import { page } from "@/pages/registry";
-import { track } from "@/lib/pixel";
-import { utmParams, captureLandingSource } from "@/lib/events";
+import { track, CONSENT_EVENT } from "@/lib/pixel";
+import { oaiqPageView } from "@/lib/oaiq";
+import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
 import { Routes, Route, useLocation } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -11,11 +12,20 @@ import DateRedirect from "@/components/DateRedirect";
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
-  /* PageView je Seitenwechsel innerhalb der App (der erste PageView kommt beim Laden des Pixels) */
+  /* PageView (Meta) und page_viewed (OpenAI, src/lib/oaiq.ts) je Seitenwechsel innerhalb der App. Den ersten sendet jeweils das Pixel
+     beim Laden, deshalb hier nicht beim ersten Aufruf. Ohne Zustimmung verwerfen beide Helfer das Ereignis. */
   const first = useRef(true);
-  /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert */
-  useEffect(() => { utmParams(); captureLandingSource(); }, []);
-  useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); }, [pathname]);
+  /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert. Ohne Zustimmung
+     nur im Arbeitsspeicher (src/lib/events.ts). Kommt die Zustimmung später (Banner nach dem Landen), sofort in den Browser-Speicher, damit
+     ein Abschluss nach Neuladen oder an einem anderen Tag der Anzeige zugeordnet bleibt. Die Quelle fürs Team nur, wenn in diesem Tab schon
+     ein Formular abgeschickt wurde (persistLandingSource). */
+  useEffect(() => {
+    utmParams(); captureLandingSource();
+    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") { utmParams(); persistLandingSource(); } };
+    window.addEventListener(CONSENT_EVENT, onConsent);
+    return () => window.removeEventListener(CONSENT_EVENT, onConsent);
+  }, []);
+  useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
   useEffect(() => {
     if (!hash) { window.scrollTo(0, 0); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
@@ -28,7 +38,7 @@ function ScrollManager() {
 }
 
 export default function App() {
-  const Home = page("Home"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeek = page("CyberWeek"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke");
+  const Home = page("Home"), Challenge = page("Challenge"), ChallengeHub = page("ChallengeHub"), ChallengeCoach = page("ChallengeCoach"), Gym29 = page("Gym29"), Gym29Danke = page("Gym29Danke"), ChallengeDanke = page("ChallengeDanke"), ChallengeBedingungen = page("ChallengeBedingungen"), Start39 = page("Start39"), Back39 = page("Back39"), VorOrt = page("VorOrt"), Shop = page("Shop"), Kursplan = page("Kursplan"), ShopDanke = page("ShopDanke"), Memberships = page("Memberships"), Classes = page("Classes"), Probetraining = page("Probetraining"), Checkout = page("Checkout"), Danke = page("Danke"), Kuendigung = page("Kuendigung"), KuendigungBestaetigt = page("KuendigungBestaetigt"), Impressum = page("Impressum"), Datenschutz = page("Datenschutz"), Agb = page("Agb"), Brand = page("Brand"), NotFound = page("NotFound"), Scan = page("Scan"), ScanDanke = page("ScanDanke"), PersonalTraining = page("PersonalTraining"), PersonalTrainingBuchen = page("PersonalTrainingBuchen"), BlackMonth = page("BlackMonth"), BlackMonthDanke = page("BlackMonthDanke"), BlackWeek = page("BlackWeek"), BlackWeekDanke = page("BlackWeekDanke"), CyberWeekDanke = page("CyberWeekDanke"), Onboarding = page("Onboarding"), Startmonat = page("Startmonat"), Mitgliedschaft = page("Mitgliedschaft"), MitgliedschaftTarif = page("MitgliedschaftTarif"), MitgliedschaftDanke = page("MitgliedschaftDanke"), Weihnachten = page("Weihnachten"), WeihnachtenDanke = page("WeihnachtenDanke"), Gutschein = page("Gutschein"), Einloesen = page("Einloesen");
   return (
     <>
       <ScrollManager />
@@ -48,18 +58,36 @@ export default function App() {
           <Route path="/memberships" element={<DateRedirect><Memberships /></DateRedirect>} />
           <Route path="/mitgliedschaft" element={<Mitgliedschaft />} />
           <Route path="/mitgliedschaft/danke" element={<MitgliedschaftDanke />} />
+          {/* PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft: immer auf /mitgliedschaft (GONE in src/lib/redirects.ts) */}
+          <Route path="/mitgliedschaft/performance" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/mitgliedschaft/:tarif" element={<MitgliedschaftTarif />} />
+          <Route path="/challenge" element={<Challenge />} />
+          <Route path="/challenge/hub" element={<ChallengeHub />} />
+          <Route path="/challenge/coach" element={<ChallengeCoach />} />
+          <Route path="/challenge/danke" element={<ChallengeDanke />} />
+          <Route path="/challenge/teilnahmebedingungen" element={<ChallengeBedingungen />} />
           <Route path="/classes" element={<Classes />} />
           <Route path="/probetraining" element={<Probetraining />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/personal-training" element={<PersonalTraining />} />
+          <Route path="/personal-training-buchen" element={<PersonalTrainingBuchen />} />
           <Route path="/blackmonth" element={<DateRedirect><BlackMonth /></DateRedirect>} />
           <Route path="/blackmonth/danke" element={<BlackMonthDanke />} />
           <Route path="/blackweek" element={<DateRedirect><BlackWeek /></DateRedirect>} />
           <Route path="/blackweek/danke" element={<BlackWeekDanke />} />
-          <Route path="/cyberweek" element={<DateRedirect><CyberWeek /></DateRedirect>} />
+          <Route path="/gym29" element={<Gym29 />} />
+          <Route path="/gym29/danke" element={<Gym29Danke />} />
+          <Route path="/cyberweek" element={<DateRedirect><NotFound /></DateRedirect>} />
           <Route path="/cyberweek/danke" element={<CyberWeekDanke />} />
+          <Route path="/weihnachten" element={<Weihnachten />} />
+          <Route path="/weihnachten/danke" element={<WeihnachtenDanke />} />
+          {/* /gutschein/<code> heißt nach dem Laden /gutschein, der Code steht in src/lib/urlSecrets.ts */}
+          <Route path="/gutschein" element={<Gutschein />} />
+          <Route path="/gutschein/:code" element={<Gutschein />} />
+          <Route path="/einloesen" element={<Einloesen />} />
           <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="/startmonat" element={<Startmonat />} />
+          <Route path="/s/:code" element={<Startmonat />} />
           <Route path="/kursplan" element={<Kursplan />} />
           <Route path="/shop/danke" element={<ShopDanke />} />
           <Route path="/checkout" element={<DateRedirect><Checkout /></DateRedirect>} />

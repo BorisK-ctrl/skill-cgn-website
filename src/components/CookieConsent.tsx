@@ -1,8 +1,12 @@
-/* Cookie-Banner (manus-src/client/src/components/CookieConsent.tsx) mit src/lib/pixel.ts */
+/* Cookie-Banner (manus-src/client/src/components/CookieConsent.tsx) mit src/lib/pixel.ts.
+   "Marketing akzeptieren" gilt für das Meta-Pixel und das OpenAI-Pixel der ChatGPT Ads (src/lib/oaiq.ts), kein zweites Banner. Seit 20.12.2026 auch für
+   Google Ads (src/lib/gads.ts): Der Text nennt Google Ads, GADS_BANNERSTAND steht auf seinem Stand (3). */
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { consent, setConsent, loadPixel, OPEN_COOKIE_SETTINGS_EVENT } from "@/lib/pixel";
+import { syncOaiq, markConsentVersion, oaiqNeedsConsent } from "@/lib/oaiq";
+import { syncGads, gadsNeedsConsent } from "@/lib/gads";
 
 type Choice = "accepted" | "denied";
 
@@ -14,10 +18,19 @@ export default function CookieConsent() {
     const stored = consent();
     setChoice(stored);
     if (stored === "accepted") loadPixel();
-    if (!stored) { const timer = window.setTimeout(() => setIsVisible(true), 800); return () => window.clearTimeout(timer); }
+    syncOaiq(); // gespeicherte Zustimmung zum aktuellen Bannertext: OpenAI-Pixel laden wie das Meta-Pixel, sonst nichts
+    /* Banner ohne gespeicherte Wahl, und einmal neu bei einer Zustimmung von vor der ChatGPT-Ads-Messung (src/lib/oaiq.ts, oaiqNeedsConsent)
+       oder, sobald Google Ads eingeschaltet ist, von vor dem Text, der Google nennt (src/lib/gads.ts, gadsNeedsConsent). Bis zum neuen Klick
+       läuft Meta wie gespeichert, OpenAI und Google nicht. */
+    if (!stored || oaiqNeedsConsent() || gadsNeedsConsent()) { const timer = window.setTimeout(() => setIsVisible(true), 800); return () => window.clearTimeout(timer); }
   }, []);
 
-  const choose = (next: Choice) => { setConsent(next); setChoice(next); setIsVisible(false); };
+  /* Erst die Wahl (setConsent), dann der Stand des Bannertextes (markConsentVersion): Ein anderer offener Tab sieht den neuen Stand so nie
+     zusammen mit der alten Wahl. Sonst lüde OpenAI dort bei einer Zustimmung von vor der ChatGPT-Ads-Messung kurz, obwohl hier gerade
+     "Nur notwendige" gewählt wird (storage-Ereignis des Stands, src/lib/oaiq.ts). setConsent lädt bei "accepted" das Meta-Pixel. syncOaiq
+     danach lädt das OpenAI-Pixel, jetzt mit dem neuen Stand, bzw. setzt dort bei "denied" consent false. syncGads ebenso für das Google-Tag,
+     nur wenn der Stand GADS_BANNERSTAND ist (src/lib/gads.ts, derzeit nie). */
+  const choose = (next: Choice) => { setConsent(next); markConsentVersion(); syncOaiq(); syncGads(); setChoice(next); setIsVisible(false); };
 
   /* Wiederöffnen über den Textlink "Cookie-Einstellungen" im Footer */
   useEffect(() => {
@@ -34,7 +47,7 @@ export default function CookieConsent() {
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
             <p className="text-xs leading-relaxed text-white/90 md:text-sm">
-              Notwendige Funktionen laufen ohne Marketing-Cookies. Meta Pixel und personalisierte Werbemessung werden erst nach deiner Zustimmung geladen.{" "}
+              Notwendige Funktionen laufen ohne Marketing-Cookies. Meta-Pixel, die Conversion-Messung von Google Ads, die ChatGPT-Ads-Messung von OpenAI und personalisierte Werbemessung werden erst nach deiner Zustimmung geladen.{" "}
               <Link to="/datenschutz" className="font-medium text-[#FBFF00] hover:underline">Datenschutz</Link>{" · "}
               <Link to="/impressum" className="font-medium text-[#FBFF00] hover:underline">Impressum</Link>
             </p>

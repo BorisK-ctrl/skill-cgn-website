@@ -16,7 +16,7 @@ import { WHATSAPP } from "@/lib/magicline";
 import { BLACK_MONTH, blackMonthActive, HERO_DEFAULT, heroVariant } from "@/lib/blackmonth";
 
 export { BLACK_MONTH };
-const WA_LOOK = `${WHATSAPP}?text=${encodeURIComponent("Hi Boris, ich will mir SKILL für Black Month kurz anschauen. Wann passt es?")}`;
+const WA_LOOK = `${WHATSAPP}?text=${encodeURIComponent("Hallo SKILL Team, ich will mir SKILL für Black Month kurz anschauen. Wann passt es?")}`;
 const GOOGLE_REVIEWS_URL = "https://www.google.com/maps/place/Skill+Cologne/@50.9371,6.9497,17z/data=!4m8!3m7!1s0x47bf259a5f555b25:0xa5bcfa4e61b6fe6!8m2!3d50.9371!4d6.9497!9m1!1b1!16s%2Fg%2F11j2y0ggb8";
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 const h2 = "campaign-display text-4xl uppercase leading-none md:text-5xl";

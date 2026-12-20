@@ -12,13 +12,18 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Eraser, Loader2, Zap } from "lucide-react";
 import { WHATSAPP, type RateBundleTerm } from "@/lib/magicline";
-import { consent, trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
+import { consentForServer, marketingAllowed, trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams } from "@/lib/events";
+import { handOver } from "@/lib/urlSecrets";
 import { expressAvailable, loadStripe } from "@/lib/stripe";
 import { useSignaturePad } from "@/lib/signature";
 import { contractStart, startsAtConclusion, utmSource, MINOR_TEXT, MinorNotice } from "@/components/StartCheckout";
 
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
+/* Meta-Kennungen für die Conversions API nur mit Cookie-Zustimmung lesen und mitschicken (§ 25 TDDDG), auf Studio-Geräten nie (marketingAllowed,
+   consentForServer in src/lib/pixel.ts). Auch der Server meldet den Kauf nur mit Zustimmung an Meta (netlify/functions/checkout-lead.mts beim
+   SEPA-Abschluss, lib/membership.ts bei Express mit der Wahl beim Bestellen und beim Abschluss), ohne Ausnahme. */
+const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 const newToken = () => { const a = "abcdefghijkmnpqrstuvwxyz23456789"; let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(24))) s += a[x % a.length]; return s; };
 const today = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.toISOString().slice(0, 10); };
 type Status = "loading" | "none" | "ready" | "pending" | "error";
@@ -51,7 +56,9 @@ function missingKeys(p: Person): PKey[] {
 
 export default function ExpressCheckout({ term, offerName, path, priceLine, months }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/checkout"; priceLine: string; months?: 1 | 12 }) {
   const navigate = useNavigate();
-  const price = term?.price ?? 39;
+  /* Preis nur aus dem Term (rate-bundle). Ohne Term lädt der Block nicht und bleibt unsichtbar (Effekt und validate unten), einen
+     Ersatzpreis gibt es nicht (Entscheidung 15.12.2026). An den Server geht ohnehin der Preis des Terms (t.price). */
+  const price = term?.price ?? 0;
   const [status, setStatus] = useState<Status>("loading");
   const [errMsg, setErrMsg] = useState("");
   const [birthDate, setBirthDate] = useState("1990-01-01");
@@ -136,7 +143,7 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
         try {
           const { error: submitError } = await elements.submit(); if (submitError) throw new Error(submitError.message || "Eingabe unvollständig");
           const r = await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "subscribe", token: tok, path, offerName, months, rateBundleTermId: t.id, startDate: start, dob: c.birthDate, signatureSvgBase64: sig.svgBase64(),
-            ...person, houseNumber: person.streetNumber, wallet: event?.expressPaymentType || "", price: t.price, utm: utmSource(true), sourceUrl: location.href, consent: consent(), fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") }) });
+            ...person, houseNumber: person.streetNumber, wallet: event?.expressPaymentType || "", price: t.price, utm: utmSource(true), sourceUrl: location.href, consent: consentForServer(), ...metaIds() }) });
           const j = await r.json().catch(() => ({}));
           if (r.status === 400 && Array.isArray(j.missing) && j.missing.length) { try { event.paymentFailed({ reason: "fail" }); } catch {} setFill(f => ({ ...f, ...person })); setMissing(j.missing); setStatus("ready"); return; }
           if (!r.ok || !j.clientSecret) throw new Error(j.error || "Der Abschluss konnte nicht vorbereitet werden");
@@ -146,13 +153,17 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           confirmed = true;
           const { error } = await stripe.confirmPayment({ elements, clientSecret: j.clientSecret, confirmParams: { return_url: `${location.origin}/danke?express=${tok}` }, redirect: "if_required" });
           if (error) throw new Error(error.message || "Zahlung nicht bestätigt");
-          /* Bezahlt: Vertrag anlegen. Dauert es länger, wartet /danke weiter (fragt dieselbe Aktion erneut ab). */
-          const cr = await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", token: tok }) });
+          /* Bezahlt: Vertrag anlegen. Dauert es länger, wartet /danke weiter (fragt dieselbe Aktion erneut ab). Mit der Cookie-Wahl in diesem
+             Moment: Der Server meldet den Kauf nur an Meta, wenn sie wie beim Bestellen "accepted" ist (lib/membership.ts). */
+          const cr = await fetch("/api/stripe/express", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete", token: tok, consent: consentForServer() }) });
           const cj = await cr.json().catch(() => ({}));
           if (cj.done && cj.contractId) {
             try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: cj.contractId, customer: cj.customerNumber, name: person.firstName, start, price: t.price, payment: "express", t: tok })); sessionStorage.removeItem("skill-contract-pending"); } catch {}
-            navigate(`/danke?offer=${encodeURIComponent(offerName)}&vertrag=${encodeURIComponent(cj.contractId)}`);
-          } else navigate(`/danke?express=${tok}`);
+            /* /danke liest den Vertrag aus skill-contract, die Vertragsnummer gehört nicht in die Adresse (Pixel und Google-Tag schicken sie mit).
+               handOver ohne Werte: kein Schlüssel eines früheren Abschlusses in diesem Tab gilt für /danke. */
+            handOver("/danke", {});
+            navigate(`/danke?offer=${encodeURIComponent(offerName)}`);
+          } else { handOver("/danke", { express: tok }); navigate("/danke"); }
         } catch (ex: any) {
           if (!confirmed) { try { event.paymentFailed({ reason: "fail" }); } catch {} }
           setErrMsg(String(ex?.message || ex)); setStatus("error"); trackCustom("CheckoutError", { content_name: offerName, payment: "express" });
@@ -230,7 +241,7 @@ export default function ExpressCheckout({ term, offerName, path, priceLine, mont
           {errMsg && (
             <div className="border-2 border-[#FBFF00] bg-[#FBFF00]/5 px-4 py-4">
               <div className="flex items-start gap-3"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /><div><p className="text-sm font-bold text-white">Das hat nicht geklappt.</p><p className="mt-1 text-xs leading-relaxed text-white/70">{errMsg} Du kannst es noch einmal versuchen oder unten das Formular nutzen.</p></div></div>
-              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Express-Abschluss ${offerName} hat nicht geklappt: ${errMsg}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>
+              <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo SKILL Team, mein Express-Abschluss ${offerName} hat nicht geklappt: ${errMsg}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>
             </div>
           )}
           {/* §312j BGB: Der Wallet-Knopf ist nicht beschriftbar, deshalb steht die Zahlungspflicht direkt darüber. Startdatum wie in Magicline eingestellt

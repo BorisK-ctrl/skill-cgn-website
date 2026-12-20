@@ -92,16 +92,20 @@ Kalender-Export als JSON `{service, classes, absences, appointments, personal}` 
 
 Zeigt alle buchbaren Starts je Tag für Onboarding (90 Min) und Probetraining (30 Min) und prüft sie mit eigener, einfacher Logik gegen alle Termine (Schicht, Kurs, Abwesenheit, Termine, eigener Kalender). Exit-Code 1 bei einer Kollision. Stand 18.11.2026 mit echten Daten (19.11. bis 10.12.): Onboarding 57 Starts, Probetraining 155 Starts, 0 Kollisionen.
 
-## Personal Training nach dem Kauf (Boris, 29.11.2026, Schritt 1)
+Personal Training (festes Fenster, nur Boris, ohne Schichtzwang): `npm run test:pt`.
 
-Kunde kauft im Shop (Stripe Payment Link), Stripe leitet auf `/shop/danke?p=pt-…&session_id={CHECKOUT_SESSION_ID}`. Dort wählt er seinen **ersten** Termin: 45 Minuten, Kalender "Personal Training", Nic, Peter oder Boris (Boris nur, wenn sonst keiner frei ist). Gleiche Verfügbarkeitsregeln wie oben, Einträge im Kalender "Personal Training" blocken den Coach weiter. Folgetermine, MyWellness und Guthaben macht das Team von Hand. Kein Login.
+## Personal Training buchen (`/personal-training-buchen`)
 
-- `GET /api/pt/slots?session_id=…` und `POST /api/pt/book {session_id, start}` prüfen die Sitzung serverseitig bei Stripe (bezahlt, Einmalzahlung, PT-Produkt). Name und E-Mail kommen aus Stripe. Je Sitzung genau eine Erstbuchung (Netlify Blobs, Store "onboarding", Schlüssel `pt/<hash>`), ein zweiter Versuch zeigt den gebuchten Termin.
-- Stripe-Webhook: PT-Käufe legen kein Ticket-Guthaben an, es geht nur "Neuer PT-Kauf" an info@ (mit Link zur Terminwahl). Für Lastschrift im Webhook zusätzlich `checkout.session.async_payment_succeeded` abonnieren.
-- Nach der Buchung: Mail an den Kunden (Termin, Coach, Adresse, .ics als Anhang und Link, "Folgetermine stimmst du mit deinem Coach ab") und an info@ ("Bitte in MyWellness anlegen").
+Ungelistete Seite, nicht in Navigation, Footer oder Sitemap, `noindex`. Buchbar ist nur Boris, täglich 12:00–20:00 (Europe/Berlin), 45 Minuten Training plus 15 Minuten Pause im Kalender, letzter Start 19:00, frühestens 24 Stunden vorher, drei Wochen sichtbar. Der Termin landet im bestehenden Kalender **Personal Training**. Mehrere künftige Termine je Person sind erlaubt.
+
+Bevor die Seite live Zeiten zeigt, muss Boris seinen Kalender `boris.k@skill-studios.com` für `info@skill-studios.com` mindestens auf "Nur Verfügbarkeit (frei/belegt)" freigeben. Solange Google diesen Kalender nicht lesen kann, gilt Boris als belegt und die Seite zeigt WhatsApp und Kontakt statt freier Zeiten. Dieselbe Freigabe steht schon bei der Onboarding-Einrichtung (Schritt 4). Mit domainweiter Delegation schreibt die Website in den Kalender Personal Training, ohne ihn einzeln zu teilen. Ohne Delegation braucht dieser Kalender für das Dienstkonto das Recht "Änderungen an Terminen vornehmen".
+
+## Personal Training nach dem Kauf im Shop (`/shop/danke`)
+
+Die Verkaufsseite `/personal-training` verkauft Einzeltermin, 5er- und 10er-Karte über Stripe Payment Links (`src/lib/shop.ts`, Kategorie `pt`). Stripe leitet nach der Zahlung auf `/shop/danke?p=pt-…&session_id={CHECKOUT_SESSION_ID}`. Dort steht dieselbe Terminwahl wie auf `/personal-training-buchen` (`ProbetrainingBooking kind="personaltraining"`, gleiche Regeln: nur Boris, 12:00–20:00, 45 Minuten, frühestens 24 Stunden vorher). Name, E-Mail und Telefon gibt der Kunde dort ein. Folgetermine stimmt er mit seinem Coach ab. Ohne Google-Zugang zeigt die Dankeseite WhatsApp statt freier Zeiten.
+
+Der Kauf selbst läuft wie jeder Shop-Kauf über den Stripe-Webhook (`PRODUCTS` in `netlify/functions/stripe-webhook.mts`): PT-Guthaben je E-Mail und Shop-Mails an Kunde und Team.
 
 | Variable | Inhalt |
 |---|---|
-| `STRIPE_SECRET_KEY` | schon gesetzt (Shop, Abos). Ohne ihn zeigt die Dankeseite WhatsApp statt Terminwahl. |
-| `BOOKING_CAL_PT` | optional. Kalender-ID "Personal Training", Standard `c_f9556f6198dac5de06bc51d128a672ee696e468524829e67f2838f4f0b3bcb4a@group.calendar.google.com`. Ohne Delegation braucht das Dienstkonto dort "Änderungen an Terminen vornehmen". |
-| `VITE_STRIPE_LINK_PT_SINGLE` | neuer Payment Link Einzeltermin 110 € (Build-Variable, danach neu bauen). Leer = Einzeltermin nicht kaufbar. Weiterleitung im Link: `https://skill-studios.com/shop/danke?p=pt-single&session_id={CHECKOUT_SESSION_ID}`, Metadaten `product_id=pt-single` empfohlen. |
+| `VITE_STRIPE_LINK_PT_SINGLE` | optional, Payment Link Einzeltermin 110 € (Build-Variable, danach neu bauen). Ohne Wert gilt `PT_SINGLE_LINK_MANUAL` in `src/lib/shop.ts`. Weiterleitung im Link: `https://skill-studios.com/shop/danke?p=pt-single&session_id={CHECKOUT_SESSION_ID}`, Metadaten `product_id=pt-single`, `purchase_type=shop`. |

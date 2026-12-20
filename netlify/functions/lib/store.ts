@@ -15,19 +15,22 @@ export function safeKey(key: string): string {
 export const hashKey = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 32);
 
 const mem: Record<string, Map<string, unknown>> = {};
+/* Wie Blobs: gespeichert wird eine Kopie zum Zeitpunkt des Speicherns, gelesen eine neue Kopie. Spätere Änderungen am Objekt landen so auch
+   lokal und in den Tests nicht unbemerkt im Speicher. */
+const copy = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 function store(name: string) {
   try { return getStore({ name, consistency: "strong" }); } catch { return null; }
 }
 async function getJSON<T>(name: string, key: string): Promise<T | null> {
   safeKey(key);
   const s = store(name);
-  if (!s) return ((mem[name] ||= new Map()).get(key) as T) ?? null;
+  if (!s) return copy((mem[name] ||= new Map()).get(key) as T) ?? null;
   return ((await s.get(key, { type: "json" })) as T) ?? null;
 }
 async function setJSON(name: string, key: string, value: unknown) {
   safeKey(key);
   const s = store(name);
-  if (!s) { (mem[name] ||= new Map()).set(key, value); return; }
+  if (!s) { (mem[name] ||= new Map()).set(key, copy(value)); return; }
   await s.setJSON(key, value);
 }
 async function listKeys(name: string, prefix: string): Promise<string[]> {
@@ -68,17 +71,34 @@ export async function markEvent(id: string) { await setJSON("stripe-events", id,
 /* Willkommensmail (Issue #2): pendingSince = Abschluss, input = Daten für die Mail, sentAt sobald raus */
 export interface WelcomeState { pendingSince: string; customerId?: number; sentAt?: string; skipped?: string; docs?: number; tries?: number; note?: string; input?: { offerName: string; price: number; startDate?: string } }
 export interface CheckoutLead { welcome?: WelcomeState; token: string; campaign: string; path: string; firstName: string; lastName: string; email: string; phone: string; months?: number; createdAt: string; done?: boolean; doneAt?: string; mailedAt?: string; page?: string; offer?: string; maxStep?: number; leadUuid?: string; customerNumber?: string; utm?: string; abandonedStep?: number; contractId?: string; capi?: { at: string; sent: boolean; status?: number; note?: string };
-  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM, SKILL, PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
+  /* Monatsbeitrag aus dem rate-bundle, wie ihn das Formular schickt (Tarife GYM und SKILL, Altfälle PERFORMANCE: Schritt 1 und Abschluss). Für Erinnerung
      und Mails, nie ein Ersatzpreis (lib/tarife.ts cleanPrice). */
   price?: number;
   /* Kartenweg: Vertragsdaten bis zur Stripe-Bestätigung (Unterschrift wird nach der Vertragsanlage gelöscht) */
-  card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string };
+  card?: { rateBundleTermId: number; startDate: string; dob: string; street: string; houseNumber: string; zip: string; city: string; signatureSvgBase64?: string; price: number; offerName: string; sourceUrl?: string; fbp?: string; fbc?: string; savedAt: string;
+    /** Cookie-Wahl beim Absenden (Karte, Express). Ohne "accepted" meldet lib/membership.ts den Kauf nicht an Meta, ältere Datensätze ohne Feld auch nicht. */
+    consent?: "accepted" | "denied" };
   stripe?: { sessionId?: string; subscriptionId?: string; customerId?: string; paidAt?: string; amount?: number };
   /* Express-Abschluss (Apple Pay, Google Pay, Link direkt auf der Seite): Kontaktdaten kamen aus der Wallet */
   express?: boolean; wallet?: string;
+  /* Version des Express-Abschlusses (stripe-express.mts subscribe): 2 = angelegt ab dieser Version. Fehlt bei Express-Abschlüssen älterer
+     Versionen (oldExpress). Ändert allein nichts, erlaubt aber, nur ältere Express-Schlüssel zu sperren. */
+  expressV?: number;
   /* Zahlungsstatus des Stripe-Abos aus dem Webhook: fehlgeschlagene Rechnung, beendetes Abo */
   payment?: { status: "failed" | "cancelled"; at: string; attempts?: number; amount?: number; note?: string };
-  contractError?: string }
+  contractError?: string;
+  /* Version des Erinnerungslinks (checkout-reminder.mts): 2 = Mail ab der Version, die den Schlüssel beim Laden sofort aus der Adresse nimmt
+     (src/lib/resumeKey.ts). Fehlt bei Mails älterer Versionen. Ändert allein nichts, erlaubt aber, nur ältere Links zu sperren. */
+  linkV?: number }
+/** Schlüssel aus einer Erinnerungsmail älterer Version (ohne linkV): stand offen in der Adresse, öffnet nichts mehr (nur zusammen mit der Sperre). */
+export const oldLink = (l: Pick<CheckoutLead, "mailedAt" | "linkV">) => !!l.mailedAt && l.linkV !== 2;
+/** Schlüssel eines Express-Abschlusses älterer Version (ohne expressV): src/components/ExpressCheckout.tsx führte bis 30.11.2026 nach der Zahlung
+ *  auf /danke?express=<Schlüssel>, er stand also in der Adresse. Öffnet nichts mehr. Erkennungszeichen ist express, gesetzt von jedem
+ *  Express-Abschluss (wallet und ein Stripe-Abo ohne Checkout-Sitzung gibt es nur zusammen damit). */
+export const oldExpress = (l: Pick<CheckoutLead, "express" | "expressV">) => l.express === true && l.expressV !== 2;
+/** Gesperrter Schlüssel (alter Erinnerungslink oder alter Express-Abschluss): öffnet nichts mehr, weder Schritt 1 noch Status, Onboarding-Link,
+ *  Terminanfrage oder Express. Stripe-Webhook, Erinnerung, Willkommensmail und Tagesbericht lesen den Datensatz direkt und laufen weiter. */
+export const lockedKey = (l: Pick<CheckoutLead, "mailedAt" | "linkV" | "express" | "expressV">) => oldLink(l) || oldExpress(l);
 export async function getCheckoutLead(token: string): Promise<CheckoutLead | null> { return getJSON<CheckoutLead>("checkout-leads", token); }
 export async function saveCheckoutLead(l: CheckoutLead) { await setJSON("checkout-leads", l.token, l); }
 export async function listCheckoutLeadTokens(): Promise<string[]> { return listKeys("checkout-leads", ""); }
@@ -135,7 +155,7 @@ export function personKey(email: string): string {
   if (domain === "gmail.com" || domain === "googlemail.com") { local = local.replace(/\./g, ""); domain = "gmail.com"; }
   return `${local}@${domain}`;
 }
-const recKey = (kind: string | undefined, email: string) => (kind === "probetraining" ? "p/" : "e/") + hashKey(personKey(email)); // gehasht, siehe safeKey
+const recKey = (kind: string | undefined, email: string) => (kind === "probetraining" ? "p/" : kind === "startscan" ? "s/" : "e/") + hashKey(personKey(email)); // gehasht, siehe safeKey
 /** Buchung je Kunde und Terminart (Onboarding, Probetraining). */
 export async function getOnboarding(email: string, kind = "onboarding") { return getJSON<OnboardingRecord>("onboarding", recKey(kind, email)); }
 export async function saveOnboarding(r: OnboardingRecord) { await setJSON("onboarding", recKey(r.kind, r.email), r); }
@@ -192,21 +212,78 @@ const anfrageKey = (kind: string | undefined, email: string) => (kind === "probe
 export async function getAnfrage(email: string, kind = "onboarding") { return getJSON<AnfrageRecord>("onboarding", anfrageKey(kind, email)); }
 export async function saveAnfrage(email: string, r: AnfrageRecord) { await setJSON("onboarding", anfrageKey(r.kind, email), r); }
 
-/* ---------- Personal Training (Boris 29.11.2026): ein Datensatz je bezahlter Stripe-Sitzung. Hält die geprüfte Zahlung (Name, E-Mail, Produkt aus
-   Stripe) und die eine Erstbuchung. Schlüssel gehasht, die Sitzungs-ID steht nur im Datensatz. ---------- */
-export interface PtSessionRecord { sessionId: string; productId: string; productName: string; amount: number; name: string; email: string; phone?: string; verifiedAt: string;
-  /** Erstbuchung (genau eine je Sitzung). Termin wird mit dem Kalender abgeglichen (verschoben = neue Zeit). */
-  booking?: { start: string; end: string; staff: string; eventId: string; calendarId: string; bookedAt: string; uncertain?: string[]; mails: { customer: boolean; staff: boolean }; deletedAt?: string };
-  /** Info-Mail aus dem Webhook ("Neuer PT-Kauf") ist raus */
-  purchaseMailAt?: string }
-export const ptKey = (sessionId: string) => "pt/" + hashKey("stripe-session:" + sessionId);
-export async function getPtSession(sessionId: string) { return getJSON<PtSessionRecord>("onboarding", ptKey(sessionId)); }
-export async function savePtSession(r: PtSessionRecord) { await setJSON("onboarding", ptKey(r.sessionId), r); }
-/** Nur anlegen, wenn es noch keinen Datensatz gibt (onlyIfNew). Gibt den gültigen Datensatz zurück, auch wenn ein anderer Aufruf schneller war. */
-export async function createPtSessionIfNew(r: PtSessionRecord): Promise<PtSessionRecord> {
-  const key = safeKey(ptKey(r.sessionId)); const s = store("onboarding");
-  if (!s) { const m = (mem["onboarding"] ||= new Map()); if (!m.has(key)) m.set(key, r); return m.get(key) as PtSessionRecord; }
-  const w = await s.setJSON(key, r, { onlyIfNew: true });
-  if (w.modified) return r;
-  return (await getPtSession(r.sessionId)) || r;
+/* ---------- Weihnachtsgutschein (src/lib/weihnachten.ts, netlify/functions/gift.mts) ---------- */
+export interface GiftRecord {
+  code: string; tier: "39" | "75"; amount: number; recipientName: string; dedication: string; fromName: string;
+  delivery: "self" | "recipient" | "theke"; recipientEmail?: string; sendDate?: string; // sendDate JJJJ-MM-TT, Versand 8 Uhr Berliner Zeit
+  status: "pending" | "paid" | "redeemed"; createdAt: string; utm?: string;
+  /* Cookie-Wahl beim Bestellen (Seite /weihnachten). Nur mit "accepted" hier und auf der Dankeseite meldet gift.mts (/api/gift/purchase) den
+     Kauf an Meta, nie bei studio (Kauf am Studio-iPad, src/lib/studio.ts). capi: Ergebnis der Meldung oder der Grund, warum (noch) nichts
+     gemeldet wurde ("wird gemeldet": vorgemerkt, gift.mts). */
+  cookieConsent?: "accepted" | "denied"; studio?: boolean; capi?: { at: string; sent: boolean; note?: string };
+  sessionId?: string; paidAt?: string; buyerEmail?: string; buyerName?: string; buyerPhone?: string;
+  mails?: { buyer?: string; recipient?: string; staff?: string; redeemedBuyer?: string; redeemedStaff?: string; redeemedRecipient?: string };
+  redeemedAt?: string; redeemer?: { firstName: string; lastName: string; email: string; phone: string }; magicline?: string | null;
 }
+export async function getGift(code: string) { return getJSON<GiftRecord>("gifts", code); }
+export async function saveGift(g: GiftRecord) { await setJSON("gifts", g.code, g); }
+/** Gutschein ändern, ohne eine gleichzeitige Änderung zu überschreiben: frisch lesen, patch anwenden und nur schreiben, wenn der Datensatz
+ *  seitdem unverändert ist (etag, onlyIfMatch), sonst neu lesen. Höchstens 5 Versuche, Rückgabe: geschrieben. Lokal ohne Blobs direkt. */
+export async function patchGift(code: string, patch: (g: GiftRecord) => void): Promise<boolean> {
+  safeKey(code); const s = store("gifts");
+  if (!s) { const g = (mem["gifts"] ||= new Map()).get(code) as GiftRecord | undefined; if (!g) return false; patch(g); return true; }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(code, { type: "json" }) as { data: GiftRecord | null; etag?: string } | null;
+    if (!got?.data) return false;
+    patch(got.data);
+    if (!got.etag) { await s.setJSON(code, got.data); return true; }
+    if ((await s.setJSON(code, got.data, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
+}
+/* Versand an den Beschenkten zum Wunschtag: Merker "due/<JJJJ-MM-TT>_<Code>", gift-deliver.mts arbeitet sie ab */
+export async function addGiftDue(code: string, date: string) { await setJSON("gifts", `due/${date}_${code}`, { code, date }); }
+export async function listGiftDue(): Promise<string[]> { return listKeys("gifts", "due/"); }
+export async function removeGiftDue(key: string) { safeKey(key); const s = store("gifts"); if (!s) { mem["gifts"]?.delete(key); return; } await s.delete(key); }
+
+/* Six Week Challenge: Angaben für den Ernährungsplan (Gesundheitsdaten, nur mit ausdrücklicher Einwilligung, challenge-profil.mts).
+   Schlüssel gehasht aus der E-Mail, im Speicher steht keine Adresse im Schlüssel. */
+export interface ChallengeProfile { email: string; name: string; goal: string; diet: string; avoid: string[]; intolerances: string; dislikes: string; meals: string; cooking: string; work: string;
+  tracking: string; medical: boolean; notes: string; consentAt: string; consentText: string; updatedAt: string; mailed?: boolean }
+export async function getChallengeProfile(email: string) { return getJSON<ChallengeProfile>("challenge", "profil/" + hashKey(personKey(email))); }
+export async function saveChallengeProfile(p: ChallengeProfile) { await setJSON("challenge", "profil/" + hashKey(personKey(p.email)), p); }
+export async function deleteChallengeProfile(email: string) { const key = "profil/" + hashKey(personKey(email)); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+
+/* Six Week Challenge: Ergebnisse der 3D Körperscans für den Hub (Gesundheitsdaten, nur mit ausdrücklicher Einwilligung, challenge-ergebnis.mts,
+   lib/challenge-scan.ts). Je Person ein Eintrag, Schlüssel gehasht aus der E-Mail. Ohne Einwilligung wird kein Scan gespeichert, der Widerruf löscht alles. */
+export interface ChallengeScan { kind: "start" | "mid" | "end"; day: string; weightKg?: number; fatPct?: number; muscleKg?: number; waistCm?: number; receivedAt: string }
+export interface ChallengeResults { email: string; name: string; consentAt: string; consentText: string; scans: ChallengeScan[]; updatedAt: string }
+const resultKey = (email: string) => "ergebnis/" + hashKey(personKey(email));
+export async function getChallengeResults(email: string) { return getJSON<ChallengeResults>("challenge", resultKey(email)); }
+export async function saveChallengeResults(r: ChallengeResults) { await setJSON("challenge", resultKey(r.email), r); }
+export async function deleteChallengeResults(email: string) { const key = resultKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+
+/* Six Week Challenge: Käufer für die automatischen Erinnerungen (challenge-erinnerung.mts). Schlüssel gehasht aus der E-Mail, je Person ein
+   Eintrag. remind: wann welche Erinnerung rausging (jede höchstens einmal). */
+/* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen, ohne Stripe.
+   sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über Stripe. */
+/* wave: Welle 1 (Start 02.01.) oder 2 (Start 16.01.), ohne Angabe Welle 1. */
+export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string } }
+const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
+export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
+export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
+export async function listChallengeBuyers(): Promise<ChallengeBuyer[]> {
+  const out: ChallengeBuyer[] = [];
+  for (const k of await listKeys("challenge", "kauf/")) { const b = await getJSON<ChallengeBuyer>("challenge", k); if (b) out.push(b); }
+  return out;
+}
+
+/* Six Week Challenge: persönlicher Ernährungsplan (challenge-plan.mts, challenge-coach.mts, lib/challenge-plan.ts). Der Coach legt ihn an,
+   der Hub zeigt ihn erst nach der Freigabe. Je Person ein Eintrag, Schlüssel gehasht aus der E-Mail. 7 Tage (Montag bis Sonntag), je Tag
+   5 feste Plätze (Frühstück, Snack, Mittagessen, Snack, Abendessen), leere Plätze zeigt der Hub nicht. */
+export interface ChallengePlan { email: string; name: string; status: "draft" | "released"; kcal: number; proteinG: number; fatG: number; carbsG: number;
+  days: string[][]; note: string; medicalCleared?: boolean; updatedAt: string; releasedAt?: string; mailedAt?: string }
+export const challengePersonId = (email: string) => hashKey(personKey(email));
+const planKey = (email: string) => "plan/" + challengePersonId(email);
+export async function getChallengePlan(email: string) { return getJSON<ChallengePlan>("challenge", planKey(email)); }
+export async function saveChallengePlan(p: ChallengePlan) { await setJSON("challenge", planKey(p.email), p); }

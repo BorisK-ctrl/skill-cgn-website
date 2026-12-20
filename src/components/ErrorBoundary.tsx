@@ -22,10 +22,10 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
       <div className="flex min-h-screen items-center justify-center bg-[#0b0f10] px-6 text-white">
         <div className="w-full max-w-md border-l-4 border-[#FBFF00] bg-[#1a2224] p-6">
           <p className="text-lg font-bold">Hier ist etwas schiefgelaufen.</p>
-          <p className="mt-2 text-sm leading-relaxed text-white/70">Die Seite konnte nicht angezeigt werden. Lade sie einmal neu. Wenn du gerade einen Vertrag abgeschlossen hast: Es wurde nichts doppelt angelegt, schreib Boris kurz, er prüft das.</p>
+          <p className="mt-2 text-sm leading-relaxed text-white/70">Die Seite konnte nicht angezeigt werden. Lade sie einmal neu. Wenn du gerade einen Vertrag abgeschlossen hast: Es wurde nichts doppelt angelegt, schreib uns kurz, er prüft das.</p>
           <div className="mt-5 flex flex-col gap-2">
             <button type="button" onClick={() => { try { sessionStorage.removeItem(KEY); } catch {} window.location.reload(); }} className="flex min-h-12 w-full items-center justify-center bg-[#FBFF00] px-5 text-sm font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Seite neu laden</button>
-            <a href={`${WHATSAPP}?text=${encodeURIComponent("Hi Boris, auf der Website kam eine Fehlerseite: " + location.pathname)}`} target="_blank" rel="noopener noreferrer" className="flex min-h-12 w-full items-center justify-center border border-white/30 px-5 text-sm font-bold uppercase tracking-[0.14em] text-white hover:border-[#FBFF00]">Boris per WhatsApp schreiben</a>
+            <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo SKILL Team, auf der Website kam eine Fehlerseite: " + location.pathname)}`} target="_blank" rel="noopener noreferrer" className="flex min-h-12 w-full items-center justify-center border border-white/30 px-5 text-sm font-bold uppercase tracking-[0.14em] text-white hover:border-[#FBFF00]">Boris per WhatsApp schreiben</a>
           </div>
         </div>
       </div>

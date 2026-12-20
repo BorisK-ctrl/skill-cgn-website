@@ -1,5 +1,6 @@
 /*
- * Tarife GYM, SKILL, PERFORMANCE (src/config/offers.ts) gegen das live geladene rate-bundle auflösen (Auftrag Tarife 2027, D1 und D2).
+ * Tarife GYM und SKILL (src/config/offers.ts) gegen das live geladene rate-bundle auflösen (Auftrag Tarife 2027, D1 und D2, seit der
+ * Entscheidung von Boris am 14. und 15.12.2026 nur noch zwei Tarife).
  * Rein: ohne React, ohne import.meta.env, ohne Browser-APIs, von Magicline nur die Typen. Der Hook für die Seiten steht in
  * src/lib/useTariffs.ts, er lädt das rate-bundle über src/lib/useRateBundles.ts und gibt die Netlify-Variablen VITE_BUNDLE_* mit.
  *
@@ -12,9 +13,11 @@
  *   Darin m1 = Term mit 1 Monat, m12 = Term mit 12 Monaten.
  * - Eine Laufzeit zählt nur mit Preis über 0 und monatlicher Abrechnung (paymentFrequencyValue 1, paymentFrequencyUnit MONTH). Hat ein
  *   Tarif weder m1 noch m12, gibt es keine Karte (available false, Grund in problems), nie einen Platzhalterpreis.
+ * - Nur die Laufzeiten, die der Tarif verkauft (Tariff.terms, 15.12.2026): GYM nur m1. Hat das Angebot in Magicline auch einen Term über
+ *   12 Monate, bleibt m12 bei GYM leer, also kein Schalter und kein ?laufzeit=12.
  */
 import type { RateBundle, RateBundleTerm } from "./magicline.ts";
-import { TARIFFS, tariffRefs, type MagiclineRef, type Tariff, type TariffKey, type TermSlot } from "../config/offers.ts";
+import { LEGACY_TARIFFS, TARIFFS, tariffRefs, type LegacyTariff, type MagiclineRef, type Tariff, type TariffKey, type TermSlot } from "../config/offers.ts";
 
 export interface ResolvedTerm {
   slot: TermSlot;
@@ -63,7 +66,7 @@ export const termValid = (t: RateBundleTerm) => (num(t.price) ?? 0) > 0 && bills
 
 /*
  * Erster Monat beitragsfrei ("12 Monate, 1 Monat geschenkt")? Magicline dokumentiert das im rate-bundle der Connect API nicht. Echte Antwort
- * von GET rate-bundle am 29.11.2026 für die 12-Monats-Terms von GYM, SKILL und PERFORMANCE (etwa SKILL, Term 1215946580):
+ * von GET rate-bundle am 29.11.2026 für die 12-Monats-Terms der damaligen Tarife (etwa SKILL, Term 1215946580):
  *   rateBonusPeriods [{ termValue 1, termUnit MONTH, termStrategy CONTRACT_START, runtimeExtensionType WITHOUT_EXTENSION, ... }],
  *   rateStartPrice 0, termValue 12, price wie beim monatlich kündbaren Term. Die monatlich kündbaren Terms: rateBonusPeriods [],
  *   rateStartPrice gleich price.
@@ -143,6 +146,9 @@ function viaIds(t: Tariff, refs: Record<TermSlot, MagiclineRef>, bundles: RateBu
   return { bundle, term };
 }
 
+/** Laufzeit im Verkauf? (Tariff.terms, GYM nur monatlich kündbar) */
+const sells = (t: Tariff, slot: TermSlot) => t.terms.includes(slot);
+
 function viaName(t: Tariff, bundles: RateBundle[], problems: string[]): Record<TermSlot, Found | null> {
   const name = t.name.toLowerCase();
   const hits = bundles.filter(b => typeof b.name === "string" && b.name.trim().toLowerCase() === name);
@@ -150,7 +156,10 @@ function viaName(t: Tariff, bundles: RateBundle[], problems: string[]): Record<T
     problems.push(hits.length ? `${hits.length} Angebote heißen ${t.name}, bitte die ID in src/config/offers.ts oder VITE_BUNDLE_* eintragen` : `kein Angebot ${t.name} im rate-bundle und keine ID gesetzt`);
     return { m1: null, m12: null };
   }
-  const bundle = hits[0], pick = (slot: TermSlot) => { const term = pickTerm(bundle, MONTHS[slot]); if (!term) { problems.push(`${slotLabel(t, slot)}: Angebot ${bundle.id} hat keine passende Laufzeit`); return null; } return { bundle, term }; };
+  const bundle = hits[0], pick = (slot: TermSlot) => {
+    if (!sells(t, slot)) return null;
+    const term = pickTerm(bundle, MONTHS[slot]); if (!term) { problems.push(`${slotLabel(t, slot)}: Angebot ${bundle.id} hat keine passende Laufzeit`); return null; } return { bundle, term };
+  };
   return { m1: pick("m1"), m12: pick("m12") };
 }
 
@@ -159,7 +168,9 @@ export function resolveTariff(t: Tariff, bundles: RateBundle[], env: Record<stri
   const problems: string[] = [];
   const refs = tariffRefs(t, env);
   const configured = [refs.m1, refs.m12].some(r => r.bundleId || r.termId);
-  const found = configured ? { m1: viaIds(t, refs, bundles, "m1", problems), m12: viaIds(t, refs, bundles, "m12", problems) } : viaName(t, bundles, problems);
+  /* Nur Laufzeiten im Verkauf: sonst fände viaIds für GYM über das Angebot von m1 den 12-Monats-Term */
+  const ids = (slot: TermSlot) => (sells(t, slot) ? viaIds(t, refs, bundles, slot, problems) : null);
+  const found = configured ? { m1: ids("m1"), m12: ids("m12") } : viaName(t, bundles, problems);
   const make = (slot: TermSlot): ResolvedTerm | null => {
     const f = found[slot]; if (!f) return null;
     if (!termValid(f.term)) { problems.push(`${slotLabel(t, slot)}: Term ${f.term.id} hat Preis ${f.term.price} und Abrechnung ${f.term.paymentFrequencyValue} ${f.term.paymentFrequencyUnit}, nötig ist ein Preis über 0 und monatlich`); return null; }
@@ -171,7 +182,7 @@ export function resolveTariff(t: Tariff, bundles: RateBundle[], env: Record<stri
   return { ...t, m1, m12: m12ok, main: m1 ?? m12ok, available: !!(m1 || m12ok), problems };
 }
 
-/** Alle drei Tarife in der Reihenfolge am Rechner (GYM, SKILL, PERFORMANCE). list nur für Tests (Tarife ohne die IDs aus src/config/offers.ts). */
+/** Alle Tarife in der Reihenfolge am Rechner (GYM, SKILL). list nur für Tests (Tarife ohne die IDs aus src/config/offers.ts). */
 export const resolveTariffs = (bundles: RateBundle[], env: Record<string, string | undefined> = {}, list: readonly Tariff[] = TARIFFS): ResolvedTariff[] =>
   list.map(t => resolveTariff(t, Array.isArray(bundles) ? bundles : [], env));
 
@@ -179,13 +190,17 @@ export const resolveTariffs = (bundles: RateBundle[], env: Record<string, string
  * Vertragsangebote der Tarifleiter im rate-bundle, für das iPad (src/pages/VorOrt.tsx): die bisherige Liste zeigt sie nie, weder vor dem
  * 1.12.2026 noch im Rückfall danach. Dort stünden sie sonst mit Texten für 4 Wochen. Dazu zählen die aufgelösten Angebote (resolved, sonst
  * hier aufgelöst), die eingetragenen IDs (src/config/offers.ts oder VITE_BUNDLE_*, auch eine Term-ID) und jedes Angebot mit genau einem
- * Tarifnamen (Groß und klein egal, Leerzeichen am Rand egal), auch wenn es nicht buchbar ist.
+ * Tarifnamen (Groß und klein egal, Leerzeichen am Rand egal), auch wenn es nicht buchbar ist. Ebenso die Tarife, die nicht mehr verkauft
+ * werden (legacy, LEGACY_TARIFFS in src/config/offers.ts: PERFORMANCE mit Angebot 1215946600, Entscheidung Boris 15.12.2026), über Name
+ * und Angebot, damit das iPad sie nie anbietet, solange Magicline sie noch im rate-bundle hat.
  */
-export function ladderBundleIds(bundles: RateBundle[], env: Record<string, string | undefined> = {}, resolved?: readonly ResolvedTariff[], list: readonly Tariff[] = TARIFFS): Set<number> {
+export function ladderBundleIds(bundles: RateBundle[], env: Record<string, string | undefined> = {}, resolved?: readonly ResolvedTariff[], list: readonly Tariff[] = TARIFFS,
+  legacy: readonly LegacyTariff[] = LEGACY_TARIFFS): Set<number> {
   const all = Array.isArray(bundles) ? bundles : [];
   const ids = new Set<number>();
-  const names = new Set(list.map(t => t.name.toLowerCase()));
+  const names = new Set([...list, ...legacy].map(t => t.name.toLowerCase()));
   for (const b of all) if (typeof b?.name === "string" && names.has(b.name.trim().toLowerCase())) ids.add(b.id);
+  for (const t of legacy) if (all.some(b => b.id === t.bundleId)) ids.add(t.bundleId);
   for (const t of list) {
     const refs = tariffRefs(t, env);
     for (const r of [refs.m1, refs.m12]) {

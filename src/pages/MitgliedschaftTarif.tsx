@@ -1,8 +1,11 @@
 /*
- * /mitgliedschaft/gym, /mitgliedschaft/skill, /mitgliedschaft/performance: Formularseite je Tarif (Auftrag Tarife 2027, D5, D6, D7, D16). Noindex.
- * Unbekannter Tarif: zur Übersicht. Ohne buchbaren Tarif (oder rate-bundle nicht erreichbar) statt des Formulars der Hinweis mit dem Weg zum
- * Probetraining (TariffFallback). Daten: useTariff(key) aus src/lib/useTariffs.ts, Preise, Laufzeiten und Gebühren nur aus dem rate-bundle.
- * Laufzeit: ?laufzeit=12 (Knopf der Karte mit 12 Monaten) wählt 12 Monate, sonst monatlich kündbar. Ohne Angabe in der Adresse gilt bei
+ * /mitgliedschaft/gym, /mitgliedschaft/skill: Formularseite je Tarif (Auftrag Tarife 2027, D5, D6, D7, D16). Noindex.
+ * Unbekannter Tarif: zur Übersicht. /mitgliedschaft/performance (seit 15.12.2026 nicht mehr im Verkauf) leitet mit Query auf /mitgliedschaft
+ * (GONE in src/lib/redirects.ts, Route in src/App.tsx). Ohne buchbaren Tarif (oder rate-bundle nicht erreichbar) statt des Formulars der
+ * Hinweis mit dem Weg zum Probetraining (TariffFallback). Daten: useTariff(key) aus src/lib/useTariffs.ts, Preise, Laufzeiten und Gebühren
+ * nur aus dem rate-bundle.
+ * Laufzeit: ?laufzeit=12 (Knopf der Karte mit 12 Monaten) wählt 12 Monate, sonst monatlich kündbar. GYM gibt es nur monatlich kündbar, dort
+ * gilt ?laufzeit=12 nicht (termFor fällt auf die eine Laufzeit zurück). Ohne Angabe in der Adresse gilt bei
  * ?resume=TOKEN (Erinnerungsmail) die Laufzeit aus Schritt 1. Der Schalter auf der Seite schreibt die Wahl in die Adresse (übersteht Neuladen).
  * Formular: src/components/StartCheckout.tsx mit offerName = Tarifname, path = /mitgliedschaft/<tarif> (eigener sessionStorage und eigene
  * Tracking-Sperren je Tarif), Term = gewählte Laufzeit aus Magicline, Zusammenfassung Tarif, Laufzeit, Preis im Monat, Erster Monat 0 €

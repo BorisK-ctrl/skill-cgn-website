@@ -1,14 +1,15 @@
-/* GET /api/kalender-check → Prüfseite: Bucht die Website Onboarding, Probetraining und Personal Training (Zielkalender aus KINDS) live in Google Kalender oder nimmt sie noch Wunschtermine an?
+/* GET /api/kalender-check → Prüfseite: Bucht die Website Onboarding, Probetraining, Personal Training und Startscan (Zielkalender aus KINDS) live in Google Kalender oder nimmt sie noch Wunschtermine an?
    Zeigt Schritt für Schritt, was fehlt (docs/onboarding-setup.md, Einrichtung). Nach dem Eintragen der Google-Werte in Netlify und dem
    Neuveröffentlichen diese Seite öffnen: alles grün = live. Wichtig, weil die Website bei jedem Google-Fehler still auf Wunschtermine zurückfällt
    und von außen gleich aussieht.
-   Ändert nichts: liest nur Zugriffsrechte und Frei/Gebucht und rechnet die freien Zeiten aus, wie die Website es tut. Trägt keinen Termin ein.
+   Ändert nichts: liest nur Zugriffsrechte und Frei/Gebucht und rechnet die freien Zeiten aus, wie die Website es tut (slotsFor je Terminart, wie
+   lib/booking.ts freeByDay: Personal Training nur Boris im festen Fenster, Startscan nur in den Wochen der Challenge). Trägt keinen Termin ein.
    Gibt keine Schlüssel, Termine oder Kundendaten heraus, nur ✓/✗ mit Googles Fehlercode. Den vollen Fehlertext schreibt sie ins Function-Log.
    ?format=json für Tests. Bremse: 60 Abrufe je Anschluss und Stunde (ein Abruf sind gut 20 Anfragen an Google, beim Einrichten lädt man oft neu). */
 import type { Config } from "@netlify/functions";
 import { clientKey, json, berlinDate } from "./lib/util";
 import { gcalSetup, gcalConfigured, gcalLogin, calendarAccess, freeBusy, GoogleError } from "./lib/gcal";
-import { CALENDARS, PERSONAL, KINDS, HORIZON_DAYS, STAFF, computeSlots, type Kind } from "./lib/onboarding";
+import { CALENDARS, PERSONAL, KINDS, STAFF, PT_WINDOW, slotsFor, horizonDays, borisCalendarBlocked, type Kind } from "./lib/onboarding";
 import { loadCalData } from "./lib/onboarding-live";
 import { allowHit } from "./lib/store";
 
@@ -17,8 +18,10 @@ export interface Item { group: string; label: string; state: State; text: string
 /** live: bucht direkt in Google. wunsch: Wunschtermine (nicht eingerichtet oder Google-Fehler). kaputt: Live-Zeiten, aber Eintragen scheitert.
  *  unklar: Prüfung nicht rechtzeitig fertig. */
 export type Mode = "live" | "wunsch" | "kaputt" | "unklar";
-/** cannotBook: Terminarten, deren Kalender die Website nicht beschreiben darf (Buchung würde beim Eintragen scheitern). */
-export interface CheckResult { mode: Mode; configured: boolean; cannotBook: string[]; at: string; items: Item[] }
+/** cannotBook: Terminarten, deren Kalender die Website nicht beschreiben darf (Buchung würde beim Eintragen scheitern).
+ *  offline: Terminarten, die trotz Einrichtung keine freien Zeiten zeigen, sondern WhatsApp (Personal Training, solange Google den Kalender von
+ *  Boris nicht lesen kann). */
+export interface CheckResult { mode: Mode; configured: boolean; cannotBook: string[]; offline: string[]; at: string; items: Item[] }
 
 /* Netlify bricht synchrone Functions nach 10 s ab: lieber eine Seite mit "offen" als ein Fehler 502 */
 const BUDGET_MS = 8000;
@@ -140,7 +143,7 @@ export async function runCheck(now = new Date()): Promise<CheckResult> {
       const apiOff = code === "accessNotConfigured" || code === "SERVICE_DISABLED";
       const none = !apiOff && (status === 404 || status === 403 || code === "notFound");
       add(K, `Alle ${cals.length} Kalender`, "fehler", !none ? calHint(code, status, who, "", false) : delegation
-        ? `${who} sieht keinen der Kalender. Ist GOOGLE_SA_SUBJECT das richtige Konto (info@skill-studios.com)? Sonst die Kalender für ${who} freigeben: ${listDe(BOOK_LABELS)} mit „${RIGHTS.writer}“, alle anderen mit „${RIGHTS.reader}“.`
+        ? `${who} sieht keinen der Kalender. Ist GOOGLE_SA_SUBJECT das richtige Konto (info@skill-studios.com)? Sonst die Kalender für ${who} freigeben: ${listDe(BOOK_CALENDARS)} mit „${RIGHTS.writer}“, alle anderen mit „${RIGHTS.reader}“.`
         : "Das Dienstkonto sieht keinen Kalender. Einfacher als jeden Kalender einzeln zu teilen: GOOGLE_SA_SUBJECT = info@skill-studios.com mit domainweiter Delegation (Anleitung Schritte 3 und 5).", code);
     } else cals.forEach((c, i) => {
       const r = res[i];
@@ -175,21 +178,29 @@ export async function runCheck(now = new Date()): Promise<CheckResult> {
     } catch (e) { note("freeBusy", e); for (const [key] of personal) add(P, staffName(key), "hinweis", "nicht geprüft: Google hat nicht geantwortet", codeOf(e)); }
   }
 
-  /* 5. Freie Zeiten: dieselbe Rechnung wie /api/onboarding/frei und /api/probetraining/slots */
-  const F = "Freie Zeiten (nächste drei Wochen)", kinds = Object.keys(KINDS) as Kind[];
+  /* 5. Freie Zeiten: dieselbe Rechnung wie die Website (lib/booking.ts freeByDay), je Terminart mit eigenem Zeitraum (horizonDays) */
+  const F = "Freie Zeiten (wie auf der Website)", kinds = Object.keys(KINDS) as Kind[];
+  const offline = new Set<string>();
   let slotsOk = false;
   if (!loginOk || !readOk) for (const kind of kinds) add(F, KINDS[kind].label, "offen", "erst alle Kalender lesbar");
   else {
     try {
-      const to = new Date(now.getTime() + HORIZON_DAYS * 86400000);
+      const to = new Date(now.getTime() + Math.max(...kinds.map(horizonDays)) * 86400000);
       const data = await within(loadCalData(now, to), left());
       slotsOk = true;
       for (const kind of kinds) {
-        const k = KINDS[kind];
-        const starts = computeSlots(data, { from: now, to, now, durationMin: k.durationMin, leadHours: k.leadHours }).map(s => s.start).sort();
-        const days = new Set(starts.map(s => berlinDate(new Date(s)))).size;
-        if (starts.length) add(F, k.label, "ok", `${starts.length} freie Starts an ${days} Tagen, nächster ${fmt(starts[0])}`);
-        else add(F, k.label, "hinweis", "keine freie Zeit in drei Wochen. Schichten in SERVICE eingetragen (Titel nur der Vorname)? Alle im Urlaub?");
+        const k = KINDS[kind], days = horizonDays(kind);
+        if (kind === "personaltraining" && borisCalendarBlocked(data)) {
+          offline.add(k.label);
+          add(F, k.label, "fehler", `nicht online buchbar: Google kann den Kalender von Boris nicht lesen. Boris gibt boris.k@skill-studios.com für info@skill-studios.com mindestens auf „Nur Verfügbarkeit (frei/belegt)“ frei, bis dahin zeigt die PT-Terminwahl WhatsApp statt freier Zeiten.`);
+          continue;
+        }
+        const starts = slotsFor(data, kind, { from: now, to: new Date(now.getTime() + days * 86400000), now }).map(s => s.start).sort();
+        const dayCount = new Set(starts.map(s => berlinDate(new Date(s)))).size;
+        if (starts.length) add(F, k.label, "ok", `${starts.length} freie Starts an ${dayCount} Tagen in ${days} Tagen, nächster ${fmt(starts[0])}`);
+        else add(F, k.label, "hinweis", kind === "personaltraining" ? `keine freie Zeit in ${days} Tagen: Boris ist zwischen ${PT_WINDOW.start} und ${PT_WINDOW.end} Uhr belegt.`
+          : kind === "startscan" ? `keine freie Zeit in ${days} Tagen: Startscans gibt es nur in den Wochen der Challenge (src/config/challenge.ts), dort Schichten in SERVICE?`
+          : `keine freie Zeit in ${days} Tagen. Schichten in SERVICE eingetragen (Titel nur der Vorname)? Alle im Urlaub?`);
       }
     } catch (e) { note("freie Zeiten", e); const code = codeOf(e); for (const kind of kinds) add(F, KINDS[kind].label, "fehler", code === "zeit" ? "Google hat nicht rechtzeitig geantwortet. Seite in einer Minute neu laden." : "Berechnung fehlgeschlagen, Website zeigt Wunschtermine. Genauer Text im Function-Log.", code); }
   }
@@ -197,18 +208,20 @@ export async function runCheck(now = new Date()): Promise<CheckResult> {
   /* Wie die Website sich verhält: ohne Variablen Wunschtermine; liest sie nicht alles, fällt sie still auf Wunschtermine zurück;
      liest sie alles, zeigt sie Live-Zeiten, und das Eintragen scheitert dort, wo das Schreibrecht fehlt. */
   const mode: Mode = !configured ? "wunsch" : timedOut ? "unklar" : !loginOk || !readOk || !slotsOk ? "wunsch" : cannotBook.size ? "kaputt" : "live";
-  return { mode, configured, cannotBook: [...cannotBook], at: now.toISOString(), items };
+  return { mode, configured, cannotBook: [...cannotBook], offline: [...offline], at: now.toISOString(), items };
 }
 
 /** Deutsche Aufzählung: "A", "A und B", "A, B und C" */
 const listDe = (xs: readonly string[]) => xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} und ${xs[xs.length - 1]}`;
-/** Terminarten, die die Website selbst einträgt (Schreibrecht nötig) */
+/** Terminarten, die die Website selbst einträgt, und ihre Zielkalender (Schreibrecht nötig). Startscan schreibt in den Kalender Onboarding. */
 const BOOK_LABELS = Object.values(KINDS).map(k => k.label);
+const BOOK_CALENDARS = calendarList().filter(c => c.write).map(c => c.name);
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const ICON: Record<State, string> = { ok: "✓", fehler: "✗", hinweis: "!", offen: "·" };
 function headline(r: CheckResult): [string, string] {
-  if (r.mode === "live") return [`Live: Die Website bucht ${listDe(BOOK_LABELS)} direkt in Google Kalender.`,
-    `Neue Termine landen sofort in den Kalendern ${listDe(BOOK_LABELS)}, Kunde und info@ bekommen eine Mail. Gelöschte oder verschobene Termine erkennt die Website beim nächsten Laden. Falls noch nicht geschehen: die alte Google-Terminseite für Probetrainings in info@ deaktivieren, sie kennt die Website-Termine nicht und kann einen Coach doppelt belegen.`];
+  const live = BOOK_LABELS.filter(l => !(r.offline || []).includes(l)), off = r.offline || [];
+  if (r.mode === "live") return [`Live: Die Website bucht ${listDe(live)} direkt in Google Kalender.${off.length ? ` ${listDe(off)} ${off.length > 1 ? "zeigen" : "zeigt"} noch WhatsApp (rote Punkte).` : ""}`,
+    `Neue Termine landen sofort in den Kalendern ${listDe(BOOK_CALENDARS)}, Kunde und info@ bekommen eine Mail. Gelöschte oder verschobene Termine erkennt die Website beim nächsten Laden. Falls noch nicht geschehen: die alte Google-Terminseite für Probetrainings in info@ deaktivieren, sie kennt die Website-Termine nicht und kann einen Coach doppelt belegen.`];
   if (r.mode === "kaputt") return [`Achtung: ${listDe(r.cannotBook)} ${r.cannotBook.length > 1 ? "zeigen" : "zeigt"} Live-Zeiten, aber die Buchung scheitert beim Eintragen.`,
     "Es fehlt das Recht, Termine in den Kalender einzutragen (rote Punkte). Kunden sehen nach dem Absenden einen Fehler. Sofort beheben oder die Google-Werte in Netlify wieder entfernen, dann nimmt die Website wieder Wunschtermine an."];
   if (r.mode === "unklar") return ["Prüfung nicht fertig geworden: Google war zu langsam.", "Seite in einer Minute neu laden."];

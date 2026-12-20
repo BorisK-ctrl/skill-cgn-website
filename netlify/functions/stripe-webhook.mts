@@ -1,29 +1,30 @@
 /* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.
    1. Shop (metadata.purchase_type = shop): Ticket-Guthaben je E-Mail anlegen oder aufstocken.
-      Personal Training (pt-single, pt-5er, pt-10er, Boris 29.11.2026): KEIN Ticket-Guthaben, keine Shop-Mail an den Kunden, nur Info an info@
-      ("Neuer PT-Kauf"). Den ersten Termin wählt der Kunde auf /shop/danke (pt-book.mts), Folgetermine und Guthaben führt das Team von Hand.
-      Lastschrift: Sitzung kommt erst unbezahlt, die Info folgt mit checkout.session.async_payment_succeeded (Ereignis in Stripe abonnieren).
    2. Membership per Karte (mode = subscription, client_reference_id = Checkout-Token): Magicline-Vertrag für den Interessenten
-      anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein), Purchase serverseitig an Meta.
-   3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, Meta CAPI.
+      anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein). Keine Meldung an Meta von hier: Dafür fehlt die Cookie-Wahl beim Abschluss
+      (lib/membership.ts). Ebenso beim Gutschein (handleGift), den meldet die Dankeseite mit ihrer Wahl (gift.mts, /api/gift/purchase).
+   3. Black Month (metadata.campaign blackmonth_2026 oder Payment Link plink_1UX2n6HMQZbugHGZViuXdvsC): Interessent, Mail 1, Info an Boris, keine Meldung an Meta.
    Signaturprüfung mit STRIPE_WEBHOOK_SECRET (Netlify-Umgebungsvariable). Lokaler Test: scripts/test-blackmonth-webhook.mjs. */
 import type { Config } from "@netlify/functions";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { json, normEmail, addDays, berlinDate } from "./lib/util";
+import { challengeAccess, isChallengeSession, sessionWave } from "./lib/challenge";
+import { wave as waveOf } from "../../src/config/challenge";
+import { TECHNOGYM_APP } from "./lib/onboarding-mail";
 import { getTicket, saveTicket, seenEvent, markEvent } from "./lib/store";
+import { getChallengeBuyer, saveChallengeBuyer } from "./lib/store";
 import type { TicketAccount } from "./lib/types";
 import { getCheckoutLead, saveCheckoutLead, saveAlert, getBlackMonth, saveBlackMonth, findBlackMonthByContact } from "./lib/store";
-import type { BlackMonthRecord } from "./lib/store";
+import type { BlackMonthRecord, GiftRecord } from "./lib/store";
 import { sendStaffAlert, sendShopMails, sendBlackMonthWelcome, sendBlackMonthStaff } from "./lib/notify";
 import { createLeadServer } from "./lib/connect";
-import { sendPurchase, capiConfigured } from "./lib/meta-capi";
-import { SITE } from "./lib/util";
+import { capiConfigured } from "./lib/meta-capi";
 import { completeMembership } from "./lib/membership";
 import { stripe, stripeConfigured } from "./lib/stripe";
-import { PT_PRODUCTS, ptProductFor, withPtLock, firstName as ptFirst } from "./lib/pt";
-import { createPtSessionIfNew, getPtSession, savePtSession } from "./lib/store";
-import { sendPtPurchaseMail } from "./lib/notify";
-import { STAFF } from "./lib/onboarding";
+import { getGift, saveGift, patchGift, addGiftDue, acquireLock, releaseLock } from "./lib/store";
+import { sendGiftBuyer, sendGiftRecipient, sendGiftStaff } from "./lib/gift";
+import { send, wrap } from "./lib/notify";
+import { TERMS, WITHDRAWAL, TERMS_VERSION } from "../../src/config/challengeTerms";
 
 /* Kartenweg über Payment Link: Vertrag nach bezahlter Checkout-Sitzung anlegen. */
 async function handleMembership(s: any) {
@@ -79,7 +80,7 @@ const PRODUCTS: Record<string, { name: string; credits: number; pt: number; vali
   "drop-in": { name: "Drop In", credits: 1, pt: 0, validDays: 30, link: "plink_8x27sLdIv0g7cU86Hd5EY04", amount: 2000 },
   "5-pass": { name: "5 Pass", credits: 5, pt: 0, validDays: 42, link: "plink_4gM14ncEr4wn2fuc1x5EY01", amount: 9000 },
   "10-pass": { name: "10 Pass", credits: 10, pt: 0, validDays: 84, link: "plink_8x28wP0VJ9QH7zO9Tp5EY05", amount: 17000 },
-  "pt-single": { name: "Personal Training Einzeltermin", credits: 0, pt: 1, validDays: 60, link: "", amount: 11000 },
+  "pt-single": { name: "Personal Training Einzelstunde", credits: 0, pt: 1, validDays: 60, link: "plink_3cIcN50VJd2TcU8d5B5EY06", amount: 12000 },
   "pt-5er": { name: "Personal Training 5er-Karte", credits: 0, pt: 5, validDays: 120, link: "plink_bJe8wPdIvgf51bq3v15EY02", amount: 50000 },
   "pt-10er": { name: "Personal Training 10er-Karte", credits: 0, pt: 10, validDays: 240, link: "plink_4gM9AT9sffb107m9Tp5EY03", amount: 90000 },
   "black-month": { name: "Black Month: 6 Monate Gym", credits: 0, pt: 0, validDays: 182, link: "", amount: 14900 },
@@ -107,37 +108,113 @@ async function handleBlackMonth(s: any, eventId: string) {
   /* Mail 1 an den Käufer, Info an Boris */
   if (email) rec.mails.welcome = (await sendBlackMonthWelcome(rec).catch(e => { console.log("black-month welcome error", String(e)); return false; })) ? new Date().toISOString() : "failed";
   rec.mails.staff = (await sendBlackMonthStaff({ ...rec, duplicate: !!rec.duplicateOf, leadStatus: rec.magiclineStatus }).catch(e => { console.log("black-month staff error", String(e)); return false; })) ? new Date().toISOString() : "failed";
-  /* Purchase serverseitig an Meta, event_id = Stripe-Sitzung, dedupliziert mit dem Browser-Event auf /blackmonth/danke */
-  if (capiConfigured() && email) {
-    try { const r = await sendPurchase({ eventId: s.id, value: amount, contentName: BLACK_MONTH.name, sourceUrl: `${SITE}/blackmonth/danke`, email, phone, firstName, lastName: rest.join(" "), userAgent: "stripe-server" }); rec.capi = { at: new Date().toISOString(), sent: r.sent, note: r.skipped || r.body?.slice(0, 120) }; }
-    catch (e) { rec.capi = { at: new Date().toISOString(), sent: false, note: String(e).slice(0, 120) }; }
-  }
+  /* Keine Meldung an Meta vom Server: Der Kauf lief über einen Payment Link ohne Cookie-Wahl, also ohne Zustimmung. Das gilt ohne Ausnahme,
+     auch META_CAPI_ALWAYS wirkt nicht mehr. Die Aktion ist seit 30.11.2026 beendet. */
   await saveBlackMonth(rec); await markEvent(eventId);
   console.log(`stripe-webhook black-month ${s.id} ${email} magicline=${rec.duplicateOf ? "dublette" : (rec.magiclineStatus + "/" + (rec.magicline || "-"))} welcome=${rec.mails.welcome} staff=${rec.mails.staff} capi=${rec.capi?.sent ?? "aus"}`);
   return json({ received: true, blackMonth: true, sessionId: s.id, magicline: rec.magicline || null, duplicateOf: rec.duplicateOf || null, mails: rec.mails, capi: rec.capi?.sent ?? null });
 }
-/* Personal Training: Datensatz je Sitzung anlegen (falls die Dankeseite schneller war, gibt es ihn schon) und einmal die Info an info@. */
-async function handlePtPurchase(s: any, productId: string, eventId: string) {
-  const p = PT_PRODUCTS[productId];
+const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+async function handleChallenge(s: any) {
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
-  const name = String(s.customer_details?.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
-  const phone = String(s.customer_details?.phone || "").slice(0, 40);
-  if (!email) { await markEvent(eventId); await sendStaffAlert(`PT-Kauf ohne E-Mail: ${p.name}`, [`Stripe-Sitzung ${s.id}, Betrag ${(s.amount_total || 0) / 100} €`, `Bitte in Stripe nachsehen, wer gezahlt hat.`]).catch(() => false); return json({ received: true, pt: true, ignored: "no email" }); }
-  const result = await withPtLock(s.id, async () => {
-    const rec = await createPtSessionIfNew({ sessionId: s.id, productId, productName: p.name, amount: (Number(s.amount_total) || p.amounts[0]) / 100, name, email, phone: phone || undefined, verifiedAt: new Date().toISOString() });
-    if (rec.purchaseMailAt) return { mailed: false, already: true };
-    const b = rec.booking && !rec.booking.deletedAt ? rec.booking : null;
-    const bookingLink = `${SITE}/shop/danke?p=${encodeURIComponent(productId)}&session_id=${encodeURIComponent(s.id)}`;
-    const mailed = await sendPtPurchaseMail({ productShort: p.short, productName: p.name, amount: rec.amount, name: rec.name, email: rec.email, phone: rec.phone || "", sessionId: s.id, bookingLink,
-      booked: b ? { start: b.start, coach: STAFF.find(x => x.key === b.staff)?.name } : null }).catch(e => { console.log("pt purchase mail", String(e)); return false; });
-    if (mailed) { const cur = (await getPtSession(s.id)) || rec; cur.purchaseMailAt = new Date().toISOString(); await savePtSession(cur); }
-    return { mailed, already: false };
-  });
-  /* Sperre belegt (Buchung läuft gerade): Ereignis nicht als erledigt markieren, Stripe stellt es erneut zu */
-  if (!result) return json({ error: "busy" }, 503);
-  await markEvent(eventId);
-  console.log(`stripe-webhook pt ${productId} ${s.id.slice(-8)} mail=${result.mailed}${result.already ? " (schon gemeldet)" : ""} ${ptFirst(name) ? "" : "ohne Namen"}`.trim());
-  return json({ received: true, pt: true, product: productId, mailed: result.mailed });
+  const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
+  const phone = String(s.customer_details?.phone || ""); const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+  const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${t}</p>`;
+  const total = s.amount_total ?? 29000;
+  const vat = (Math.round(total * 19 / 119) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
+  const paidOn = berlinDate(new Date()).split("-").reverse().join(".");
+  const receiptRef = String(typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id || s.id).slice(-12).toUpperCase();
+  /* Welle aus dem Zahlungslink (Start 02.01. oder 16.01.), alle Termine in Mail und Meldung kommen aus src/config/challenge.ts */
+  const W = waveOf(sessionWave(s));
+  const CHALLENGE_PDF = "https://skill-studios.com" + W.pdf;
+  const hub = email && challengeAccess.configured() ? challengeAccess.hubLink(challengeAccess.token({ name, email, phone, wave: W.id })) : "";
+  const body = `<h1 style="font-size:30px;margin:0 0 12px">Du bist dabei${first ? ", " + escHtml(first) : ""}.</h1>`
+    + p(`Dein Platz in der Six Week Challenge ist gebucht. Bezahlt: ${amount}. Zeitraum: ${W.range}.`)
+    /* Zahlungsbeleg in der Mail: Stripe stellt für diesen Payment Link keine Rechnung aus (Boris 18.12.2026), die Quittung steht hier. */
+    + `<div style="border:1px solid #FBFF00;padding:14px 16px;margin:0 0 16px">`
+    + p("<strong>Zahlungsbeleg</strong>")
+    + p(`Leistung: SKILL Six Week Challenge 2027, ${W.range}<br>Bezahlt am: ${paidOn}<br>Betrag: ${amount}, darin 19 % Umsatzsteuer ${vat}<br>Zahlung über Stripe, Beleg ${escHtml(receiptRef)}${name ? `<br>Zahler: ${escHtml(name)}` : ""}`)
+    + `<p style="margin:0;line-height:1.6">Impetus Kraftkonzept UG (haftungsbeschränkt), Turiner Str. 10, 50668 Köln, USt-IdNr. DE369181654</p></div>`
+    /* Drei Schritte, überall gleich (Dankeseite, Mail, Hub; Boris 18.12.2026): App, Termin selbst wählen, Angaben für den Ernährungsplan.
+       Der Knopf ist der persönliche Zugang zum Hub, ohne Passwort, gültig bis nach der Siegerehrung. Ohne ONBOARDING_SECRET bleibt der Weg über WhatsApp. */
+    + p("<strong>Deine 3 Schritte bis zum Start</strong>")
+    + p(`1. <strong>App laden und Profil ausfüllen.</strong> Lade die Technogym App und trag dort Größe, Gewicht und Ziel ein. Dann liegen deine Daten zum Termin schon bei uns: <a href="${TECHNOGYM_APP}" style="color:#FBFF00">App herunterladen</a>`)
+    + (hub
+      ? p(`2. <strong>Termin für deinen Startscan wählen.</strong> 30 Minuten mit 3D Körperscan und erster Beratung, im Zeitraum ${W.scan1} Du suchst dir die Zeit selbst aus.`)
+        + p("3. <strong>Angaben für deinen Ernährungsplan.</strong> Ernährungsweise, Unverträglichkeiten und Alltag, in 2 Minuten erledigt.")
+        + `<p style="margin:18px 0 22px"><a href="${hub}" style="display:inline-block;background:#FBFF00;color:#000;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:16px 22px;text-decoration:none">Zu meinem Challenge Hub</a></p>`
+        + p("Der Knopf ist dein persönlicher Zugang, ohne Passwort. Heb diese Mail auf und gib den Link nicht weiter. Im Hub findest du später auch Kurse, Rangliste und Regeln.")
+      : p(`2. <strong>Termin für deinen Startscan.</strong> 30 Minuten mit 3D Körperscan und erster Beratung, im Zeitraum ${W.scan1} Schreib uns per WhatsApp, wann du kannst: https://wa.me/4917610877603`)
+        + p("3. <strong>Kurse, Rangliste und Regeln</strong> findest du hier: https://skill-studios.com/challenge/hub"))
+    + p("<strong>Danach</strong>")
+    + p(`Ab ${W.start} zählt jede Einheit im Studio. Halbzeit-Scan vom ${W.scanMid}, Schlussscan vom ${W.scan2}, Siegerehrung am ${W.finaleDate}.`)
+    + p(`Der ganze Ablauf mit App und Ernährungsplan hängt als PDF an. Du findest ihn auch hier: ${CHALLENGE_PDF}`)
+    + `<h2 style="font-size:20px;margin:28px 0 8px">Teilnahmebedingungen (Stand ${TERMS_VERSION})</h2>`
+    + TERMS.map(([t, x]) => p(`<strong>${escHtml(t)}</strong><br>${escHtml(x)}`)).join("")
+    + `<h2 style="font-size:20px;margin:28px 0 8px">Widerrufsbelehrung</h2>` + WITHDRAWAL.map(x => p(escHtml(x))).join("")
+    + p("Dein SKILL Team");
+  /* Ablauf als PDF im Anhang (public/docs, Quelle scripts/pdf/challenge-ablauf.html). Lässt sich die Datei nicht laden, geht die Mail ohne Anhang raus, der Link steht im Text. */
+  const pdf = await fetch(CHALLENGE_PDF).then(async r => r.ok ? [{ filename: "Six-Week-Challenge-Dein-Ablauf.pdf", content: Buffer.from(await r.arrayBuffer()).toString("base64") }] : []).catch(() => []);
+  const customer = email ? await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", wrap(body, "Dein Platz ist gebucht. So geht es weiter."), "info@skill-studios.com", pdf).catch(e => { console.log("challenge mail error", String(e)); return false; }) : false;
+  const staff = await sendStaffAlert("Six Week Challenge: neuer Platz bezahlt", [
+    `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Telefon: ${escHtml(phone) || "-"}`, `Bezahlt: ${amount}`, `Stripe: ${escHtml(s.id)}`, `Welle ${W.id}: ${W.range}`,
+    W.id === 1 ? "To-do 1: In Mywellness dem Kontakt das Produkt SKILL SIX WEEK CHALLENGE 2027 zuweisen (als bezahlt). Dann landet er automatisch in der Gruppe und in der Challenge. Stripe meldet den Kauf nicht an Mywellness, ohne diesen Schritt fehlt er im Ranking." : `To-do 1: In Mywellness den Kontakt in die Gruppe ${W.group} setzen (NICHT in die Gruppe der ersten Welle). Nur diese Gruppe nimmt an der Challenge mit Start ${W.short} teil. Stripe meldet den Kauf nicht an Mywellness, ohne diesen Schritt fehlt er im Ranking.`,
+    `Pflicht beim Startscan: Sensor koppeln und in Mywellness prüfen, dass der Kontakt in der Gruppe ${W.group} steht und in der Challenge als Teilnehmer erscheint.`,
+    hub ? `To-do 2: Der Käufer wählt seinen Startscan selbst im Hub (${W.scan1}). Du bekommst eine eigene Mail, sobald er gebucht hat. Hat er kurz vor dem Fenster nicht gebucht, bitte nachfassen.` : `To-do 2: Termin für den Startscan ausmachen (${W.scan1}).`,
+    hub ? "Die Angaben für den Ernährungsplan kommen ebenfalls per Mail, sobald er sie im Hub einträgt." : "",
+    `To-do 3: Halbzeit-Scan mit Gespräch einplanen (${W.scanMid}).`,
+    `Persönlicher Zugang zum Hub: ${hub ? "in der Bestätigung" : "NICHT ausgestellt (ONBOARDING_SECRET fehlt)"}`,
+    `Bestätigung an den Käufer: ${customer ? `gesendet, ${pdf.length ? "mit" : "OHNE"} PDF zum Ablauf` : "NICHT gesendet, bitte von Hand schicken"}`,
+  ].filter(Boolean)).catch(e => { console.log("challenge staff error", String(e)); return false; });
+  /* Für die Erinnerungen (challenge-erinnerung.mts). Ein zweiter Kauf derselben Person behält den ersten Eintrag mit seinen Vermerken. */
+  if (email && !(await getChallengeBuyer(email).catch(() => null))) await saveChallengeBuyer({ email, name, ...(phone ? { phone } : {}), sessionId: String(s.id), paidAt: new Date().toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}) }).catch(e => console.log("challenge buyer save", String(e)));
+  console.log(`stripe-webhook challenge ${s.id} ${email} customer=${!!customer} staff=${!!staff}`);
+  return { sessionId: s.id, customer: !!customer, staff: !!staff };
+}
+/* Gutschein ändern, ohne eine gleichzeitige Einlösung (gift.mts) zu überschreiben: gleiche Sperre wie die Einlösung, dann patchGift
+   (lib/store.ts: frisch lesen, nur die eigenen Felder setzen, nur schreiben, wenn sich der Datensatz seit dem Lesen nicht geändert hat). Hält
+   eine Einlösung die Sperre, wartet der Webhook bis zur Frist until, die beide Aufrufe teilen (zusammen höchstens etwa 2,5 s). Danach oder bei
+   gestörtem Sperren-Speicher schreibt er ohne Sperre, aber nie über eine Änderung hinweg. Rest: Die Einlösung speichert am Ende ihren ganzen
+   Datensatz, eine Meldung in diesen Sekunden kann dann im Vermerk fehlen (wie die Mail-Vermerke schon vorher). Doppelt gemeldet wird nie. */
+async function updateGift(code: string, until: number, patch: (g: GiftRecord) => void) {
+  const key = "gift-redeem/" + code; let lock: string | null = null;
+  for (;;) {
+    try { lock = await acquireLock(key, 60000); } catch { break; }
+    if (lock || Date.now() + 400 > until) break;
+    await new Promise(r => setTimeout(r, 400));
+  }
+  try { if (!await patchGift(code, patch)) console.log("gift update nicht gespeichert", code); }
+  finally { if (lock) await releaseLock(key, lock).catch(() => {}); }
+}
+async function handleGift(s: any) {
+  const code = String(s.metadata?.gift_code || s.client_reference_id || "");
+  const g = code ? await getGift(code) : null;
+  if (!g) { await sendStaffAlert(`Gutschein bezahlt, aber unbekannt: ${code || s.id}`, [`Stripe-Sitzung ${s.id}, Betrag ${(s.amount_total || 0) / 100} €`, "Bitte in Stripe prüfen und den Käufer kontaktieren."]).catch(() => false); return { ok: false, note: "unbekannter Code" }; }
+  if (s.payment_status !== "paid") return { ok: false, note: `nicht bezahlt: ${s.payment_status}` };
+  if (g.status !== "pending") return { ok: true, note: "schon verarbeitet", code };
+  g.status = "paid"; g.paidAt = new Date().toISOString(); g.sessionId = s.id;
+  g.buyerEmail = normEmail(s.customer_details?.email || s.customer_email || "") || undefined; g.buyerName = String(s.customer_details?.name || "").trim() || undefined; g.buyerPhone = String(s.customer_details?.phone || "") || undefined;
+  await saveGift(g);
+  const now = new Date().toISOString(); const mails: Record<string, string> = {};
+  mails.buyer = (await sendGiftBuyer(g).catch(() => false)) ? now : "failed";
+  if (g.delivery === "recipient") {
+    if (g.sendDate && g.sendDate > berlinDate(new Date())) { await addGiftDue(g.code, g.sendDate); mails.recipient = "geplant " + g.sendDate; }
+    else mails.recipient = (await sendGiftRecipient(g).catch(() => false)) ? now : "failed";
+  }
+  mails.staff = (await sendGiftStaff(g).catch(() => false)) ? now : "failed";
+  /* Purchase serverseitig an Meta nie von hier: Zwischen Bestellen und Zahlung kann die Cookie-Zustimmung widerrufen sein (die Sitzung bei
+     Stripe bleibt bis zu 24 Stunden offen). Den Kauf meldet die Dankeseite mit der Wahl in diesem Moment (gift.mts, /api/gift/purchase), nur
+     wenn sie wie beim Bestellen "accepted" ist, nie bei einem Kauf am Studio-iPad (studio), ohne Ausnahme (META_CAPI_ALWAYS wirkt nicht mehr).
+     Hier nur der Vermerk, warum (noch) nichts gemeldet ist, und nur ohne vorhandenen: Eine Meldung der Dankeseite in der Zwischenzeit (oder
+     ihre Vormerkung) bleibt stehen. */
+  const capiOn = capiConfigured() && !!g.buyerEmail;
+  const consentOk = !g.studio && g.cookieConsent === "accepted";
+  const capi: GiftRecord["capi"] = capiOn ? { at: now, sent: false, note: g.studio ? "Kauf am Studio-iPad" : !consentOk ? "keine Cookie-Zustimmung" : "wartet auf die Dankeseite" } : undefined;
+  /* Nach den Mails nie den ganzen Datensatz von oben schreiben: Eine Einlösung in der Zwischenzeit bliebe sonst nicht erhalten. */
+  const until = Date.now() + 2500;
+  await updateGift(g.code, until, cur => { cur.mails = { ...(cur.mails || {}), ...mails }; if (capi && !cur.capi) cur.capi = capi; });
+  console.log(`stripe-webhook gift ${g.code} ${g.tier} ${g.delivery} mails=${JSON.stringify(mails)} capi=${capi ? capi.note : "aus"}`);
+  return { ok: true, code: g.code, mails };
 }
 /* Produkt zur Checkout-Sitzung: Metadaten des Payment Links, sonst Betrag (die Beträge sind eindeutig). */
 function productFor(s: any): string {
@@ -160,7 +237,7 @@ export default async (req: Request) => {
   const payload = await req.text();
   if (!verify(payload, req.headers.get("stripe-signature") || "", secret)) return json({ error: "Signatur ungültig" }, 400);
   const event = JSON.parse(payload);
-  const HANDLED = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
+  const HANDLED = ["checkout.session.completed", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
   if (!HANDLED.includes(event.type)) return json({ received: true, ignored: event.type });
   if (await seenEvent(event.id)) return json({ received: true, duplicate: true });
   if (event.type === "invoice.payment_failed") { const m = await handlePaymentFailed(event.data.object); await markEvent(event.id); return json({ received: true, paymentFailed: m }); }
@@ -172,23 +249,27 @@ export default async (req: Request) => {
     return json({ received: true, membership: m });
   }
   const s = event.data.object; const md = s.metadata || {};
-  /* Lastschrift nachträglich bezahlt: bisher nur für Personal Training ausgewertet (Shop und Abos unverändert) */
-  if (event.type === "checkout.session.async_payment_succeeded" && !ptProductFor(s)) { await markEvent(event.id); return json({ received: true, ignored: "async payment, kein PT" }); }
   /* Membership per Karte: Abo-Sitzung mit unserem Checkout-Token */
   if (s.mode === "subscription" && s.client_reference_id && s.payment_status === "paid") {
     const m = await handleMembership(s); await markEvent(event.id);
     return json({ received: true, membership: m });
   }
+  /* Weihnachtsgutschein (gift.mts): Gutschein auf bezahlt, Mails an Käufer und Team, Beschenkter sofort oder zum Wunschtag (gift-deliver.mts) */
+  if (md.purchase_type === "gift") {
+    const m = await handleGift(s); await markEvent(event.id);
+    return json({ received: true, gift: m });
+  }
+  /* Six Week Challenge 2027 (Payment Link plink_1UnkciHMQZbugHGZNQU220fp, metadata.campaign six_week_2027): Bestätigung mit
+     Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta. */
+  if (isChallengeSession(s)) {
+    if (s.payment_status !== "paid") { await markEvent(event.id); return json({ received: true, ignored: "challenge not paid" }); }
+    const m = await handleChallenge(s); await markEvent(event.id);
+    return json({ received: true, challenge: m });
+  }
   /* Black Month: nur bezahlte Sitzungen */
   if (isBlackMonth(s)) {
     if (s.payment_status !== "paid") { await markEvent(event.id); console.log(`stripe-webhook black-month unbezahlt ${s.id}: ${s.payment_status}`); return json({ received: true, ignored: "black month not paid" }); }
     return handleBlackMonth(s, event.id);
-  }
-  /* Personal Training: nur bezahlte Einmalzahlungen, kein Ticket-Guthaben */
-  const ptId = ptProductFor(s);
-  if (ptId) {
-    if (s.payment_status !== "paid") { await markEvent(event.id); console.log(`stripe-webhook pt unbezahlt ${s.id.slice(-8)}: ${s.payment_status}`); return json({ received: true, ignored: "pt not paid yet" }); }
-    return handlePtPurchase(s, ptId, event.id);
   }
   const productId = productFor(s); const product = PRODUCTS[productId];
   if (s.mode === "subscription" || !product || s.payment_status !== "paid") { await markEvent(event.id); console.log(`stripe-webhook ignoriert ${s.id}: mode=${s.mode} product=${productId || "-"} status=${s.payment_status}`); return json({ received: true, ignored: "not a paid shop purchase" }); }

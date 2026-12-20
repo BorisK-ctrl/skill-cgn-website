@@ -15,7 +15,7 @@ export default function Agb() {
       <p>Das Mitglied muss zum Zeitpunkt des Vertragsschlusses das 18. Lebensjahr vollendet haben. Minderjährige benötigen die schriftliche Einwilligung eines Erziehungsberechtigten.</p>
       <p>Der Betreiber behält sich das Recht vor, Mitgliedschaftsanträge ohne Angabe von Gründen abzulehnen.</p>
       <h2>§ 3 Leistungsumfang</h2>
-      <p>Der Leistungsumfang richtet sich nach dem jeweils gewählten Tarif (START 39, SKILL Mitgliedschaft oder SKILL Unlimited). Die im jeweiligen Tarif enthaltenen Leistungen sind in der Tarifbeschreibung auf der Website und im Mitgliedschaftsvertrag festgelegt.</p>
+      <p>Der Leistungsumfang richtet sich nach dem jeweils gewählten Tarif (derzeit GYM oder SKILL, bei Bestandsverträgen nach dem vereinbarten Tarif). Die im jeweiligen Tarif enthaltenen Leistungen sind in der Tarifbeschreibung auf der Website und im Mitgliedschaftsvertrag festgelegt.</p>
       <p>Der Betreiber ist berechtigt, das Leistungsangebot (z.B. Kursplan, Öffnungszeiten, Geräteausstattung) jederzeit im zumutbaren Rahmen zu ändern, sofern der Gesamtcharakter des Studios erhalten bleibt. Wesentliche Änderungen werden den Mitgliedern rechtzeitig mitgeteilt.</p>
       <p>Ein Anspruch auf bestimmte Geräte, Trainer oder Kurszeiten besteht nicht. Der Betreiber ist berechtigt, das Studio vorübergehend für Wartungs- und Renovierungsarbeiten zu schließen.</p>
       <h2>§ 4 Vertragslaufzeit und Kündigung</h2>

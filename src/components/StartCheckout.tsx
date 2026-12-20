@@ -5,25 +5,33 @@
  * Eingaben liegen in sessionStorage (ohne IBAN und Unterschrift), Reload macht an derselben Stelle weiter.
  * Befristete Angebote (Black Week, START 39, BACK 39, alle bis 30.11.2026): jedes Absenden prüft das Datum neu. Ist das Angebot inzwischen
  * beendet (Tab über Mitternacht offen), geht es nicht weiter, kein Interessent, kein Vertrag, kein Tracking, nur der Hinweis mit dem Probetraining.
- * Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D6, D7, D16): path /mitgliedschaft/<tarif>, eigener sessionStorage und eigene
+ * Tarife GYM und SKILL (Auftrag Tarife 2027, D6, D7, D16): path /mitgliedschaft/<tarif>, eigener sessionStorage und eigene
  * Tracking-Sperren je Tarif, InitiateCheckout schon beim Absenden von Schritt 1 (alle anderen Seiten wie bisher in Schritt 2), Abrechnung
  * jeden Monat im SEPA-Satz (billing). Testmodus (testMode, src/lib/testmode.ts): in Netlify-Vorschauen wird nichts gesendet, weder
  * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
+ * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
+ * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
 import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
-import { BLACK_WEEK, blackWeekActive, cyberWeekDay, CYBER_DAYS } from "@/lib/blackweek";
+import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
 import { utmParams, landingSource, setSessionSource } from "@/lib/events";
 import { membershipPaymentLink } from "@/lib/stripe";
-import { consent } from "@/lib/pixel";
+import { consentForServer, marketingAllowed } from "@/lib/pixel";
 import { testModeActive, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
+import { forgetResume, saveThenForget, keepOwnEntry } from "@/lib/resumeKey";
+import { handOver } from "@/lib/urlSecrets";
 import type { TariffKey } from "@/config/offers";
 import type { Prefill } from "@/components/ProbeSuche";
 const cookie = (n: string) => { try { return document.cookie.split("; ").find(c => c.startsWith(n + "="))?.split("=")[1] || ""; } catch { return ""; } };
+/* Meta-Kennungen für die Conversions API nur mit Cookie-Zustimmung lesen und mitschicken (§ 25 TDDDG), auf Studio-Geräten nie (marketingAllowed,
+   consentForServer in src/lib/pixel.ts). Auch der Server meldet den Kauf nur mit Zustimmung an Meta (netlify/functions/checkout-lead.mts beim
+   SEPA-Abschluss, lib/membership.ts bei Karte und Express), ohne Ausnahme. */
+const metaIds = () => marketingAllowed() ? { fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } : { fbp: "", fbc: "" };
 
 /** Unter 18: kein Onlineabschluss, Hinweis mit WhatsApp-Knopf (Express-Block und Formular). */
 export const MINOR_TEXT = "Onlineabschluss nur ab 18 Jahren";
@@ -120,7 +128,7 @@ export interface SummaryRow { label: string; value: string }
 /** Formular eines Tarifs der Tarifleiter (src/config/offers.ts) */
 export type TariffCheckoutPath = `/mitgliedschaft/${TariffKey}`;
 export const isTariffCheckoutPath = (p: string): p is TariffCheckoutPath => p.startsWith("/mitgliedschaft/");
-export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/cyberweek" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
+export default function StartCheckout({ term, offerName, path, priceLine, months, resume, onStepChange, pos, onSuccess, summary, cancelNote, startToday, successPath = "/danke", utmContent, notes, prefill, onStartChange, testMode, billing = "alle vier Wochen", priceUnit, trustNote, laterLabel = "Später starten, Deal sichern", laterHint }: { term: RateBundleTerm | null; offerName: string; path: "/start39" | "/back39" | "/vor-ort" | "/checkout" | "/blackweek" | "/gym29" | TariffCheckoutPath; priceLine: string; months?: 1 | 12; resume?: ResumeData | null; onStepChange?: (step: number) => void;
   /** Testmodus erlaubt (Tarif-Formulare, nicht am iPad): aktiv nur in Netlify-Vorschauen oder lokal mit localStorage skill-testmodus=1
       (src/lib/testmode.ts), geprüft bei jedem Absenden. Dann wird nichts gesendet. */ testMode?: boolean;
   /** Abrechnung im Satz zum SEPA-Mandat, Standard "alle vier Wochen", Tarife "jeden Monat". */ billing?: string;
@@ -177,15 +185,16 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const userNav = useRef(false);
   const stepRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const price = term?.price ?? 39;
+  /* Preis nur aus dem rate-bundle. Ohne gültigen Preis undefined: kein Betrag im Knopf, kein value in den Ereignissen (money) */
+  const price = typeof term?.price === "number" && Number.isFinite(term.price) && term.price > 0 ? term.price : undefined;
+  const money = price === undefined ? {} : { value: price, currency: "EUR" };
   /* Betrag im Knopf wie sonst auf der Seite: ganze Euro ohne Komma, sonst mit zwei Nachkommastellen */
-  const priceLabel = Number.isInteger(price) ? String(price) : price.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceLabel = price === undefined ? "" : Number.isInteger(price) ? String(price) : price.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceSuffix = priceLabel ? `${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}` : "";
   /* Befristetes Angebot schon beendet? Geprüft beim Absenden, mit dem Datum von jetzt (src/lib/campaigns.ts, src/lib/blackweek.ts) */
   const [ended, setEnded] = useState<{ name: string; end: string } | null>(null);
   const endedOffer = (): { name: string; end: string } | null => {
-    /* Gleiches Angebot 1215762330: Black Week bis 30.11., danach Cyber Week bis 6.12.2026 */
-    if ((path === "/blackweek" || path === "/cyberweek" || term?.id === BLACK_WEEK.termId || /black\s*week|cyber\s*week/i.test(offerName)) && !blackWeekActive() && !cyberWeekDay())
-      return { name: "Cyber Week", end: CYBER_DAYS.end };
+    if ((path === "/blackweek" || term?.id === BLACK_WEEK.termId || /black\s*week/i.test(offerName)) && !blackWeekActive()) return { name: "Black Week", end: BLACK_WEEK.end };
     if ((path === "/start39" || term?.id === START39_TERM_ID || isStart39Offer({ name: offerName })) && !start39Active()) return { name: START39.name, end: START39.end };
     if ((path === "/back39" || isBack39Offer({ name: offerName })) && !back39Active()) return { name: BACK39.name, end: BACK39.end };
     return null;
@@ -246,19 +255,28 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (!p?.uuid || lead.uuid !== p.uuid) return undefined;
     return !p.customerNumber || !r.customerNumber ? "unbekannt" : r.customerNumber === p.customerNumber ? "gleich" : "neu";
   };
+  /* Schlüssel der übernommenen Daten aus der Erinnerungsmail, bis sie im eigenen Stand gespeichert sind (Effekt unten) */
+  const resumeKeyRef = useRef("");
   useEffect(() => {
     if (!resume) return;
+    resumeKeyRef.current = resume.token;
     setForm(f => ({ ...f, firstName: resume.firstName || f.firstName, lastName: resume.lastName || f.lastName, email: resume.email || f.email, phone: resume.phone || f.phone }));
     setToken(resume.token); setStepRaw(s => Math.max(s, 2));
     if (resume.leadUuid) setLead({ uuid: resume.leadUuid, customerNumber: resume.customerNumber || "" });
     /* Rückkehr über die Erinnerungsmail (nur dort steht ?resume=): Quelle aus Schritt 1 behalten und markieren */
     const orig = (resume.utm || "").trim().slice(0, 170) || "unbekannt";
     setSessionSource(/Erinnerungsmail/.test(orig) ? orig : `${orig} · über Erinnerungsmail`);
+    /* Gleich im Tab sichern wie beim Absenden: Der Schlüssel wird vergessen, sobald das Formular gespeichert hat, und nach einem Neuladen
+       holt niemand die Daten noch einmal vom Server. Sonst stünde im Vertrag dann die Quelle des neuen Besuchs statt der aus Schritt 1. */
+    landingSource(false, true); landingSource(true, true);
   }, [resume]);
   useEffect(() => {
     if (!restored) return;
     const keep: Partial<Form> = {}; for (const k of PERSIST) (keep as any)[k] = form[k];
-    try { sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })); } catch {}
+    /* Stehen die Daten aus der Erinnerungsmail jetzt im gespeicherten Stand, wird der Schlüssel vergessen (src/lib/resumeKey.ts). Neuladen
+       und Rückkehr zeigen diesen Stand mit allen Änderungen, Schritt 1 kommt nicht noch einmal vom Server. Ist der sessionStorage gesperrt,
+       wirft das Speichern, der Schlüssel bleibt bis zum Neuladen im Arbeitsspeicher und die nächste Rückkehr holt die Daten noch einmal. */
+    try { saveThenForget(() => sessionStorage.setItem(KEY, JSON.stringify({ step, form: keep, token, lead, lastLater: lastLater.current })), token, resumeKeyRef); } catch {}
   }, [form, step, token, lead, restored, KEY]);
   /* Abbruch in Schritt 2 oder 3 merken (Seite verlassen, Tab zu). Der Interessent aus Schritt 1 bleibt bestehen. */
   const stepRef2 = useRef(step); stepRef2.current = step;
@@ -345,6 +363,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (blockIfEnded()) return;
     const e = validate(1); setErrors(e); if (Object.keys(e).length) return;
     const tok = token || newToken(); setToken(tok);
+    /* Eigene Eingaben: Ein noch offener Link aus der Erinnerungsmail (etwa nach gescheiterter erster Abfrage) ersetzt sie nicht mehr */
+    if (!isPos) keepOwnEntry(window.location.pathname, tok);
     /* Am Tresen ebenfalls als Interessent anlegen: so taucht jeder Abschluss in Magicline unter Interessenten → Eingang auf und wird mit dem Vertrag "Gewonnen". */
     if (isPos) {
       /* Übernommener Interessent, aber jetzt steht eine andere Person in Schritt 1 (anderer Name, oder E-Mail und Handy beide anders, etwa nach
@@ -370,9 +390,9 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         .then(l => { if (l.uuid) { setLead({ uuid: l.uuid, customerNumber: l.customerNumber }); saveLead(tok, { leadUuid: l.uuid, customerNumber: l.customerNumber }); } else saveLead(tok); log("lead", { response: { status: l.status, customerNumber: l.customerNumber, uuid: l.uuid ? "ja" : "nein" } }); })
         .catch(e => { saveLead(tok); log("lead-error", { error: String(e?.message || e) }); });
     } else saveLead(tok);
-    trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() });
+    trackOnce("lead-" + path, "Lead", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
     /* Tarif-Formular: InitiateCheckout beim Absenden von Schritt 1, einmal je Sitzung und Tarif (D7) */
-    if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() });
+    if (tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() });
     trackCustomOnce("schritt2-" + path, "Schritt2", { content_name: offerName });
     setStep(2);
   };
@@ -380,7 +400,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (blockIfEnded()) return;
     const e = validate(2); setErrors(e); if (Object.keys(e).length) return;
     /* Zahlungsschritt erreicht: InitiateCheckout, einmal je Sitzung (Tarif-Formulare schon in Schritt 1) */
-    if (!isPos && !dry()) { if (!tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", value: price, currency: "EUR", ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
+    if (!isPos && !dry()) { if (!tariffForm) trackOnce("ic-" + path, "InitiateCheckout", { content_name: offerName, content_category: "Membership", ...money, ...utmParams() }); trackCustomOnce("schritt3-" + path, "Schritt3", { content_name: offerName }); }
     setStep(3);
   };
   const onIban = (v: string) => { const f = formatIban(v); set("iban")(f); setApiError(null); };
@@ -422,11 +442,14 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
     if (dry()) {
       const startTest = later ? form.startDate : today();
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: TEST_CONTRACT, name: form.firstName.trim(), start: startTest, price: term.price, months, path, test: true })); sessionStorage.removeItem(KEY); } catch {}
-      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${TEST_CONTRACT}`);
+      forgetResume();
+      /* Vertragsnummer nicht in die Adresse (Pixel und Google-Tag schicken sie mit), sondern direkt an die Dankeseite (src/lib/urlSecrets.ts) */
+      handOver(successPath, { vertrag: TEST_CONTRACT });
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
       return;
     }
     /* Zahlungsdaten abgeschickt: AddPaymentInfo, einmal je Sitzung */
-    if (!isPos) trackOnce("payment-" + path, "AddPaymentInfo", { content_name: offerName, value: price, currency: "EUR", payment: payMethod, ...utmParams() });
+    if (!isPos) trackOnce("payment-" + path, "AddPaymentInfo", { content_name: offerName, ...money, payment: payMethod, ...utmParams() });
     setPending(true); setApiError(null); setApiErrorCustomer("");
     const sig = sigSvg();
     /* Start am Abschlusstag: heute zum Zeitpunkt des Absendens, nicht der Stand beim Laden der Seite */
@@ -437,10 +460,10 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       try {
         const r = await fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, path, firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), months, utm: utmSource(true), offer: offerName, leadUuid: lead.uuid || undefined, customerNumber: lead.customerNumber || undefined }) });
         if (!r.ok) throw new Error("Sitzung konnte nicht gespeichert werden");
-        const r2 = await fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, card: { rateBundleTermId: term.id, startDate, dob: form.birthDate, street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), signatureSvgBase64: sig, price: term.price, offerName, sourceUrl: location.href, fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") } }) });
+        const r2 = await fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok, card: { rateBundleTermId: term.id, startDate, dob: form.birthDate, street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), signatureSvgBase64: sig, price: term.price, offerName, sourceUrl: location.href, consent: consentForServer(), ...metaIds() } }) });
         if (!r2.ok) throw new Error("Vertragsdaten konnten nicht gespeichert werden");
         try { sessionStorage.setItem("skill-contract-pending", JSON.stringify({ token: tok, offer: offerName, name: form.firstName.trim(), start: startDate, price: term.price })); } catch {}
-        log("card-redirect", { request: { rateBundleTermId: term.id, startDate, price: term.price, payment: "card", identityToken: lead.uuid || null, consent: consent() } });
+        log("card-redirect", { request: { rateBundleTermId: term.id, startDate, price: term.price, payment: "card", identityToken: lead.uuid || null, consent: consentForServer() } });
         window.location.href = membershipPaymentLink(offerName, tok, form.email.trim())!;
       } catch (ex: any) { setApiError(String(ex?.message || ex)); setPending(false); }
       return;
@@ -456,16 +479,19 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), iban: form.iban,
       });
       /* Nur mit Vertrags-ID von Magicline geht es weiter. createContract wirft sonst. */
-      log("contract-ok", { request: { ...request, prospect: prospectMatch(r), consent: consent(), fbp: !!cookie("_fbp"), fbc: !!cookie("_fbc") }, response: { status: r.status, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, paymentUrl: r.paymentUrl, followUpActionToken: r.followUpActionToken, raw: r.raw } });
+      log("contract-ok", { request: { ...request, prospect: prospectMatch(r), consent: consentForServer(), fbp: !!metaIds().fbp, fbc: !!metaIds().fbc }, response: { status: r.status, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, paymentUrl: r.paymentUrl, followUpActionToken: r.followUpActionToken, raw: r.raw } });
       if (isPos) { const info = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }; try { sessionStorage.removeItem(KEY); } catch {} setForm(emptyForm()); setStepRaw(1); setToken(""); clearSig(); onSuccess?.(r, info); return; }
       /* Vertrag bestätigt: Abbrecher-Token schließen und Purchase serverseitig (Conversions API) mit derselben event_id anstoßen */
-      if (token) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, done: true, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, startDate, value: term.price, path, offer: offerName, months, consent: consent(), sourceUrl: location.href, zip: form.zipCode.trim(), city: form.city.trim(), fbp: cookie("_fbp"), fbc: cookie("_fbc") || (utmParams().fbclid ? `fb.1.${Date.now()}.${utmParams().fbclid}` : "") }), keepalive: true }).catch(() => {});
+      if (token) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, done: true, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, startDate, value: term.price, path, offer: offerName, months, consent: consentForServer(), sourceUrl: location.href, zip: form.zipCode.trim(), city: form.city.trim(), ...metaIds() }), keepalive: true }).catch(() => {});
       /* months und path für die Dankeseite der Tarife (/mitgliedschaft/danke: Laufzeit, Purchase), die anderen Dankeseiten lesen sie nicht */
       try { sessionStorage.setItem("skill-contract", JSON.stringify({ offer: offerName, cid: r.contractId, customer: r.customerNumber, name: form.firstName.trim(), start: startDate, price: term.price, months, path, t: token || undefined })); sessionStorage.removeItem(KEY); } catch {}
+      /* Schlüssel aus der Erinnerungsmail gleich mit vergessen (src/lib/resumeKey.ts), nicht erst, wenn der Server den Kauf als abgeschlossen führt */
+      forgetResume();
       /* Verlangt Magicline noch einen Zahlungsschritt, dorthin statt auf /danke. */
       if (r.paymentUrl) { window.location.href = r.paymentUrl; return; }
-      /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. */
-      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}&vertrag=${encodeURIComponent(r.contractId)}`);
+      /* Purchase (Meta) und Conversion (Google) feuern auf /danke, erst jetzt. Vertragsnummer wie im Testmodus über handOver, nicht über die Adresse. */
+      handOver(successPath, { vertrag: String(r.contractId) });
+      navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
     } catch (ex: any) {
       const res: ContractResult | undefined = ex?.result;
       const msg = String(ex?.message || ex);
@@ -585,11 +611,11 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
             {apiError && (
               <div className="border-2 border-[#FBFF00] bg-[#FBFF00]/5 px-4 py-4">
                 <div className="flex items-start gap-3"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBFF00]" /><div><p className="text-sm font-bold text-white">Der Vertrag wurde nicht angelegt.</p><p className="mt-1 text-xs leading-relaxed text-white/70">Magicline meldet: {apiError}{apiErrorCustomer ? ` Deine Daten sind als Interessent gespeichert (${apiErrorCustomer}), es wurde nichts abgebucht.` : " Es wurde nichts abgebucht."}</p></div></div>
-                {!isPos && <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hi Boris, mein Abschluss ${offerName} auf der Website hat nicht geklappt: ${apiError}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>}
+                {!isPos && <a href={`${WHATSAPP}?text=${encodeURIComponent(`Hallo SKILL Team, mein Abschluss ${offerName} auf der Website hat nicht geklappt: ${apiError}`)}`} target="_blank" rel="noopener noreferrer" className="campaign-button mt-3 inline-flex min-h-11 items-center gap-2 bg-[#FBFF00] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white">Boris per WhatsApp schreiben</a>}
               </div>
             )}
             {submitHint && <p role="alert" className="flex items-start gap-2 border-l-4 border-[#FBFF00] bg-[#FBFF00]/10 px-3 py-2.5 text-sm font-bold text-[#FBFF00]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> Bitte prüfen: {submitHint}</p>}
-            <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? `Weiter zur Kartenzahlung, ${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}` : `Vertrag abschließen für ${priceLabel}\u00a0€${priceUnit ? " " + priceUnit : ""}`}</button>
+            <button type="button" onClick={submit} disabled={pending} className={btn}>{pending ? <><Loader2 className="h-4 w-4 animate-spin" /> {payMethod === "card" ? "Weiter zu Stripe …" : "Wird angelegt …"}</> : payMethod === "card" ? (priceSuffix ? `Weiter zur Kartenzahlung, ${priceSuffix}` : "Weiter zur Kartenzahlung") : (priceSuffix ? `Vertrag abschließen für ${priceSuffix}` : "Vertrag abschließen")}</button>
             <p className="text-center text-[11px] text-white/45">{isPos ? cancelNote || "Erste Abbuchung zum Startdatum. Bestätigung kommt per E-Mail." : cancelNote || (months === 12 ? "12 Monate Laufzeit. Erste Abbuchung zum Startdatum." : "Monatlich kündbar. Erste Abbuchung zum Startdatum.")}</p>
             {trust}
           </div>
@@ -597,7 +623,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       </div>
 
       {idle && step >= 2 && !isPos && (
-        <p className="mt-5 border-t border-white/10 pt-4 text-xs text-white/55">Hakt etwas? Schreib Boris kurz per <a href={`${WHATSAPP}?text=${encodeURIComponent("Hi Boris, ich hänge beim Start fest.")}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">WhatsApp</a>.</p>
+        <p className="mt-5 border-t border-white/10 pt-4 text-xs text-white/55">Hakt etwas? Schreib uns kurz per <a href={`${WHATSAPP}?text=${encodeURIComponent("Hallo SKILL Team, ich hänge beim Start fest.")}`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#FBFF00] underline">WhatsApp</a>.</p>
       )}
       {/* InitiateCheckout, Lead, AddPaymentInfo, Schritt2, Schritt3 feuern hier je einmal pro Sitzung (Tarif-Formulare: InitiateCheckout in Schritt 1, im Testmodus nichts); ViewContent auf der Seite, Purchase auf der Dankeseite. */}
     </div>

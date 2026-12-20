@@ -107,6 +107,13 @@
   to = "/blackweek"
   status = 301
   force = true
+# Cyber Week beendet (1. bis 6.12.2026): /cyberweek.html leitet die Edge Function direkt auf /mitgliedschaft. Fällt sie aus (onError bypass),
+# landet die Adresse hier auf /cyberweek und von dort im Browser (DateRedirect) auf /mitgliedschaft, statt die 404-Seite mit Status 200 zu zeigen.
+[[redirects]]
+  from = "/cyberweek.html"
+  to = "/cyberweek"
+  status = 301
+  force = true
 [[redirects]]
   from = "/back39.html"
   to = "/back39"
@@ -125,6 +132,11 @@
 [[redirects]]
   from = "/probetraining.html"
   to = "/probetraining"
+  status = 301
+  force = true
+[[redirects]]
+  from = "/personal-training-buchen.html"
+  to = "/personal-training-buchen"
   status = 301
   force = true
 [[redirects]]
@@ -182,10 +194,23 @@
   to = "/mitgliedschaft/skill"
   status = 301
   force = true
+# PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (Entscheidung Boris 14. und 15.12.2026), ein Formular dafür gibt es nicht mehr.
+# Die Edge Function leitet /mitgliedschaft/performance (auch mit Schrägstrich und .html) auf /mitgliedschaft (GONE in src/lib/redirects.ts).
+# Fällt sie aus (onError bypass), greifen diese Regeln, im Browser zusätzlich DateRedirect. Die Query geht mit, /mitgliedschaft/danke bleibt.
+[[redirects]]
+  from = "/mitgliedschaft/performance"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/mitgliedschaft/performance/"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
 [[redirects]]
   from = "/mitgliedschaft/performance.html"
-  to = "/mitgliedschaft/performance"
-  status = 301
+  to = "/mitgliedschaft"
+  status = 302
   force = true
 [[redirects]]
   from = "/mitgliedschaft/danke.html"
@@ -194,7 +219,7 @@
   force = true
 
 # Tarifleiter ab 1.12.2026: unbekannter Tarif unter /mitgliedschaft/ auf die Übersicht. Ohne force, die vorgerenderten Seiten
-# /mitgliedschaft/gym, /skill, /performance und /danke gibt es als Datei, für sie greift die Regel nicht.
+# /mitgliedschaft/gym, /skill und /danke gibt es als Datei, für sie greift die Regel nicht.
 [[redirects]]
   from = "/mitgliedschaft/*"
   to = "/mitgliedschaft"
@@ -211,6 +236,12 @@
   to = "https://skillgymkoeln-chjkqzei.manus.space/team/:splat"
   status = 302
 
+# Startmonat (Empfehlungsaktion): persönliche Links /s/<code> zeigen die vorgerenderte /startmonat, der Name kommt aus dem Pfad
+[[redirects]]
+  from = "/s/*"
+  to = "/startmonat.html"
+  status = 200
+
 # Unbekannte Pfade: echte 404 statt Startseite
 [[redirects]]
   from = "/*"
@@ -218,15 +249,18 @@
   status = 404
 
 # ── Header ─────────────────────────────────────────────────────────────────
+# Referrer-Policy für alle Pfade: strict-origin. Anfragen nennen nur die Domain, nach außen und auch intern (strenger als
+# strict-origin-when-cross-origin, das intern die ganze Adresse weitergäbe). Dieselbe Regel steht als <meta name="referrer"> in index.html,
+# für Seiten aus Edge Functions; Seiten aus Functions setzen no-referrer (netlify/functions/lib/util.ts).
 [[headers]]
   for = "/*"
   [headers.values]
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
+    Referrer-Policy = "strict-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://js.stripe.com https://connect.facebook.net https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.stripe.com https://www.facebook.com https://www.google.com https://www.google.de https://*.doubleclick.net https://*.google.com https://*.google.de https://www.googleadservices.com https://www.googletagmanager.com; media-src 'self'; connect-src 'self' https://api.stripe.com https://m.stripe.network https://r.stripe.com https://skillathletic.api.magicline.com https://connect.facebook.net https://www.facebook.com https://www.google.com https://www.google.de https://www.googleadservices.com https://*.doubleclick.net https://*.google.com https://*.google.de https://www.googletagmanager.com https://pagead2.googlesyndication.com; frame-src https://calendar.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://widgets.mywellness.com https://td.doubleclick.net https://www.googletagmanager.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://js.stripe.com https://connect.facebook.net https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://bzrcdn.openai.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.stripe.com https://www.facebook.com https://www.google.com https://www.google.de https://*.doubleclick.net https://*.google.com https://*.google.de https://www.googleadservices.com https://www.googletagmanager.com https://bzr.openai.com; media-src 'self'; connect-src 'self' https://api.stripe.com https://m.stripe.network https://r.stripe.com https://skillathletic.api.magicline.com https://connect.facebook.net https://www.facebook.com https://www.google.com https://www.google.de https://www.googleadservices.com https://*.doubleclick.net https://*.google.com https://*.google.de https://www.googletagmanager.com https://pagead2.googlesyndication.com https://bzr.openai.com https://bzrcdn.openai.com; frame-src https://calendar.google.com https://js.stripe.com https://hooks.stripe.com https://m.stripe.network https://widgets.mywellness.com https://td.doubleclick.net https://www.googletagmanager.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests"
 
 [[headers]]
   for = "/assets/*"
@@ -242,3 +276,5 @@
   for = "/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+    # Mails laden die Schriften von hier (netlify/functions/lib/notify.ts), Mailprogramme fragen dafür von einer anderen Herkunft an
+    Access-Control-Allow-Origin = "*"

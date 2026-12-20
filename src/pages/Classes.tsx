@@ -1,10 +1,12 @@
 /* SKILL CGN — Classes (manus-src/client/src/pages/Classes.tsx, optisch 1:1). Feste deutsche Texte, Assets aus /img/manus. */
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, ExternalLink, Loader2, Zap, Dumbbell, Flame, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, ExternalLink, Loader2, Zap, Flame, Trophy } from "lucide-react";
 import { trackCta } from "@/lib/events";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
 import { COURSE_SHORT_DESCRIPTIONS } from "@/lib/courseDescriptions";
+/* Formate liegen seit 8.12.2026 in src/lib/classFormats.ts, gemeinsam mit /hyrox. Inhalt unverändert. */
+import { CLASS_FORMATS as formats } from "@/lib/classFormats";
 
 const WIDGET_URL = "https://widgets.mywellness.com/facility/gymzzkoeln";
 
@@ -22,14 +24,6 @@ function ClassesWidget() {
     </div>
   );
 }
-
-const formats = [
-  { id: "01", name: "SKILL I", anchor: "skill-i", tag: "Build Your Base", level: "Level 01", icon: Zap, pillars: { power: 25, agility: 25, speed: 25, endurance: 25 }, desc: COURSE_SHORT_DESCRIPTIONS.SKILL_I, equipment: ["SkillRun", "SkillRow", "SkillSki", "SkillBike", "Kurzhanteln", "Kettlebells", "Slam Balls", "Medizinbälle", "Bodyweight"], tags: ["Power", "Agility", "Speed", "Endurance"] },
-  { id: "02", name: "SKILL II", anchor: "skill-ii", tag: "Level Up", level: "Level 02", icon: Zap, pillars: { power: 30, agility: 20, speed: 25, endurance: 25 }, desc: COURSE_SHORT_DESCRIPTIONS.SKILL_II, equipment: ["SkillRun", "SkillRow", "SkillSki", "SkillBike", "Kurzhanteln", "Kettlebells", "Slam Balls", "Medizinbälle"], tags: ["Fast Transitions", "Strength", "Endurance", "Conditioning"] },
-  { id: "03", name: "HYROX", anchor: "hyrox", tag: "Race Day Prep", level: "Level 02", icon: Trophy, pillars: { power: 25, agility: 0, speed: 25, endurance: 50 }, desc: COURSE_SHORT_DESCRIPTIONS.HYROX, equipment: ["Ski Erg", "Sled Push", "Sled Pull", "Wall Balls", "Rower", "Sandbags", "Kettlebells", "Running"], tags: ["Ski Erg", "Sled Push", "Sled Pull", "Wall Balls", "Rowing", "Running", "Sandbag Lunges"] },
-  { id: "04", name: "RAW", anchor: "raw", tag: "Langhantel Training", level: "Level 02", icon: Dumbbell, pillars: { power: 50, agility: 0, speed: 25, endurance: 25 }, desc: COURSE_SHORT_DESCRIPTIONS.RAW, equipment: ["Langhantel", "Bumper Plates", "Squat Rack", "Kurzhanteln", "Kettlebells"], tags: ["Clean", "Squat", "Deadlift", "Press", "Power Clean", "Front Squat"] },
-  { id: "05", name: "ATHX", anchor: "athx", tag: "Hybrid Competition", level: "Level 03", icon: Flame, pillars: { power: 30, agility: 15, speed: 25, endurance: 30 }, desc: COURSE_SHORT_DESCRIPTIONS.ATHX, equipment: ["Langhantel", "Bumper Plates", "Kettlebells", "Wall Balls", "Sandbags", "Sled", "Plyo Box", "Rower", "Ski Erg", "Kurzhanteln"], tags: ["Strength", "Endurance", "MetCon", "Barbell", "Ski Erg", "Sandbag"] },
-];
 
 const badge = "inline-block bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest px-4 py-1.5 mb-5";
 const chip = "inline-block bg-foreground/5 text-foreground/60 text-[10px] font-bold uppercase tracking-widest px-3 py-1.5 hover:bg-primary/10 hover:text-primary transition-colors no-underline";
@@ -189,8 +183,8 @@ export default function Classes() {
         </div>
       </section>
 
-      {/* ── LIVE KURSPLAN WIDGET ── */}
-      <section className="py-12 bg-background">
+      {/* ── LIVE KURSPLAN WIDGET ── (Anker #kursplan: Link "Alle Kurszeiten im Live-Kursplan" auf /hyrox) */}
+      <section id="kursplan" className="py-12 bg-background">
         <div className="container">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
             <div>

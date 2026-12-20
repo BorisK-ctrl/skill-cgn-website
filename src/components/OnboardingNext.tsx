@@ -3,8 +3,8 @@
  * Termin direkt auf der Seite (OnboardingBooking, live aus unseren Google-Kalendern, 90 Minuten). Ist die Anbindung nicht eingerichtet:
  * Google-Terminplan (VITE_ONBOARDING_BOOKING_URL, eingebettet), sonst derselbe Kalender mit Wunschterminen (ProbetrainingBooking kind="onboarding",
  * Team bestätigt per Mail, Boris 19.11.2026: Kalender statt WhatsApp). WhatsApp nur noch, wenn auch der nicht lädt.
- * Dankeseite der Tarife GYM, SKILL, PERFORMANCE (src/pages/MitgliedschaftDanke.tsx): gleiche Buchung, aber als Scan-Termin (title,
- * expectTitle) und mit eigener Liste ohne Trainingsplan (expect), den die neuen Tarife nicht nennen. Ohne diese Props alles wie bisher.
+ * Dankeseite der Tarife GYM und SKILL (src/pages/MitgliedschaftDanke.tsx): gleiche Buchung, aber als Scan-Termin (title,
+ * expectTitle) und mit eigener Liste (expect). Ohne diese Props alles wie bisher.
  * noTrack (Dankeseite im Testmodus): der Knopf zur App misst nichts.
  */
 import { useState, type ReactNode } from "react";
@@ -37,11 +37,11 @@ export default function OnboardingNext({ waText, checkoutToken, contractId, toke
         <iframe src={embed} title="Onboarding-Termin buchen" className="block h-[640px] w-full" loading="eager" />
         <a href={ONBOARDING_BOOKING_URL} target="_blank" rel="noopener noreferrer" className="campaign-button flex min-h-12 items-center justify-center gap-2 bg-[#FBFF00] px-4 py-3 text-xs font-bold uppercase tracking-[0.14em] text-black hover:bg-white"><ExternalLink className="h-4 w-4" /> Kalender groß öffnen</a>
       </div>
-      <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Kein passender Termin? Schreib Boris</a>
+      <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 text-sm text-white/70 underline underline-offset-4 hover:text-[#FBFF00]"><MessageCircle className="h-4 w-4" /> Kein passender Termin? Schreib uns</a>
     </>
   ) : (
     <div className="mt-6 border-2 border-[#FBFF00] bg-[#1a2224] p-5">
-      <p className="flex items-start gap-3 text-sm leading-relaxed text-white/80"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Schreib Boris kurz, wann es dir passt. Er meldet sich innerhalb von 24 Stunden mit deinem Termin.</p>
+      <p className="flex items-start gap-3 text-sm leading-relaxed text-white/80"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#FBFF00]" /> Schreib uns kurz, wann es dir passt. Wir melden uns innerhalb von 24 Stunden mit deinem Termin.</p>
       <a href={wa} target="_blank" rel="noopener noreferrer" className="campaign-button mt-4 flex min-h-14 w-full items-center justify-center gap-3 bg-[#FBFF00] px-4 py-4 text-sm font-bold uppercase tracking-[0.1em] text-black hover:bg-white"><MessageCircle className="h-4 w-4 shrink-0" /> Termin per WhatsApp</a>
     </div>
   );

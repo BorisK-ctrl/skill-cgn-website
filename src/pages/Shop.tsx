@@ -3,17 +3,16 @@
  * Kein Login, keine Datenbank. Kaufknopf öffnet den Stripe-Link des Produkts, Stripe leitet nach Zahlung auf /shop/danke.
  */
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ShoppingBag, Zap, Shield, Clock, MessageCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Gift, ShoppingBag, Zap, Shield, Clock, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
-import { track } from "@/lib/pixel";
+import { afterConsent, track } from "@/lib/pixel";
+import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
 import { WHATSAPP } from "@/lib/magicline";
 import { SHOP_PRODUCTS, shopPrice, isBuyable, type ShopProduct } from "@/lib/shop";
 import { OffersJsonLd } from "@/lib/jsonld";
-import { usePromo } from "@/lib/blackweek";
+import { usePromo, useXmasDay } from "@/lib/blackweek";
 import { useTarifeActive } from "@/lib/useCampaigns";
-import { useRateBundles } from "@/lib/useRateBundles";
-import { CYBER_WEEK, cyberOffer } from "@/lib/cyberweek";
 
 function ProductCard({ product, onSelect, selected }: { product: ShopProduct; onSelect: (id: string) => void; selected: boolean }) {
   /* Nicht kaufbar (Einzeltermin ohne neuen 110-€-Link): sichtbar, aber nicht wählbar */
@@ -45,13 +44,13 @@ function ProductCard({ product, onSelect, selected }: { product: ShopProduct; on
 
 export default function Shop() {
   const promo = usePromo();
-  /* Ab 1.12.2026 (Tarifleiter GYM, SKILL, PERFORMANCE): Hinweis und Knopf auf /mitgliedschaft, Text ohne alte Leistungen */
+  const xmas = useXmasDay();
+  /* Ab 1.12.2026 (Tarifleiter, seit 15.12.2026 GYM und SKILL): Hinweis und Knopf auf /mitgliedschaft, Text ohne alte Leistungen */
   const neu = useTarifeActive();
-  /* Cyber Week (1. bis 6.12.2026): Preis und Rhythmus im Satz unten live aus dem rate-bundle */
-  const cyber = cyberOffer(useRateBundles().bundles);
   usePageMeta("Tickets und Pässe fürs Gym in Köln — SKILL CGN", "Drop In 20 €, Trial Pass 29 €, 5er und 10er Pass, Personal Training in Köln. Kein Abo, kein Account. Sicher bezahlen mit Apple Pay, Karte, SEPA oder Klarna.");
   const [selected, setSelected] = useState<string | null>(null);
-  useEffect(() => { track("ViewContent", { content_name: "Shop", content_category: "Tickets" }); }, []);
+  /* ViewContent über afterConsent, sonst fehlte es beim direkten Aufruf (Pixel lädt erst nach dem Einhängen, wie src/pages/Probetraining.tsx) */
+  useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Shop", content_category: "Tickets" })), []);
 
   const tickets = SHOP_PRODUCTS.filter(p => p.category !== "pt" && p.category !== "aktion");
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
@@ -61,6 +60,8 @@ export default function Shop() {
   const buy = () => {
     if (!product || !isBuyable(product)) return;
     track("InitiateCheckout", { content_name: product.name, value: product.price / 100, currency: "EUR" });
+    /* ChatGPT Ads (src/lib/oaiq.ts): vor der Weiterleitung zu Stripe, Betrag in Cent aus src/lib/shop.ts. Ohne Payment Link (WhatsApp) kein Checkout. */
+    if (product.paymentLink) oaiqMeasure("checkout_started", oaiqProduct(product.id, product.name, product.price));
     window.location.href = product.paymentLink || `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   };
 
@@ -101,6 +102,13 @@ export default function Shop() {
       {/* Produkte */}
       <section className="py-16 md:py-24">
         <div className="container max-w-5xl">
+          {/* Wortlaut wie im Gutschein (src/lib/weihnachten.ts), Entscheidung Boris 15.12.2026 */}
+          {xmas && <Link to="/weihnachten" className="campaign-button mb-14 flex flex-col gap-4 border-2 border-primary bg-primary/5 p-6 md:flex-row md:items-center md:justify-between md:p-8 hover:bg-primary/10">
+            <div><p className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">Weihnachtsgutschein · bis 24.12., 12 Uhr</p>
+              <p className="mt-2 flex items-center gap-3 text-3xl font-black uppercase leading-none tracking-tight md:text-4xl"><Gift className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />Training unter den Baum.</p>
+              <p className="mt-3 text-sm text-foreground/70">3 Kurse mit Coach, dazu Check-up zum Start mit 3D Körperscan und Trainingsplan. Mit Namen und deiner Widmung.</p></div>
+            <span className="inline-flex shrink-0 items-center gap-3 bg-primary px-6 py-4 text-sm font-black uppercase tracking-widest text-primary-foreground">39&nbsp;€ verschenken <ArrowRight className="h-4 w-4" /></span>
+          </Link>}
           <h2 className="text-xs font-black uppercase tracking-widest text-primary mb-6">Kurse</h2>
           {grid(tickets)}
           <div className="mt-14 mb-6 flex flex-wrap items-end justify-between gap-3"><h2 className="text-xs font-black uppercase tracking-widest text-primary">Personal Training</h2><Link to="/personal-training" className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-widest text-foreground/70 hover:text-primary">Alles zum Personal Training <ArrowRight className="h-3.5 w-3.5" /></Link></div>
@@ -121,9 +129,9 @@ export default function Shop() {
       <section className="py-16 bg-card border-t border-foreground/10">
         <div className="container max-w-3xl text-center">
           <h2 className="text-2xl md:text-3xl font-black uppercase tracking-tight mb-4">Regelmäßig trainieren?</h2>
-          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "cyberweek" ? `Nur bis ${CYBER_WEEK.endShort} gibt es GYM Only für ${cyber.price}\u00a0€ ${cyber.billing.per}, monatlich kündbar.` : promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" ? "Neu hier? Starte mit SKILL, wir messen deinen Fortschritt." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
+          <p className="text-foreground/50 mb-8">{neu ? "Mit einer Mitgliedschaft trainierst du günstiger. Der Körperscan zum Start ist in jedem Tarif dabei." : "Mit einer Membership trainierst du günstiger, bekommst 3D-Körperscans, Trainingspläne und mehr."} {promo.key === "blackweek" ? "Nur bis 30.11.: Gym Only für 29\u00a0€ alle 4 Wochen, monatlich kündbar." : promo.key === "skill" || promo.key === "weihnachten" ? "Neu hier? Starte mit SKILL, dein Coach bleibt dran." : promo.key === "start39" ? "Neu bei SKILL? Starte mit START 39." : "Neu bei SKILL? Lern uns beim Probetraining kennen."}</p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
-            <Link to={promo.formPath} className="inline-flex items-center justify-center gap-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary/90 transition-all">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>
+            {promo.key !== "weihnachten" && <Link to={promo.formPath} className="inline-flex items-center justify-center gap-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary/90 transition-all">{promo.cta} <ArrowRight className="w-4 h-4" /></Link>}
             <Link to={neu ? "/mitgliedschaft" : "/memberships"} className="inline-flex items-center justify-center gap-3 border-2 border-primary text-primary font-black uppercase tracking-widest text-sm px-8 py-4 hover:bg-primary hover:text-primary-foreground transition-all">{neu ? "Mitgliedschaft ansehen" : "Memberships ansehen"} <ArrowRight className="w-4 h-4" /></Link>
           </div>
         </div>

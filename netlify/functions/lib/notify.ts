@@ -33,13 +33,16 @@ export async function sendFrom(from: string, to: string | string[], subject: str
   console.log(`mail ${r.ok ? "gesendet" : "FEHLER " + r.status + (opts.logLabel ? "" : " " + r.body)}: "${logSubject}" an ${opts.logLabel ? list.map(maskMail).join(", ") : list.join(", ")}`);
   return r.ok;
 }
-export const send = (to: string, subject: string, htmlBody: string, replyTo?: string) => sendFrom(FROM, to, subject, htmlBody, { replyTo });
+export const send = (to: string, subject: string, htmlBody: string, replyTo?: string, attachments?: MailAttachment[]) => sendFrom(FROM, to, subject, htmlBody, { replyTo, ...(attachments?.length ? { attachments } : {}) });
 /* Mail-Rahmen in der SKILL CI: Logo (PNG aus /public/img, Gmail zeigt kein SVG), Schwarz, Gelb #FBFF00, Grau #2A3133, keine runden Ecken.
-   Schriften: Bebas Neue (Überschriften), Space Grotesk (Text), IBM Plex Mono (Preise, Labels). Apple Mail lädt sie, Gmail nutzt die Ersatzschriften. */
+   Schriften: Bebas Neue (Überschriften), Space Grotesk (Text), IBM Plex Mono (Preise, Labels). Apple Mail lädt sie, Gmail nutzt die Ersatzschriften.
+   Die Schriften kommen von unserem Server (public/fonts, wie auf der Website), nie von Google: Beim Öffnen der Mail ginge sonst die Adresse des
+   Geräts an Google. */
 export const F_DISPLAY = "'Bebas Neue',Impact,'Arial Narrow Bold',sans-serif";
 export const F_TEXT = "'Space Grotesk',Helvetica,Arial,sans-serif";
 export const F_MONO = "'IBM Plex Mono','Courier New',monospace";
-const FONTS = `<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">`;
+const face = (family: string, file: string, weight: number) => `@font-face{font-family:'${family}';src:url(${SITE}/fonts/${file}.woff2) format('woff2');font-weight:${weight};font-style:normal}`;
+const FONTS = `<style>${face("Bebas Neue", "BebasNeue-Regular", 400)}${face("Space Grotesk", "SpaceGrotesk-Regular", 400)}${face("Space Grotesk", "SpaceGrotesk-Bold", 700)}${face("IBM Plex Mono", "IBMPlexMono-Regular", 400)}</style>`;
 export const wrap = (inner: string, preheader = "") => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">${FONTS}<style>h1{font-family:${F_DISPLAY};font-weight:400;text-transform:uppercase;letter-spacing:0.5px;line-height:1}a{color:#FBFF00}</style></head>
 <body style="margin:0;padding:0;background:#111516">${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${preheader}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#111516"><tr><td align="center" style="padding:24px 12px">
@@ -64,28 +67,44 @@ export async function sendCancelMail(b: Booking) {
 
 /* Abbrecher-Mail nach Schritt 1 ohne Vertrag. Absender info@, Link stellt die Sitzung per Token in Schritt 2 wieder her. */
 import type { CheckoutLead } from "./store";
-import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, TARIFF_TEXT } from "./tarife";
+import { tariffOfLead, knownTariff, cleanPrice, euro, termText, tariffFormPath, isLegacy, TARIFF_TEXT } from "./tarife";
 export const CHECKOUT_FROM = process.env.CHECKOUT_FROM_EMAIL || "SKILL CGN <info@skill-studios.com>";
 /* ---------- Abbrecher-Mail (10 Minuten nach Schritt 1 ohne Vertrag): Inhalt je Kampagne ---------- */
 const isGymOnly = (offer: string) => /BLACK WEEK|CYBER WEEK|GYM ONLY/i.test(offer);
 /** Erinnerung mit Black-Week-Inhalt? Tarife (lib/tarife.ts tariffOfLead) haben eigenen Inhalt, alles andere bekommt den Inhalt von START 39
  *  bzw. BACK 39 (checkout-reminder.mts prüft das Ende der Angebote). */
 export const reminderIsBlackWeek = (campaign: string) => isGymOnly(campaign);
+/** GYM 29 (/gym29, Ziel der Anzeigen): läuft ohne Enddatum, eigener Inhalt in der Erinnerung. */
+export const isGym29 = (campaign: string) => /^\s*GYM\s*29\s*$/i.test(campaign);
 interface ReminderContent { subject: string; preheader: string; kicker: string; product: string; price: string; per: string; points: string[]; deadline?: string }
 /** Was die Erinnerung über den Datensatz wissen muss. path und page zeigen den Tarif, price und months kommen aus Schritt 1. */
 export type ReminderLead = Pick<CheckoutLead, "campaign" | "firstName"> & Partial<Pick<CheckoutLead, "path" | "page" | "price" | "months">>;
 export function reminderContent(l: ReminderLead): ReminderContent {
   const { campaign, firstName } = l;
-  /* Tarife GYM, SKILL, PERFORMANCE (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
-     (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist. */
+  /* Tarife GYM und SKILL (Auftrag Tarife 2027, D15): Name, Satz und Inhalt aus src/config/offers.ts, Preis aus dem Datensatz
+     (rate-bundle, Schritt 1), nie ein Ersatzpreis. Ohne Preis nur der Name. Kein Geschenkmonat, keine Aufnahmegebühr, keine Frist.
+     Altfälle PERFORMANCE bekommen keine Erinnerung (checkout-reminder.mts reminderEnded), der Inhalt hier bliebe sonst ihr eigener. */
   const tariff = tariffOfLead(l);
   if (tariff) {
-    const price = cleanPrice(l.price), term = termText(l.months);
+    /* Laufzeit, die der Tarif nicht mehr anbietet (GYM mit 12 Monaten aus einem Schritt 1 von vor dem 15.12.2026): das Formular öffnet
+       monatlich (tariffFormPath), also hier monatlich und ohne den Preis aus Schritt 1, der zur alten Laufzeit gehört */
+    const sold = isLegacy(tariff) || l.months !== 12 || tariff.terms.includes("m12");
+    const months = sold ? l.months : 1, price = sold ? cleanPrice(l.price) : undefined, term = termText(months);
     return {
       subject: `${firstName}, deine Mitgliedschaft ${tariff.name} ist noch offen`,
       preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
       kicker: tariff.claim, product: tariff.name, price: price ? euro(price) : "", per: price ? TARIFF_TEXT.perMonth : "",
-      points: [...tariff.items, ...(term ? [`${l.months === 12 ? `${term} Laufzeit` : term}.`] : [])],
+      points: [...tariff.items, ...(term ? [`${months === 12 ? `${term} Laufzeit` : term}.`] : [])],
+    };
+  }
+  if (isGym29(campaign)) {
+    /* Preis aus Schritt 1 (rate-bundle), immer "alle 4 Wochen" laut Magicline-Angebot, nie "im Monat" */
+    const price = cleanPrice(l.price);
+    return {
+      subject: `${firstName}, dein GYM ist noch offen`,
+      preheader: "Deine Angaben sind gespeichert. In 2 Minuten fertig.",
+      kicker: "Nur online · nur Neukunden", product: "GYM", price: price ? euro(price) : "", per: price ? "alle 4 Wochen" : "",
+      points: ["Gym, Dusche, Getränke, Handtuch", "Körperscan und Trainingsplan zum Start", "Monatlich kündbar, keine Aufnahmegebühr"],
     };
   }
   if (isGymOnly(campaign)) return {
@@ -122,7 +141,7 @@ ${c.price ? `<p style="margin:4px 0 12px;font-family:${F_DISPLAY};font-size:56px
 <a href="${link}" style="display:block;padding:18px 20px;font-family:${F_TEXT};font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#000;text-decoration:none;white-space:nowrap">Abschluss fertig machen&nbsp;→</a></td></tr></table>
 <p style="margin:0 0 22px;text-align:center;font-family:${F_MONO};font-size:11px;letter-spacing:1px;color:#9aa3a6">Dauert 2 Minuten. Deine Angaben sind schon drin.</p>
 ${c.deadline ? `<p style="margin:0 0 22px;padding:12px 14px;border:2px solid #FBFF00;font-family:${F_MONO};font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#FBFF00">${c.deadline}</p>` : ""}
-<p style="margin:0;color:#d4d8d9;font-size:15px">Hakt etwas? Antworte einfach auf diese Mail oder schreib Boris per <a href="https://wa.me/4917610877603" style="color:#FBFF00">WhatsApp</a>.</p>`, c.preheader);
+<p style="margin:0;color:#d4d8d9;font-size:15px">Hakt etwas? Antworte einfach auf diese Mail oder schreib uns per <a href="https://wa.me/4917610877603" style="color:#FBFF00">WhatsApp</a>.</p>`, c.preheader);
   return { subject: c.subject, html };
 }
 export async function sendCheckoutReminder(l: CheckoutLead) {
@@ -170,15 +189,16 @@ export async function sendSalesReport(subject: string, html: string, text: strin
 
 /* ---------- Mitgliedschaft: "Neuer Vertrag" ans Team (Willkommensmail: lib/welcome.ts) ---------- */
 /* source: Quelle aus dem Browser (lib/events.ts landingSource), consent: Cookie-Wahl beim Abschluss, reminded: Erinnerungsmail war vorher raus.
-   price: Monatsbeitrag aus dem rate-bundle. Bei den Tarifen fehlt er nur, wenn der Browser keinen geschickt hat, dann steht kein Betrag da. */
+   price: Monatsbeitrag aus dem rate-bundle. Fehlt er, weil der Browser keinen geschickt hat, steht kein Betrag da (kein Ersatzpreis). */
 export interface ContractMail { firstName: string; lastName: string; email: string; phone: string; customerNumber?: string; contractId: string; offerName: string; price?: number; startDate?: string; payment: "sepa" | "card" | "express"; months?: number; token?: string; source?: string; consent?: string; reminded?: boolean }
-/** Zeilen zum Angebot. Tarife GYM, SKILL, PERFORMANCE (D15): Name gegen die bekannten Tarife geprüft, Tarif und Laufzeit aus
- *  src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile. */
+/** Zeilen zum Angebot. Tarife GYM und SKILL (D15), dazu Altfälle wie PERFORMANCE mit ihrem echten Namen: Name gegen die bekannten Tarife
+ *  geprüft, Tarif und Laufzeit aus src/config/offers.ts, Preis im Monat. Alle anderen Angebote wie bisher in einer Zeile, der Betrag nur,
+ *  wenn der Browser einen geschickt hat (kein Ersatzpreis). */
 function offerRows(c: ContractMail): string {
   const row = (k: string, v: string) => `<tr><td style="padding:4px 12px 4px 0;color:#888">${k}</td><td>${v}</td></tr>`;
   const tariff = knownTariff(c.offerName);
-  if (!tariff) return row("Angebot", `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}, ${c.price} € alle vier Wochen`);
   const price = cleanPrice(c.price);
+  if (!tariff) return row("Angebot", `<strong>${c.offerName}</strong>${c.months ? `, ${c.months === 12 ? "12 Monate" : "monatlich"}` : ""}${price ? `, ${euro(price)} alle vier Wochen` : ""}`);
   return row("Tarif", `<strong>${tariff.name}</strong>`) + "\n" + row("Laufzeit", termText(c.months) || "nicht übermittelt, bitte in Magicline prüfen") + "\n"
     + row("Preis", price ? `${euro(price)} ${TARIFF_TEXT.perMonth}` : "nicht übermittelt, bitte in Magicline prüfen");
 }
@@ -187,8 +207,8 @@ export async function sendContractMails(c: ContractMail) {
   const start = c.startDate ? new Date(c.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
   const src = (c.source || "").trim() || "unbekannt";
   const source = esc(src) + (c.reminded && !/Erinnerungsmail/.test(src) ? " · nach Erinnerungsmail" : "");
-  /* Ohne Zustimmung meldet checkout-lead den Kauf nicht an Meta (außer META_CAPI_ALWAYS=true) */
-  const blind = process.env.META_CAPI_ALWAYS === "true" ? "" : " (Server meldet den Kauf nicht an Meta)";
+  /* Ohne Zustimmung meldet der Server den Kauf nie an Meta (checkout-lead.mts, lib/membership.ts) */
+  const blind = " (Server meldet den Kauf nicht an Meta)";
   const cookies = c.consent === undefined ? "" : c.consent === "accepted" ? "zugestimmt" : (c.consent === "denied" ? "abgelehnt" : "nicht gewählt") + blind;
   const offerName = knownTariff(c.offerName)?.name ?? c.offerName;
   const staff = await send(STAFF_EMAIL, `Neuer Vertrag: ${c.firstName} ${c.lastName} — ${offerName}`, wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer Vertrag</h1>
@@ -233,7 +253,7 @@ export interface BlackMonthBuyer { name: string; email: string; phone: string; a
 const BM_FROM = CHECKOUT_FROM; // SKILL CGN <info@skill-studios.com>
 const BM_NOTIFY = (process.env.BLACKMONTH_NOTIFY_EMAIL || "Boris.K@skill-studios.com").split(",").map((x: string) => x.trim()).filter(Boolean);
 const BOOKING_URL = (process.env.BOOKING_URL || "").trim();
-const BM_WA = "Schreib Boris per WhatsApp an 0176 10877603 mit deinem Wunschtag.";
+const BM_WA = "Schreib uns per WhatsApp an 0176 10877603 mit deinem Wunschtag.";
 const BM_ADDRESS = "SKILL CGN, Herzogstraße 16, 50667 Köln, zwei Minuten vom Neumarkt.";
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "";
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -281,7 +301,7 @@ export async function sendBlackMonthReminder(o: BlackMonthBuyer & { appointmentA
     `morgen geht es los: ${bmDate(o.appointmentAt)} um ${bmTime(o.appointmentAt)} Uhr ist dein Starttermin bei SKILL CGN. Komm bitte 10 Minuten früher, wir richten deinen Zugang ein und zeigen dir das Studio.`,
     "Mitbringen: Sportsachen, saubere Sportschuhe, Handtuch.",
     "Adresse: " + BM_ADDRESS,
-    "Falls es nicht passt, schreib Boris kurz per WhatsApp an 0176 10877603.",
+    "Falls es nicht passt, schreib uns kurz per WhatsApp an 0176 10877603.",
     ...bmSignature,
   ];
   return sendFrom(BM_FROM, o.email, "Morgen geht es los, dein Start bei SKILL CGN", bmHtml(paragraphs), { replyTo: "info@skill-studios.com", text: paragraphs.join("\n\n") });
@@ -294,20 +314,4 @@ export async function sendBlackMonthStaff(o: BlackMonthBuyer & { duplicate?: boo
   const text = "Black Month gekauft\n\n" + rows.map(([k, v]) => `${k}: ${v}`).join("\n");
   const to = [...new Set([...BM_NOTIFY, STAFF_EMAIL])];
   return sendFrom(BM_FROM, to, `Black Month gekauft: ${o.name || o.email}, ${eur(o.amount)}`, html, { text });
-}
-
-/* ---------- Personal Training gekauft (Stripe-Webhook, Boris 29.11.2026): Info an info@. Kein Ticket-Guthaben, keine Shop-Mail an den Kunden
-   (Rechnung kommt von Stripe, die Terminwahl läuft auf der Dankeseite). Der Link zur Terminwahl steht in der Mail, falls der Kunde ihn verloren hat. ---------- */
-export interface PtPurchase { productShort: string; productName: string; amount: number; name: string; email: string; phone: string; sessionId: string; bookingLink: string; booked?: { start: string; coach?: string } | null }
-export async function sendPtPurchaseMail(o: PtPurchase) {
-  const when = o.booked ? `${fmtDate(new Date(o.booked.start))}, ${berlinTime(new Date(o.booked.start))} Uhr${o.booked.coach ? ` mit ${o.booked.coach}` : ""}` : "";
-  const subject = `Neuer PT-Kauf: ${o.productShort}, ${o.name || "ohne Namen"}, ${o.email}, ${when ? `erster Termin ${when}` : "noch kein Termin"}`;
-  const rows: [string, string][] = [["Produkt", `${o.productName} (${eur(o.amount)})`], ["Name", o.name || "keine Angabe"], ["E-Mail", o.email], ["Telefon", o.phone || "keine Angabe"],
-    ["Erster Termin", when || "noch kein Termin"], ["Stripe-Sitzung", o.sessionId]];
-  const hint = when ? "Der Kunde hat seinen ersten Termin schon online gewählt, die Buchungsmail kommt separat." : `Der Kunde wählt seinen ersten Termin auf der Dankeseite. Steht in ein paar Stunden noch kein Termin, schick ihm diesen Link: ${o.bookingLink}`;
-  const html = wrap(`<h1 style="font-size:24px;margin:0 0 12px">Neuer PT-Kauf</h1><table style="border-collapse:collapse;color:#fff;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#888">${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>
-<p style="margin-top:16px;font-size:14px;color:#d4d8d9">${esc(hint).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" style="color:#FBFF00">Terminwahl öffnen</a>')}</p>
-<p style="margin-top:8px;font-size:14px;color:#d4d8d9">Folgetermine, MyWellness und Guthaben der Karte bitte von Hand führen.</p>`);
-  const text = ["Neuer PT-Kauf", "", ...rows.map(([k, v]) => `${k}: ${v}`), "", hint, "Folgetermine, MyWellness und Guthaben der Karte bitte von Hand führen."].join("\n");
-  return sendFrom(CHECKOUT_FROM, STAFF_EMAIL, subject, html, { text });
 }

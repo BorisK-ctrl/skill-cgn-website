@@ -4,24 +4,27 @@
  * Leistungen als Kachelraster mit Scan-Foto, Für wen, Ablauf als Zeitstrahl, Bewertungen, Preise mit Preis je Einheit und Ersparnis,
  * Coaches, Garantie, aufklappbare FAQ, Abschluss.
  * Preise und Stripe-Links aus src/lib/shop.ts (Kategorie pt). Preis je Einheit und Ersparnis gegenüber dem Einzeltermin rechnet die Seite aus
- * Preis und Einheiten (units), hier steht kein Preis fest. Ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke (Boris 29.11.2026).
+ * Preis und Einheiten (units), hier steht kein Preis fest. Ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke, mit derselben
+ * Terminwahl wie auf der ungelisteten PT-Buchungsseite (ProbetrainingBooking kind="personaltraining", nur Boris, 12 bis 20 Uhr).
  * Ohne Stripe-Link führt der Knopf zu WhatsApp statt zur Zahlung.
  * Geld-zurück-Garantie nur für 5er- und 10er-Karte (Kleingedrucktes), deshalb überall mit "ab der 5er-Karte".
- * Bewertungen aus src/config/google.ts, dieselben wie auf der Startseite.
+ * Bewertungen aus src/lib/reviews.ts, dieselben wie auf der Startseite und /hyrox.
  * Alle Knöpfe zu den Preisen und die Preiskarten tragen data-promo-cta: Solange einer davon im Bild ist, blendet sich die Leiste unten aus
  * (src/components/MobileContactBar.tsx).
  * Tracking nur nach Zustimmung: ViewContent (Personal Training) beim Laden, Contact beim WhatsApp-Klick, InitiateCheckout beim Kauf.
+ * ChatGPT Ads (src/lib/oaiq.ts): checkout_started beim Kauf mit Stripe-Link wie im Shop, der Kauf selbst kommt als order_created auf /shop/danke.
  */
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CalendarCheck, Check, Dumbbell, FileText, ListChecks, MessageCircle, RotateCcw, ScanLine, ShieldCheck, Star, Target, Timer, Zap } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
-import { track, trackOnce } from "@/lib/pixel";
+import { afterConsent, track, trackOnce } from "@/lib/pixel";
+import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
 import { trackCta, utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { FaqJsonLd } from "@/lib/jsonld";
-import { SHOP_PRODUCTS, shopPrice, isBuyable, ptMinPerUnit, PT_WHATSAPP_TEXT } from "@/lib/shop";
-import { GOOGLE_RATING, GOOGLE_REVIEW_COUNT, GOOGLE_REVIEWS, GOOGLE_REVIEWS_URL } from "@/config/google";
+import { SHOP_PRODUCTS, shopPrice, isBuyable, ptMinPerUnit, PT_WHATSAPP_TEXT, type ShopProduct } from "@/lib/shop";
+import { GOOGLE_RATING, GOOGLE_REVIEW_COUNT, GOOGLE_REVIEWS_URL, REVIEWS } from "@/lib/reviews";
 
 const WA = `${WHATSAPP}?text=${encodeURIComponent(PT_WHATSAPP_TEXT)}`;
 const HERO_PHOTO = "/img/manus/coach-boris-v2.webp"; // dasselbe Foto wie auf der Startseite, 840 × 1050
@@ -86,10 +89,15 @@ export default function PersonalTraining() {
   const pt = SHOP_PRODUCTS.filter(p => p.category === "pt");
   const single = pt.find(p => (p.units ?? 1) === 1);
   const minUnit = ptMinPerUnit();
-  useEffect(() => { setTimeout(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() }), 300); }, []);
+  /* ViewContent über afterConsent wie auf /probetraining: auch wenn die Zustimmung erst auf dieser Seite oder in einem anderen Tab kommt */
+  useEffect(() => afterConsent(() => trackOnce("vc-pt", "ViewContent", { content_name: "Personal Training", content_category: "PT", ...utmParams() })), []);
   const contact = (where: string) => { track("Contact", { content_name: "Personal Training", content_category: "PT" }); trackCta(`cta_pt_whatsapp_${where}`); };
   const toPrices = (where: string) => trackCta(`cta_pt_karte_${where}`);
-  const buy = (name: string, price: number) => track("InitiateCheckout", { content_name: name, content_category: "PT", value: price / 100, currency: "EUR" });
+  const buy = (p: ShopProduct) => {
+    track("InitiateCheckout", { content_name: p.name, content_category: "PT", value: p.price / 100, currency: "EUR" });
+    /* ChatGPT Ads: wie src/pages/Shop.tsx nur mit Stripe-Link (sonst WhatsApp), Betrag in Cent aus src/lib/shop.ts */
+    if (p.paymentLink) oaiqMeasure("checkout_started", oaiqProduct(p.id, p.name, p.price));
+  };
   const proof: [ReactNode, string][] = [
     ["45", "Minuten 1:1"],
     ["3D", "Scan inklusive"],
@@ -194,7 +202,7 @@ export default function PersonalTraining() {
             <p className="mt-6 max-w-sm text-sm leading-relaxed text-foreground/75">Stimmen zu SKILL CGN auf Google, wörtlich zitiert.</p>
           </div>
           <div className="grid gap-px bg-line">
-            {GOOGLE_REVIEWS.map(r => (
+            {REVIEWS.map(r => (
               <figure key={r.name} className="border-l-4 border-primary bg-black p-6 md:p-8">
                 <blockquote className="text-lg leading-snug md:text-2xl">„{r.text}“</blockquote>
                 <figcaption className="mt-4 font-mono text-[11px] uppercase tracking-[0.16em] text-primary">{r.name} · Google</figcaption>
@@ -226,7 +234,7 @@ export default function PersonalTraining() {
                     {p.features.map(f => <li key={f} className="flex items-start gap-3 border-b border-border py-3 text-sm text-foreground/85"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{f}</li>)}
                   </ul>
                   {buyable
-                    ? <a href={p.paymentLink} onClick={() => buy(p.name, p.price)} className={`${hi ? btnPrimary : btnOutline} mt-8 w-full`}>Jetzt kaufen <ArrowRight className="h-4 w-4" /></a>
+                    ? <a href={p.paymentLink} onClick={() => buy(p)} className={`${hi ? btnPrimary : btnOutline} mt-8 w-full`}>Jetzt kaufen <ArrowRight className="h-4 w-4" /></a>
                     : <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact(`preis_${p.id}`)} className={`${btn} mt-8 w-full border-2 border-foreground/30 text-foreground/80 hover:border-primary hover:text-primary`}><MessageCircle className="h-4 w-4" /> Bald online, jetzt per WhatsApp</a>}
                 </article>
               );

@@ -17,9 +17,16 @@ export default function Kuendigung() {
     if (!f.checkValidity()) { f.reportValidity(); return; }
     setBusy(true);
     try {
-      const body = new URLSearchParams(new FormData(f) as unknown as Record<string, string>).toString();
-      const r = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
-      if (!r.ok) throw new Error("HTTP " + r.status);
+      /* Seit 6.12.2026 über /api/kuendigung: speichert, Eingangsbestätigung an den Kunden, Mail ans Team. Netlify Forms nur noch als Rückfall. */
+      const data = Object.fromEntries(new FormData(f).entries()) as Record<string, string>;
+      const r = await fetch("/api/kuendigung", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 400 && j.error) { setBusy(false); setErr(j.error); return; }
+      if (!r.ok) {
+        const body = new URLSearchParams(data).toString();
+        const n = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+        if (!n.ok) throw new Error("HTTP " + r.status);
+      }
       navigate("/kuendigung-bestaetigt");
     } catch {
       setBusy(false);

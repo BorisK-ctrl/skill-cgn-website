@@ -17,7 +17,10 @@ const baseLinks = [
 ];
 /* Ab 1.12.2026 (Tarifleiter, src/config/offers.ts): "Mitgliedschaft" auf /mitgliedschaft statt "Memberships", START 39 nur solange es läuft
    (src/lib/campaigns.ts). Der gelbe Knopf wirbt dann für SKILL (usePromo). */
+/* Six Week Challenge (src/config/challenge.ts): eigener Menüpunkt an erster Stelle. Am Rechner weicht dafür "Shop" (bleibt am Handy
+   und im Footer), sonst passt die Leiste bei 1440 px nicht. */
 const tarifeLinks = [
+  { href: "/challenge", label: "Challenge" },
   { href: "/classes", label: "Classes" },
   { href: "/mitgliedschaft", label: "Mitgliedschaft" },
   { href: "/probetraining", label: "Probetraining" },
@@ -41,12 +44,12 @@ export default function Navbar() {
      der Startseite und auf /mitgliedschaft, und kommt in die Leiste zurück, sobald START 39 endet.
      Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
-  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining"));
+  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
-  /* Leiste am Rechner erst ab 1280 px (xl), darunter das Menü wie am Handy. Mit gap-10 passten fünf Menüpunkte, WhatsApp und der gelbe Knopf
-     nie in den Container (höchstens 1400 px breit): Bei 1280 und 1366 px lag der Knopf "Cyber Week" ganz außerhalb des Bildschirms, bei 1440 px
-     halb, bei 1024 px fehlten auch Shop und WhatsApp (Prüfung 3.12.2026). Deshalb engere Abstände, ein Knopf ohne Umbruch und WhatsApp unter
-     1360 px nur als Symbol (dort fehlen die 81 px für das Wort). */
+  /* Leiste am Rechner erst ab 1280 px (xl), darunter das Menü wie am Handy. Fünf Menüpunkte, WhatsApp und der gelbe Knopf passen erst ab
+     rund 1360 px nebeneinander (Container höchstens 1400 px). Live gemessen am 20.12.2026: bei 768 px lagen Probetraining, Personal Training,
+     WhatsApp und der gelbe Knopf außerhalb des Bildschirms, bei 1024 px Personal Training, WhatsApp und Knopf, bei 1280 px der Knopf "SKILL"
+     (schon am 3.12. mit "Cyber Week"). Deshalb: gelber Knopf ohne Umbruch, WhatsApp unter 1360 px nur als Symbol. */
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-b-2 border-primary">

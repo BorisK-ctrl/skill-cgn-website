@@ -31,7 +31,8 @@ export const SHOP_PRODUCTS: ShopProduct[] = [
   { id: "10-pass", name: "10 Pass", description: "10 Kurse. Maximale Flexibilität zum besten Preis pro Einheit.", price: 17000, category: "pass",
     features: ["10 Kurse deiner Wahl", "Gültig für 12 Wochen", "Alle Formate verfügbar", "Trainingshandtuch inklusive", "17 € pro Kurs statt 20 €"], paymentLink: "https://buy.stripe.com/8x28wP0VJ9QH7zO9Tp5EY05" },
   /* Personal Training (Stand 2026-11-29, Boris): immer 45 Min 1:1, inklusive 3D Scan und Trainingsplanung für 6 Wochen. Einzeln 110 €, 5er 500 €, 10er 900 €.
-     Coaches Nic, Peter, Boris. Den ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke (Buchung live aus Google, netlify/functions/pt-book.mts).
+     Coaches Nic, Peter, Boris. Den ersten Termin wählt der Kunde direkt nach dem Kauf auf /shop/danke (dieselbe Buchung wie die ungelistete
+     PT-Seite: ProbetrainingBooking kind="personaltraining", nur Boris, 12 bis 20 Uhr, live aus Google).
      Geld-zurück-Garantie nur für 5er- und 10er-Karte (wie im Kleingedruckten auf /personal-training), beim Einzeltermin nicht. Entscheidung Boris offen. */
   { id: "pt-single", units: 1, name: "Einzeltermin", description: "1 × 45 Minuten 1:1", price: 11000, category: "pt", perUnit: "45 Minuten, einmalig",
     features: ["45 Minuten 1:1 mit deinem Coach", "3D Scan inklusive", "Trainingsplanung für 6 Wochen"], paymentLink: PT_SINGLE_LINK },
