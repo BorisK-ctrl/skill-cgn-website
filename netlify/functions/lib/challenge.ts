@@ -18,7 +18,7 @@ export async function buyerWave(email: string, t?: Pick<OnbToken, "w"> | null): 
   return wave(b ? b.wave || 1 : t?.w || 1);
 }
 /* Bis nach der Siegerehrung und der Garantiefrist der zweiten Welle */
-const ACCESS_UNTIL = Date.parse("2027-03-06T23:59:59+01:00");
+const ACCESS_UNTIL = Date.parse("2027-04-04T23:59:59+02:00");
 export const challengeAccess = {
   configured: () => !!(process.env.ONBOARDING_SECRET || "").trim(),
   /** Tage bis zum Ende des Zugangs, mindestens 1 */

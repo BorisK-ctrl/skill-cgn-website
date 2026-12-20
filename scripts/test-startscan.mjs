@@ -85,7 +85,7 @@ const access = ch.challengeAccess.token({ name: "Eva Test", email: "eva@example.
 test("Zugang: Art startscan, Bezug challenge, gültig bis nach der Siegerehrung, Hub-Link trägt nur den Zugang", () => {
   const t = lib.verifyToken(access);
   assert.equal(t.k, "startscan"); assert.equal(t.r, "challenge"); assert.equal(t.e, "eva@example.com");
-  assert.ok(t.x * 1000 > Date.parse("2027-02-14T00:00:00+01:00") && t.x * 1000 < Date.parse("2027-03-15T00:00:00+01:00"));
+  assert.ok(t.x * 1000 > Date.parse("2027-02-14T00:00:00+01:00") && t.x * 1000 < Date.parse("2027-04-10T00:00:00+02:00"));
   const u = new URL(ch.challengeAccess.hubLink(access));
   assert.equal(u.pathname, "/challenge/hub"); assert.deepEqual([...u.searchParams.keys()], ["t"]);
   assert.equal(ch.isChallengeSession({ payment_link: "plink_1UnkciHMQZbugHGZNQU220fp" }), true);
@@ -358,11 +358,28 @@ test("Platz über Mitgliedschaft: nur mit Coach-Zugang, legt Platz und Hub-Zugan
   const terms = await import("../src/config/challengeTerms.ts");
   const all = terms.TERMS.map(x => x.join(" ")).join(" ");
   assert.match(all, /Mitgliedschaft GYM oder SKILL mit 12 Monaten Laufzeit/); assert.match(all, /beitragsfreier Monat/); assert.match(all, /als Guthaben auf die ersten Beiträge/);
-  assert.equal(terms.TERMS_VERSION, "20.12.2026 (2)");
-  assert.match(all, /Runde 2: Die Wertung läuft von Samstag, 16\.01\.2027/); assert.match(all, /in die andere Runde umbuchen/); assert.match(all, /erhält den vollen Preis zurück/); assert.doesNotMatch(all, /\$\{/);
+  assert.equal(terms.TERMS_VERSION, "20.12.2026 (3)");
+  assert.match(all, /Runde 2: Die Wertung läuft von Samstag, 16\.01\.2027/); assert.match(all, /Die Umbuchung erfolgt nur mit Zustimmung des Teilnehmers/); assert.match(all, /erstattet der Veranstalter die gezahlte Teilnahmegebühr vollständig/); assert.match(all, /innerhalb von 30 Tagen nach dem letzten Tag der Wertung/); assert.match(all, /Runde 1 bis 14\.03\.2027, Runde 2 bis 28\.03\.2027/); assert.match(all, /nur mit einer gesonderten freiwilligen Einwilligung/); assert.doesNotMatch(all, /kein Vertrag/); assert.match(terms.WITHDRAWAL.join(" "), /skill-studios\.com\/widerruf/); assert.doesNotMatch(all, /\$\{/);
   /* Frist: bis zum Anmeldeschluss der Welle 2 (14.01.2027), danach kein Platz mehr über einen Vertrag */
   const enrol = await import("../netlify/functions/lib/challenge-enrol.ts");
   assert.equal(enrol.contractOfferOpen(Date.parse("2027-01-14T22:00:00Z")), true); assert.equal(enrol.contractOfferOpen(Date.parse("2027-01-14T23:30:00Z")), false);
   assert.equal((await enrol.enrolByContract({ name: "Nora Neujahr", email: "nora@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2027-01-15T10:00:00Z"))).status, "closed");
   assert.equal((await enrol.enrolByContract({ name: "Vera Vertrag", email: "vera.vertrag@example.com", tariff: "SKILL 12 Monate", source: "online" })).status, "exists");
+});
+
+test("Widerruf: Pflichtangaben, Bestätigung mit Inhalt, Datum und Uhrzeit, Meldung ans Team", async () => {
+  const w = await import("../netlify/functions/widerruf.mts");
+  const call = async body => { const r = await w.default(new Request("https://skill-studios.com/api/widerruf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })); return { status: r.status, j: await r.json() }; };
+  const ok = { name: "Wanda Widerruf", email: "Wanda@Example.com", vertrag: "Six Week Challenge", nummer: "cs_123", datum: "2026-12-20", hinweis: "", bestaetigt: "on" };
+  assert.equal((await call({ ...ok, name: "W" })).status, 400); assert.equal((await call({ ...ok, email: "kaputt" })).status, 400);
+  assert.equal((await call({ ...ok, vertrag: "Irgendwas" })).status, 400); assert.equal((await call({ ...ok, bestaetigt: "" })).status, 400, "ohne Haken kein Widerruf");
+  assert.equal((await w.default(new Request("https://skill-studios.com/api/widerruf"))).status, 405);
+  const p = w.parseWiderruf(ok, new Date("2026-12-21T09:30:00Z"));
+  assert.equal(p.w.email, "wanda@example.com"); assert.equal(p.w.vertrag, "Six Week Challenge");
+  const km = w.kundenMail(p.w);
+  assert.match(km.subject, /Widerruf ist eingegangen/); assert.match(km.html, /21\.12\.2026, 10:30 Uhr/); assert.match(km.html, /Hiermit widerrufe ich/); assert.match(km.html, /Six Week Challenge/); assert.match(km.html, /cs_123/); assert.match(km.html, /20\.12\.2026/);
+  const tm = w.teamMail(p.w, false);
+  assert.match(tm.subject, /Widerruf eingegangen: Wanda Widerruf/); assert.match(tm.html, /NICHT gesendet/);
+  assert.equal((await call({ ...ok, website: "spam" })).j.ok, true, "Honeypot: still angenommen, nichts gespeichert");
+  const r = await call(ok); assert.ok([200, 502].includes(r.status), "ohne Mailversand und Speicher 502, sonst 200");
 });

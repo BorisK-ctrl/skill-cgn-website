@@ -12,12 +12,12 @@ export interface Wave { id: WaveId; label: string; short: string; start: string;
 export const WAVES: Wave[] = [
   { id: 1, label: "Start Sa 02.01.", short: "02.01.", start: "02.01.2027", end: "12.02.2027", range: "02.01. bis 12.02.2027", startIso: "2027-01-02", endIso: "2027-02-12",
     signupUntil: "Do 31.12.2026", signupEnd: Date.parse("2026-12-31T22:59:59Z"), scan1: "28.12. bis 02.01.", scan1From: "2026-12-28", scan1To: "2027-01-02", scan1Closed: ["2027-01-01"],
-    scanMid: "21.01. bis 23.01.", scan2: "08.02. bis 12.02.", finale: "Sa 13.02.", finaleDate: "13.02.2027", claimUntil: "19.02.2027", refundUntil: "26.02.2027",
+    scanMid: "21.01. bis 23.01.", scan2: "08.02. bis 12.02.", finale: "Sa 13.02.", finaleDate: "13.02.2027", claimUntil: "14.03.2027", refundUntil: "",
     buy: "https://buy.stripe.com/14A00jawjd2TdYc2qX5EY0a", group: "SKILL SIX WEEK CHALLENGE 2027", pdf: "/docs/six-week-challenge-ablauf.pdf" },
   /* Zahlungslink plink_1UopANHMQZbugHGZ538P3Qas (angelegt 20.12.2026), schließt nach 20 bezahlten Plätzen. */
   { id: 2, label: "Start Sa 16.01.", short: "16.01.", start: "16.01.2027", end: "26.02.2027", range: "16.01. bis 26.02.2027", startIso: "2027-01-16", endIso: "2027-02-26",
     signupUntil: "Do 14.01.2027", signupEnd: Date.parse("2027-01-14T22:59:59Z"), scan1: "11.01. bis 16.01.", scan1From: "2027-01-11", scan1To: "2027-01-16", scan1Closed: [],
-    scanMid: "01.02. bis 03.02.", scan2: "22.02. bis 26.02.", finale: "Sa 27.02.", finaleDate: "27.02.2027", claimUntil: "05.03.2027", refundUntil: "12.03.2027",
+    scanMid: "01.02. bis 03.02.", scan2: "22.02. bis 26.02.", finale: "Sa 27.02.", finaleDate: "27.02.2027", claimUntil: "28.03.2027", refundUntil: "",
     buy: "https://buy.stripe.com/28E8wPdIvbYPg6k8Pl5EY0b", group: "SKILL SIX WEEK CHALLENGE 2027 WELLE 2",
     /* Ablauf-PDF der Welle 2: dieselbe Quelle (scripts/pdf/challenge-ablauf-handy.html) mit den Terminen der Welle 2, auch als -a4 */
     pdf: "/docs/six-week-challenge-ablauf-start-1601.pdf" },

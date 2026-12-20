@@ -41,7 +41,7 @@ export default function Footer() {
           <div>
             <h3 className="text-xs font-black uppercase tracking-widest text-foreground/40 mb-5 font-sans">Navigation</h3>
             <ul className="space-y-3">
-              {[...(blackMonth ? [["Black Month", "/blackmonth"]] : []), ["Classes", "/classes"], membership, ...(start39 ? [["START 39", "/start39"]] : []), ["Probetraining", "/probetraining"], ["Shop", "/shop"], ["Kündigung", "/kuendigung"]].map(([label, href]) => (
+              {[...(blackMonth ? [["Black Month", "/blackmonth"]] : []), ["Classes", "/classes"], membership, ...(start39 ? [["START 39", "/start39"]] : []), ["Probetraining", "/probetraining"], ["Shop", "/shop"], ["Verträge hier kündigen", "/kuendigung"], ["Vertrag widerrufen", "/widerruf"]].map(([label, href]) => (
                 <li key={href}><Link to={href} className={linkCls}>{label}</Link></li>
               ))}
             </ul>

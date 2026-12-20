@@ -29,13 +29,14 @@ export const planMail = (name: string, hub: string) => wrap(
   + `<p style="margin:0 0 12px;line-height:1.6">dein Ernährungsplan ist fertig. Du findest ihn in deinem Challenge Hub: deine Tagesziele und dein Wochenplan von Montag bis Sonntag.</p>${btn(hub + "#ernaehrung", "Zu meinem Ernährungsplan")}`
   + `<p style="margin:0 0 12px;line-height:1.6">Fragen dazu? Antworte auf diese Mail oder sprich uns im Studio an.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, "Dein Ernährungsplan ist fertig.");
 
-/* Umzug in die andere Welle (Teilnahmebedingungen Ziffer 8): neue Termine und neuer Knopf in den Hub. */
+/* Umzug in die andere Welle (Teilnahmebedingungen Ziffer 8): nur mit Zustimmung des Teilnehmers, das Team holt sie vorher ein. Die Mail
+   bestätigt den Wechsel mit den neuen Terminen und dem neuen Knopf in den Hub. */
 export const moveMail = (name: string, W: Wave, hub: string) => wrap(
   `<p style="margin:0 0 12px;line-height:1.6">Hi ${escHtml(name.split(" ")[0] || "") || "du"},</p>`
-  + `<p style="margin:0 0 12px;line-height:1.6">dein Platz in der Six Week Challenge liegt jetzt in der Runde mit Start am ${W.start}. Dein Platz, dein Preis und alle Leistungen bleiben gleich.</p>`
+  + `<p style="margin:0 0 12px;line-height:1.6">wie besprochen liegt dein Platz in der Six Week Challenge jetzt in der Runde mit Start am ${W.start}. Dein Platz, dein Preis und alle Leistungen bleiben gleich.</p>`
   + `<p style="margin:0 0 12px;line-height:1.6"><strong>Deine Termine:</strong><br>Startscan: ${W.scan1}<br>Wertung: ${W.range}<br>Halbzeit-Scan: ${W.scanMid}<br>Schlussscan: ${W.scan2}<br>Siegerehrung: ${W.finaleDate}</p>`
   + `<p style="margin:0 0 12px;line-height:1.6">Deinen Startscan wählst du wie gewohnt selbst im Hub. Ein schon gebuchter Termin bleibt bestehen, sag uns kurz Bescheid, wenn du ihn verlegen willst.</p>${btn(hub, "Zu meinem Challenge Hub")}`
-  + `<p style="margin:0 0 12px;line-height:1.6">Passt dir der neue Zeitraum nicht? Antworte auf diese Mail, dann finden wir eine Lösung.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, `Dein Platz liegt jetzt in der Runde mit Start am ${W.start}.`);
+  + `<p style="margin:0 0 12px;line-height:1.6">Der Wechsel gilt nur mit deiner Zustimmung. Passt dir der neue Zeitraum doch nicht, antworte auf diese Mail. Dann bekommst du deine Teilnahmegebühr vollständig zurück.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, `Dein Platz liegt jetzt in der Runde mit Start am ${W.start}.`);
 
 const stateOf = (p: ChallengePlan | null) => (p ? p.status : "none");
 export default async (req: Request) => {

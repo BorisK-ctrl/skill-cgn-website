@@ -214,7 +214,7 @@ export default function ChallengeCoach() {
                     {meta.waves.filter(w => w.id !== (x.wave || 1)).map(w => (
                       <p key={w.id} className="bg-[#2A3133] px-5 pb-3 text-right text-xs text-white/60">
                         {moving === x.who + w.id
-                          ? <><span className="mr-3">Wirklich in die Runde mit Start {w.short} verschieben? Der Teilnehmer bekommt eine Mail.</span><button type="button" onClick={() => move(x.who, w.id)} className="mr-3 font-bold text-[#FBFF00] underline">Ja, verschieben</button><button type="button" onClick={() => setMoving("")} className="underline">Abbrechen</button></>
+                          ? <><span className="mr-3">Nur mit Zustimmung des Teilnehmers. Hat er dem Wechsel in die Runde mit Start {w.short} zugestimmt? Er bekommt eine Mail.</span><button type="button" onClick={() => move(x.who, w.id)} className="mr-3 font-bold text-[#FBFF00] underline">Ja, verschieben</button><button type="button" onClick={() => setMoving("")} className="underline">Abbrechen</button></>
                           : <button type="button" onClick={() => { setMoveNote(""); setMoving(x.who + w.id); }} className="underline hover:text-white">In Start {w.short} verschieben</button>}
                       </p>
                     ))}

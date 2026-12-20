@@ -28,8 +28,8 @@ const faq = [
   ["Bin ich fit genug?", "Ja. Dein Plan startet da, wo du stehst. MOVEs rechnen Größe und Gewicht mit ein."],
   ["Brauche ich einen eigenen Sensor?", "Nein. Du bekommst bei jedem Training einen Sensor an der Theke."],
   ["Welchen Starttermin soll ich nehmen?", "Beide Runden sind gleich: 6 Wochen, eigene Rangliste, eigene Preise, je 20 Plätze. Nimm den Termin, an dem du in den ersten Wochen sicher da bist."],
-  ["Was, wenn zu wenige mitmachen?", "Dann legen wir beide Runden zusammen. Passt dir der neue Zeitraum nicht oder kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
-  ["Was passiert nach 6 Wochen?", "Nichts läuft automatisch weiter. Kein Vertrag. Du entscheidest selbst."],
+  ["Was, wenn zu wenige mitmachen?", "Dann bieten wir dir die andere Runde an. Passt dir der neue Zeitraum nicht oder kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
+  ["Was passiert nach 6 Wochen?", "Nichts läuft automatisch weiter. Keine Laufzeit, keine Verlängerung. Du entscheidest selbst."],
   ["Gibt es einen Ernährungsplan?", "Ja. Du bekommst einen Plan für 6 Wochen. Jede Woche kommt eine Gewohnheit dazu. Keine Diät, keine Verbote."],
 ];
 const Eyebrow = ({ children }: { children: string }) => <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">{children}</p>;
@@ -165,6 +165,7 @@ export default function Challenge() {
             <li>Startscan und Schlussscan gemacht.</li>
           </ol>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">Hast du danach nicht mindestens 1 Prozentpunkt Körperfett verloren oder 1 kg Muskelmasse aufgebaut, bekommst du die Teilnahmegebühr zurück. Du wählst selbst: Geld zurück oder Guthaben in gleicher Höhe für deine Mitgliedschaft.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/70">Bei Einzelbuchung erhältst du deine Teilnahmegebühr zurück. Bei Teilnahme über eine Mitgliedschaft erhältst du einen beitragsfreien Monat. Es gelten die <Link to="/challenge/teilnahmebedingungen" className="underline">Garantiebedingungen</Link>.</p>
         </div>
       </section>
 
@@ -176,7 +177,7 @@ export default function Challenge() {
           <h2 className="campaign-display mt-2 text-5xl uppercase md:text-7xl">Dein Platz. Ein Klick.</h2>
           <div className="mt-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="campaign-mono text-5xl font-medium text-[#FBFF00]">{C.price}</span>
-            <span className="campaign-mono text-sm text-white/70">einmalig, kein Vertrag</span>
+            <span className="campaign-mono text-sm text-white/70">einmalig, keine automatische Verlängerung</span>
           </div>
           {picker}
           {buy}
@@ -203,7 +204,7 @@ export default function Challenge() {
         <dl className="mt-2">
           {faq.map(([q, a]) => <div key={q} className="border-b border-white/15 py-5"><dt className="text-base font-bold">{q}</dt><dd className="mt-1 text-base leading-relaxed text-white/80">{a}</dd></div>)}
         </dl>
-        <p className="mt-8 text-xs leading-relaxed text-white/50">Preis inkl. MwSt. Einmalzahlung, kein Vertrag. Es gelten die <Link to="/challenge/teilnahmebedingungen" className="underline">Teilnahmebedingungen</Link>. Kommt die Challenge nicht zustande, bekommst du den vollen Betrag zurück. Der Gewinner des Geldpreises erhält keine Erstattung aus der Garantie. Teilnahme ab 18.</p>
+        <p className="mt-8 text-xs leading-relaxed text-white/50">Preis inkl. MwSt. Einmalzahlung, keine automatische Verlängerung. Bei Einzelbuchung erhältst du aus der Garantie deine Teilnahmegebühr zurück, bei Teilnahme über eine Mitgliedschaft einen beitragsfreien Monat. Es gelten die <Link to="/challenge/teilnahmebedingungen" className="underline">Teilnahmebedingungen</Link>. Kommt die Challenge nicht zustande, bekommst du den vollen Betrag zurück. Der Gewinner des Geldpreises erhält keine Erstattung aus der Garantie. Teilnahme ab 18.</p>
       </section>
     </div>
   );
