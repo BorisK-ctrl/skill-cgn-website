@@ -22,7 +22,8 @@
     "test:userdata": "node --experimental-transform-types --no-warnings --test scripts/test-userdata.mjs",
     "test:meta": "node --experimental-transform-types --no-warnings --test scripts/test-meta-zustimmung.mjs",
     "test:adresse": "node --experimental-transform-types --no-warnings --test scripts/test-adresse.mjs",
-    "test:messung": "node --no-warnings --test scripts/test-messung.mjs"
+    "test:messung": "node --no-warnings --test scripts/test-messung.mjs",
+    "test:lastschrift": "node --experimental-transform-types --no-warnings --test scripts/test-lastschrift.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",

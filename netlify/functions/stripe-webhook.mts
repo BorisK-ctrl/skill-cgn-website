@@ -1,4 +1,9 @@
-/* POST /api/stripe/webhook → checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.deleted.
+/* POST /api/stripe/webhook → checkout.session.completed, checkout.session.async_payment_succeeded und _failed (Lastschrift), invoice.paid,
+   invoice.payment_failed, customer.subscription.deleted.
+   Lastschrift (SEPA, im Stripe-Konto für Payment Links an): Beim Abschluss (completed) ist payment_status noch "unpaid", jeder Zweig übergeht
+   die Sitzung. Verbucht wird erst bei async_payment_succeeded (dieselbe Sitzung, jetzt "paid"), über dieselben Zweige wie ein Kartenkauf.
+   Scheitert die Lastschrift (async_payment_failed), geht eine Info ans Team: Der Kunde hat die Dankeseite gesehen, bekommt aber nichts.
+   Beide Ereignisse müssen im Stripe-Webhook (Dashboard, Endpunkt skill-studios.com) abonniert sein (seit 20.12.2026).
    1. Shop (metadata.purchase_type = shop): Ticket-Guthaben je E-Mail anlegen oder aufstocken.
    2. Membership per Karte (mode = subscription, client_reference_id = Checkout-Token): Magicline-Vertrag für den Interessenten
       anlegen (Zahlart BANK_TRANSFER, Stripe zieht das Abo ein). Keine Meldung an Meta von hier: Dafür fehlt die Cookie-Wahl beim Abschluss
@@ -7,7 +12,7 @@
    Signaturprüfung mit STRIPE_WEBHOOK_SECRET (Netlify-Umgebungsvariable). Lokaler Test: scripts/test-blackmonth-webhook.mjs. */
 import type { Config } from "@netlify/functions";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { json, normEmail, addDays, berlinDate } from "./lib/util";
+import { json, normEmail, validEmail, addDays, berlinDate } from "./lib/util";
 import { challengeAccess, isChallengeSession, sessionWave } from "./lib/challenge";
 import { wave as waveOf } from "../../src/config/challenge";
 import { TECHNOGYM_APP } from "./lib/onboarding-mail";
@@ -237,7 +242,7 @@ export default async (req: Request) => {
   const payload = await req.text();
   if (!verify(payload, req.headers.get("stripe-signature") || "", secret)) return json({ error: "Signatur ungültig" }, 400);
   const event = JSON.parse(payload);
-  const HANDLED = ["checkout.session.completed", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
+  const HANDLED = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "invoice.paid", "invoice.payment_failed", "customer.subscription.deleted"];
   if (!HANDLED.includes(event.type)) return json({ received: true, ignored: event.type });
   if (await seenEvent(event.id)) return json({ received: true, duplicate: true });
   if (event.type === "invoice.payment_failed") { const m = await handlePaymentFailed(event.data.object); await markEvent(event.id); return json({ received: true, paymentFailed: m }); }
@@ -247,6 +252,14 @@ export default async (req: Request) => {
     /* Nur die erste Rechnung eines Abos legt den Vertrag an; Folgerechnungen alle vier Wochen laufen ins Leere (Vertrag existiert). */
     const m = await handleInvoicePaid(inv); await markEvent(event.id);
     return json({ received: true, membership: m });
+  }
+  /* Lastschrift gescheitert: nichts verbuchen, Team informieren (nur Sitzung, Betrag und E-Mail, kein Freitext aus der Sitzung in die Mail) */
+  if (event.type === "checkout.session.async_payment_failed") {
+    const f = event.data.object || {}; const who = normEmail(f.customer_details?.email || f.customer_email || "");
+    await sendStaffAlert("Lastschrift fehlgeschlagen", [`Stripe-Sitzung ${String(f.id || "").replace(/[^\w-]/g, "")}, Betrag ${(Number(f.amount_total) || 0) / 100} €`,
+      `Käufer: ${validEmail(who) ? who : "E-Mail fehlt"}`, "Die Zahlung ist nicht eingegangen, es wurde nichts gutgeschrieben oder freigeschaltet. Bitte den Käufer kontaktieren."]).catch(() => false);
+    await markEvent(event.id); console.log(`stripe-webhook Lastschrift fehlgeschlagen ${f.id}`);
+    return json({ received: true, asyncFailed: true });
   }
   const s = event.data.object; const md = s.metadata || {};
   /* Membership per Karte: Abo-Sitzung mit unserem Checkout-Token */
