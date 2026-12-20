@@ -19,6 +19,9 @@ export async function resolve(spec, ctx, next) {
 }`));
 
 const mails = [], stripeCalls = [];
+/* Stripe-Anfragen über alle Tests, ohne den Abgleich der Challenge-Plätze nach Abschlüssen mit 12 Monaten (lib/challenge-seats.ts), der gehört
+   nicht zum Express-Weg. So prüft Test 4 weiter alles bis dahin und Test 6 genau die drei Anfragen des neuen Express-Abschlusses. */
+const expressCalls = () => stripeCalls.filter(c => !c.includes("/payment_links/"));
 const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url), method = init.method || "GET";
@@ -30,6 +33,8 @@ globalThis.fetch = async (url, init = {}) => {
     if (method === "POST" && p === "/customers") return ok({ id: "cus_neu" });
     if (method === "POST" && p === "/subscriptions") return ok({ id: "sub_neu", status: "incomplete", latest_invoice: { payment_intent: { client_secret: "pi_neu_secret", status: "requires_payment_method" } } });
     if (method === "GET" && p === "/subscriptions/sub_neu") return ok({ id: "sub_neu", status: "active", customer: "cus_neu", latest_invoice: { paid: true, payment_intent: { status: "succeeded", amount: 3900 } } });
+    /* Abgleich der Challenge-Plätze nach einem Abschluss mit 12 Monaten (lib/challenge-seats.ts), gehört nicht zum Express-Weg */
+    if (p.startsWith("/payment_links/")) return ok({ id: p.slice("/payment_links/".length), active: true, restrictions: { completed_sessions: { count: 0, limit: 20 } } });
   }
   throw new Error("Netz im Test gesperrt: " + method + " " + u);
 };
@@ -185,7 +190,7 @@ test("Express-Abschluss älterer Version, gekauft oder ohne Vertrag: kein Schrit
     assert.deepEqual(p.mails, [], "keine Mail");
     noPersonalData(p.bodies, n);
   }
-  assert.deepEqual(stripeCalls, [], "keine Anfrage an Stripe");
+  assert.deepEqual(expressCalls(), [], "keine Anfrage an Stripe");
 });
 
 test("Express-Abschluss älterer Version: Schritt 1, Abschluss, Kartendaten und Abbruch-Merker ändern nichts, die Sperre bleibt", async () => {
@@ -225,7 +230,7 @@ test("Express-Abschluss dieser Version (expressV 2): Dankeseite, Onboarding und 
   assert.equal(r.body.done, true); assert.equal(r.body.contractId, "DRY-RUN");
   assert.deepEqual((await get(`token=${n}&status=1`)).body, { done: true, contractId: "DRY-RUN", customerNumber: "DRY-RUN", paid: true, error: "" });
   assert.equal((await call(onbToken, "/api/onboarding/token", { token: n, contractId: "DRY-RUN" })).status, 200);
-  assert.deepEqual(stripeCalls, ["POST /customers", "POST /subscriptions", "GET /subscriptions/sub_neu"]);
+  assert.deepEqual(expressCalls(), ["POST /customers", "POST /subscriptions", "GET /subscriptions/sub_neu"]);
 });
 
 /* Stripe-Webhook mit gültiger Signatur, wie Stripe ihn schickt */

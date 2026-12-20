@@ -22,10 +22,11 @@ function encode(v: unknown, prefix = "", out: string[] = []): string[] {
   else out.push(`${encodeURIComponent(prefix)}=${encodeURIComponent(String(v))}`);
   return out;
 }
-export async function stripe(method: "GET" | "POST", path: string, params?: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: any }> {
+/** opts.signal: Abbruch von außen (Zeitgrenze im Platz-Abgleich, lib/challenge-seats.ts). Ohne signal wie bisher. */
+export async function stripe(method: "GET" | "POST", path: string, params?: Record<string, unknown>, opts: { signal?: AbortSignal } = {}): Promise<{ ok: boolean; status: number; data: any }> {
   const body = params ? encode(params).join("&") : "";
   const url = "https://api.stripe.com/v1" + path + (method === "GET" && body ? "?" + body : "");
-  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${KEY}`, "Stripe-Version": "2024-06-20", ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) }, body: method === "POST" ? body : undefined });
+  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${KEY}`, "Stripe-Version": "2024-06-20", ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) }, body: method === "POST" ? body : undefined, ...(opts.signal ? { signal: opts.signal } : {}) });
   let data: any = {}; try { data = await r.json(); } catch {}
   return { ok: r.ok, status: r.status, data };
 }

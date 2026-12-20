@@ -150,7 +150,8 @@ test("Ernährungsangaben: nur mit Challenge-Zugang und Einwilligung, Pflichtfeld
   assert.equal((await call("GET", null, access).then(x => x.json())).saved, false);
 });
 test("Webhook: Bestätigung nennt drei Schritte, App-Link und den persönlichen Hub-Knopf, Team erfährt vom Selbstbuchen", () => {
-  const src = readFileSync(new URL("../netlify/functions/stripe-webhook.mts", import.meta.url), "utf8");
+  /* Die Bestätigung des Kaufs steht seit 20.12.2026 in lib/challenge-purchase.ts (vom Webhook, vom stündlichen Lauf und von /challenge/coach genutzt) */
+  const src = readFileSync(new URL("../netlify/functions/lib/challenge-purchase.ts", import.meta.url), "utf8");
   assert.match(src, /Deine 3 Schritte bis zum Start/); assert.match(src, /challengeAccess\.hubLink\(challengeAccess\.token\(/); assert.match(src, /TECHNOGYM_APP/);
   assert.match(src, /Zu meinem Challenge Hub/); assert.match(src, /wählt seinen Startscan selbst im Hub/);
 });

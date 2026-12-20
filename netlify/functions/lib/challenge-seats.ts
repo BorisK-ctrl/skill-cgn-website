@@ -1,0 +1,178 @@
+/* Six Week Challenge: je Welle 20 Plätze für Käufer und Vertragskunden zusammen (Boris 20.12.2026, zwei Wellen mit eigenem Zahlungslink,
+   src/config/challenge.ts WAVES, lib/challenge.ts CHALLENGE_LINK und CHALLENGE_LINK_2). Stripe kennt nur die Käufe über den jeweiligen Link
+   und zählt sie selbst (restrictions.completed_sessions, auch Testkäufe). Plätze über eine Mitgliedschaft mit 12 Monaten (lib/challenge-enrol.ts)
+   sieht Stripe nicht. Damit je Welle nie mehr als 20 Personen teilnehmen, gleicht syncSeats beide Links ab: nach jedem Kauf (stripe-webhook.mts,
+   lib/challenge-purchase.ts), nach jedem Platz über eine Mitgliedschaft (lib/challenge-enrol.ts), nach jedem Entfernen, Übernehmen oder
+   Freigeben auf /challenge/coach (challenge-coach.mts), stündlich (challenge-plaetze.mts) und zu jedem Anmeldeschluss (challenge-schluss.mts).
+   Belegt sind je Welle Teilnehmer plus vorbehaltene Plätze (countChallengeSeatsByWave in lib/store.ts: weiterer Kauf mit bekannter E-Mail,
+   Zahlung noch offen, Online-Vertrag zur Prüfung). Das Limit eines Links wird Käufe bei Stripe plus freie Plätze der Welle (seatPlan), so
+   verkauft Stripe nie mehr, als frei ist, und Testkäufe ohne Platz bremsen nicht. Sind alle Plätze einer Welle belegt oder ist ihr
+   Anmeldeschluss vorbei (signupEnd), schließt syncSeats ihren Link (active false, Stripe zeigt dann seine inactive_message, nach dem
+   Anmeldeschluss closedMessage, bei vollen Plätzen einer früheren Welle fullMessage mit Verweis auf den nächsten Start). Am Limit schließt Stripe den Link auch selbst. Einen geschlossenen Link öffnet der Server nie von selbst
+   wieder und ändert an ihm nichts, das entscheidet das Team in Stripe.
+   Immer nur ein Abgleich zugleich (Sperre in lib/store.ts), sonst könnte ein langsamer ein neueres Limit überschreiben. Kommt während des
+   Abgleichs ein Platz dazu, rechnet er noch einmal. Zeitgrenze SYNC_BUDGET_MS: danach bricht er die Anfragen an Stripe ab und schreibt nichts
+   mehr, der Kauf oder Abschluss wartet nicht länger, der nächste Abgleich holt es nach. Gezählt wird vor der Sperre.
+   Meldung an das Team je Welle, sobald alle Plätze belegt sind (der Server schließt, oder Stripe hat am Limit geschlossen und gerade kam ein
+   Platz dazu), und wenn mehr als 20 belegt sind (überbucht), auch wenn Stripe dabei nicht antwortet, je Abgleich und Welle höchstens eine.
+   Ein Fehler hält nie einen Kauf oder Abschluss auf, er geht als Meldung an das Team, im stündlichen Lauf nur einmal am Tag. Braucht
+   STRIPE_SECRET_KEY mit Schreibrecht für Payment Links. Test: npm run test:plaetze. */
+import { stripe, stripeConfigured } from "./stripe";
+import { countChallengeSeatsByWave, acquireLock, releaseLock } from "./store";
+import { CHALLENGE_LINK, CHALLENGE_LINK_2 } from "./challenge";
+import { sendStaffAlert } from "./notify";
+import { CHALLENGE, WAVES, type Wave, type WaveId } from "../../../src/config/challenge";
+
+const esc = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Plätze je Welle, Käufer und Vertragskunden zusammen (src/config/challenge.ts) */
+export const SEATS: number = CHALLENGE.seats;
+/** Zahlungslink je Welle */
+export const WAVE_LINKS: Record<WaveId, string> = { 1: CHALLENGE_LINK, 2: CHALLENGE_LINK_2 };
+/** Letzter Anmeldeschluss (Welle 2, 14.01.2027, 24 Uhr Berliner Zeit). Je Welle gilt ihr signupEnd. */
+export const SIGNUP_END = Math.max(...WAVES.map(w => w.signupEnd));
+/** Stündlicher Abgleich nur bis 3 Tage nach dem letzten Anmeldeschluss, danach ruht er */
+export const SYNC_UNTIL = SIGNUP_END + 3 * 86400000;
+/** So lange wartet ein Kauf, Abschluss oder das Team höchstens auf den Abgleich (der stündliche Lauf darf länger) */
+export const SYNC_BUDGET_MS = 3000;
+/** Text des geschlossenen Links nach dem Anmeldeschluss seiner Welle. Bei vollen Plätzen bleibt der Text, den das Team in Stripe eingetragen hat. */
+export const closedMessage = (W: Wave) => W.id === WAVES[WAVES.length - 1].id ? "Die Anmeldung zur Six Week Challenge ist beendet."
+  : `Die Anmeldung für den Start am ${W.short} ist beendet. Den nächsten Start buchst du auf skill-studios.com/challenge.`;
+/** Text des Links einer früheren Welle, wenn ihre Plätze voll sind: verweist auf den nächsten Start, sonst hielte ein Käufer die ganze
+ *  Challenge für ausgebucht. Die letzte Welle behält bei vollen Plätzen den Text, den das Team in Stripe eingetragen hat (leer). */
+export const fullMessage = (W: Wave) => W.id === WAVES[WAVES.length - 1].id ? ""
+  : `Die Plätze für den Start am ${W.short} sind vergeben. Den nächsten Start buchst du auf skill-studios.com/challenge.`;
+/** Sperre: ein Abgleich zugleich (und die Umwandlung eines Vorbehalts in einen Teilnehmer, withSeatLock). Hängt ein Lauf, gibt sie nach
+ *  seiner Zeitgrenze plus LOCK_SLACK_MS frei, nie früher als der Lauf selbst aufhört. */
+const LOCK = "challenge-seats", LOCK_SLACK_MS = 5000;
+
+/** fn unter der Sperre des Abgleichs ausführen (lib/challenge-purchase.ts und lib/challenge-enrol.ts: Vorbehalt wird Teilnehmer, ohne dass
+ *  ein Abgleich dazwischen einen Platz doppelt zählt). Bekommt sie die Sperre nicht binnen waitMs, läuft fn trotzdem, ein Kauf scheitert nie
+ *  an der Sperre. */
+export async function withSeatLock<T>(fn: () => Promise<T>, waitMs = 3000): Promise<T> {
+  const until = Date.now() + waitMs;
+  let owner: string | null = null;
+  while (!(owner = await acquireLock(LOCK, waitMs + LOCK_SLACK_MS).catch(() => null)) && Date.now() < until) await new Promise(r => setTimeout(r, 150));
+  if (!owner) console.log("challenge-seats withSeatLock: Sperre nicht bekommen, läuft ohne");
+  try { return await fn(); } finally { if (owner) await releaseLock(LOCK, owner).catch(() => null); }
+}
+
+export interface SeatState { active: boolean; count: number; limit: number | null; taken: number; seats: number; now: number; end: number }
+export type SeatPlan = { action: "none"; why: string } | { action: "limit"; limit: number; why: string } | { action: "close"; why: string };
+
+/** Was mit dem Link geschehen soll. count: abgeschlossene Käufe bei Stripe, taken: Plätze laut Teilnehmerliste. */
+export function seatPlan(s: SeatState): SeatPlan {
+  if (!s.active) return { action: "none", why: "Link ist geschlossen" };
+  if (s.now > s.end) return { action: "close", why: "Anmeldeschluss vorbei" };
+  const free = s.seats - s.taken;
+  if (free <= 0) return { action: "close", why: `alle ${s.seats} Plätze vergeben` };
+  const limit = s.count + free;
+  return s.limit === limit ? { action: "none", why: `${free} Plätze frei, Limit stimmt` } : { action: "limit", limit, why: `${free} Plätze frei` };
+}
+
+export interface WaveSync { wave: WaveId; action: SeatPlan["action"]; why: string; taken: number; limit?: number }
+/** taken: belegte Plätze der Welle aus opt.wave, sonst beider Wellen zusammen. waves: Ergebnis je Welle. */
+export interface SeatSync { ok: boolean; action: SeatPlan["action"] | "error"; why: string; taken: number; limit?: number; waves: WaveSync[] }
+type Counts = { 1: number; 2: number };
+type SyncOpt = { quiet?: boolean; added?: boolean; wave?: WaveId; budgetMs?: number };
+type Seen = { taken: Counts | null; alerted: Set<WaveId> };
+const late = (signal: AbortSignal, deadline: number) => signal.aborted || Date.now() > deadline - 150;
+const total = (c: Counts | null, w?: WaveId) => !c ? -1 : w ? c[w] : c[1] + c[2];
+
+/** Meldung bei voll oder überbucht, je Abgleich und Welle höchstens eine. line: was mit dem Link geschah oder warum er nicht geprüft werden konnte. */
+async function alertFull(seen: Seen, W: Wave, taken: number, reason: string, line: string, closedNow: boolean) {
+  if (seen.alerted.has(W.id)) return;
+  seen.alerted.add(W.id);
+  const over = taken > SEATS, tag = `Six Week Challenge, Start ${W.short}`;
+  await sendStaffAlert(over ? `${tag}: überbucht, ${taken} von ${SEATS} Plätzen` : closedNow ? `${tag}: Stripe-Link geschlossen` : `${tag}: alle ${SEATS} Plätze vergeben`, [
+    line, `Welle ${W.id} (${W.range}): ${taken} von ${SEATS} Plätzen belegt laut /challenge/coach (Teilnehmer und vorbehaltene Plätze). Anlass: ${esc(reason)}.`,
+    over ? "Mehr Teilnehmer als Plätze. Bitte klären, ob ihr einen Zusatzplatz gebt, in die andere Welle verschiebt oder erstattet. Bei Erstattung den Platz auf /challenge/coach entfernen." : "",
+    "Wird ein Platz frei (Widerruf, Storno), öffnet der Server den Link nicht von selbst. Bei Bedarf in Stripe das Limit erhöhen und den Link aktivieren, der nächste Abgleich setzt das Limit wieder passend.",
+  ].filter(Boolean)).catch(() => false);
+}
+const waveOfId = (id: WaveId) => WAVES.find(w => w.id === id) || WAVES[0];
+
+/** Beide Links abgleichen. reason steht in Log und Meldung. added mit wave: gerade kam in dieser Welle ein Platz dazu (Kauf, Vertrag,
+ *  Vorbehalt), dann Meldung bei voll auch ohne Schließen durch den Server. quiet: Fehler nur ins Log (stündlicher Lauf außerhalb der
+ *  Meldestunde). budgetMs: Zeitgrenze, danach kommt ein Fehler zurück und der Lauf schreibt nichts mehr (der nächste Abgleich holt es nach). */
+export async function syncSeats(reason: string, now = Date.now(), opt: SyncOpt = {}): Promise<SeatSync> {
+  const budget = opt.budgetMs ?? SYNC_BUDGET_MS, deadline = Date.now() + budget, ctl = new AbortController();
+  const seen: Seen = { taken: null, alerted: new Set() };
+  const addedWave: WaveId | null = opt.added ? opt.wave ?? 1 : null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"late">(res => { timer = setTimeout(() => { ctl.abort(); res("late"); }, budget); });
+  try {
+    const run = runSync(reason, now, opt, addedWave, seen, deadline, ctl.signal, budget + LOCK_SLACK_MS);
+    const r = await Promise.race([run, timeout]);
+    if (r !== "late") return r;
+    console.log(`challenge-seats ${reason}: Zeitgrenze ${budget} ms erreicht, der nächste Abgleich holt es nach`);
+    /* Abgebrochen: kurz warten, bis der Lauf seine Sperre wieder abgegeben hat, sonst blieben die nächsten Abgleiche bis zum Ablauf der Sperre stehen */
+    await Promise.race([run.catch(() => null), new Promise(r => setTimeout(r, 1000))]);
+    /* Voll oder überbucht weiß der Speicher auch ohne Stripe: die Meldung darf an der Zeitgrenze nicht verloren gehen */
+    if (addedWave && !seen.alerted.has(addedWave)) {
+      const c = seen.taken || await countChallengeSeatsByWave().catch(() => null);
+      if (c && c[addedWave] >= SEATS) await alertFull(seen, waveOfId(addedWave), c[addedWave], reason, "Stripe hat nicht rechtzeitig geantwortet. Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist.", false);
+    }
+    return { ok: false, action: "error", why: `Zeitgrenze ${budget} ms erreicht`, taken: total(seen.taken, opt.wave), waves: [] };
+  } finally { clearTimeout(timer); }
+}
+
+async function runSync(reason: string, now: number, opt: SyncOpt, addedWave: WaveId | null, seen: Seen, deadline: number, signal: AbortSignal, lockTtlMs: number): Promise<SeatSync> {
+  let lock: string | null = null, counts: Counts | null = null, results: WaveSync[] = [];
+  const closed = new Set<WaveId>();
+  try {
+    /* Zuerst zählen, noch vor der Sperre: Scheitert danach etwas, weiß die Meldung trotzdem, ob die Plätze voll sind */
+    counts = seen.taken = await countChallengeSeatsByWave();
+    if (!stripeConfigured()) throw new Error("STRIPE_SECRET_KEY fehlt");
+    while (!(lock = await acquireLock(LOCK, lockTtlMs))) {
+      if (late(signal, deadline)) throw new Error("ein anderer Abgleich läuft noch");
+      await new Promise(r => setTimeout(r, 200));
+    }
+    /* Höchstens drei Runden: kam während einer Runde ein Platz dazu, stimmt ihr Limit nicht mehr */
+    for (let round = 0; round < 3; round++) {
+      counts = seen.taken = await countChallengeSeatsByWave();
+      results = [];
+      for (const W of WAVES) {
+        const link = WAVE_LINKS[W.id], taken = counts[W.id];
+        const r = await stripe("GET", `/payment_links/${link}`, undefined, { signal });
+        if (!r.ok) throw new Error(`Stripe ${r.status} ${r.data?.error?.message || ""}`.trim());
+        const cs = r.data?.restrictions?.completed_sessions;
+        const plan = seatPlan({ active: r.data?.active === true, count: Number(cs?.count) || 0, limit: typeof cs?.limit === "number" ? cs.limit : null, taken, seats: SEATS, now, end: W.signupEnd });
+        if (plan.action !== "none") {
+          if (late(signal, deadline)) throw new Error("Zeitgrenze vor dem Schreiben");
+          const body = plan.action === "limit" ? { restrictions: { completed_sessions: { limit: plan.limit } } }
+            : now > W.signupEnd ? { active: false, inactive_message: closedMessage(W) } : fullMessage(W) ? { active: false, inactive_message: fullMessage(W) } : { active: false };
+          const w = await stripe("POST", `/payment_links/${link}`, body, { signal });
+          if (!w.ok) throw new Error(`Stripe ${w.status} ${w.data?.error?.message || ""}`.trim());
+          if (plan.action === "close") closed.add(W.id);
+        }
+        results.push(plan.action === "limit" ? { wave: W.id, action: "limit", why: plan.why, taken, limit: plan.limit } : { wave: W.id, action: closed.has(W.id) ? "close" : plan.action, why: plan.why, taken });
+      }
+      const again = await countChallengeSeatsByWave();
+      if (again[1] === counts[1] && again[2] === counts[2]) break;
+    }
+    console.log(`challenge-seats ${reason}: ${results.map(x => `Welle ${x.wave} ${x.action} (${x.why}), ${x.taken} von ${SEATS}`).join("; ")}`);
+    if (lock) { await releaseLock(LOCK, lock).catch(() => null); lock = null; }
+    /* Nach dem Abbruch meldet syncSeats selbst (Zeitgrenze), hier dann keine zweite Mail */
+    if (!signal.aborted) for (const x of results) {
+      const W = waveOfId(x.wave);
+      if (closed.has(x.wave)) await alertFull(seen, W, x.taken, reason, `Der Server hat den Stripe-Link dieser Welle geschlossen. Grund: ${x.why}.`, true);
+      else if (addedWave === x.wave && x.taken >= SEATS) await alertFull(seen, W, x.taken, reason, "Der Stripe-Link dieser Welle ist geschlossen.", false);
+    }
+    const main = opt.wave ? results.find(x => x.wave === opt.wave) : undefined;
+    const action: SeatPlan["action"] = results.some(x => x.action === "close") ? "close" : results.some(x => x.action === "limit") ? "limit" : "none";
+    return { ok: true, action: main ? main.action : action, why: (main || results.find(x => x.action !== "none") || results[0])?.why || "", taken: total(counts, opt.wave), limit: main?.limit, waves: results };
+  } catch (e) {
+    /* Abgebrochen an der Zeitgrenze: syncSeats hat schon geantwortet (und wenn nötig gemeldet), hier keine zweite Meldung */
+    if (signal.aborted) { console.log(`challenge-seats ${reason}: abgebrochen`); return { ok: false, action: "error", why: "abgebrochen", taken: total(counts, opt.wave), waves: [] }; }
+    const msg = String((e as Error)?.message || e).slice(0, 200);
+    console.log(`challenge-seats ${reason}: Fehler ${msg}`);
+    if (addedWave && counts && counts[addedWave] >= SEATS) await alertFull(seen, waveOfId(addedWave), counts[addedWave], reason, `Der Abgleich mit Stripe ist fehlgeschlagen (${esc(msg)}). Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist.`, false);
+    else if (!opt.quiet) await sendStaffAlert("Six Week Challenge: Plätze im Stripe-Link nicht abgeglichen", [
+      `Anlass: ${esc(reason)}. Fehler: ${esc(msg)}.`,
+      counts ? WAVES.map(W => `Welle ${W.id} (Start ${W.short}): ${counts![W.id]} von ${SEATS} Plätzen belegt`).join(". ") + "." : "Belegte Plätze unbekannt.",
+      "Bitte in Stripe bei den Payment Links der Challenge das Limit prüfen, sonst kann Stripe mehr Plätze verkaufen, als frei sind.",
+    ]).catch(() => false);
+    return { ok: false, action: "error", why: msg, taken: total(counts, opt.wave), waves: [] };
+  } finally { if (lock) await releaseLock(LOCK, lock).catch(() => null); }
+}

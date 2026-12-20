@@ -272,6 +272,70 @@ export interface ChallengeBuyer { email: string; name: string; phone?: string; s
 const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
 export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
 export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
+/** Platz entfernen (Widerruf, Storno, Testkauf, /challenge/coach "remove"). Danach gleicht lib/challenge-seats.ts den Stripe-Link ab. */
+export async function deleteChallengeBuyer(email: string) { const key = buyerKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+/** Vermerk am Platz nachtragen (challenge-erinnerung.mts), ohne einen inzwischen entfernten Platz neu anzulegen: liest frisch und schreibt
+ *  nur, solange der Eintrag noch derselbe ist (etag, wie patchGift). false: Platz nicht mehr da oder dauernd geändert. */
+export async function patchChallengeBuyer(email: string, patch: (b: ChallengeBuyer) => void): Promise<boolean> {
+  const key = buyerKey(email); const s = store("challenge");
+  if (!s) { const b = (mem["challenge"] ||= new Map()).get(key) as ChallengeBuyer | undefined; if (!b) return false; patch(b); return true; }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: ChallengeBuyer | null; etag?: string } | null;
+    if (!got?.data) return false;
+    patch(got.data);
+    if (!got.etag) { await s.setJSON(key, got.data); return true; }
+    if ((await s.setJSON(key, got.data, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
+}
+
+/* Vorbehaltene Plätze (Boris 20.12.2026, lib/challenge-seats.ts): bezahlte oder noch offene Käufe über den Stripe-Link ohne eigenen Teilnehmer,
+   also ein weiterer Kauf mit einer E-Mail, die schon einen Platz hat (doppelkauf), oder eine Zahlung, die noch läuft (offen, etwa SEPA-Lastschrift).
+   Sie zählen zu den 20 Plätzen, bis das Team sie auf /challenge/coach freigibt, damit Stripe nie mehr verkauft, als frei ist. Ein Eintrag je
+   Stripe-Sitzung, Schlüssel gehasht aus der Sitzung. */
+/* pruefung: Online-Vertrag (SEPA, im Browser angelegt) über der Bremse in lib/challenge-enrol.ts. Der Platz ist vorbehalten, das Team
+   bestätigt ihn auf /challenge/coach nach dem Blick in Magicline. Nur dieser Eintrag trägt E-Mail, Telefon, Tarif und Vertragsnummer, damit
+   die Bestätigung den Teilnehmer anlegen kann, die Liste auf /challenge/coach zeigt davon nur den Namen. */
+export interface ChallengeHold { sessionId: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: 1 | 2; email?: string; phone?: string; tariff?: string; contractId?: string }
+const holdKey = (sessionId: string) => "vorbehalt/" + hashKey(sessionId);
+export async function saveChallengeHold(h: ChallengeHold) { await setJSON("challenge", holdKey(h.sessionId), h); }
+export async function getChallengeHold(sessionId: string) { return getJSON<ChallengeHold>("challenge", holdKey(sessionId)); }
+export async function listChallengeHolds(): Promise<(ChallengeHold & { hid: string })[]> {
+  const out: (ChallengeHold & { hid: string })[] = [];
+  for (const k of await listKeys("challenge", "vorbehalt/")) { const h = await getJSON<ChallengeHold>("challenge", k); if (h) out.push({ ...h, hid: k.slice("vorbehalt/".length) }); }
+  return out;
+}
+/** Vorbehalt einer Stripe-Sitzung entfernen (Zahlung angekommen oder fehlgeschlagen, stripe-webhook.mts) */
+export async function deleteChallengeHoldOf(sessionId: string) { await deleteChallengeHold(holdKey(sessionId).slice("vorbehalt/".length)); }
+/** hid: die gehashte Kennung aus listChallengeHolds, nie die Sitzung selbst */
+export async function deleteChallengeHold(hid: string) { const key = "vorbehalt/" + hid; safeKey(key); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+/** Belegte Plätze: Teilnehmer plus vorbehaltene Plätze, nur die Schlüssel (zwei Abfragen statt einer je Eintrag), für den Abgleich mit
+ *  Stripe (lib/challenge-seats.ts) und die Grenze beim Vertragsweg (lib/challenge-enrol.ts) */
+export async function countChallengeSeats(): Promise<number> {
+  const [a, b] = await Promise.all([listKeys("challenge", "kauf/"), listKeys("challenge", "vorbehalt/")]);
+  return a.length + b.length;
+}
+/** Belegte Plätze je Welle (zwei Wellen, je 20 Plätze, src/config/challenge.ts WAVES): Teilnehmer und Vorbehalte nach ihrer Welle (ohne Angabe
+ *  Welle 1). Liest die Einträge gleichzeitig. Ein Eintrag, der sich nicht lesen lässt, zählt in beiden Wellen, so verkauft Stripe eher zu wenig. */
+export async function countChallengeSeatsByWave(): Promise<{ 1: number; 2: number }> {
+  const keys = (await Promise.all([listKeys("challenge", "kauf/"), listKeys("challenge", "vorbehalt/")])).flat();
+  const recs = await Promise.all(keys.map(k => getJSON<{ wave?: number }>("challenge", k).catch(() => undefined)));
+  const out = { 1: 0, 2: 0 };
+  for (const r of recs) { if (r === undefined) { out[1]++; out[2]++; } else if (r) out[r.wave === 2 ? 2 : 1]++; }
+  return out;
+}
+
+/* Entfernt auf /challenge/coach: Merker "entfernt/<Person>" mit der Sitzung des entfernten Platzes. challengeLocked sperrt den alten Link
+   für Hub, Angaben, Scanwerte, Plan, Startscan und den Zugang über die Dankeseite, sobald der Merker steht, also schon während des Löschens
+   (Prüfung 20.12.2026), und solange die Person keinen neuen Platz hat. Ein neuer Kauf oder Vertrag hat eine andere Sitzung und gibt ihn frei. */
+export async function markChallengeRemoved(email: string, sessionId: string) { await setJSON("challenge", "entfernt/" + hashKey(personKey(email)), { at: new Date().toISOString(), sessionId }); }
+export async function challengeLocked(email: string): Promise<boolean> {
+  if (!email) return false;
+  const m = await getJSON<{ at: string; sessionId?: string }>("challenge", "entfernt/" + hashKey(personKey(email)));
+  if (!m) return false;
+  const b = await getChallengeBuyer(email);
+  return !b || (!!m.sessionId && b.sessionId === m.sessionId);
+}
 export async function listChallengeBuyers(): Promise<ChallengeBuyer[]> {
   const out: ChallengeBuyer[] = [];
   for (const k of await listKeys("challenge", "kauf/")) { const b = await getJSON<ChallengeBuyer>("challenge", k); if (b) out.push(b); }
@@ -287,3 +351,4 @@ export const challengePersonId = (email: string) => hashKey(personKey(email));
 const planKey = (email: string) => "plan/" + challengePersonId(email);
 export async function getChallengePlan(email: string) { return getJSON<ChallengePlan>("challenge", planKey(email)); }
 export async function saveChallengePlan(p: ChallengePlan) { await setJSON("challenge", planKey(p.email), p); }
+export async function deleteChallengePlan(email: string) { const key = planKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }

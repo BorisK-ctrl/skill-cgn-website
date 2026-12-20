@@ -26,15 +26,22 @@ function Macro({ title, grams, kcal, total }: { title: string; grams: number; kc
 export default function ChallengePlan({ token }: { token: string }) {
   const [v, setV] = useState<View | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [locked, setLocked] = useState("");
   const [day, setDay] = useState(0);
   useEffect(() => {
     let off = false;
     setDay(todayIndex());
-    fetch(`/api/challenge/plan?t=${encodeURIComponent(token)}`).then(r => (r.ok ? r.json() : Promise.reject())).then(d => { if (!off) { setV(d); setState("ready"); } }).catch(() => { if (!off) setState("error"); });
+    fetch(`/api/challenge/plan?t=${encodeURIComponent(token)}`).then(async r => {
+      /* 403: Platz auf /challenge/coach entfernt (netlify/functions/lib/store.ts challengeLocked), dann den Text vom Server zeigen */
+      if (r.status === 403) { const j = await r.json().catch(() => null); if (!off) { setLocked(j?.error || "Dein Platz in der Six Week Challenge ist nicht mehr aktiv."); setState("error"); } return; }
+      if (!r.ok) throw new Error("nicht erreichbar");
+      const d = await r.json();
+      if (!off) { setV(d); setState("ready"); }
+    }).catch(() => { if (!off) setState("error"); });
     return () => { off = true; };
   }, [token]);
   if (state === "loading") return <p className="mt-6 inline-flex items-center gap-2 text-sm text-white/70"><Loader2 className="h-4 w-4 animate-spin" /> Lädt</p>;
-  if (state === "error" || !v) return <p className="mt-6 text-sm text-white/70">Dein Plan ist gerade nicht erreichbar. Versuch es später noch einmal.</p>;
+  if (state === "error" || !v) return <p className="mt-6 text-sm text-white/70">{locked || "Dein Plan ist gerade nicht erreichbar. Versuch es später noch einmal."}</p>;
   if (!v.ready || !v.plan) {
     const steps: [boolean, string, string][] = [
       [!!v.profile, "Deine Angaben", v.profile ? "Sind bei uns angekommen." : "Trag sie oben bei Schritt 3 ein. Ohne sie können wir nicht planen."],

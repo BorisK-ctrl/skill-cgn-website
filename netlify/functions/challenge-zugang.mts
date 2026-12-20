@@ -5,7 +5,7 @@
 import type { Config } from "@netlify/functions";
 import { json, clientKey, normEmail } from "./lib/util";
 import { stripe, stripeConfigured } from "./lib/stripe";
-import { allowHit } from "./lib/store";
+import { allowHit, challengeLocked } from "./lib/store";
 import { challengeAccess, isChallengeSession, sessionWave } from "./lib/challenge";
 
 export default async (req: Request) => {
@@ -21,6 +21,8 @@ export default async (req: Request) => {
   if (Date.now() / 1000 - Number(s.created || 0) > 14 * 86400) return json({ available: false });
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
   if (!email) return json({ available: false });
+  /* Platz auf /challenge/coach entfernt (Widerruf, Storno, Testkauf): kein neuer Zugang aus der alten Zahlung (lib/store.ts challengeLocked) */
+  if (await challengeLocked(email).catch(() => false)) return json({ available: false });
   return json({ available: true, t: challengeAccess.token({ name: String(s.customer_details?.name || "").trim(), email, phone: String(s.customer_details?.phone || ""), wave: sessionWave(s) }) });
 };
 export const config: Config = { path: "/api/challenge/zugang" };

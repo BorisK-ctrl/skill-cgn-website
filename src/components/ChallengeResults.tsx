@@ -55,12 +55,19 @@ function Metric({ m, scans }: { m: (typeof METRICS)[number]; scans: Scan[] }) {
 export default function ChallengeResults({ token }: { token: string }) {
   const [v, setV] = useState<View | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [locked, setLocked] = useState("");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   useEffect(() => {
     let off = false;
-    fetch(`/api/challenge/ergebnis?t=${encodeURIComponent(token)}`).then(r => (r.ok ? r.json() : Promise.reject())).then(d => { if (!off) { setV(d); setState("ready"); } }).catch(() => { if (!off) setState("error"); });
+    fetch(`/api/challenge/ergebnis?t=${encodeURIComponent(token)}`).then(async r => {
+      /* 403: Platz auf /challenge/coach entfernt (netlify/functions/lib/store.ts challengeLocked), dann den Text vom Server zeigen */
+      if (r.status === 403) { const j = await r.json().catch(() => null); if (!off) { setLocked(j?.error || "Dein Platz in der Six Week Challenge ist nicht mehr aktiv."); setState("error"); } return; }
+      if (!r.ok) throw new Error("nicht erreichbar");
+      const d = await r.json();
+      if (!off) { setV(d); setState("ready"); }
+    }).catch(() => { if (!off) setState("error"); });
     return () => { off = true; };
   }, [token]);
   const post = async (body: Record<string, unknown>) => {
@@ -73,7 +80,7 @@ export default function ChallengeResults({ token }: { token: string }) {
     setBusy(false);
   };
   if (state === "loading") return <p className="mt-6 inline-flex items-center gap-2 text-sm text-white/70"><Loader2 className="h-4 w-4 animate-spin" /> Lädt</p>;
-  if (state === "error" || !v) return <p className="mt-6 text-sm text-white/70">Deine Ergebnisse sind gerade nicht erreichbar. Versuch es später noch einmal.</p>;
+  if (state === "error" || !v) return <p className="mt-6 text-sm text-white/70">{locked || "Deine Ergebnisse sind gerade nicht erreichbar. Versuch es später noch einmal."}</p>;
   if (!v.consent) return (
     <div className="mt-6 border-l-4 border-[#FBFF00] bg-black p-5">
       <p className="text-base leading-relaxed text-white/85">Nach jedem Scan siehst du hier deine Werte als Grafik: Körperfett, Muskelmasse und Gewicht, vom Start bis zum Schluss. Dafür brauchen wir einmal dein Okay.</p>

@@ -1,0 +1,652 @@
+/* Plätze der Six Week Challenge: zwei Wellen (Start 02.01. und 16.01.) mit eigenem Stripe-Link und je 20 Plätzen, Käufer über Stripe und
+   Vertragskunden teilen sich die Plätze ihrer Welle (Boris 20.12.2026). Geprüft wird der Abgleich beider Links
+   (netlify/functions/lib/challenge-seats.ts): Limit = Käufe bei Stripe plus freie Plätze der Welle, belegt sind Teilnehmer plus vorbehaltene
+   Plätze (weiterer Kauf mit bekannter E-Mail, Zahlung offen, Online-Vertrag zur Prüfung), bei 20 und zum Anmeldeschluss der Welle schließen,
+   nie von selbst wieder öffnen, ein Abgleich zugleich, Zeitgrenze ohne spätes Schreiben, Meldungen je Welle bei voll und überbucht. Dazu
+   Webhook, Vertragsweg mit Bremse und Wahl der Welle, /challenge/coach (Entfernen, Freigeben, Übernehmen, Umzug), die Sperre des alten Links
+   nach dem Entfernen, die Erinnerungen, der stündliche Lauf und der Lauf zum Anmeldeschluss. Ohne Netz: Stripe und Resend sind nachgebaut,
+   gespeichert wird im Arbeitsspeicher, die Uhr der Functions steht auf dem 20.12.2026 (läuft weiter). Erfundene Personen, Schlüssel sind
+   Platzhalter. Aufruf: npm run test:plaetze */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import { createHmac, generateKeyPairSync } from "node:crypto";
+
+register("data:text/javascript," + encodeURIComponent(`
+export async function resolve(spec, ctx, next) {
+  try { return await next(spec, ctx); }
+  catch (e) { if ((spec.startsWith("./") || spec.startsWith("../")) && !/\\.[mc]?[jt]sx?$/.test(spec)) return next(spec + ".ts", ctx); throw e; }
+}`));
+Object.assign(process.env, { ONBOARDING_SECRET: "nur-ein-testgeheimnis-ohne-produktionswert-32", STRIPE_SECRET_KEY: "sk_test_platzhalter_nur_fuer_den_test",
+  RESEND_API_KEY: "re_test_platzhalter", STRIPE_WEBHOOK_SECRET: "whsec_platzhalter", MAGICLINE_DRY_RUN: "1", GOOGLE_SA_EMAIL: "test@example.iam.gserviceaccount.com" });
+process.env.GOOGLE_SA_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" });
+delete process.env.META_CAPI_TOKEN; delete process.env.MAGICLINE_OPEN_API_KEY;
+
+/* Uhr: Functions ohne festen Zeitpunkt (Webhook, /challenge/coach) rechnen mit Date.now. Sie steht auf dem 20.12.2026, 12 Uhr UTC, und läuft
+   weiter, so hängen die Tests nicht vom echten Datum ab. */
+const BEFORE = Date.parse("2026-12-20T12:00:00Z"), AFTER = Date.parse("2027-01-01T08:00:00Z");
+{ const real = Date.now.bind(Date), shift = BEFORE - real(); Date.now = () => real() + shift; }
+
+/* Stripe nachgebaut: zwei Payment Links (GET/POST), Sitzungen für /api/challenge/zugang und den stündlichen Lauf. Je Link: hang antwortet
+   nie, bricht aber wie fetch bei Abbruch ab. slowPost: der nächste POST wartet so lange. onGet: wird beim nächsten GET einmal ausgeführt
+   (Platz kommt mitten im Abgleich dazu). Welle 1 startet mit 4 Testkäufen und Limit 24, Welle 2 ohne Käufe mit Limit 20. */
+const L1 = "plink_1UnkciHMQZbugHGZNQU220fp", L2 = "plink_1UopANHMQZbugHGZ538P3Qas";
+const fresh = (w) => ({ active: true, count: w === 2 ? 0 : 4, limit: w === 2 ? 20 : 24, fail: 0, hang: false, slowPost: 0, onGet: null, getDelay: 0, gets: 0 });
+const link = fresh(1), link2 = fresh(2);
+let mailHook = null;
+const writes = [], writes2 = [], mails = [], sessions = {};
+const ok = (d) => new Response(JSON.stringify(d), { status: 200, headers: { "Content-Type": "application/json" } });
+const abortable = (signal, ms) => new Promise((res, rej) => {
+  const t = ms == null ? null : setTimeout(res, ms);
+  signal?.addEventListener("abort", () => { if (t) clearTimeout(t); rej(new DOMException("Abgebrochen", "AbortError")); });
+});
+const PL = "https://api.stripe.com/v1/payment_links/";
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url), method = init.method || "GET";
+  if (u.startsWith(PL)) {
+    const id = u.slice(PL.length).split("?")[0], L = id === L1 ? link : id === L2 ? link2 : null, W = L === link ? writes : writes2;
+    if (!L) return new Response(JSON.stringify({ error: { message: "unbekannter Link" } }), { status: 404 });
+    if (L.hang) return abortable(init.signal, null);
+    if (L.fail) return new Response(JSON.stringify({ error: { message: "keine <b>Berechtigung</b>" } }), { status: L.fail });
+    if (method === "GET") L.gets++;
+    if (method === "GET" && L.onGet) { const f = L.onGet; L.onGet = null; await f(); }
+    if (method === "GET" && L.getDelay) await abortable(init.signal, L.getDelay);
+    if (method === "POST") {
+      if (L.slowPost) { const ms = L.slowPost; L.slowPost = 0; await abortable(init.signal, ms); }
+      const p = new URLSearchParams(String(init.body || ""));
+      W.push(Object.fromEntries(p));
+      if (p.has("active")) L.active = p.get("active") === "true";
+      if (p.has("restrictions[completed_sessions][limit]")) L.limit = Number(p.get("restrictions[completed_sessions][limit]"));
+    }
+    return ok({ id, active: L.active, restrictions: { completed_sessions: { count: L.count, limit: L.limit } } });
+  }
+  if (u.startsWith("https://api.stripe.com/v1/checkout/sessions/")) { const id = u.split("/").pop().split("?")[0]; return sessions[id] ? ok(sessions[id]) : new Response("{}", { status: 404 }); }
+  if (u === "https://api.resend.com/emails") { const m = JSON.parse(init.body); mails.push(m); if (mailHook) { const h = mailHook; await h(m); } return new Response("{}", { status: 200 }); }
+  if (u.startsWith("https://skill-studios.com/docs/")) return new Response("", { status: 404 });
+  throw new Error("Netz im Test gesperrt: " + method + " " + u);
+};
+
+const F = "../netlify/functions/";
+const seats = await import(F + "lib/challenge-seats.ts");
+const enrol = await import(F + "lib/challenge-enrol.ts");
+const store = await import(F + "lib/store.ts");
+const acc = await import(F + "lib/challenge.ts");
+const plan = await import(F + "lib/challenge-plan.ts");
+const { CHALLENGE, WAVES } = await import("../src/config/challenge.ts");
+const coachMod = await import(F + "challenge-coach.mts");
+const coach = coachMod.default;
+const erinnerung = await import(F + "challenge-erinnerung.mts");
+const plaetze = await import(F + "challenge-plaetze.mts");
+const webhook = (await import(F + "stripe-webhook.mts")).default;
+const profil = (await import(F + "challenge-profil.mts")).default;
+const zugang = (await import(F + "challenge-zugang.mts")).default;
+const book = (await import(F + "onboarding-book.mts")).default;
+const slots = (await import(F + "onboarding-slots.mts")).default;
+const schluss = await import(F + "challenge-schluss.mts");
+
+const reset = async (o = {}, o2 = {}) => {
+  for (const b of await store.listChallengeBuyers()) await store.deleteChallengeBuyer(b.email);
+  for (const h of await store.listChallengeHolds()) await store.deleteChallengeHold(h.hid);
+  Object.assign(link, fresh(1), o); Object.assign(link2, fresh(2), o2);
+  writes.length = 0; writes2.length = 0; mails.length = 0; mailHook = null;
+};
+const fill = async (n, prefix = "kauf", wave = 1) => { for (let i = 0; i < n; i++) await store.saveChallengeBuyer({ email: `${prefix}${i}@example.com`, name: `Person ${prefix} ${i}`, sessionId: "cs_test_" + prefix + i, paidAt: new Date().toISOString(), ...(wave === 2 ? { wave: 2 } : {}) }); };
+const hold = (id, kind = "doppelkauf", wave = 1) => store.saveChallengeHold({ sessionId: id, kind, name: "Vera Vorbehalt", at: new Date().toISOString(), ...(wave === 2 ? { wave: 2 } : {}) });
+const subjects = () => mails.map(m => m.subject);
+const tag = (w) => `Six Week Challenge, Start ${w === 2 ? "16.01." : "02.01."}`;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const fmt = (t) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "medium" }).format(t);
+const coachPost = async (body) => { const r = await coach(new Request("https://skill-studios.com/api/challenge/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })); return { status: r.status, j: await r.json() }; };
+const signed = async (type, object) => {
+  const payload = JSON.stringify({ id: "evt_" + Math.random().toString(36).slice(2), type, data: { object } });
+  const ts = Math.floor(Date.now() / 1000), sig = createHmac("sha256", "whsec_platzhalter").update(`${ts}.${payload}`).digest("hex");
+  const r = await webhook(new Request("https://skill-studios.com/api/stripe/webhook", { method: "POST", headers: { "stripe-signature": `t=${ts},v1=${sig}` }, body: payload }));
+  return r.json();
+};
+const session = (id, email, name, paid = true, wave = 1) => ({ id, object: "checkout.session", mode: "payment", payment_link: wave === 2 ? L2 : L1, metadata: { campaign: "six_week_2027" },
+  payment_status: paid ? "paid" : "unpaid", amount_total: 29000, created: Math.floor(Date.now() / 1000), payment_intent: "pi_test_" + id, customer_details: { email, name, phone: "+49 170 0000000" } });
+
+test("Regeln rein: Limit = Käufe bei Stripe plus freie Plätze, bei 20 und nach dem Anmeldeschluss schließen, geschlossen bleibt geschlossen", () => {
+  const end = WAVES[0].signupEnd;
+  const p = o => seats.seatPlan({ active: true, count: 4, limit: 24, taken: 0, seats: 20, now: BEFORE, end, ...o });
+  assert.deepEqual(p({}), { action: "none", why: "20 Plätze frei, Limit stimmt" }, "4 Testkäufe ohne Eintrag in der Liste: 24 ist richtig");
+  assert.deepEqual(p({ taken: 2 }), { action: "limit", limit: 22, why: "18 Plätze frei" });
+  assert.deepEqual(p({ taken: 5, count: 7, limit: 24 }), { action: "limit", limit: 22, why: "15 Plätze frei" }, "3 echte Käufe und 2 Vertragsplätze");
+  assert.equal(p({ taken: 19 }).limit, 5, "ein Platz frei: Stripe darf genau einen Kauf mehr");
+  assert.equal(p({ taken: 20 }).action, "close"); assert.equal(p({ taken: 23 }).action, "close", "überbucht: sofort schließen");
+  assert.deepEqual(p({ now: end + 1 }), { action: "close", why: "Anmeldeschluss vorbei" });
+  assert.equal(p({ now: end }).action, "none", "bis 31.12. 24 Uhr offen");
+  assert.deepEqual(p({ active: false, taken: 3 }), { action: "none", why: "Link ist geschlossen" }, "nie von selbst wieder öffnen");
+  assert.equal(p({ limit: null, taken: 2 }).limit, 22, "Link ohne Limit bekommt eines");
+});
+
+test("Gleiche Zahlen wie Seite und Vertragsweg: 20 Plätze je Welle, Anmeldeschluss je Welle 24 Uhr Berliner Zeit, eigener Link je Welle, Texte der Links", () => {
+  assert.equal(seats.SEATS, 20); assert.equal(seats.SEATS, CHALLENGE.seats); assert.equal(seats.SEATS, enrol.SEATS);
+  assert.deepEqual(WAVES.map(w => w.id), [1, 2]);
+  assert.deepEqual(WAVES.map(w => fmt(w.signupEnd)), ["31.12.26, 23:59:59", "14.01.27, 23:59:59"]);
+  assert.equal(seats.SIGNUP_END, WAVES[1].signupEnd); assert.equal(seats.SIGNUP_END, enrol.CONTRACT_OFFER_END);
+  assert.equal(fmt(enrol.COACH_ADD_END), "16.01.27, 23:59:59", "im Studio eintragen bis zum letzten Start");
+  assert.deepEqual(WAVES.map(w => fmt(enrol.waveStartEnd(w))), ["02.01.27, 23:59:59", "16.01.27, 23:59:59"]);
+  assert.deepEqual([acc.CHALLENGE_LINK, acc.CHALLENGE_LINK_2], [L1, L2]); assert.deepEqual(seats.WAVE_LINKS, { 1: L1, 2: L2 });
+  assert.equal(seats.SYNC_UNTIL - seats.SIGNUP_END, 3 * 86400000); assert.equal(seats.SYNC_BUDGET_MS, 3000);
+  assert.equal(fmt(plaetze.HOLD_UNTIL), "27.02.27, 23:59:59", "offene Zahlungen bis zur letzten Siegerehrung");
+  assert.equal(seats.closedMessage(WAVES[0]), "Die Anmeldung für den Start am 02.01. ist beendet. Den nächsten Start buchst du auf skill-studios.com/challenge.");
+  assert.equal(seats.closedMessage(WAVES[1]), "Die Anmeldung zur Six Week Challenge ist beendet.");
+  assert.equal(seats.fullMessage(WAVES[0]), "Die Plätze für den Start am 02.01. sind vergeben. Den nächsten Start buchst du auf skill-studios.com/challenge.");
+  assert.equal(seats.fullMessage(WAVES[1]), "", "letzte Welle voll: Text aus Stripe bleibt");
+  for (const t of [seats.closedMessage(WAVES[0]), seats.closedMessage(WAVES[1]), seats.fullMessage(WAVES[0])]) assert.ok(!/[:\u2013\u2014]| - /.test(t), "nur Punkt und Komma: " + t);
+});
+
+test("Abgleich Welle 1: setzt das Limit nach der Teilnehmerliste, schließt bei 20 mit Verweis auf den nächsten Start, lässt einen geschlossenen Link zu", async () => {
+  await reset(); await fill(2);
+  let r = await seats.syncSeats("Test", BEFORE);
+  assert.deepEqual([r.ok, r.action, r.taken], [true, "limit", 2]);
+  assert.deepEqual(r.waves.map(x => [x.wave, x.action, x.taken, x.limit]), [[1, "limit", 2, 22], [2, "none", 0, undefined]]);
+  assert.deepEqual(writes, [{ "restrictions[completed_sessions][limit]": "22" }]); assert.deepEqual(writes2, [], "Welle 2 stimmt schon, kein Schreiben");
+  r = await seats.syncSeats("Test", BEFORE);
+  assert.equal(r.action, "none", "zweiter Lauf ändert nichts"); assert.equal(writes.length, 1);
+  await fill(18, "voll");
+  r = await seats.syncSeats("Test", BEFORE);
+  assert.deepEqual([r.action, r.taken, link.active, link2.active], ["close", 20, false, true], "Welle 2 bleibt offen");
+  assert.deepEqual(writes.at(-1), { active: "false", inactive_message: seats.fullMessage(WAVES[0]) }, "Welle 1 voll: der Link verweist auf den nächsten Start");
+  assert.deepEqual(subjects(), [`${tag(1)}: Stripe-Link geschlossen`]); assert.match(mails[0].html, /Grund: alle 20 Plätze vergeben/);
+  assert.match(mails[0].html, /Welle 1 \(02\.01\. bis 12\.02\.2027\): 20 von 20 Plätzen belegt/);
+  assert.ok(!JSON.stringify(mails[0]).includes("@example.com"), "keine Adressen der Teilnehmer in der Meldung");
+  await store.deleteChallengeBuyer("voll0@example.com");
+  r = await seats.syncSeats("Test", BEFORE);
+  assert.deepEqual([r.action, link.active, writes.length], ["none", false, 2], "Platz frei, aber der Server öffnet den Link nicht von selbst und schreibt nichts");
+});
+
+test("Abgleich Welle 2: eigener Link und eigene 20 Plätze, Welle 1 bleibt unberührt, voll behält der letzte Link den Text aus Stripe", async () => {
+  await reset(); await fill(3, "zwei", 2); await hold("cs_test_w2_offen", "offen", 2);
+  assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 0, 2: 4 }, "Teilnehmer und Vorbehalt zählen in ihrer Welle");
+  let r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 2 });
+  assert.deepEqual([r.ok, r.action, r.taken, r.limit], [true, "limit", 4, 16], "Zahlen der Welle aus opt.wave");
+  assert.deepEqual(writes2, [{ "restrictions[completed_sessions][limit]": "16" }]); assert.deepEqual(writes, [], "Welle 1 stimmt, kein Schreiben");
+  await fill(16, "zweivoll", 2);
+  r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 2 });
+  assert.deepEqual([r.action, r.taken, link2.active, link.active], ["close", 20, false, true]);
+  assert.deepEqual(writes2.at(-1), { active: "false" }, "letzte Welle voll: kein eigener Text");
+  assert.deepEqual(subjects(), [`${tag(2)}: Stripe-Link geschlossen`], "eine Meldung, mit dem Start der Welle im Betreff");
+  assert.match(mails[0].html, /Welle 2 \(16\.01\. bis 26\.02\.2027\): 20 von 20 Plätzen belegt/);
+});
+
+test("Anmeldeschluss je Welle: nach dem 31.12. schließt Welle 1 mit Verweis auf den nächsten Start, nach dem 14.01. Welle 2 mit dem Schlusstext", async () => {
+  await reset(); await fill(3);
+  let r = await seats.syncSeats("stündlicher Abgleich", AFTER, { quiet: true });
+  assert.deepEqual([r.action, r.why, link.active, link2.active], ["close", "Anmeldeschluss vorbei", false, true]);
+  assert.deepEqual(writes, [{ active: "false", inactive_message: seats.closedMessage(WAVES[0]) }]); assert.deepEqual(writes2, []);
+  assert.equal(mails.length, 1); assert.equal(mails[0].subject, `${tag(1)}: Stripe-Link geschlossen`); assert.match(mails[0].html, /Grund: Anmeldeschluss vorbei/);
+  r = await seats.syncSeats("stündlicher Abgleich", Date.parse("2027-01-15T08:00:00Z"), { quiet: true });
+  assert.deepEqual([link.active, link2.active, writes.length], [false, false, 1], "der geschlossene Link der Welle 1 bleibt unberührt");
+  assert.deepEqual(writes2, [{ active: "false", inactive_message: "Die Anmeldung zur Six Week Challenge ist beendet." }]);
+  assert.equal(mails[1].subject, `${tag(2)}: Stripe-Link geschlossen`);
+});
+
+test("Meldungen: voll auch dann, wenn Stripe am Limit selbst geschlossen hat, überbucht ab 21, sonst still", async () => {
+  await reset({ active: false, count: 24, limit: 24 }); await fill(19);
+  let r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true });
+  assert.deepEqual([r.action, mails.length, writes.length], ["none", 0, 0], "19 von 20: keine Meldung, geschlossener Link bleibt unberührt");
+  await fill(1, "letzter");
+  r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true });
+  assert.deepEqual([r.action, r.taken, writes.length], ["none", 20, 0]);
+  assert.deepEqual(subjects(), [`${tag(1)}: alle 20 Plätze vergeben`]);
+  assert.match(mails[0].html, /Der Stripe-Link dieser Welle ist geschlossen\./); assert.match(mails[0].html, /Anlass: Kauf über Stripe\./);
+  await seats.syncSeats("stündlicher Abgleich", BEFORE, { quiet: true });
+  assert.equal(mails.length, 1, "der stündliche Lauf meldet voll nicht jede Stunde neu");
+  await fill(1, "zuviel");
+  await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true });
+  assert.equal(mails[1].subject, `${tag(1)}: überbucht, 21 von 20 Plätzen`); assert.match(mails[1].html, /Zusatzplatz gebt, in die andere Welle verschiebt oder erstattet/);
+  await reset(); await fill(21);
+  await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true });
+  assert.deepEqual([link.active, mails.length], [false, 1], "offener Link und überbucht: schließen, eine Meldung");
+  assert.match(mails[0].subject, /Start 02\.01\.: überbucht, 21 von 20/); assert.match(mails[0].html, /Der Server hat den Stripe-Link dieser Welle geschlossen/);
+});
+
+test("Vorbehaltene Plätze zählen in ihrer Welle: 18 Teilnehmer und 2 Vorbehalte schließen den Link, Freigeben gibt Stripe den Platz zurück", async () => {
+  await reset(); await fill(18); await hold("cs_test_doppel_a"); await hold("cs_test_offen_b", "offen");
+  assert.equal(await store.countChallengeSeats(), 20); assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 20, 2: 0 });
+  let r = await seats.syncSeats("Test", BEFORE);
+  assert.deepEqual([r.action, r.taken], ["close", 20]);
+  link.active = true; // das Team öffnet den Link in Stripe von Hand
+  const h = (await store.listChallengeHolds()).find(x => x.kind === "offen");
+  await store.deleteChallengeHold(h.hid);
+  r = await seats.syncSeats("Test", BEFORE, { wave: 1 });
+  assert.deepEqual([r.action, r.limit], ["limit", 5], "ein Platz frei: Stripe darf genau einen mehr");
+  assert.ok(!h.hid.includes("cs_test"), "Kennung gehasht, keine Stripe-Sitzung in der Liste");
+  await hold("cs_test_w2_doppel", "doppelkauf", 2);
+  assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 19, 2: 1 });
+  r = await seats.syncSeats("Test", BEFORE, { wave: 2 });
+  assert.deepEqual([r.action, r.limit, link.limit], ["limit", 19, 5], "der Vorbehalt der Welle 2 bremst nur ihren Link");
+});
+
+test("Ein Abgleich zugleich: ein langsamer Lauf überschreibt nie ein neueres Limit, ein Platz mitten im Lauf wird nachgerechnet", async () => {
+  await reset(); await fill(17);
+  link.slowPost = 300;
+  const a = seats.syncSeats("Lauf A", BEFORE);
+  await sleep(50); await fill(1, "neu");
+  const b = seats.syncSeats("Lauf B", BEFORE);
+  const [ra, rb] = await Promise.all([a, b]);
+  assert.equal(ra.ok, true); assert.equal(rb.ok, true);
+  assert.equal(link.limit, 4 + 2, "18 belegt: Stripe darf noch 2 verkaufen");
+  await reset(); await fill(10);
+  link.onGet = () => fill(1, "mitten");
+  const r = await seats.syncSeats("Test", BEFORE);
+  assert.equal(r.taken, 11); assert.equal(link.limit, 4 + 9, "zweite Runde mit dem Platz, der während des Abgleichs kam");
+});
+
+test("Zeitgrenze: hängt Stripe, kommt der Abgleich zurück, schreibt danach nichts mehr, gibt die Sperre frei, meldet nur bei voll", async () => {
+  await reset({ hang: true }); await fill(2);
+  const t0 = Date.now();
+  const r = await seats.syncSeats("Platz über Mitgliedschaft online", BEFORE, { added: true, budgetMs: 50 });
+  assert.ok(Date.now() - t0 < 1500, "kehrt zurück, obwohl Stripe nie antwortet");
+  assert.deepEqual([r.ok, r.action], [false, "error"]); assert.match(r.why, /Zeitgrenze 50 ms/);
+  link.hang = false; await sleep(250);
+  assert.deepEqual([writes.length, writes2.length, mails.length], [0, 0, 0], "kein spätes Schreiben, keine Meldung bei freien Plätzen");
+  assert.equal((await seats.syncSeats("Test", BEFORE)).action, "limit", "Sperre ist frei, der nächste Abgleich läuft sofort");
+  await reset({ hang: true }); await fill(20);
+  await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, budgetMs: 50 });
+  assert.deepEqual(subjects(), [`${tag(1)}: alle 20 Plätze vergeben`], "voll weiß der Speicher auch ohne Stripe");
+  assert.match(mails[0].html, /nicht rechtzeitig geantwortet/);
+  link.hang = false; await sleep(250);
+  assert.equal(mails.length, 1, "keine zweite Meldung aus dem abgebrochenen Lauf");
+});
+
+test("Fehler: hält nichts auf, Meldung escaped mit beiden Wellen, stündlich nur ins Log, bei voll die Meldung voll statt der allgemeinen", async () => {
+  await reset({ fail: 403 }); await fill(1); await fill(2, "zwei", 2);
+  let r = await seats.syncSeats("Kauf über Stripe", BEFORE);
+  assert.deepEqual([r.ok, r.action], [false, "error"]); assert.match(r.why, /Stripe 403 keine <b>Berechtigung<\/b>/);
+  assert.deepEqual(subjects(), ["Six Week Challenge: Plätze im Stripe-Link nicht abgeglichen"]); assert.match(mails[0].html, /Limit prüfen/);
+  assert.match(mails[0].html, /Welle 1 \(Start 02\.01\.\): 1 von 20 Plätzen belegt\. Welle 2 \(Start 16\.01\.\): 2 von 20 Plätzen belegt\./);
+  assert.match(mails[0].html, /keine &lt;b&gt;Berechtigung&lt;\/b&gt;/, "Text von Stripe kommt escaped in die Mail");
+  r = await seats.syncSeats("stündlicher Abgleich", BEFORE, { quiet: true });
+  assert.equal(r.ok, false); assert.equal(mails.length, 1, "stündlich keine Meldung");
+  await reset({}, { fail: 500 }); await fill(20, "zwei", 2);
+  await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 2 });
+  assert.deepEqual(subjects(), [`${tag(2)}: alle 20 Plätze vergeben`], "Fehler am Link der Welle 2, Welle 2 voll"); assert.match(mails[0].html, /Abgleich mit Stripe ist fehlgeschlagen/);
+});
+
+test("Vertragsweg: erste offene Welle mit freiem Platz, senkt deren Limit sofort, zählt Vorbehalte mit, beide voll heißt kein Platz und kein Schreiben", async () => {
+  await reset(); await fill(2);
+  let r = await enrol.enrolByContract({ name: "Vera Vertrag", email: "vera.vertrag@example.com", tariff: "SKILL 12 Monate", source: "studio" }, BEFORE);
+  assert.deepEqual([r.status, r.taken, r.wave], ["added", 3, 1]);
+  assert.equal(link.limit, 4 + 17, "Stripe darf in Welle 1 nur noch 17 verkaufen"); assert.deepEqual(writes2, []);
+  assert.ok(mails.some(m => /Welle 1 \(02\.01\. bis 12\.02\.2027\), Platz 3 von 20/.test(m.html)), "Meldung nennt Welle und Platz");
+  await fill(16, "fast"); await hold("cs_test_vorbehalt_x");
+  mails.length = 0;
+  r = await enrol.enrolByContract({ name: "Zoe Zwei", email: "zoe@example.com", tariff: "SKILL 12 Monate", source: "studio" }, BEFORE);
+  assert.deepEqual([r.status, r.taken, r.wave], ["added", 1, 2], "19 Teilnehmer und 1 Vorbehalt füllen Welle 1, der Platz liegt in Welle 2");
+  assert.equal((await store.getChallengeBuyer("zoe@example.com")).wave, 2); assert.equal(link2.limit, 0 + 19);
+  assert.ok(mails.some(m => m.subject === "Du bist dabei: Six Week Challenge bei SKILL CGN" && /Zeitraum: 16\.01\. bis 26\.02\.2027/.test(m.html)), "Bestätigung mit den Terminen der Welle 2");
+  await fill(19, "zwei", 2);
+  const n = writes.length + writes2.length;
+  r = await enrol.enrolByContract({ name: "Xaver Zuviel", email: "xaver@example.com", tariff: "SKILL 12 Monate", source: "studio" }, BEFORE);
+  assert.equal(r.status, "full", "beide Wellen voll");
+  assert.equal(writes.length + writes2.length, n, "ohne neuen Platz kein Abgleich nötig");
+});
+
+test("Bremse gegen vorgetäuschte SEPA-Abschlüsse: höchstens 2 je Anschluss und 4 je Stunde, darüber zur Prüfung, Karte und Studio ohne Bremse", async () => {
+  await reset();
+  const go = (i, client, o = {}) => enrol.enrolByContract({ name: `Online ${i}`, email: `online${i}@example.com`, tariff: "SKILL 12 Monate", source: "online", contractId: "12345" + i, client, ...o }, BEFORE);
+  assert.equal((await go(1, "anschluss-a")).status, "added");
+  assert.equal((await go(2, "anschluss-a")).status, "added");
+  assert.equal((await go(3, "anschluss-a")).status, "held", "höchstens 2 je Anschluss und Stunde");
+  assert.equal((await go(4, "anschluss-b")).status, "added");
+  assert.equal((await go(5, "anschluss-c")).status, "added");
+  assert.ok(mails.some(m => /Vertrag 123451/.test(m.html) && /in Magicline prüfen/.test(m.html)), "Vertragsnummer zum Nachprüfen in der Meldung");
+  mails.length = 0;
+  const r = await go(6, "anschluss-d");
+  assert.equal(r.status, "held", "höchstens 4 je Stunde insgesamt"); assert.equal(await store.getChallengeBuyer("online6@example.com"), null, "kein Teilnehmer ohne Prüfung");
+  assert.deepEqual(subjects(), ["Six Week Challenge: Platz über Online-Vertrag zur Prüfung"]); assert.match(mails[0].html, /Vertrag 123456/); assert.match(mails[0].html, /Der Platz ist vorbehalten/);
+  assert.match(mails[0].html, /Das geht bis zum Start am 02\.01\./, "bestätigen bis zum Start seiner Welle");
+  assert.deepEqual((await store.listChallengeHolds()).map(h => [h.kind, h.wave || 1]), [["pruefung", 1], ["pruefung", 1]], "beide zur Prüfung sind in Welle 1 vorbehalten und zählen");
+  assert.equal(await store.countChallengeSeats(), 6);
+  assert.equal((await go(7, "anschluss-e", { verified: true })).status, "added", "Karte: der Server hat den Vertrag selbst angelegt");
+  assert.equal((await enrol.enrolByContract({ name: "Studio Acht", email: "studio8@example.com", tariff: "GYM 12 Monate", source: "studio" }, BEFORE)).status, "added");
+  assert.deepEqual([enrol.ONLINE_PER_HOUR, enrol.ONLINE_PER_CLIENT, enrol.MAX_REVIEW_HOLDS], [4, 2, 3]);
+});
+
+test("Prüfung: höchstens 3 Plätze vorbehalten, das Team bestätigt bis zum Start der Welle, Eintragen im Studio nach dem 31.12. in Welle 2", async () => {
+  await reset(); // die Bremse je Stunde ist aus dem Test davor noch ausgeschöpft
+  const go = (i) => enrol.enrolByContract({ name: `Pruef ${i}`, email: `pruef${i}@example.com`, tariff: "SKILL 12 Monate", source: "online", contractId: "777" + i, client: "anschluss-p" + i }, BEFORE);
+  for (let i = 1; i <= 3; i++) assert.equal((await go(i)).status, "held");
+  assert.equal(await store.countChallengeSeats(), 3, "vorbehalten, zählen zu den 20");
+  mails.length = 0;
+  assert.equal((await go(4)).status, "held");
+  assert.equal((await store.listChallengeHolds()).length, 3, "Obergrenze: der vierte wird nicht vorbehalten");
+  assert.match(mails[0].html, /dieser ist nicht vorbehalten/);
+  const t = plan.coachAccess.token();
+  const l = await coachPost({ t, action: "list" });
+  assert.ok(!JSON.stringify(l.j).includes("@") && !JSON.stringify(l.j).includes("777"), "keine Adressen und Vertragsnummern in der Liste");
+  assert.deepEqual(l.j.holds.map(h => h.wave), [1, 1, 1]); assert.deepEqual(l.j.taken, { 1: 3, 2: 0 });
+  const hid = (n) => l.j.holds.find(h => h.name === n).hid;
+  const c = await enrol.confirmReviewHold(hid("Pruef 1"), Date.parse("2027-01-01T10:00:00Z"));
+  assert.deepEqual([c.status, c.wave], ["added", 1], "nach dem Anmeldeschluss, vor dem Start: in die vorbehaltene Welle"); assert.ok(await store.getChallengeBuyer("pruef1@example.com"));
+  assert.equal(await store.countChallengeSeats(), 3, "der Vorbehalt wurde Teilnehmer, zählt einmal");
+  assert.ok(subjects().includes("Du bist dabei: Six Week Challenge bei SKILL CGN"));
+  assert.deepEqual(await enrol.confirmReviewHold(hid("Pruef 2"), Date.parse("2027-01-03T10:00:00Z")), { status: "closed", mailed: false, taken: 0, wave: 1 }, "Welle 1 läuft schon");
+  const r = await coachPost({ t, action: "confirm", hid: hid("Pruef 3") });
+  assert.equal(r.status, 200); assert.ok(await store.getChallengeBuyer("pruef3@example.com"));
+  const studio = (n, at) => enrol.enrolByContract({ name: `Studio ${n}`, email: `studio.${n}@example.com`, tariff: "GYM 12 Monate", source: "studio" }, Date.parse(at));
+  assert.deepEqual(await studio("a", "2027-01-01T12:00:00Z").then(x => [x.status, x.wave]), ["added", 2], "nach dem 31.12. in Welle 2");
+  assert.deepEqual(await studio("b", "2027-01-15T12:00:00Z").then(x => [x.status, x.wave]), ["added", 2], "nach dem letzten Anmeldeschluss bis zum letzten Start in die letzte Welle");
+  assert.equal((await studio("c", "2027-01-17T12:00:00Z")).status, "closed");
+  const online = (n, at) => enrol.enrolByContract({ name: `Online ${n}`, email: `online.${n}@example.com`, tariff: "SKILL 12 Monate", source: "online", verified: true }, Date.parse(at));
+  assert.deepEqual(await online("a", "2027-01-01T12:00:00Z").then(x => [x.status, x.wave]), ["added", 2]);
+  assert.equal((await online("b", "2027-01-15T12:00:00Z")).status, "closed", "online nur bis 14.01.");
+});
+
+test("Webhook: neuer Kauf ist ein Teilnehmer seiner Welle, weiterer Kauf mit derselben E-Mail ein vorbehaltener Platz mit Meldung", async () => {
+  await reset(); link.count = 4;
+  let j = await signed("checkout.session.completed", session("cs_test_kauf_eins", "kai.kauf@example.com", "Kai Kauf"));
+  assert.ok(j.challenge); assert.ok(await store.getChallengeBuyer("kai.kauf@example.com"));
+  assert.ok(subjects().includes("Du bist dabei: Six Week Challenge bei SKILL CGN"));
+  assert.equal(link.limit, 4 + 19); assert.deepEqual(writes2, [], "Welle 2 unberührt");
+  link.count = 5; mails.length = 0;
+  j = await signed("checkout.session.completed", session("cs_test_kauf_zwei", "kai.kauf@example.com", "Kai Kauf"));
+  assert.deepEqual((await store.listChallengeHolds()).map(h => h.kind), ["doppelkauf"]);
+  assert.ok(subjects().includes("Six Week Challenge: weiterer Kauf mit derselben E-Mail"));
+  assert.equal(await store.countChallengeSeats(), 2);
+  assert.equal(link.limit, 5 + 18, "der zweite Kauf belegt einen Platz, Stripe verkauft ihn nicht noch einmal");
+  link2.count = 3; mails.length = 0;
+  j = await signed("checkout.session.completed", session("cs_test_kauf_w2", "wanda@example.com", "Wanda Welle", true, 2));
+  assert.ok(j.challenge); assert.equal((await store.getChallengeBuyer("wanda@example.com")).wave, 2, "Welle aus dem Zahlungslink");
+  assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 2, 2: 1 });
+  assert.deepEqual([link2.limit, link.limit], [3 + 19, 5 + 18], "nur der Link der Welle 2 folgt");
+  const conf = mails.find(m => m.subject === "Du bist dabei: Six Week Challenge bei SKILL CGN");
+  assert.match(conf.html, /Zeitraum: 16\.01\. bis 26\.02\.2027/);
+  assert.ok(mails.some(m => m.subject === "Six Week Challenge: neuer Platz bezahlt" && /Welle 2: 16\.01\. bis 26\.02\.2027/.test(m.html)));
+  link2.count = 4;
+  await signed("checkout.session.completed", session("cs_test_kauf_w2b", "kai.kauf@example.com", "Kai Kauf", true, 2));
+  assert.deepEqual((await store.listChallengeHolds()).map(h => [h.kind, h.wave || 1]).sort(), [["doppelkauf", 1], ["doppelkauf", 2]]);
+  assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 2, 2: 2 }); assert.equal(link2.limit, 4 + 18);
+});
+
+test("Webhook: offene Zahlung (SEPA) wird vorbehalten statt verworfen, später bezahlt ein Teilnehmer, fehlgeschlagen wieder frei", async () => {
+  await reset(); link.count = 6;
+  let j = await signed("checkout.session.completed", session("cs_test_sepa_eins", "sara.sepa@example.com", "Sara Sepa", false));
+  assert.ok(j.challengePending);
+  assert.deepEqual((await store.listChallengeHolds()).map(h => h.kind), ["offen"]);
+  assert.equal(await store.getChallengeBuyer("sara.sepa@example.com"), null, "noch kein Teilnehmer");
+  assert.ok(subjects().includes("Six Week Challenge: Zahlung noch offen, Platz vorbehalten"));
+  assert.ok(!subjects().includes("Du bist dabei: Six Week Challenge bei SKILL CGN"), "keine Bestätigung vor der Zahlung");
+  assert.equal(link.limit, 6 + 19);
+  mails.length = 0;
+  j = await signed("checkout.session.async_payment_succeeded", session("cs_test_sepa_eins", "sara.sepa@example.com", "Sara Sepa"));
+  assert.ok(j.challenge); assert.ok(await store.getChallengeBuyer("sara.sepa@example.com"));
+  assert.deepEqual(await store.listChallengeHolds(), [], "Vorbehalt ist jetzt der Teilnehmer");
+  assert.ok(subjects().includes("Du bist dabei: Six Week Challenge bei SKILL CGN"));
+  assert.equal(await store.countChallengeSeats(), 1);
+  link.count = 7;
+  await signed("checkout.session.completed", session("cs_test_sepa_zwei", "olaf.offen@example.com", "Olaf Offen", false));
+  assert.equal(await store.countChallengeSeats(), 2); mails.length = 0;
+  j = await signed("checkout.session.async_payment_failed", session("cs_test_sepa_zwei", "olaf.offen@example.com", "Olaf Offen", false));
+  assert.equal(j.challengeFailed.released, true); assert.equal(await store.countChallengeSeats(), 1);
+  assert.ok(subjects().includes("Six Week Challenge: Zahlung fehlgeschlagen"));
+  assert.equal(link.limit, 7 + 19);
+  link2.count = 1;
+  await signed("checkout.session.completed", session("cs_test_sepa_w2", "paula@example.com", "Paula Zwei", false, 2));
+  assert.deepEqual((await store.listChallengeHolds()).map(h => [h.kind, h.wave]), [["offen", 2]], "offene Zahlung der Welle 2 hält dort den Platz");
+  assert.equal(link2.limit, 1 + 19);
+});
+
+test("/challenge/coach Teilnehmer entfernen: nur mit Zugang, löscht alles der Person und nur das, sperrt den alten Link, nennt den Startscan", async () => {
+  await reset();
+  const email = "tina.test@example.com", other = "otto.other@example.com";
+  const now = new Date().toISOString(), soon = new Date(Date.now() + 3 * 86400000);
+  for (const [e, n] of [[email, "Tina Test"], [other, "Otto Other"]]) {
+    await store.saveChallengeBuyer({ email: e, name: n, sessionId: "cs_test_" + n, paidAt: now });
+    await store.saveChallengeProfile({ email: e, name: n, goal: "Fett verlieren", diet: "Alles", avoid: [], intolerances: "", dislikes: "", meals: "3", cooking: "", work: "", tracking: "", medical: false, notes: "", consentAt: now, consentText: "x", updatedAt: now });
+    await store.saveChallengeResults({ email: e, name: n, consentAt: now, consentText: "x", scans: [], updatedAt: now });
+    await store.saveChallengePlan({ email: e, name: n, status: "draft", kcal: 2000, proteinG: 150, fatG: 70, carbsG: 200, days: [], note: "", updatedAt: now });
+  }
+  await store.saveOnboarding({ email, name: "Tina Test", kind: "startscan", start: soon.toISOString(), end: new Date(soon.getTime() + 1800000).toISOString(), staff: "x", eventId: "ev1", bookedAt: now, mails: { customer: true, staff: true } });
+  await seats.syncSeats("Test", BEFORE); assert.equal(link.limit, 22);
+  const who = store.challengePersonId(email), t = plan.coachAccess.token();
+  const all = async (e) => [await store.getChallengeBuyer(e), await store.getChallengeProfile(e), await store.getChallengeResults(e), await store.getChallengePlan(e)].map(Boolean);
+  assert.equal((await coachPost({ action: "remove", who })).status, 401, "ohne Coach-Zugang nichts");
+  assert.equal((await coachPost({ t, action: "remove", who: "unbekannt" })).status, 404);
+  assert.deepEqual(await all(email), [true, true, true, true], "401 und 404 lassen alles stehen");
+  const r = await coachPost({ t, action: "remove", who });
+  assert.equal(r.status, 200); assert.deepEqual([r.j.ok, r.j.taken, r.j.seats], [true, { 1: 1, 2: 0 }, 20]);
+  assert.equal(r.j.startscan, soon.toISOString(), "gebuchter Startscan für den Hinweis an das Team");
+  assert.ok(!JSON.stringify(r.j).includes("@") && !JSON.stringify(r.j).includes("Tina"), "keine Adresse und kein Name in der Antwort");
+  assert.deepEqual(await all(email), [false, false, false, false]);
+  assert.deepEqual(await all(other), [true, true, true, true], "die andere Person bleibt unberührt");
+  assert.equal(link.limit, 23, "der freie Platz geht in Stripe wieder in den Verkauf");
+  /* Der alte Link schreibt nichts mehr: Angaben, Startscan, Zugang über die Dankeseite */
+  const hub = acc.challengeAccess.token({ name: "Tina Test", email });
+  const p = await profil(new Request("https://skill-studios.com/api/challenge/profil", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: hub, consent: true, goal: "x", diet: "x", meals: "3" }) }));
+  assert.equal(p.status, 403); assert.equal(await store.getChallengeProfile(email), null);
+  const bk = await book(new Request("https://skill-studios.com/api/termin/book", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: hub, start: soon.toISOString() }) }));
+  assert.equal(bk.status, 403);
+  assert.equal((await slots(new Request("https://skill-studios.com/api/termin/slots?t=" + encodeURIComponent(hub)))).status, 403);
+  sessions.cs_live_aaaaaaaaaaaaaaaaaaaaaaaa = session("cs_live_aaaaaaaaaaaaaaaaaaaaaaaa", email, "Tina Test");
+  const z = await (await zugang(new Request("https://skill-studios.com/api/challenge/zugang", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "cs_live_aaaaaaaaaaaaaaaaaaaaaaaa" }) }))).json();
+  assert.equal(z.available, false, "kein neuer Zugang aus der alten Zahlung");
+  const op = await profil(new Request("https://skill-studios.com/api/challenge/profil?t=" + encodeURIComponent(acc.challengeAccess.token({ name: "Otto Other", email: other }))));
+  assert.equal(op.status, 200, "andere Teilnehmer nicht gesperrt");
+  /* Neuer Platz (neuer Kauf oder Vertrag) gibt den Link wieder frei */
+  await store.saveChallengeBuyer({ email, name: "Tina Test", sessionId: "cs_test_neu", paidAt: new Date().toISOString() });
+  assert.equal(await store.challengeLocked(email), false);
+});
+
+test("/challenge/coach Vorbehalte: Liste ohne Adressen und Sitzungen, Plätze je Welle, Freigeben nur mit gültiger Kennung, danach mehr Plätze in Stripe", async () => {
+  await reset(); await fill(3, "liste"); await hold("cs_test_liste_doppel"); await fill(1, "liste-zwei", 2);
+  await seats.syncSeats("Test", BEFORE); assert.deepEqual([link.limit, link2.limit], [4 + 16, 0 + 19]);
+  const t = plan.coachAccess.token();
+  const l = await coachPost({ t, action: "list" });
+  assert.deepEqual(l.j.taken, { 1: 4, 2: 1 }); assert.equal(l.j.holds.length, 1); assert.deepEqual([l.j.holds[0].kind, l.j.holds[0].wave], ["doppelkauf", 1]);
+  assert.deepEqual(l.j.waves.map(w => w.short), ["02.01.", "16.01."]); assert.deepEqual(l.j.people.map(x => x.wave).sort(), [1, 1, 1, 2]);
+  assert.ok(!JSON.stringify(l.j).includes("@") && !JSON.stringify(l.j).includes("cs_test"), "keine Adressen, keine Stripe-Sitzung");
+  assert.equal((await coachPost({ t, action: "release", hid: "kaputt" })).status, 404);
+  assert.equal((await coachPost({ t, action: "release", hid: "0".repeat(32) })).status, 404);
+  assert.equal((await coachPost({ action: "release", hid: l.j.holds[0].hid })).status, 401);
+  const r = await coachPost({ t, action: "release", hid: l.j.holds[0].hid });
+  assert.equal(r.status, 200); assert.deepEqual(r.j.taken, { 1: 3, 2: 1 }); assert.equal(link.limit, 4 + 17);
+});
+
+test("/challenge/coach Umzug in die andere Welle: Platz zählt dort, beide Links folgen, volle Welle nimmt niemanden, Vermerke bleiben", async () => {
+  await reset(); await fill(3);
+  await seats.syncSeats("Test", BEFORE); assert.deepEqual([link.limit, link2.limit], [21, 20]);
+  const t = plan.coachAccess.token(), who = store.challengePersonId("kauf0@example.com");
+  await store.patchChallengeBuyer("kauf0@example.com", b => { b.remind = { book: "x" }; });
+  assert.equal((await coachPost({ action: "move", who, wave: 2 })).status, 401);
+  assert.equal((await coachPost({ t, action: "move", who: "unbekannt", wave: 2 })).status, 404);
+  assert.equal((await coachPost({ t, action: "move", who, wave: 3 })).status, 404);
+  mails.length = 0;
+  const r = await coachPost({ t, action: "move", who, wave: 2 });
+  assert.equal(r.status, 200); assert.deepEqual([r.j.ok, r.j.wave, r.j.mailed], [true, 2, true]);
+  const b = await store.getChallengeBuyer("kauf0@example.com");
+  assert.deepEqual([b.wave, b.remind?.book, b.sessionId], [2, "x", "cs_test_kauf0"], "nur die Welle nachgetragen, Vermerk und Sitzung bleiben");
+  assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 2, 2: 1 });
+  assert.deepEqual([link.limit, link2.limit], [4 + 18, 0 + 19], "Welle 1 verkauft einen mehr, Welle 2 einen weniger");
+  assert.ok(subjects().includes("Six Week Challenge: dein Start ist am 16.01.2027"));
+  assert.deepEqual((await coachPost({ t, action: "move", who, wave: 2 })).j, { ok: true, mailed: false, wave: 2 }, "schon in der Welle: nichts zu tun");
+  await fill(19, "zwei", 2);
+  const n = writes.length + writes2.length;
+  const full = await coachPost({ t, action: "move", who: store.challengePersonId("kauf1@example.com"), wave: 2 });
+  assert.equal(full.status, 409); assert.equal((await store.getChallengeBuyer("kauf1@example.com")).wave ?? 1, 1);
+  assert.equal(writes.length + writes2.length, n, "kein Abgleich ohne Umzug");
+});
+
+test("Erinnerungen: ein entfernter Platz entsteht durch den Vermerk nicht neu, der Lauf prüft vor der Mail", async () => {
+  await reset();
+  await store.saveChallengeBuyer({ email: "rita@example.com", name: "Rita", sessionId: "cs_test_rita", paidAt: new Date().toISOString() });
+  assert.equal(await store.patchChallengeBuyer("rita@example.com", b => { b.remind = { book: "x" }; }), true);
+  assert.equal((await store.getChallengeBuyer("rita@example.com")).remind.book, "x");
+  await store.deleteChallengeBuyer("rita@example.com");
+  assert.equal(await store.patchChallengeBuyer("rita@example.com", b => { b.remind = { book: "y" }; }), false);
+  assert.equal(await store.getChallengeBuyer("rita@example.com"), null, "kein neuer Eintrag");
+  const job = readFileSync(new URL("../netlify/functions/challenge-erinnerung.mts", import.meta.url), "utf8");
+  assert.ok(!/saveChallengeBuyer\(/.test(job), "der Lauf schreibt nie den ganzen Eintrag zurück");
+  assert.ok(job.indexOf("if (!(await getChallengeBuyer(b.email))) continue;") < job.indexOf("await sendFrom(") && job.indexOf("await sendFrom(") < job.indexOf("await patchChallengeBuyer("));
+});
+
+test("Anmeldeschluss genau um 24 Uhr: eigener Lauf alle 5 Minuten ab 23:00 UTC am 31.12. und 14.01., schließt die Welle einmal, sonst ruht er", async () => {
+  await reset(); await fill(5);
+  assert.equal(schluss.config.schedule, "*/5 23 14,31 1,12 *");
+  assert.equal(await schluss.closeAtDeadline(new Date("2026-12-31T22:55:00Z")), "ruht", "vor 24 Uhr Berliner Zeit nichts");
+  assert.equal(await schluss.closeAtDeadline(new Date("2026-12-14T23:00:00Z")), "ruht", "am 14.12. kein Anmeldeschluss");
+  assert.equal(await schluss.closeAtDeadline(new Date("2026-12-31T23:00:00Z")), "close Welle 1 close, Welle 2 none");
+  assert.deepEqual(writes, [{ active: "false", inactive_message: seats.closedMessage(WAVES[0]) }]); assert.deepEqual(writes2, []);
+  assert.equal(await schluss.closeAtDeadline(new Date("2026-12-31T23:05:00Z")), "none Welle 1 none, Welle 2 none", "geschlossen bleibt unberührt");
+  assert.equal(writes.length, 1);
+  assert.equal(await schluss.closeAtDeadline(new Date("2027-01-14T22:55:00Z")), "ruht");
+  assert.equal(await schluss.closeAtDeadline(new Date("2027-01-14T23:00:00Z")), "close Welle 1 none, Welle 2 close");
+  assert.deepEqual(writes2, [{ active: "false", inactive_message: seats.closedMessage(WAVES[1]) }]);
+  assert.equal(await schluss.closeAtDeadline(new Date("2027-01-31T23:00:00Z")), "ruht", "nach dem Abgleich nichts mehr");
+  assert.equal(await schluss.closeAtDeadline(new Date("2027-12-31T23:00:00Z")), "ruht", "in späteren Jahren nichts");
+});
+
+test("Sperre: ein zweiter Abgleich fragt Stripe erst, wenn der erste fertig ist", async () => {
+  await reset(); await fill(3);
+  let open; const gate = new Promise(r => { open = r; });
+  link.onGet = () => gate;
+  const a = seats.syncSeats("Lauf A", BEFORE);
+  await sleep(60);
+  const getsDuringA = link.gets + link2.gets;
+  const b = seats.syncSeats("Lauf B", BEFORE);
+  await sleep(400);
+  assert.equal(link.gets + link2.gets, getsDuringA, "Lauf B wartet auf die Sperre und stellt keine Anfrage");
+  open(); const [ra, rb] = await Promise.all([a, b]);
+  assert.deepEqual([ra.ok, rb.ok], [true, true]); assert.ok(link.gets + link2.gets > getsDuringA, "danach fragt B");
+  assert.equal(link.limit, 4 + 17);
+});
+
+test("Zeitgrenze vor dem Schreiben: antwortet Stripe zu spät, schreibt der Abgleich nichts mehr", async () => {
+  await reset(); await fill(2); link.getDelay = 200;
+  const r = await seats.syncSeats("Test", BEFORE, { budgetMs: 300 });
+  assert.equal(r.ok, false); await sleep(400);
+  assert.deepEqual([writes.length, writes2.length], [0, 0], "kein POST nach der Zeitgrenze");
+});
+
+test("Fehler vor der Sperre: bei voll kommt trotzdem die Meldung voll, nie 0 von 20", async () => {
+  await reset(); await fill(20);
+  const own = await store.acquireLock("challenge-seats", 60000);
+  const r = await seats.syncSeats("Platz über Mitgliedschaft im Studio", BEFORE, { added: true, budgetMs: 600 });
+  assert.equal(r.ok, false);
+  assert.deepEqual(subjects(), [`${tag(1)}: alle 20 Plätze vergeben`]);
+  assert.ok(!mails.some(m => /\b0 von 20/.test(m.html)), "keine falsche Zahl");
+  await store.releaseLock("challenge-seats", own);
+});
+
+test("Webhook: dieselbe Sitzung zweimal ist nur ein Kauf, keine zweite Bestätigung, kein Vorbehalt", async () => {
+  await reset(); link.count = 4;
+  await signed("checkout.session.completed", session("cs_test_dup_eins", "dora@example.com", "Dora Doppelt"));
+  const n = mails.length;
+  const j = await signed("checkout.session.completed", session("cs_test_dup_eins", "dora@example.com", "Dora Doppelt"));
+  assert.equal(j.challenge.already, true);
+  assert.equal(mails.length, n, "keine zweite Bestätigung, keine zweite Meldung");
+  assert.deepEqual(await store.listChallengeHolds(), []); assert.equal(await store.countChallengeSeats(), 1);
+  await signed("checkout.session.completed", { ...session("cs_test_dup_eins", "dora@example.com", "Dora Doppelt", false) });
+  assert.deepEqual(await store.listChallengeHolds(), [], "auch eine verspätete offene Meldung derselben Sitzung legt keinen Vorbehalt an");
+});
+
+test("Offene Zahlung ohne Ereignis von Stripe: der stündliche Lauf macht bezahlte zum Teilnehmer, fehlgeschlagene frei, offene bleiben", async () => {
+  await reset(); link.count = 6; await fill(19);
+  sessions.cs_test_sepa_h = { ...session("cs_test_sepa_h", "hanna@example.com", "Hanna Hold", false), payment_intent: { id: "pi_h", status: "processing" } };
+  await signed("checkout.session.completed", sessions.cs_test_sepa_h);
+  assert.equal(await store.countChallengeSeats(), 20); assert.equal(link.active, false, "der vorbehaltene 20. Platz schließt den Link");
+  assert.match(await plaetze.hourly(new Date("2026-12-22T09:50:00Z")), /offen geklärt 0/);
+  assert.equal((await store.listChallengeHolds()).length, 1, "noch offen: bleibt vorbehalten");
+  sessions.cs_test_sepa_h = { ...session("cs_test_sepa_h", "hanna@example.com", "Hanna Hold"), payment_intent: { id: "pi_h", status: "succeeded" } };
+  mails.length = 0;
+  assert.match(await plaetze.hourly(new Date("2026-12-22T10:50:00Z")), /offen geklärt 1/);
+  assert.ok(await store.getChallengeBuyer("hanna@example.com")); assert.deepEqual(await store.listChallengeHolds(), []);
+  assert.ok(subjects().includes("Du bist dabei: Six Week Challenge bei SKILL CGN"), "Bestätigung mit Zahlungsbeleg");
+  assert.ok(!subjects().some(x => /alle 20 Plätze vergeben|Stripe-Link geschlossen|überbucht/.test(x)), "keine zweite Meldung voll für denselben Platz");
+  assert.equal(await store.countChallengeSeats(), 20);
+  const again = await signed("checkout.session.async_payment_succeeded", sessions.cs_test_sepa_h);
+  assert.equal(again.challenge.already, true, "kommt das Ereignis später doch, bleibt es bei einem Kauf");
+  await reset(); link.count = 6;
+  sessions.cs_test_sepa_f = { ...session("cs_test_sepa_f", "fred@example.com", "Fred Fehl", false), payment_intent: { id: "pi_f", status: "processing" } };
+  await signed("checkout.session.completed", sessions.cs_test_sepa_f);
+  sessions.cs_test_sepa_f = { ...sessions.cs_test_sepa_f, payment_intent: { id: "pi_f", status: "requires_payment_method" } };
+  mails.length = 0;
+  await plaetze.hourly(new Date("2026-12-22T11:50:00Z"));
+  assert.deepEqual(await store.listChallengeHolds(), []); assert.ok(subjects().includes("Six Week Challenge: Zahlung fehlgeschlagen"));
+  assert.equal(plaetze.config.schedule, "50 * * * *");
+  assert.equal(await plaetze.hourly(new Date("2027-02-20T10:50:00Z")), "offen geklärt 0, Abgleich ruht", "nach dem Abgleich bis zur letzten Siegerehrung nur noch offene Zahlungen");
+  assert.equal(await plaetze.hourly(new Date("2027-02-28T10:50:00Z")), "ruht", "nach der letzten Siegerehrung nichts mehr");
+});
+
+test("/challenge/coach Übernehmen: offene Zahlung nur, wenn Stripe sie bezahlt meldet, ein Doppelkauf nur freigeben", async () => {
+  await reset(); link.count = 6;
+  sessions.cs_test_sepa_c = { ...session("cs_test_sepa_c", "cora@example.com", "Cora Coach", false), payment_intent: { id: "pi_c", status: "processing" } };
+  await signed("checkout.session.completed", sessions.cs_test_sepa_c);
+  const t = plan.coachAccess.token();
+  const hid = (await coachPost({ t, action: "list" })).j.holds[0].hid;
+  assert.equal((await coachPost({ action: "confirm", hid })).status, 401);
+  assert.equal((await coachPost({ t, action: "confirm", hid })).status, 409, "noch nicht bezahlt");
+  sessions.cs_test_sepa_c = { ...session("cs_test_sepa_c", "cora@example.com", "Cora Coach"), payment_intent: { id: "pi_c", status: "succeeded" } };
+  const r = await coachPost({ t, action: "confirm", hid });
+  assert.equal(r.status, 200); assert.ok(await store.getChallengeBuyer("cora@example.com")); assert.deepEqual(await store.listChallengeHolds(), []);
+  await hold("cs_test_doppel_coach");
+  const h2 = (await coachPost({ t, action: "list" })).j.holds[0].hid;
+  assert.equal((await coachPost({ t, action: "confirm", hid: h2 })).status, 400);
+});
+
+test("Entfernen: Merker zuerst, ab da ist der alte Link gesperrt, scheitert ein Schritt, bleibt der Platz und ein zweiter Versuch räumt auf", async () => {
+  await reset();
+  const now = new Date().toISOString(), email = "lena.lock@example.com";
+  await store.saveChallengeBuyer({ email, name: "Lena Lock", sessionId: "cs_test_lena", paidAt: now });
+  await store.saveChallengeProfile({ email, name: "Lena Lock", goal: "x", diet: "x", avoid: [], intolerances: "", dislikes: "", meals: "3", cooking: "", work: "", tracking: "", medical: true, notes: "", consentAt: now, consentText: "x", updatedAt: now });
+  const b = await store.getChallengeBuyer(email);
+  const real = { mark: store.markChallengeRemoved, profile: store.deleteChallengeProfile, results: store.deleteChallengeResults, plan: store.deleteChallengePlan, seat: store.deleteChallengeBuyer };
+  await assert.rejects(coachMod.removePerson(b, { ...real, results: async () => { throw new Error("Speicher antwortet 500"); } }));
+  assert.ok(await store.getChallengeBuyer(email), "Platz bleibt stehen");
+  assert.equal(await store.challengeLocked(email), true, "der alte Link ist gesperrt, obwohl der Platz noch steht");
+  await coachMod.removePerson(b);
+  assert.equal(await store.getChallengeBuyer(email), null); assert.equal(await store.getChallengeProfile(email), null);
+  const order = [];
+  const log = (k) => async () => { order.push(k); };
+  await coachMod.removePerson(b, { mark: log("merker"), profile: log("angaben"), results: log("scanwerte"), plan: log("plan"), seat: log("platz") });
+  assert.equal(order[0], "merker"); assert.equal(order.at(-1), "platz");
+  await store.saveChallengeBuyer({ email, name: "Lena Lock", sessionId: "vertrag-neu", paidAt: now, via: "vertrag", tariff: "SKILL 12 Monate" });
+  assert.equal(await store.challengeLocked(email), false, "neuer Platz mit neuer Sitzung gibt den Link frei");
+});
+
+test("Erinnerungen: wer während des Laufs entfernt wird, bekommt keine Mail und keinen neuen Eintrag", async () => {
+  await reset();
+  const now = new Date("2026-12-22T10:00:00Z"), paid = new Date(now.getTime() - 3 * 86400000).toISOString();
+  await store.saveChallengeBuyer({ email: "anna.a@example.com", name: "Anna A", sessionId: "cs_test_anna", paidAt: paid });
+  await store.saveChallengeBuyer({ email: "bert.b@example.com", name: "Bert B", sessionId: "cs_test_bert", paidAt: paid });
+  mailHook = async (m) => { mailHook = null; const to = JSON.stringify(m.to); await store.deleteChallengeBuyer(to.includes("anna.a") ? "bert.b@example.com" : "anna.a@example.com"); };
+  await erinnerung.runReminders(now);
+  const reminders = mails.filter(m => /Startscan fehlt/.test(m.subject));
+  assert.equal(reminders.length, 1, "nur die noch vorhandene Person bekommt eine Erinnerung");
+  const left = await store.listChallengeBuyers();
+  assert.equal(left.length, 1, "der entfernte Platz entsteht nicht neu"); assert.ok(left[0].remind?.book, "Vermerk beim verbliebenen Platz");
+});
+
+test("Aufrufe im Code: Kauf, Webhook, Vertragsweg, Coach, stündlicher Lauf, Sperre an allen Zugängen des Hubs, Hub zeigt die Sperre", () => {
+  const src = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const buy = src("netlify/functions/lib/challenge-purchase.ts");
+  const lock = buy.indexOf("await withSeatLock(async () => {"), save = buy.indexOf("await saveChallengeBuyer({ email, name", lock), del = buy.indexOf("if (hadHold) await deleteChallengeHoldOf(", lock);
+  assert.ok(lock > 0 && save > lock && del > save && del - lock < 500, "Vorbehalt wird unter der Sperre zum Teilnehmer");
+  assert.ok(buy.indexOf('await syncSeats("Kauf über Stripe", Date.now(), { added, wave: W.id })') > del, "Abgleich nach dem Speichern, mit der Welle des Kaufs");
+  const hook = src("netlify/functions/stripe-webhook.mts");
+  assert.match(hook, /"checkout\.session\.async_payment_succeeded", "checkout\.session\.async_payment_failed"\]/);
+  assert.match(hook, /import \{ handleChallengePurchase, challengePaymentPending, challengePaymentFailed \} from "\.\/lib\/challenge-purchase";/);
+  const en = src("netlify/functions/lib/challenge-enrol.ts");
+  assert.ok(en.indexOf("await syncSeats(") > en.indexOf("await saveChallengeBuyer("), "Vertragsweg gleicht nach dem Speichern ab");
+  assert.match(src("netlify/functions/checkout-lead.mts"), /source: "online", contractId: l\.contractId, client: clientKey\(req\) \}\)/);
+  assert.match(src("netlify/functions/lib/membership.ts"), /source: "online", contractId: String\(r\.contractId \|\| ""\), verified: true \}\)/);
+  const co = src("netlify/functions/challenge-coach.mts");
+  assert.ok(!/saveChallengeBuyer\(/.test(co), "die Coach-Seite schreibt nie den ganzen Eintrag eines Teilnehmers");
+  const mv = co.indexOf("await patchChallengeBuyer(x.email, y => { y.wave = W.id; })");
+  assert.ok(mv > 0 && co.indexOf("await syncSeats(`Teilnehmer in die Runde ${W.short} gesetzt`", mv) > mv, "Umzug: erst die Welle nachtragen, dann beide Links abgleichen");
+  const job = src("netlify/functions/challenge-erinnerung.mts");
+  assert.ok(!/syncSeats/.test(job), "die Erinnerungen warten nie auf Stripe");
+  const re = job.indexOf("if (!(await getChallengeBuyer(b.email))) continue;"), send = job.indexOf("await sendFrom("), patch = job.indexOf("await patchChallengeBuyer(");
+  assert.ok(re >= 0 && re < send && send < patch, "erst prüfen, dann senden, dann nur nachtragen");
+  for (const f of ["challenge-profil", "challenge-ergebnis", "challenge-plan", "challenge-zugang", "onboarding-slots", "onboarding-book"])
+    assert.match(src(`netlify/functions/${f}.mts`), /await challengeLocked\(/, `${f} prüft die Sperre`);
+  assert.equal((src("netlify/functions/challenge-profil.mts").match(/challengeLocked\(/g) || []).length, 3, "Angaben: beim Lesen und vor beiden Speichern");
+  for (const f of ["ChallengeSteps", "ChallengeResults", "ChallengePlan"]) assert.match(src(`src/components/${f}.tsx`), /r\.status === 403/, `${f} zeigt den Text der Sperre`);
+  const ui = src("src/pages/ChallengeCoach.tsx");
+  assert.match(ui, /action: "remove", who/); assert.match(ui, /action: mode, hid: h\.hid/);
+  assert.ok(!/Selbst erledigen:/.test(ui), "kein Doppelpunkt im Hinweistext");
+});

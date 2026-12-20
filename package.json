@@ -17,6 +17,7 @@
     "test:server": "node --experimental-transform-types --no-warnings --test scripts/test-server-tarife.mjs",
     "test:gutschein": "node --experimental-transform-types --no-warnings --test scripts/test-gutschein.mjs scripts/test-gutschein-meta.mjs",
     "test:startscan": "node --experimental-transform-types --no-warnings --test scripts/test-startscan.mjs",
+    "test:plaetze": "node --experimental-transform-types --no-warnings --test scripts/test-challenge-plaetze.mjs",
     "test:pt": "node --experimental-transform-types --no-warnings --test scripts/test-personaltraining-slots.mjs",
     "test:startmonat": "node --experimental-transform-types --no-warnings --test scripts/test-startmonat.mjs",
     "test:userdata": "node --experimental-transform-types --no-warnings --test scripts/test-userdata.mjs",

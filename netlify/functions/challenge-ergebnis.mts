@@ -7,7 +7,7 @@
 import type { Config } from "@netlify/functions";
 import { json, clientKey } from "./lib/util";
 import { verifyToken } from "./lib/onboarding";
-import { allowHit, getChallengeResults, saveChallengeResults, deleteChallengeResults } from "./lib/store";
+import { allowHit, getChallengeResults, saveChallengeResults, deleteChallengeResults, challengeLocked } from "./lib/store";
 import { SCAN_CONSENT_TEXT, summarize } from "./lib/challenge-scan";
 
 export default async (req: Request) => {
@@ -16,6 +16,8 @@ export default async (req: Request) => {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const t = verifyToken(req.method === "POST" ? (typeof b.t === "string" ? b.t : "") : url.searchParams.get("t") || "");
   if (!t || t.k !== "startscan") return json({ error: "Der Link ist ungültig oder abgelaufen. Öffne den Hub über den Link in deiner Bestätigungsmail." }, 401);
+  /* Platz entfernt: nichts mehr lesen oder speichern (lib/store.ts challengeLocked) */
+  if (await challengeLocked(t.e).catch(() => false)) return json({ error: "Dein Platz in der Six Week Challenge ist nicht mehr aktiv. Bei Fragen melde dich bei uns, per Mail an info@skill-studios.com oder per WhatsApp." }, 403);
   const view = (r: Awaited<ReturnType<typeof getChallengeResults>>) => ({ consent: !!r, consentText: SCAN_CONSENT_TEXT,
     scans: (r?.scans || []).map(s => ({ kind: s.kind, day: s.day, weightKg: s.weightKg, fatPct: s.fatPct, muscleKg: s.muscleKg, waistCm: s.waistCm })),
     summary: r ? summarize(r) : null });
@@ -26,6 +28,7 @@ export default async (req: Request) => {
   if (b.consent !== true) return json({ error: "Bitte bestätige die Einwilligung, sonst dürfen wir deine Ergebnisse nicht anzeigen." }, 400);
   const now = new Date().toISOString();
   const r = (await getChallengeResults(t.e)) || { email: t.e, name: t.n, consentAt: now, consentText: SCAN_CONSENT_TEXT, scans: [], updatedAt: now };
+  if (await challengeLocked(t.e).catch(() => false)) return json({ error: "Dein Platz in der Six Week Challenge ist nicht mehr aktiv. Bei Fragen melde dich bei uns, per Mail an info@skill-studios.com oder per WhatsApp." }, 403);
   await saveChallengeResults(r);
   return json({ ok: true, ...view(r) });
 };

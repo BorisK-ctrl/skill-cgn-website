@@ -8,7 +8,7 @@
 import type { Config } from "@netlify/functions";
 import { json, clientKey } from "./lib/util";
 import { verifyToken } from "./lib/onboarding";
-import { allowHit, getChallengeProfile, saveChallengeProfile, deleteChallengeProfile, type ChallengeProfile } from "./lib/store";
+import { allowHit, getChallengeProfile, saveChallengeProfile, deleteChallengeProfile, challengeLocked, type ChallengeProfile } from "./lib/store";
 import { sendStaffAlert } from "./lib/notify";
 
 export const CONSENT_TEXT = "Ich willige ein, dass SKILL CGN meine Angaben zu Ernährung, Unverträglichkeiten und Gesundheit speichert und für meinen Ernährungsplan in der Six Week Challenge nutzt. Das Team von SKILL CGN sieht die Angaben. Ich kann die Einwilligung jederzeit widerrufen, dann werden die Angaben gelöscht.";
@@ -31,6 +31,8 @@ export default async (req: Request) => {
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const t = verifyToken(req.method === "POST" ? (typeof b.t === "string" ? b.t : "") : url.searchParams.get("t") || "");
   if (!t || t.k !== "startscan") return json({ error: "Der Link ist ungültig oder abgelaufen. Öffne den Hub über den Link in deiner Bestätigungsmail." }, 401);
+  /* Platz auf /challenge/coach entfernt (Widerruf, Storno, Testkauf): der alte Link liest und schreibt nichts mehr (lib/store.ts challengeLocked) */
+  if (await challengeLocked(t.e).catch(() => false)) return json({ error: "Dein Platz in der Six Week Challenge ist nicht mehr aktiv. Bei Fragen melde dich bei uns, per Mail an info@skill-studios.com oder per WhatsApp." }, 403);
   const firstName = t.n.split(/\s+/)[0] || "";
   if (req.method === "GET") {
     const p = await getChallengeProfile(t.e);
@@ -49,6 +51,8 @@ export default async (req: Request) => {
     avoid: (Array.isArray(b.avoid) ? b.avoid : []).map(x => pick(x, OPTIONS.avoid)).filter(Boolean).slice(0, OPTIONS.avoid.length),
     intolerances: clean(b.intolerances, 300), dislikes: clean(b.dislikes, 300), cooking: pick(b.cooking, OPTIONS.cooking), work: pick(b.work, OPTIONS.work), tracking: pick(b.tracking, OPTIONS.tracking),
     medical: b.medical === true, notes: clean(b.notes, 500), consentAt: before?.consentAt || now, consentText: CONSENT_TEXT, updatedAt: now, mailed: before?.mailed };
+  /* Zwischen Prüfung und Speichern auf /challenge/coach entfernt? Dann nichts zurückschreiben */
+  if (await challengeLocked(t.e).catch(() => false)) return json({ error: "Dein Platz in der Six Week Challenge ist nicht mehr aktiv. Bei Fragen melde dich bei uns, per Mail an info@skill-studios.com oder per WhatsApp." }, 403);
   await saveChallengeProfile(p);
   /* Info ans Team mit den Angaben, damit der Coach den Plan vor dem Startscan vorbereiten kann. Betreff ohne Gesundheitsangaben. */
   const mailed = await sendStaffAlert(`Six Week Challenge: Angaben für den Ernährungsplan ${before ? "geändert" : "eingegangen"}`, [
@@ -58,7 +62,7 @@ export default async (req: Request) => {
     p.medical ? "<strong>Hinweis: Erkrankung, Medikamente oder Schwangerschaft angegeben. Keine Zielwerte ohne Rücksprache, bitte im Startscan klären und ärztliche Abklärung empfehlen.</strong>" : "Keine Erkrankung, Medikamente oder Schwangerschaft angegeben.",
     `Anmerkung: ${esc(p.notes) || "keine"}`, "Größe, Gewicht und Ziel stehen im Mywellness-Profil, Körperfett und Muskelmasse kommen aus dem Startscan.",
   ]).catch(e => { console.log("challenge-profil mail", String(e)); return false; });
-  if (mailed && !p.mailed) { p.mailed = true; await saveChallengeProfile(p).catch(() => {}); }
+  if (mailed && !p.mailed && !(await challengeLocked(t.e).catch(() => false))) { p.mailed = true; await saveChallengeProfile(p).catch(() => {}); }
   console.log(`challenge-profil gespeichert mail=${!!mailed}`);
   return json({ ok: true, saved: true });
 };

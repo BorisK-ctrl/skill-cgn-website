@@ -6,16 +6,29 @@
                                               eine Mail mit dem Link in seinen Hub. Im Betreff und in der Mail stehen keine Werte.
    { t, action: "add", name, email, phone, tariff } → Teilnehmer über eine Mitgliedschaft mit 12 Monaten eintragen (Boris 20.12.2026): legt den
                                               Platz ohne Stripe an und schickt die Bestätigung mit dem Link in den Hub. Höchstens 20 Plätze.
+   { t, action: "remove", who }             → Teilnehmer entfernen (Widerruf, Storno, Testkauf, removePerson): erst der Merker mit der Sitzung
+                                              des Platzes, ab da sperrt lib/store.ts challengeLocked den alten Link, dann Angaben, Scanwerte und
+                                              Plan, zuletzt der Platz, danach Abgleich des Stripe-Links (lib/challenge-seats.ts). Scheitert ein
+                                              Schritt, bleibt der Platz stehen und gesperrt, ein zweiter Versuch räumt den Rest. Die Antwort nennt
+                                              einen gebuchten Startscan zum Absagen. Mywellness und eine Erstattung in Stripe erledigt das Team.
+   { t, action: "release", hid }            → vorbehaltenen Platz freigeben (nach Klärung in Stripe oder Magicline). hid: gehashte Kennung aus der Liste.
+   { t, action: "confirm", hid }            → vorbehaltenen Platz übernehmen: offene Zahlung nur, wenn Stripe sie bezahlt meldet (dann wie ein
+                                              Kauf mit Bestätigung, lib/challenge-purchase.ts), Online-Vertrag zur Prüfung nach dem Blick in
+                                              Magicline (lib/challenge-enrol.ts confirmReviewHold). Ein weiterer Kauf mit derselben E-Mail lässt
+                                              sich nur freigeben.
    who ist die gehashte Kennung aus der Liste, nie eine Adresse. Die Angaben sind Gesundheitsdaten: Zugang nur mit dem Coach-Link
    (lib/challenge-plan.ts coachAccess), Antworten ohne E-Mail-Adressen. */
 import type { Config } from "@netlify/functions";
 import { json, clientKey, STAFF_EMAIL } from "./lib/util";
-import { saveChallengeBuyer, allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, type ChallengePlan } from "./lib/store";
+import { patchChallengeBuyer, allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, deleteChallengeBuyer, deleteChallengeProfile, deleteChallengeResults, deleteChallengePlan, markChallengeRemoved, listChallengeHolds, deleteChallengeHold, countChallengeSeatsByWave, getOnboarding, getChallengeBuyer, type ChallengePlan } from "./lib/store";
+import { syncSeats } from "./lib/challenge-seats";
 import { coachAccess, cleanPlan, planHasMeals, suggestTargets, PLAN_DAYS, PLAN_SLOTS } from "./lib/challenge-plan";
 import { challengeAccess } from "./lib/challenge";
 import { send, wrap } from "./lib/notify";
-import { SEATS, CONTRACT_TARIFFS, enrolByContract, contractMail } from "./lib/challenge-enrol";
+import { SEATS, CONTRACT_TARIFFS, enrolByContract, contractMail, confirmReviewHold } from "./lib/challenge-enrol";
+import { handleChallengePurchase, challengePaymentFailed, sessionPaymentState } from "./lib/challenge-purchase";
 import { WAVES, wave as waveOf, type Wave } from "../../src/config/challenge";
+import type { ChallengeBuyer } from "./lib/store";
 export { contractMail };
 
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -39,6 +52,16 @@ export const moveMail = (name: string, W: Wave, hub: string) => wrap(
   + `<p style="margin:0 0 12px;line-height:1.6">Der Wechsel gilt nur mit deiner Zustimmung. Passt dir der neue Zeitraum doch nicht, antworte auf diese Mail. Dann bekommst du deine Teilnahmegebühr vollständig zurück.</p><p style="margin:0;line-height:1.6">Dein SKILL Team</p>`, `Dein Platz liegt jetzt in der Runde mit Start am ${W.start}.`);
 
 const stateOf = (p: ChallengePlan | null) => (p ? p.status : "none");
+/** Teilnehmer entfernen, in dieser Reihenfolge: Merker mit der Sitzung des Platzes (ab hier ist der alte Link gesperrt, lib/store.ts
+ *  challengeLocked), Angaben, Scanwerte und Plan, zuletzt der Platz. Scheitert ein Schritt, wirft es, der Platz bleibt stehen und gesperrt.
+ *  d: die Löschschritte, im Test ersetzbar. */
+export async function removePerson(b: ChallengeBuyer, d = { mark: markChallengeRemoved, profile: deleteChallengeProfile, results: deleteChallengeResults, plan: deleteChallengePlan, seat: deleteChallengeBuyer }) {
+  await d.mark(b.email, b.sessionId);
+  const parts = await Promise.allSettled([d.profile(b.email), d.results(b.email), d.plan(b.email)]);
+  if (parts.some(x => x.status === "rejected")) throw new Error("Angaben, Scanwerte oder Plan nicht gelöscht");
+  await d.seat(b.email);
+}
+
 export default async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const raw = await req.json().catch(() => null);
@@ -58,7 +81,10 @@ export default async (req: Request) => {
       const [profile, results, plan] = await Promise.all([getChallengeProfile(x.email), getChallengeResults(x.email), getChallengePlan(x.email)]);
       return { who: challengePersonId(x.email), name: x.name, wave: x.wave || 1, via: x.via === "vertrag" ? x.tariff || "Mitgliedschaft" : "Kauf", profile: !!profile, medical: !!profile?.medical, scan: !!results?.scans.some(s => s.kind === "start"), plan: stateOf(plan) };
     }));
-    return json({ ok: true, people, days: PLAN_DAYS, slots: PLAN_SLOTS, seats: SEATS, tariffs: CONTRACT_TARIFFS, waves: WAVES.map(w => ({ id: w.id, short: w.short, range: w.range })) });
+    /* Vorbehaltene Plätze zählen mit (lib/store.ts ChallengeHold), ohne E-Mail und ohne Stripe-Sitzung in der Antwort. taken je Welle. */
+    const holds = (await listChallengeHolds()).sort((a, z) => a.at.localeCompare(z.at)).map(h => ({ hid: h.hid, kind: h.kind, name: h.name, at: h.at, wave: h.wave || 1 }));
+    const taken = Object.fromEntries(WAVES.map(w => [w.id, people.filter(x => x.wave === w.id).length + holds.filter(h => h.wave === w.id).length]));
+    return json({ ok: true, people, holds, taken, days: PLAN_DAYS, slots: PLAN_SLOTS, seats: SEATS, tariffs: CONTRACT_TARIFFS, waves: WAVES.map(w => ({ id: w.id, short: w.short, range: w.range })) });
   }
   if (b.action === "add") {
     const name = String(b.name ?? "").replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -69,7 +95,7 @@ export default async (req: Request) => {
     const r = await enrolByContract({ name, email, phone, tariff, source: "studio" });
     if (r.status === "exists") return json({ error: "Diese Person hat schon einen Platz. Den Link in den Hub kann sie auf skill-studios.com/challenge/hub neu anfordern." }, 409);
     if (r.status === "full") return json({ error: `Alle Plätze der offenen Runden sind vergeben.` }, 409);
-    if (r.status === "closed") return json({ error: "Das Angebot galt für Abschlüsse bis 14.01.2027." }, 409);
+    if (r.status === "closed") return json({ error: "Das Angebot galt für Abschlüsse bis 14.01.2027, eintragen ging bis zum letzten Start am 16.01.2027." }, 409);
     if (r.status !== "added") return json({ error: "Der Zugang zum Hub ist gerade nicht eingerichtet. Bitte später noch einmal." }, 503);
     return json({ ok: true, mailed: r.mailed, taken: r.taken, seats: SEATS, wave: r.wave, start: waveOf(r.wave).short });
   }
@@ -78,14 +104,60 @@ export default async (req: Request) => {
     const x = buyers.find(y => challengePersonId(y.email) === b.who), W = WAVES.find(w => w.id === Number(b.wave));
     if (!x || !W) return json({ error: "Teilnehmer oder Runde nicht gefunden." }, 404);
     if ((x.wave || 1) === W.id) return json({ ok: true, mailed: false, wave: W.id });
-    if (buyers.filter(y => (y.wave || 1) === W.id).length >= SEATS) return json({ error: `Die Runde mit Start ${W.short} ist voll.` }, 409);
-    x.wave = W.id; await saveChallengeBuyer(x);
+    if ((await countChallengeSeatsByWave())[W.id] >= SEATS) return json({ error: `Die Runde mit Start ${W.short} ist voll.` }, 409);
+    /* Nur die Welle nachtragen (patchChallengeBuyer): wurde die Person inzwischen entfernt, entsteht sie nicht neu, und Vermerke der Erinnerungen bleiben */
+    if (!(await patchChallengeBuyer(x.email, y => { y.wave = W.id; }))) return json({ error: "Teilnehmer oder Runde nicht gefunden." }, 404);
+    x.wave = W.id;
+    /* Der Platz zählt jetzt in der anderen Welle: beide Stripe-Links abgleichen (lib/challenge-seats.ts) */
+    await syncSeats(`Teilnehmer in die Runde ${W.short} gesetzt`, Date.now(), { added: true, wave: W.id }).catch(() => null);
     const hub = challengeAccess.hubLink(challengeAccess.token({ name: x.name, email: x.email, phone: x.phone, wave: W.id }));
     const mailed = !!(await send(x.email, `Six Week Challenge: dein Start ist am ${W.start}`, moveMail(x.name, W, hub), "info@skill-studios.com").catch(() => false));
     return json({ ok: true, mailed, wave: W.id });
   }
+  if (b.action === "confirm") {
+    const hid = String(b.hid ?? "");
+    const h = /^[a-f0-9]{32}$/.test(hid) ? (await listChallengeHolds()).find(x => x.hid === hid) : undefined;
+    if (!h) return json({ error: "Vorbehaltener Platz nicht gefunden." }, 404);
+    if (h.kind === "doppelkauf") return json({ error: "Ein weiterer Kauf mit derselben E-Mail lässt sich nur freigeben. Eine zweite Person bucht mit eigener E-Mail." }, 400);
+    if (h.kind === "pruefung") {
+      const r = await confirmReviewHold(hid);
+      if (r.status === "notfound") return json({ error: "Vorbehaltener Platz nicht gefunden." }, 404);
+      if (r.status === "closed") return json({ error: `Die Runde mit Start ${waveOf(r.wave).short} läuft schon. Ist der Vertrag echt, die Person unten als Teilnehmer über Mitgliedschaft eintragen und diesen Vorbehalt freigeben.` }, 409);
+      if (r.status === "exists") return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS, note: "Diese Person hatte schon einen Platz, der Vorbehalt ist aufgeräumt." });
+      if (r.status !== "added") return json({ error: "Der Zugang zum Hub ist gerade nicht eingerichtet. Bitte später noch einmal." }, 503);
+      return json({ ok: true, mailed: r.mailed, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS });
+    }
+    /* Offene Zahlung: nur übernehmen, was Stripe wirklich bezahlt meldet */
+    const st = await sessionPaymentState(h.sessionId);
+    if (st.state === "paid") { await handleChallengePurchase(st.session); return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS }); }
+    if (st.state === "failed") { await challengePaymentFailed(st.session); return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS, note: "Die Zahlung ist laut Stripe fehlgeschlagen, der Platz ist wieder frei." }); }
+    return json({ error: st.state === "open" ? "Die Zahlung ist bei Stripe noch nicht da. Bitte später noch einmal." : "Stripe ist gerade nicht erreichbar. Bitte später noch einmal." }, 409);
+  }
+  if (b.action === "release") {
+    const hid = String(b.hid ?? "");
+    if (!/^[a-f0-9]{32}$/.test(hid) || !(await listChallengeHolds()).some(h => h.hid === hid)) return json({ error: "Vorbehaltener Platz nicht gefunden." }, 404);
+    await deleteChallengeHold(hid);
+    const s = await syncSeats("Vorbehaltener Platz auf /challenge/coach freigegeben").catch(() => null);
+    const taken = await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 }));
+    console.log(`challenge coach release stripe=${s?.action || "error"}`);
+    return json({ ok: true, taken, seats: SEATS, stripe: s?.action || "error" });
+  }
   const buyer = buyers.find(x => challengePersonId(x.email) === b.who);
   if (!buyer) return json({ error: "Teilnehmer nicht gefunden." }, 404);
+  if (b.action === "remove") {
+    try { await removePerson(buyer); }
+    catch (e) {
+      console.log("challenge coach remove", String(e));
+      return json({ error: "Entfernen hat nicht ganz geklappt. Bitte noch einmal versuchen, der Platz steht noch in der Liste." }, 502);
+    }
+    /* Gebuchter Startscan: nur aus dem eigenen Eintrag, ohne Kalender-Abfrage. Absagen macht das Team im Kalender. */
+    const booking = await getOnboarding(buyer.email, "startscan").catch(() => null);
+    const startscan = booking && !booking.cancelledAt && Date.parse(booking.end) > Date.now() ? booking.start : "";
+    const s = await syncSeats("Teilnehmer auf /challenge/coach entfernt").catch(() => null);
+    const taken = await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 }));
+    console.log(`challenge coach remove via=${buyer.via || "kauf"} stripe=${s?.action || "error"} startscan=${!!startscan}`);
+    return json({ ok: true, taken, seats: SEATS, stripe: s?.action || "error", ...(startscan ? { startscan } : {}) });
+  }
   const [profile, results, plan] = await Promise.all([getChallengeProfile(buyer.email), getChallengeResults(buyer.email), getChallengePlan(buyer.email)]);
   const start = results?.scans.find(s => s.kind === "start") || null;
   const detail = (p: ChallengePlan | null) => ({ ok: true, who: b.who, name: buyer.name, days: PLAN_DAYS, slots: PLAN_SLOTS,
@@ -103,12 +175,14 @@ export default async (req: Request) => {
   const now = new Date().toISOString();
   const next: ChallengePlan = { email: buyer.email, name: buyer.name, ...input, status: release || plan?.status === "released" ? "released" : "draft",
     medicalCleared: cleared || plan?.medicalCleared, updatedAt: now, releasedAt: plan?.releasedAt || (release ? now : undefined), mailedAt: plan?.mailedAt };
+  /* Wurde die Person inzwischen entfernt, schreibt der Plan sie nicht zurück */
+  if (!(await getChallengeBuyer(buyer.email))) return json({ error: "Dieser Teilnehmer ist nicht mehr in der Liste." }, 409);
   await saveChallengePlan(next);
   let mailed = false;
   if (next.status === "released" && !next.mailedAt && challengeAccess.configured()) {
     const hub = challengeAccess.hubLink(challengeAccess.token({ name: buyer.name, email: buyer.email, phone: buyer.phone, wave: buyer.wave }));
     mailed = !!(await send(buyer.email, "Dein Ernährungsplan ist fertig", planMail(buyer.name, hub), "info@skill-studios.com").catch(e => { console.log("challenge plan mail error", String(e)); return false; }));
-    if (mailed) { next.mailedAt = now; await saveChallengePlan(next).catch(() => {}); }
+    if (mailed && await getChallengeBuyer(buyer.email)) { next.mailedAt = now; await saveChallengePlan(next).catch(() => {}); }
   }
   console.log(`challenge-coach plan status=${next.status} mail=${mailed}`);
   return json({ ...detail(next), mailed });

@@ -4,7 +4,7 @@
    Regeln in lib/challenge-erinnerung.ts. Der Termin wird mit dem Kalender abgeglichen (currentBooking): vom Team gelöscht = wieder ohne Termin,
    verschoben = neue Zeit. Ohne Mailversand oder ohne ONBOARDING_SECRET passiert nichts. Je Welle das eigene Fenster, endet von selbst nach dem Fenster der zweiten Welle (16.01.2027). */
 import type { Config } from "@netlify/functions";
-import { listChallengeBuyers, saveChallengeBuyer } from "./lib/store";
+import { listChallengeBuyers, getChallengeBuyer, patchChallengeBuyer } from "./lib/store";
 import { currentBooking } from "./lib/booking";
 import { gcalConfigured } from "./lib/gcal";
 import { STAFF, STARTSCAN_WINDOWS } from "./lib/onboarding";
@@ -43,8 +43,8 @@ export function dayBeforeMail(first: string, start: string, coach: string, hub: 
     + p("Dein SKILL Team"), `Morgen um ${time(start)} Uhr ist dein Startscan bei SKILL CGN.`) };
 }
 
-export default async () => {
-  const now = new Date();
+/** Ein Lauf der Erinnerungen (im Test mit eigener Zeit). Den Abgleich der Plätze macht challenge-plaetze.mts, damit hier nichts auf Stripe wartet. */
+export async function runReminders(now = new Date()) {
   /* Zwei Tage nach dem Fenster ist Schluss, davor außerhalb der Sendezeit nichts tun */
   if (berlinDate(now) > addDays(STARTSCAN_WINDOWS[2].to, 1) || !sendingHours(now)) return new Response("ruht");
   if (!mailConfigured() || !challengeAccess.configured() || !gcalConfigured()) { console.log("challenge-erinnerung: Mail, Zugang oder Kalender nicht eingerichtet"); return new Response("nicht eingerichtet"); }
@@ -58,12 +58,17 @@ export default async () => {
       const first = b.name.split(/\s+/)[0] || "", hub = challengeAccess.hubLink(challengeAccess.token({ name: b.name, email: b.email, phone: b.phone, wave: b.wave }));
       const coach = booking && cur.state === "booked" ? STAFF.find(s => s.key === cur.rec.staff)?.name || "" : "";
       const m = due === "book" ? bookMail(first, hub, waveOf(b.wave).scan1) : dayBeforeMail(first, booking!.start, coach, hub);
+      /* Inzwischen auf /challenge/coach entfernt? Dann keine Mail. Der Vermerk wird nur nachgetragen (patchChallengeBuyer), ein entfernter
+         Platz entsteht so nicht neu, auch wenn das Entfernen genau während dieses Laufs kommt. */
+      if (!(await getChallengeBuyer(b.email))) continue;
       const ok = await sendFrom(CHECKOUT_FROM, b.email, m.subject, m.html, { replyTo: STAFF_EMAIL }).then(Boolean).catch(() => false);
       if (!ok) continue;
-      b.remind = { ...b.remind, [due]: now.toISOString() }; await saveChallengeBuyer(b); sent++;
+      await patchChallengeBuyer(b.email, x => { x.remind = { ...x.remind, [due]: now.toISOString() }; }); sent++;
     } catch (e) { console.log("challenge-erinnerung", String(e)); }
   }
   console.log(`challenge-erinnerung gesendet=${sent}`);
   return new Response(`gesendet ${sent}`);
-};
+}
+
+export default async () => runReminders();
 export const config: Config = { schedule: "20 * * * *" };

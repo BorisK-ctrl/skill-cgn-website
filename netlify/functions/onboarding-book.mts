@@ -16,7 +16,7 @@ import { gcalConfigured } from "./lib/gcal";
 import { verifyToken, tokenKind, KINDS, STAFF, sessionEnd, inStartscanWindow, type Kind, type OnbToken } from "./lib/onboarding";
 import { buyerWave } from "./lib/challenge";
 import { bookAppointment, checkStart, currentBooking, bookedView, findWebsiteBooking, googleCalLink, icsLink } from "./lib/booking";
-import { acquireLock, releaseLock, saveOnboarding, allowHit, personKey, type OnboardingRecord } from "./lib/store";
+import { acquireLock, releaseLock, saveOnboarding, allowHit, personKey, challengeLocked, type OnboardingRecord } from "./lib/store";
 import { sendOnboardingMails, sendOnboardingCustomerMail } from "./lib/onboarding-mail";
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -29,6 +29,8 @@ export default async (req: Request) => {
   if (!t) return json({ error: "Der Link ist ungültig oder abgelaufen. Schreib uns kurz per WhatsApp, wir schicken dir einen neuen." }, 401);
   if (!gcalConfigured()) return json({ error: "Terminbuchung gerade nicht verfügbar." }, 503);
   const kind: Kind = tokenKind(t.k);
+  /* Challenge-Platz auf /challenge/coach entfernt: kein Startscan mehr über den alten Link (lib/store.ts challengeLocked) */
+  if (kind === "startscan" && await challengeLocked(t.e).catch(() => false)) return json({ error: "Dein Platz in der Six Week Challenge ist nicht mehr aktiv. Bei Fragen melde dich bei uns, per Mail an info@skill-studios.com oder per WhatsApp." }, 403);
   const label = KINDS[kind].label;
   const open = kind === "probetraining" || kind === "personaltraining" || t.s === 1; // selbst ausgestellt
   /* Jeder Versuch zählt (auch mit ungültiger Zeit), sonst ließe sich die Bremse mit Fehlversuchen austesten */
