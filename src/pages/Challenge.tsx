@@ -87,6 +87,7 @@ export default function Challenge() {
           {buy}
           {showCounter && <p className="campaign-mono mt-4 text-sm text-white">{C.taken} von {C.seats} Plätzen vergeben, noch {C.seats - (C.taken ?? 0)} frei.</p>}
           <p className="campaign-mono mt-3 text-xs text-white/60">{open ? `Nur ${C.seats} Plätze je Starttermin. Anmeldung bis ${W.signupUntil}.` : `${C.seats} Plätze je Starttermin.`}</p>
+          {open && <p className="campaign-mono mt-2 text-xs text-white/80">Zahlung auch mit Klarna.</p>}
         </div>
       </section>
 
@@ -180,7 +181,7 @@ export default function Challenge() {
           {picker}
           {buy}
           <ul className="mt-6 space-y-2 text-base text-white/85">
-            <li>Sicher bezahlen mit Apple Pay, Google Pay, Karte oder Lastschrift.</li>
+            <li>Sicher bezahlen mit Klarna, Apple Pay, Google Pay, Karte oder Lastschrift.</li>
             <li>Mitglieder geben den Code <span className="campaign-mono text-[#FBFF00]">{C.memberCode}</span> ein und zahlen {C.memberPrice}.</li>
             <li>Du bekommst sofort eine E-Mail mit Bestätigung, Teilnahmebedingungen und den nächsten Schritten.</li>
           </ul>
