@@ -49,7 +49,7 @@ export default function Gym29() {
     ["Was kostet es?", `${p} € ${every}, dauerhaft. Kein Preissprung.${per4 ? " Abgebucht wird alle 4 Wochen, das sind 13 Abbuchungen im Jahr." : ""}`],
     ["Wie lange läuft der Vertrag?", "Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat. Monatlich kündbar."],
     ["Was ist drin?", "Gym, Dusche, Getränke, Handtuch. Zum Start ein Termin mit Körperscan, Trainingseinweisung und deinem Trainingsplan."],
-    ["Was ist nicht drin?", "Kurse und Coaching. Ein Extra-Kurs kostet 15 €. Oder du wechselst auf SKILL."],
+    ["Kann ich Kurse dazu buchen?", "Ja. Ein Kurs kostet einzeln 15 €. Wer regelmäßig Kurse will, nimmt SKILL mit 4 Kursen im Monat."],
     ["Wer kann buchen?", `Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${p} € gelten für die ersten ${GYM29.seats} Mitglieder, solange der Vertrag läuft.`],
     ["Widerruf?", "14 Tage ab Abschluss, Details in den AGB."],
   ] as const : [] as const;
@@ -79,7 +79,7 @@ export default function Gym29() {
         { label: "Körperscan und Trainingsplan", short: "Körperscan und Plan zum Start", sub: "Zum Start", wide: true },
         { label: "Monatlich kündbar", short: "Monatlich kündbar", sub: "Laufzeit 1 Monat", wide: true },
       ]}
-      notIncluded={<><span className="font-bold text-white">Kurse und Coaching: nicht enthalten.</span> Ein Extra-Kurs kostet 15&nbsp;€.</>}
+      notIncluded={<><span className="font-bold text-white">Kurse buchst du einzeln dazu.</span> Ein Kurs kostet 15&nbsp;€.</>}
       cta="Jetzt starten"
       ctaNote={`Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Preis inklusive Mehrwertsteuer.`}
       stickyLabel={offer ? `${p} € ${every}` : "GYM"}
