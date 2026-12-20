@@ -13,11 +13,11 @@ import StartCheckout from "@/components/StartCheckout";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
-import { GYM29, gym29Configured, resolveGym29 } from "@/lib/gym29";
+import { GYM29, GYM29_DEFAULT_REF, gym29Configured, resolveGym29 } from "@/lib/gym29";
 import { WHATSAPP } from "@/lib/magicline";
 import { useResume } from "@/lib/useResume";
 
-const ENV_ID = import.meta.env.VITE_BUNDLE_GYM29_1M as string | undefined;
+const ENV_ID = ((import.meta.env.VITE_BUNDLE_GYM29_1M as string | undefined) || "").trim() || GYM29_DEFAULT_REF;
 
 const forYou = [
   "Du trainierst lieber allein und brauchst keine Kurse.",

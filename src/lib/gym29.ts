@@ -10,6 +10,10 @@ import type { RateBundle, RateBundleTerm } from "./magicline.ts";
 import { parseMagiclineRef } from "../config/offers.ts";
 import { hasMonths, termFee } from "./tariffs.ts";
 
+/** Angebot GYM 29 in Magicline (angelegt 17.12.2026, geprüft im rate-bundle am 20.12.2026): Angebot 1216224920, Laufzeit 1216224930,
+ *  1 Monat, 29 € alle 4 Wochen, keine Aufnahmegebühr. Die Nummern sind öffentlich (rate-bundle ohne Schlüssel). Gilt, solange die
+ *  Netlify-Variable leer ist. Eine gesetzte Variable geht vor. Preis und Rhythmus kommen weiter nur aus dem rate-bundle. */
+export const GYM29_DEFAULT_REF = "1216224920:1216224930";
 export const GYM29 = { offer: "GYM 29", path: "/gym29", successPath: "/gym29/danke", env: "VITE_BUNDLE_GYM29_1M", seats: 500 } as const;
 
 export interface Gym29Offer { bundle: RateBundle; term: RateBundleTerm; price: number; /** "alle 4 Wochen" oder "im Monat" */ every: string; fee: number }
