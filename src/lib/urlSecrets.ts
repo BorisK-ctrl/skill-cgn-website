@@ -208,8 +208,8 @@ export function instantScroll(): void {
 /* Mindesthöhe für roomForRestore: die längste werbefreie Seite ist am Handy rund 12000 px hoch (Challenge-Hub, 21.12.2026) */
 const ROOM = "100000px";
 /* Werte am html-Element von vor dem Platz, einmal gemerkt, bis undoRoom sie zurückgibt. Ein zweites roomForRestore davor merkt sich so nie
-   die Werte des Platzes als die alten. */
-let beforeRoom: [string, string] | null = null;
+   die Werte des Platzes als die alten. h null: die Mindesthöhe ist schon zurück (undoRoom mit keepAnchor), nur overflow-anchor steht noch aus. */
+let beforeRoom: { h: string | null; a: string } | null = null;
 /** Zurück und Vor auf eine werbefreie Seite, noch in popstate (src/lib/adFree.ts): Bis zum Neuladen zeigt das Dokument die verlassene Seite,
  *  und zwei Dinge verfälschten die Stelle des Eintrags, die das Neuladen behält. Ist die Seite kürzer als die Stelle, kürzt der Browser die
  *  Stelle auf ihr Ende. Und Chromium stellt sie nach dem Neuladen über ein Anker-Element her, das es sich im alten Dokument gemerkt hat
@@ -220,22 +220,31 @@ let beforeRoom: [string, string] | null = null;
  *  den Platz zurück, aber nur in drei Fällen: gleich, wenn location.reload wirft, zu Beginn jedes popstate in diesem Dokument, etwa
  *  wenn Vor oder ein zweites Zurück das ausstehende Neuladen abgebrochen hat (onAdFreePop in src/lib/adFree.ts), und bei navigateerror,
  *  wo der Browser die Navigation API hat, außer während eines eigenen reloadAt (guardAdFreeLinks in src/lib/adFree.ts, geprüft in
- *  Chromium, dort auch nach einem Stopp mit Esc oder Stopp-Knopf). Ohne diese API bleibt der Platz nach einem Stopp bis zum nächsten
+ *  Chromium, dort auch nach einem Stopp mit Esc oder Stopp-Knopf, dann nur die Mindesthöhe, siehe undoRoom). Ohne diese API bleibt der Platz nach einem Stopp bis zum nächsten
  *  Zurück oder Vor oder bis zum nächsten ganzen Laden, auch auf Seiten, die man danach in der App über Links öffnet. Rückgabe: undoRoom. */
 export function roomForRestore(): () => void {
   try {
     const root = document.documentElement, st = root.style;
-    if (!beforeRoom) beforeRoom = [st.minHeight || "", st.overflowAnchor || ""];
+    if (!beforeRoom) beforeRoom = { h: st.minHeight || "", a: st.overflowAnchor || "" };
+    else if (beforeRoom.h === null) beforeRoom.h = st.minHeight || "";
     st.minHeight = ROOM; st.overflowAnchor = "none";
     void root.scrollHeight;
   } catch { /* dann ohne Platz */ }
   return undoRoom;
 }
 
-/** Platz von roomForRestore zurücknehmen, mit genau den Werten von vorher. Ohne Platz tut es nichts. */
-export function undoRoom(): void {
+/** Platz von roomForRestore zurücknehmen, mit genau den Werten von vorher. Ohne Platz tut es nichts. keepAnchor (navigateerror, etwa nach
+ *  einem Stopp, src/lib/adFree.ts): nur die Mindesthöhe, overflow-anchor none bleibt bis zum nächsten undoRoom ohne keepAnchor (popstate)
+ *  oder bis zum nächsten ganzen Laden. Das Dokument zeigt dann weiter die verlassene Seite unter der Adresse des werbefreien Eintrags. Mit
+ *  Anker merkte sich Chromium wieder ein Element von ihr, und ein späteres Neuladen dieses Eintrags öffnete über dieses an falscher Stelle. */
+export function undoRoom(keepAnchor = false): void {
   if (!beforeRoom) return;
-  try { const st = document.documentElement.style; st.minHeight = beforeRoom[0]; st.overflowAnchor = beforeRoom[1]; beforeRoom = null; } catch { /* bleibt */ }
+  try {
+    const st = document.documentElement.style;
+    if (beforeRoom.h !== null) { st.minHeight = beforeRoom.h; beforeRoom.h = null; }
+    if (keepAnchor) return;
+    st.overflowAnchor = beforeRoom.a; beforeRoom = null;
+  } catch { /* bleibt */ }
 }
 
 /** Neuladen oder Zurück und Vor aus einem anderen Dokument: Dann stellt der Browser nach dem Laden die alte Scroll-Position her, und

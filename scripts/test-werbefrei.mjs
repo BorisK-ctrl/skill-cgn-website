@@ -1004,7 +1004,7 @@ test("Stopp während des Neuladens nach Zurück, mit Navigation API: navigateerr
   const ops = b.ops.length, befehle = b.win.fbq.queue.length;
   stopp();
   assert.equal(fehler, 1, "Chromium meldet den Stopp mit navigateerror");
-  assert.deepEqual(stil(b), alt, "genau die Werte von vorher, nicht leer und nicht die des Platzes");
+  assert.deepEqual(stil(b), [alt[0], "none"], "Mindesthöhe genau wie vorher, overflow-anchor none bleibt (sonst öffnete ein späteres Neuladen über einen Anker der verlassenen Seite)");
   await tick();
   assert.deepEqual(b.reloads, ["/kursplan"], "kein neues Neuladen");
   assert.deepEqual(b.ops.slice(ops), [], "kein Scrollen, kein Layout");
@@ -1012,12 +1012,15 @@ test("Stopp während des Neuladens nach Zurück, mit Navigation API: navigateerr
   /* Ein Link in der App danach: ohne Platz, das Dokument bleibt stumm bis zum nächsten Laden */
   assert.equal(m.adFree.onAdFreeClick(linkKlick("/probetraining")), false);
   b.win.history.pushState(null, "", "/probetraining");
-  assert.deepEqual(stil(b), alt, "kein Platz auf der Seite danach");
+  assert.deepEqual(stil(b), [alt[0], "none"], "keine Mindesthöhe auf der Seite danach, ohne Anker bis zum nächsten popstate oder Laden");
   assert.equal(m.pixel.adFreePath(), true, "stumm");
   m.adFree.resumeAds(); m.pixel.track("PageView");
   assert.equal(b.win.fbq.queue.length, befehle, "kein Befehl an Meta"); assert.equal(b.skripte.length, 3, "nichts neu geladen");
   assert.notEqual(n.stand().beacon, vorher.beacon, "Netzwerk-Sperre bleibt");
   assert.deepEqual(b.reloads, ["/kursplan"]); assert.equal(router, 0);
+  /* Das nächste popstate gibt auch overflow-anchor genau zurück */
+  zurueckAuf(b, "/");
+  assert.deepEqual(stil(b), alt, "popstate: beide Werte wie vorher");
 });
 
 test("navigateerror ohne Platz ändert nichts: ohne Zurück, nach Link, Sicherheitsnetz, Zurück auf einen normalen Eintrag, ohne Speicher und nach dem Zurücknehmen", async () => {
@@ -1050,10 +1053,25 @@ test("navigateerror ohne Platz ändert nichts: ohne Zurück, nach Link, Sicherhe
   const alt = eigeneWerte(b);
   zurueckAuf(b, "/kuendigung"); await tick();
   stopp();
-  assert.deepEqual(stil(b), alt);
+  assert.deepEqual(stil(b), [alt[0], "none"], "Stopp: Mindesthöhe zurück, overflow-anchor none bleibt");
   b.doc.documentElement.style.minHeight = "2px";
   abbruch(nav); abbruch(nav);
-  assert.deepEqual(stil(b), ["2px", "auto"], "ohne Platz ändert navigateerror nichts");
+  assert.deepEqual(stil(b), ["2px", "none"], "weitere navigateerror ändern nichts, auch nicht eine Höhe, die danach jemand anders setzt");
+  /* Das nächste popstate gibt nur noch overflow-anchor zurück, die Höhe von danach bleibt */
+  zurueckAuf(b, "/");
+  assert.deepEqual(stil(b), ["2px", "auto"], "popstate: overflow-anchor wie vorher, die Höhe bleibt");
+  abbruch(nav);
+  assert.deepEqual(stil(b), ["2px", "auto"], "danach ändert navigateerror nichts mehr");
+  /* Stopp, dann Zurück auf einen werbefreien Eintrag: der neue Platz merkt sich die Höhe von jetzt und den Anker von vorher */
+  zurueckAuf(b, "/kursplan"); await tick();
+  assert.deepEqual(stil(b), PLATZ);
+  stopp();
+  assert.deepEqual(stil(b), ["2px", "none"]);
+  b.doc.documentElement.style.minHeight = "4px";
+  zurueckAuf(b, "/widerruf");
+  assert.deepEqual(stil(b), PLATZ);
+  zurueckAuf(b, "/");
+  assert.deepEqual(stil(b), ["4px", "auto"], "Höhe von vor dem zweiten Platz, Anker von vor dem ersten");
 });
 
 test("Ohne Navigation API (kein window.navigation oder ohne addEventListener daran): nichts wirft, Klick und Zurück wie bisher, nach einem Stopp bleibt der Platz bis zum nächsten popstate", async () => {
@@ -1097,7 +1115,7 @@ test("Mit Navigation API: Vor oder ein zweites Zurück bricht das Neuladen ab, n
   assert.deepEqual(b.reloads, ["/kuendigung"]);
   /* Zweites Zurück auf /widerruf: erst navigateerror des abgebrochenen Neuladens, dann popstate */
   stopp();
-  assert.deepEqual(stil(b), alt, "navigateerror nimmt den Platz schon vor dem popstate zurück");
+  assert.deepEqual(stil(b), [alt[0], "none"], "navigateerror nimmt die Mindesthöhe schon vor dem popstate zurück");
   zurueckAuf(b, "/widerruf");
   assert.deepEqual(stil(b), PLATZ, "zweiter werbefreier Eintrag: neuer Platz");
   await tick();
@@ -1125,7 +1143,7 @@ test("Mit Navigation API, zweimal Zurück vor dem ersten Zeitgeber (so in Chromi
   assert.equal(fehler, 1, "das zweite Neuladen bricht das erste ab");
   assert.deepEqual(stil(b), PLATZ, "der Platz für den zweiten Eintrag bleibt bis zum neuen Dokument");
   stopp();
-  assert.deepEqual(stil(b), alt, "Stopp: genau die Werte von vorher");
+  assert.deepEqual(stil(b), [alt[0], "none"], "Stopp: Mindesthöhe genau wie vorher, ohne Anker");
   /* Zurück, das Neuladen steht aus, dann ein Link auf eine werbefreie Seite, bei dem location.reload und assign werfen: Der Fehler geht wie
      bisher weiter, der Platz des Zurück bleibt. Ein Stopp danach nimmt ihn, reloading gilt nach dem Fehler nicht mehr */
   zurueckAuf(b, "/kursplan"); await tick();
@@ -1137,12 +1155,12 @@ test("Mit Navigation API, zweimal Zurück vor dem ersten Zeitgeber (so in Chromi
   b.win.location.reload = reload; b.win.location.assign = assign;
   assert.deepEqual(stil(b), PLATZ, "der Link nimmt keinen Platz zurück");
   stopp();
-  assert.deepEqual(stil(b), alt, "nach dem geworfenen Neuladen nimmt navigateerror den Platz wieder");
+  assert.deepEqual(stil(b), [alt[0], "none"], "nach dem geworfenen Neuladen nimmt navigateerror die Mindesthöhe wieder");
 });
 
 test("Einbau navigateerror: genau einmal angemeldet, in guardAdFreeLinks gleich nach popstate, mit Prüfung auf die Navigation API, auch bei mehrfachem Aufruf", async () => {
   const adFree = await read("src/lib/adFree.ts");
-  assert.match(adFree, /  window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);\n  const nav = \(window as unknown as \{ navigation\?: EventTarget \}\)\.navigation;\n  if \(nav && typeof nav\.addEventListener === "function"\) nav\.addEventListener\("navigateerror", \(\) => \{ if \(!reloading\) undoRoom\(\); \}\);\n\}/);
+  assert.match(adFree, /  window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);\n  const nav = \(window as unknown as \{ navigation\?: EventTarget \}\)\.navigation;\n  if \(nav && typeof nav\.addEventListener === "function"\) nav\.addEventListener\("navigateerror", \(\) => \{ if \(!reloading\) undoRoom\(true\); \}\);\n\}/);
   assert.equal((adFree.match(/addEventListener\("navigateerror"/g) || []).length, 1, "eine Anmeldung im Quelltext");
   assert.equal((adFree.match(/\breloading = true\b/g) || []).length, 1, "reloading nur in go");
   /* Zur Laufzeit: zweimal guardAdFreeLinks meldet navigateerror einmal an, click und popstate je einmal am window */
@@ -1174,7 +1192,7 @@ test("Platz nur am html-Element: body behält seinen eigenen Stil, während das 
     assert.deepEqual(koerper(), BODY, `${wie}: body unberührt`);
     await tick();
     if (weg) weg();
-    assert.deepEqual(stil(b), alt, `${wie}: html-Element mit den Werten von vorher`);
+    assert.deepEqual(stil(b), wie === "navigateerror" ? [alt[0], "none"] : alt, `${wie}: html-Element mit den Werten von vorher${wie === "navigateerror" ? ", ohne Anker" : ""}`);
     assert.deepEqual(koerper(), BODY, `${wie}: body danach unberührt`);
   }
 });
@@ -1435,4 +1453,23 @@ test("Kaufmeldung der Dankeseite: Hält Meta den Kauf noch, gibt ein Wechsel in 
   b.win.history.pushState(null, "", "/probetraining");
   stop();
   assert.equal(session.getItem(key), "1", "Tab zu oder Wechsel auf eine normale Seite: die Sperre bleibt");
+});
+
+test("undoRoom mit keepAnchor: nur die Mindesthöhe zurück, ein neuer Platz danach merkt sich die Höhe von jetzt und behält den Anker von vorher", async () => {
+  const b = browser("https://skill-studios.com/");
+  const m = await app();
+  const alt = eigeneWerte(b);
+  m.urlSecrets.roomForRestore();
+  assert.deepEqual(stil(b), PLATZ);
+  m.urlSecrets.undoRoom(true);
+  assert.deepEqual(stil(b), [alt[0], "none"], "nur die Höhe zurück");
+  m.urlSecrets.undoRoom(true);
+  assert.deepEqual(stil(b), [alt[0], "none"], "zweimal ändert nichts");
+  b.doc.documentElement.style.minHeight = "5px";
+  m.urlSecrets.roomForRestore();
+  assert.deepEqual(stil(b), PLATZ, "neuer Platz ohne volles Zurücknehmen davor");
+  m.urlSecrets.undoRoom();
+  assert.deepEqual(stil(b), ["5px", alt[1]], "Höhe von vor dem neuen Platz, Anker von vor dem ersten, nie none");
+  m.urlSecrets.undoRoom();
+  assert.deepEqual(stil(b), ["5px", alt[1]], "ohne Platz ändert undoRoom nichts");
 });

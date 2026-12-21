@@ -75,7 +75,8 @@ let reloading = false;
    über ein Element der verlassenen Seite herstellt. Dann erst im nächsten Task neu laden. Bleibt das Dokument, nimmt undoRoom den Platz
    nur in drei Fällen zurück: gleich, wenn location.reload wirft (undo unten), zu Beginn jedes popstate in diesem Dokument (onAdFreePop),
    etwa wenn Vor oder ein zweites Zurück das Neuladen abgebrochen hat, und bei navigateerror, wo der Browser die Navigation API hat
-   (guardAdFreeLinks unten, geprüft in Chromium, auch beim Stopp mit Esc oder Stopp-Knopf, nicht während eines eigenen reloadAt). Ohne
+   (guardAdFreeLinks unten, geprüft in Chromium, auch beim Stopp mit Esc oder Stopp-Knopf, nicht während eines eigenen reloadAt, dort nur
+   die Mindesthöhe, overflow-anchor none bleibt bis zum nächsten popstate oder ganzen Laden, undoRoom in src/lib/urlSecrets.ts). Ohne
    diese API bleibt er nach einem Stopp bis zum nächsten Zurück oder Vor oder bis zum nächsten ganzen Laden. Platz ohne Anker nie beim
    Link und nie beim Sicherheitsnetz in src/App.tsx. */
 function reloadForAdFree(to?: string, top?: boolean, later = false) {
@@ -142,8 +143,8 @@ export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boole
 let guarded = false;
 /** Einmal beim Start (src/main.tsx): Klicks und popstate am window in der Capture-Phase prüfen, also vor dem Router (React hört Klicks erst
  *  am Wurzelelement, React Router popstate ohne Capture) und vor den Werbe-Skripten, die sich erst nach der Zustimmung anmelden.
- *  Wo der Browser die Navigation API hat (window.navigation mit addEventListener), nimmt navigateerror den Platz zurück (undoRoom, ohne
- *  Platz tut es nichts): Chromium meldet so den Stopp eines ausstehenden Neuladens (Esc, Stopp-Knopf), der kein popstate hat, ebenso Vor
+ *  Wo der Browser die Navigation API hat (window.navigation mit addEventListener), nimmt navigateerror die Mindesthöhe des Platzes
+ *  zurück (undoRoom mit keepAnchor, ohne Platz tut es nichts, overflow-anchor none bleibt bis zum nächsten popstate oder ganzen Laden): Chromium meldet so den Stopp eines ausstehenden Neuladens (Esc, Stopp-Knopf), der kein popstate hat, ebenso Vor
  *  oder ein zweites Zurück, dann vor deren popstate. Auch ein Link in der App während des Neuladens löst es aus, das Neuladen kommt dann
  *  trotzdem. Nicht während eines eigenen reloadAt (reloading oben). Ohne diese API bleibt der Platz nach einem Stopp bis zum nächsten
  *  Zurück oder Vor oder bis zum nächsten ganzen Laden. */
@@ -153,7 +154,7 @@ export function guardAdFreeLinks() {
   window.addEventListener("click", (e) => { onAdFreeClick(e as unknown as ClickLike); }, true);
   window.addEventListener("popstate", (e) => { onAdFreePop(e); }, true);
   const nav = (window as unknown as { navigation?: EventTarget }).navigation;
-  if (nav && typeof nav.addEventListener === "function") nav.addEventListener("navigateerror", () => { if (!reloading) undoRoom(); });
+  if (nav && typeof nav.addEventListener === "function") nav.addEventListener("navigateerror", () => { if (!reloading) undoRoom(true); });
 }
 
 /** Zurück von einer werbefreien Seite auf eine normale (src/App.tsx): Meta-Pixel, OpenAI-Pixel und Google-Tag laden wie beim Laden einer
