@@ -225,10 +225,13 @@ export async function handleChallengePurchase(s: any, pass = 1): Promise<Purchas
 /* Zahlung noch offen (payment_status unpaid, etwa SEPA-Lastschrift): Stripe zählt die Sitzung schon mit. Der Platz wird vorbehalten (zählt zu
    den 20), das Team bekommt Bescheid. Bestätigung und Zugang erst, wenn die Zahlung da ist: sofort über async_payment_succeeded, sofern am
    Webhook eingeschaltet, sonst spätestens mit dem stündlichen Lauf (reconcileOpenHolds), oder das Team übernimmt auf /challenge/coach.
-   Lese- und Speicherfehler werfen bis zum Webhook (500 ohne markEvent, Stripe liefert neu). Meldung und Abgleich erst nach dem Speichern,
-   sonst hieße es "vorbehalten", während Stripe den Platz wieder verkauft (Prüfung 21.12.2026). Angelegt wird nur, wo für die Sitzung noch
-   kein Vorbehalt steht (createChallengeHold, onlyIfNew): eine späte oder gleichzeitige Meldung überschreibt keinen Doppelkauf derselben
-   Sitzung, und von zwei gleichzeitigen Meldungen meldet nur eine (dritte Prüfung 21.12.2026). */
+   Lese- und Speicherfehler werfen bis zum Webhook (500 ohne markEvent, Stripe liefert neu), bis auf einen: das zweite Lesen des Platzes nach
+   dem Anlegen schluckt seinen Fehler mit Absicht, dann bleibt der Vorbehalt stehen (zählt eher zu viel), Meldung und Abgleich gehen raus,
+   und gehört der Platz doch schon dieser Sitzung, räumt der stündliche Lauf den Vorbehalt weg (reconcileOpenHolds, vierte Prüfung
+   21.12.2026). Meldung und Abgleich erst nach dem Speichern, sonst hieße es "vorbehalten", während Stripe den Platz wieder verkauft
+   (Prüfung 21.12.2026). Angelegt wird nur, wo für die Sitzung noch kein Vorbehalt steht (createChallengeHold, onlyIfNew): eine späte oder
+   gleichzeitige Meldung überschreibt keinen Doppelkauf derselben Sitzung, und von zwei gleichzeitigen Meldungen meldet nur eine (dritte
+   Prüfung 21.12.2026). */
 export async function challengePaymentPending(s: any) {
   const sid = String(s.id), email = normEmail(s.customer_details?.email || s.customer_email || ""), name = String(s.customer_details?.name || "").trim();
   /* Platz dieser Sitzung wurde entfernt: eine verspätete Meldung legt keinen Vorbehalt neu an (wie handleChallengePurchase) */
@@ -245,8 +248,9 @@ export async function challengePaymentPending(s: any) {
     return { sessionId: s.id, hold: "exists" };
   }
   /* Lief die bezahlte Verarbeitung derselben Sitzung gleichzeitig und gehört der Platz jetzt dieser Sitzung, ist der Vorbehalt überflüssig. Ein
-     Lesefehler lässt ihn stehen (zählt eher zu viel). Entsteht der Teilnehmer erst nach diesem Lesen, bleibt der Vorbehalt neben ihm stehen,
-     bis der stündliche Lauf ihn wegräumt (reconcileOpenHolds, der Weg "schon verarbeitet" löscht ihn). */
+     Lesefehler wird mit Absicht geschluckt und lässt ihn stehen (zählt eher zu viel), Meldung und Abgleich gehen raus. Entsteht der Teilnehmer
+     erst nach diesem Lesen, bleibt der Vorbehalt ebenso neben ihm stehen, bis der stündliche Lauf ihn wegräumt (reconcileOpenHolds, der Weg
+     "schon verarbeitet" löscht ihn). */
   const mine = email ? await getChallengeBuyer(email).catch(() => null) : null;
   if (mine && mine.sessionId === sid) {
     await deleteChallengeHoldOf(sid);

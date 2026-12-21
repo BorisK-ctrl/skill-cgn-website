@@ -21,6 +21,11 @@
    mit der zuletzt gelesenen Zahl, dritter Durchlauf beim Kauf, zweiter Versuch auch nach false, offener Vorbehalt nur mit onlyIfNew, die
    Sperre greift wirklich. Gleichzeitige Aufrufe laufen dabei über Tore im Ersatz für Netlify Blobs (withGates) in fester Reihenfolge, mit
    freier und mit belegter Sperre.
+   Seit der vierten Prüfung vom 21.12.2026 (W1 und W3): der Hinweis "so zuletzt vollständig gelesen" genau dann, wenn nach der Zählung, aus
+   der die Zahl der Meldung stammt, eine Zählung scheiterte (Zeitgrenze, Fehler, Schließen, Nachzählung), die Sperre wartet 3 Sekunden
+   (nicht 2, nicht 4), der Abgleich nach einem Vertrag ohne neuen Platz meldet nichts, ein Vertrag, der in Welle 2 landet, nennt sie in
+   Mail, Meldung und Abgleich. test:plaetze läuft mit --test-timeout=120000 (package.json): Node prüft die Grenze für die ganze Datei,
+   eine endlose Schleife bricht so nach 2 Minuten ab, statt hängen zu bleiben.
    Ohne Netz: Stripe und Resend sind nachgebaut, gespeichert wird im Arbeitsspeicher (einzelne Tests mit einem Ersatz für Netlify Blobs, der
    Lese- und Schreibfehler vortäuscht), die Uhr der Functions steht auf dem 20.12.2026 (läuft weiter). Erfundene Personen, Schlüssel sind
    Platzhalter. Aufruf: npm run test:plaetze */
@@ -2022,4 +2027,221 @@ test("V5 zweites Lesen nach dem Anlegen scheitert: der Vorbehalt bleibt (zählt 
     b.fail.read = null;
     assert.deepEqual([reads, r.hold, (await store.listChallengeHolds()).map(h => h.kind), count(OFFEN), link.limit], [2, true, ["offen"], 1, 6 + 19]);
   });
+});
+
+/* ---------- Vierte Prüfung 21.12.2026 (W1 und W3) ---------- */
+const HINT = "so zuletzt vollständig gelesen, danach ließ sich die Teilnehmerliste nicht mehr ganz lesen";
+const RANGE1 = "Welle 1 (02.01. bis 12.02.2027)", RANGE2 = "Welle 2 (16.01. bis 26.02.2027)";
+/** Zeile einer Meldung voll oder überbucht zu Welle w, bis zum Ende ihres Absatzes */
+const seatLine = (m, w) => (m.html.match(new RegExp(`Welle ${w} \\([^)]*\\): [^<]*`)) || [""])[0];
+/** So soll die Zeile lauten, mit oder ohne Hinweis */
+const belegt = (range, n, hint, reason = "Kauf über Stripe") => `${range}: ${n} von 20 Plätzen belegt laut /challenge/coach (Teilnehmer und vorbehaltene Plätze)${hint ? `, ${HINT}` : ""}. Anlass: ${reason}.`;
+
+test("W1 Zeitgrenze nach einer unlesbaren Runde (RV5-E): die Meldung nennt die zuletzt vollständig gelesene Zahl mit Hinweis", async () => {
+  await reset(); link.count = 24;
+  await withBlobs(async (b) => {
+    await fill(21);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    /* Vor der Sperre und in Runde 1 lesbar (Runde 1 schließt bei 21), Nachzählung und Runde 2 nicht, dazu hängt Stripe in Runde 2 */
+    let reads = 0;
+    b.fail.read = (name, key) => { if (name !== "challenge" || key !== bad || ++reads < 3) return false; link.hang = true; return true; };
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1, budgetMs: 400 });
+    link.hang = false; b.fail.read = null;
+    assert.deepEqual([r.ok, r.why, reads], [false, "Zeitgrenze 400 ms erreicht", 5]);
+    assert.deepEqual([writes, writes2], [[{ active: "false", inactive_message: seats.fullMessage(WAVES[0]) }], []], "geschlossen in Runde 1, danach nichts geschrieben");
+    assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`]);
+    assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, true));
+    assert.match(mails[0].html, /Stripe hat nicht rechtzeitig geantwortet\./);
+  });
+});
+
+test("W1 Zeitgrenze mit lesbarer Liste: die Zahl der Runde ohne Hinweis, ohne vollständig gelesene Zahl dieses Abgleichs neu gezählt, auch ohne", async () => {
+  /* Stripe hängt in Runde 1, die Liste ist lesbar */
+  await reset({ hang: true }); await fill(21);
+  let r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1, budgetMs: 100 });
+  link.hang = false;
+  assert.deepEqual([r.ok, r.why], [false, "Zeitgrenze 100 ms erreicht"]);
+  assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`]);
+  assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, false));
+  /* Vor der Sperre und in Runde 1 unlesbar, Stripe hängt: an der Zeitgrenze neu gezählt und jetzt lesbar, die Zahl ist die neueste */
+  await reset({ hang: true });
+  await withBlobs(async (b) => {
+    await fill(20);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    let reads = 0;
+    b.fail.read = (name, key) => name === "challenge" && key === bad && ++reads <= 4;
+    r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1, budgetMs: 100 });
+    link.hang = false; b.fail.read = null;
+    assert.deepEqual([r.ok, reads], [false, 5], "zwei Zählungen vor der Sperre, zwei in Runde 1, eine neue an der Zeitgrenze");
+    assert.deepEqual(subjects(), [`${tag(1)}: alle 20 Plätze vergeben`]);
+    assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 20, false));
+  });
+});
+
+test("W1 lesbare Liste: nach einem Fehler von Stripe und nach einem Eintrag, der erst beim zweiten Zählen lesbar ist, nennt die Meldung die Zahl der Runde ohne Hinweis", async () => {
+  await reset({ fail: 500 }); await fill(21);
+  let r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+  assert.deepEqual([r.ok, r.why], [false, "Stripe 500 keine <b>Berechtigung</b>"]);
+  assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`]);
+  assert.match(mails[0].html, /Der Abgleich mit Stripe ist fehlgeschlagen \(Stripe 500 keine &lt;b&gt;Berechtigung&lt;\/b&gt;\)\./);
+  assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, false));
+  /* Vor der Sperre beim ersten Zählen unlesbar, beim zweiten lesbar, danach immer: die Meldung beim Schließen ohne Hinweis */
+  await reset();
+  await withBlobs(async (b) => {
+    await fill(21);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    let reads = 0;
+    b.fail.read = (name, key) => name === "challenge" && key === bad && ++reads === 1;
+    r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+    b.fail.read = null;
+    assert.deepEqual([r.ok, r.action, reads], [true, "close", 4]);
+    assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`]);
+    assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, false));
+  });
+});
+
+test("W1 Nachzählung scheitert mit einem Fehler des Speichers: die Meldung beim Fehler nennt die Zahl der Runde mit Hinweis", async () => {
+  await reset();
+  await withBlobs(async (b) => {
+    await fill(21);
+    /* Je Zählung zwei Abfragen der Liste (kauf/ und vorbehalt/): vor der Sperre die 1. und 2., in Runde 1 die 3. und 4., die Nachzählung scheitert */
+    const open = b.open; let lists = 0;
+    globalThis.__testBlobs = (name) => { const st = open(name); return name !== "challenge" ? st : { ...st, async list(o) { if (++lists >= 5) throw new Error("Speicher antwortet 500"); return st.list(o); } }; };
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+    globalThis.__testBlobs = open;
+    assert.deepEqual([r.ok, r.why], [false, "Speicher antwortet 500"]);
+    assert.deepEqual(writes, [{ active: "false", inactive_message: seats.fullMessage(WAVES[0]) }], "Runde 1 hat mit lesbarer Liste geschlossen");
+    assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`]);
+    assert.match(mails[0].html, /Der Abgleich mit Stripe ist fehlgeschlagen \(Speicher antwortet 500\)\./);
+    assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, true));
+  });
+});
+
+test("W1 Welle 2 schließt, danach ist die Liste unlesbar: die Meldung nennt die zuletzt gelesene Zahl der Welle 2 mit Hinweis, nicht die der Welle 1", async () => {
+  await reset();
+  await withBlobs(async (b) => {
+    await fill(21, "zwei", 2); await fill(3);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    let reads = 0;
+    b.fail.read = (name, key) => name === "challenge" && key === bad && ++reads >= 3;
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 2 });
+    b.fail.read = null;
+    assert.deepEqual([r.ok, r.why], [false, "Teilnehmerliste nicht vollständig lesbar"]);
+    assert.deepEqual(writes2, [{ active: "false" }], "Runde 1 schließt Welle 2, die letzte Welle ohne eigenen Text");
+    assert.deepEqual(subjects(), [`${tag(2)}: überbucht, 21 von 20 Plätzen`, "Six Week Challenge: Plätze im Stripe-Link nicht abgeglichen"]);
+    assert.equal(seatLine(mails[0], 2), belegt(RANGE2, 21, true));
+  });
+});
+
+test("W1 vollständige Nachzählung mit neuer Zahl, danach unlesbar oder ein Fehler: die Meldung nennt die Zahl der Nachzählung mit Hinweis", async () => {
+  await reset();
+  await withBlobs(async (b) => {
+    await fill(20);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    let reads = 0;
+    b.fail.read = (name, key) => name === "challenge" && key === bad && ++reads >= 4;
+    /* Runde 1 zählt 20 und schließt, dabei kommt ein 21. Platz dazu, die Nachzählung liest 21 vollständig, Runde 2 ist unlesbar */
+    link.onGet = () => fill(1, "spaet");
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+    b.fail.read = null;
+    assert.deepEqual([r.ok, r.why, reads], [false, "Teilnehmerliste nicht vollständig lesbar", 5]);
+    assert.deepEqual(writes, [{ active: "false", inactive_message: seats.fullMessage(WAVES[0]) }]);
+    assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`, "Six Week Challenge: Plätze im Stripe-Link nicht abgeglichen"]);
+    assert.match(mails[0].html, /Grund: alle 20 Plätze vergeben\./);
+    assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, true));
+  });
+  /* Dasselbe, nur scheitert die Zählung der Runde 2 mit einem Fehler: auch die Meldung beim Fehler nennt die Zahl der Nachzählung */
+  await reset();
+  await withBlobs(async (b) => {
+    await fill(20);
+    /* Je Zählung zwei Abfragen der Liste: vor der Sperre die 1. und 2., Runde 1 die 3. und 4., Nachzählung die 5. und 6., Runde 2 scheitert */
+    const open = b.open; let lists = 0;
+    globalThis.__testBlobs = (name) => { const st = open(name); return name !== "challenge" ? st : { ...st, async list(o) { if (++lists >= 7) throw new Error("Speicher antwortet 500"); return st.list(o); } }; };
+    link.onGet = () => fill(1, "spaet");
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+    globalThis.__testBlobs = open;
+    assert.deepEqual([r.ok, r.why], [false, "Speicher antwortet 500"]);
+    assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`]);
+    assert.match(mails[0].html, /Der Abgleich mit Stripe ist fehlgeschlagen \(Speicher antwortet 500\)\./);
+    assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 21, true));
+  });
+});
+
+test("W1 nur die Nachzählung der letzten Runde unlesbar: die Meldung nennt die Zahl dieser Runde mit Hinweis, beim Schließen wie bei voll", async () => {
+  for (const active of [true, false]) {
+    const where = active ? "Link offen, der Abgleich schließt" : "Link von Stripe geschlossen";
+    await reset({ active });
+    await withBlobs(async (b) => {
+      await fill(20);
+      const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+      /* Die Zählung jeder Runde liest vollständig, jede Nachzählung nicht: drei Runden, die letzte endet mit ihrer Zahl und ohne Fehler */
+      let reads = 0;
+      b.fail.read = (name, key) => name === "challenge" && key === bad && [3, 5, 7].includes(++reads);
+      const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+      b.fail.read = null;
+      assert.deepEqual([r.ok, r.taken, reads], [true, 20, 7], `${where}: drei Runden, kein Fehler`);
+      assert.deepEqual(subjects(), [`${tag(1)}: ${active ? "Stripe-Link geschlossen" : "alle 20 Plätze vergeben"}`], where);
+      assert.equal(seatLine(mails[0], 1), belegt(RANGE1, 20, true), where);
+    });
+  }
+});
+
+test("W3 withSeatLock wartet 3 Sekunden: hält ein Abgleich die Sperre 3,7 Sekunden, hat ein Kauf nach 2,4 Sekunden noch keinen Platz, nach 3,45 Sekunden schon", async () => {
+  await reset(); link.count = 6;
+  const email = "wanda.warten@example.com";
+  const out = await logs(async () => {
+    const t0 = Date.now(), held = await holdLock(3700);
+    const k = purchase.handleChallengePurchase(session("cs_test_w3_warten", email, "Wanda Warten"));
+    /* Auch wenn eine Prüfung scheitert: erst den Kauf zu Ende laufen lassen und die Sperre freigeben, sonst stören beide die nächsten Tests */
+    try {
+      await sleep(2400 - (Date.now() - t0));
+      assert.equal(await store.getChallengeBuyer(email), null, "nach 2,4 Sekunden wartet der Kauf noch auf die Sperre, nicht nur 2 Sekunden");
+      await sleep(3450 - (Date.now() - t0));
+      assert.ok(await store.getChallengeBuyer(email), "nach 3,45 Sekunden hat er ohne die Sperre angelegt, er wartet nicht 4 Sekunden");
+    } finally { await k.catch(() => null); await held.released; }
+    assert.equal((await k).outcome, "participant");
+  });
+  assert.ok(out.lines.includes("challenge-seats withSeatLock: Sperre nicht bekommen, läuft ohne"));
+});
+
+test("W3 Prüfung bestätigen, während der Kauf derselben Person die Welle füllt: der Abgleich des Vertragswegs ohne neuen Platz meldet nichts", async () => {
+  const email = "paula.platz@example.com";
+  for (const mode of ["frei", "speicher"]) {
+    await reset({ active: false, count: 24, limit: 24 }); // Stripe hat den Link am Limit geschlossen, kein Abgleich schließt ihn
+    const s = session(`cs_test_w3_voll_${mode}`, email, "Paula Platz");
+    const out = await logs(() => seatRace(mode, buyerKeyOf(email), x => x.sessionId === s.id, async () => {
+      await fill(19);
+      await store.saveChallengeHold({ sessionId: `pruefung-test-w3-${mode}`, kind: "pruefung", name: "Paula Platz", at: new Date().toISOString(), email, tariff: "SKILL 12 Monate", contractId: "12345" });
+      const hid = (await store.listChallengeHolds())[0].hid;
+      return [() => purchase.handleChallengePurchase(s), () => enrol.confirmReviewHold(hid, BEFORE)];
+    }, async ([k, c]) => {
+      assert.deepEqual([k.outcome, c.status, await store.listChallengeHolds(), await store.countChallengeSeatsByWave()], ["participant", "exists", [], { 1: 20, 2: 0, unknown: 0 }], `${mode}: der Kauf füllt die Welle, der Vorbehalt ist weg`);
+      const full = mails.filter(m => /alle 20 Plätze vergeben|überbucht|Stripe-Link geschlossen/.test(m.subject));
+      assert.ok(full.some(m => m.html.includes("Anlass: Kauf über Stripe.")), `${mode}: der Abgleich nach dem Kauf meldet die volle Welle`);
+      assert.deepEqual(full.filter(m => m.html.includes("Anlass: Platz über Mitgliedschaft online.")).map(m => m.subject), [], `${mode}: der Abgleich des Vertragswegs hat keinen Platz dazugegeben und meldet nichts`);
+    }));
+    assert.ok(out.lines.some(l => l.startsWith("challenge-seats Platz über Mitgliedschaft online:")), `${mode}: der Vertragsweg hat abgeglichen`);
+  }
+});
+
+test("W3 Vertrag nach Welle 2, weil ein anderer Vertrag zwischen Vorprüfung und Sperre den letzten Platz der Welle 1 nimmt: Mail, Meldung und Abgleich nennen Welle 2", async () => {
+  /* Beide Links hat Stripe am Limit geschlossen: kein Abgleich schließt, nur die Meldung voll zeigt, für welche Welle er den neuen Platz bekam */
+  await reset({ active: false }, { active: false });
+  await fill(19); await fill(19, "zwei", 2);
+  const a = "anton.ausweich@example.com", b = "berta.bereit@example.com";
+  const own = await store.acquireLock("challenge-seats", 60000); assert.ok(own);
+  /* Anton prüft vor der Sperre: Welle 1 hat noch einen Platz, dann wartet er auf die Sperre */
+  const pa = enrol.enrolByContract({ name: "Anton Ausweich", email: a, tariff: "SKILL 12 Monate", source: "studio" }, BEFORE);
+  await sleep(40);
+  /* Ist die Sperre frei, kommt Berta vor Antons nächstem Versuch dran und nimmt den letzten Platz der Welle 1 */
+  await store.releaseLock("challenge-seats", own);
+  const pb = enrol.enrolByContract({ name: "Berta Bereit", email: b, tariff: "SKILL 12 Monate", source: "online", verified: true }, BEFORE);
+  const [ra, rb] = await Promise.all([pa, pb]);
+  assert.deepEqual([rb.status, rb.wave, ra.status, ra.wave, ra.taken], ["added", 1, "added", 2, 20], "Berta in Welle 1, Anton unter der Sperre neu gezählt in Welle 2");
+  assert.deepEqual(await store.countChallengeSeatsByWave(), { 1: 20, 2: 20, unknown: 0 });
+  assert.match(mails.find(m => m.subject === CONFIRM && JSON.stringify(m.to).includes(a)).html, /Zeitraum: 16\.01\. bis 26\.02\.2027/, "Antons Bestätigung nennt Welle 2");
+  assert.ok(mails.some(m => m.subject === VERGEBEN && m.html.includes("Anton Ausweich") && m.html.includes(`${RANGE2}, Platz 20 von 20`)), "Antons Meldung nennt Welle 2");
+  const fullFrom = (src) => mails.filter(m => /alle 20 Plätze vergeben|überbucht|Stripe-Link geschlossen/.test(m.subject) && m.html.includes(`Anlass: Platz über Mitgliedschaft ${src}.`)).map(m => m.subject);
+  assert.deepEqual(fullFrom("im Studio"), [`${tag(2)}: alle 20 Plätze vergeben`], "Antons Abgleich gilt Welle 2, nicht Welle 1");
+  assert.deepEqual(fullFrom("online"), [`${tag(1)}: alle 20 Plätze vergeben`], "Bertas Abgleich gilt Welle 1");
 });

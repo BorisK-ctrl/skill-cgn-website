@@ -215,7 +215,9 @@ export default async (req: Request) => {
      Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta.
      Ein Code über 100 % (no_payment_required) zählt hier wie bezahlt (challengePaid), nur bei der Challenge. Scheitert das Lesen oder
      Speichern des Platzes oder des offenen Vorbehalts, werfen handleChallengePurchase und challengePaymentPending (kein markEvent, kein catch,
-     Stripe liefert neu, die Meldung "Platz vorbehalten" geht erst nach dem Speichern raus). */
+     Stripe liefert neu, die Meldung "Platz vorbehalten" geht erst nach dem Speichern raus). Beim offenen Vorbehalt schluckt nur das zweite
+     Lesen des Platzes nach dem Anlegen seinen Fehler, der Vorbehalt bleibt dann stehen. Nach den Mails gehen Fehler beim Löschen der
+     Mail-Merker und beim entfernten Platz nur ins Log (lib/challenge-purchase.ts). */
   if (isChallengeSession(s)) {
     if (!challengePaid(s)) { const m = await challengePaymentPending(s); await markEvent(event.id); return json({ received: true, challengePending: m }); }
     const m = await handleChallengePurchase(s); await markEvent(event.id);
