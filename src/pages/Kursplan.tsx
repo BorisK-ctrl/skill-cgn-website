@@ -43,7 +43,9 @@ export default function Kursplan() {
     try {
       const r = await fetch("/api/book", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, slotId: slot.id }) });
       const j: BookResult = await r.json(); setResult(j);
-      if ("ok" in j) { track("Schedule", { content_name: slot.name }); load(); }
+      /* Kein Ereignis zur Buchung: Die Seite ist werbefrei (AD_FREE_PATHS in src/lib/pixel.ts). Ein Aufruf nach dem await liefe auch dann
+         noch, wenn man die Seite schon verlassen hat, und auf einer normalen Seite ginge er an Meta. */
+      if ("ok" in j) load();
     } catch { setResult({ error: "Verbindung fehlgeschlagen. Bitte noch einmal versuchen." }); }
     finally { setBusy(false); }
   };
