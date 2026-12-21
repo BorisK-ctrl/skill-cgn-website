@@ -5,6 +5,7 @@ import { adScriptsLoaded, leaveForAdFree, resumeAds } from "@/lib/adFree";
 import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
 import { keepRestoredView, leftFirstView } from "@/lib/urlSecrets";
+import { toTopNow } from "@/lib/holdView";
 import { Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -14,10 +15,13 @@ import DateRedirect from "@/components/DateRedirect";
 /* Vor dem Anzeigen der Seite prüfen (useLayoutEffect), beim Vorrendern ohne window wie useEffect (sonst warnt React) */
 const useBeforePaint = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-/** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. Nach Neuladen und Zurück oder Vor aus einem anderen Dokument beim ersten Anzeigen
- *  weder nach oben noch zur Sprungmarke: Die alte Stelle stellt der Browser selbst her (keepRestoredView und smoothScrollAfterLoad in
- *  src/lib/urlSecrets.ts). Ausnahme: das Neuladen, das src/lib/adFree.ts für einen Link mit Sprungmarke startet (etwa Schritt 3 der
- *  Challenge-Dankeseite in den Hub), springt einmal zur Sprungmarke. */
+/** Bei Seitenwechsel über Links nach oben, sofort und nie weich (scroll-behavior smooth in src/styles/index.css): Weich lief der Weg nach
+ *  oben noch, wenn jemand gleich wieder Zurück drückte, und überschrieb die Stelle, die der Browser für den Eintrag herstellte. Zurück und
+ *  Vor in der App wie bisher weich nach oben. Bei Ankerlinks sofort zum Ziel.
+ *  Nach Neuladen und Zurück oder Vor aus einem anderen Dokument beim ersten Anzeigen weder nach oben noch zur Sprungmarke: Die alte Stelle
+ *  stellt der Browser selbst her (keepRestoredView und smoothScrollAfterLoad in src/lib/urlSecrets.ts), im Challenge-Hub die Seite selbst
+ *  (keepView in src/lib/holdView.ts). Ausnahme: das Neuladen, das src/lib/adFree.ts für einen Link mit Sprungmarke startet (etwa Schritt 3
+ *  der Challenge-Dankeseite in den Hub), springt einmal zur Sprungmarke. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
   const navType = useNavigationType();
@@ -61,7 +65,10 @@ function ScrollManager() {
     /* Ab dem ersten Seitenwechsel in der App (oder gleich, wenn der Browser nichts herstellt) gilt keepRestoredView nicht mehr */
     if (!keep) leftFirstView();
     if (keep) return;
-    if (!hash) { window.scrollTo(0, 0); return; }
+    /* Zurück und Vor in der App wie bisher: weich nach oben, der Browser stellt dabei oft noch die Stelle des Eintrags her, und viele kommen
+       so dorthin zurück, wo sie waren. Links und navigate sofort (toTopNow in src/lib/holdView.ts), damit bei einem schnellen Zurück kein Weg
+       nach oben mehr läuft, der die Stelle des Eintrags überschreibt. */
+    if (!hash) { if (navType === "POP") window.scrollTo(0, 0); else toTopNow(); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
     let tries = 0; let t = 0;
     const jump = () => { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView({ behavior: "instant" as ScrollBehavior }); return; } if (++tries < 40) t = window.setTimeout(jump, 50); };

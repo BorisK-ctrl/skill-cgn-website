@@ -8,13 +8,13 @@
  * token = persönlicher Zugang aus der Bestätigungsmail oder von /api/challenge/zugang. Ohne Zugang zeigt die Komponente die Schritte mit dem
  * Hinweis auf die Mail und den Weg über WhatsApp.
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Loader2, MessageCircle, Smartphone } from "lucide-react";
 import OnboardingBooking from "@/components/OnboardingBooking";
 import { TECHNOGYM_APP, WHATSAPP } from "@/lib/magicline";
 import { keepRestoredView } from "@/lib/urlSecrets";
-import { holdInView } from "@/lib/holdView";
+import { holdInView, HOLD_MS } from "@/lib/holdView";
 import type { Wave } from "@/config/challenge";
 
 interface Options { goal: string[]; diet: string[]; avoid: string[]; meals: string[]; cooking: string[]; work: string[]; tracking: string[] }
@@ -26,8 +26,6 @@ const done = "campaign-display flex h-12 w-12 shrink-0 items-center justify-cent
 const field = "mt-2 w-full border border-white/25 bg-black px-3 py-3 text-base text-white placeholder:text-white/40 focus:border-[#FBFF00] focus:outline-none";
 const chip = (on: boolean) => `min-h-[44px] border px-3 py-2 text-sm font-bold transition-colors ${on ? "border-[#FBFF00] bg-[#FBFF00] text-black" : "border-white/30 text-white hover:border-[#FBFF00]"}`;
 const legend = "campaign-mono text-[11px] uppercase tracking-[0.16em] text-[#FBFF00]";
-/* Wie lange der Hub nach dem Sprung zu Schritt 3 dort bleibt, während Schritt 2 die Termine lädt (holdInView in src/lib/holdView.ts) */
-export const HOLD_MS = 8000;
 
 function Choice({ name, label, options, value, onChange, required }: { name: string; label: string; options: string[]; value: string; onChange: (v: string) => void; required?: boolean }) {
   return (
@@ -129,16 +127,15 @@ export default function ChallengeSteps({ token, W, formInHub = false }: { token:
   const scan1 = W ? `im Zeitraum ${W.scan1}` : "in der Woche vor deinem Start.";
   const [booked, setBooked] = useState(false);
   const [saved, setSaved] = useState(false);
-  const stepTwo = useRef<HTMLLIElement>(null);
   /* Ankunft im Hub über "Angaben im Hub eintragen" (#angaben, src/pages/ChallengeDanke.tsx): Der Sprung zu Schritt 3 (ScrollManager in
-     src/App.tsx) kommt, bevor Schritt 2 die freien Termine zeigt, und die schieben Schritt 3 danach nach unten. Bis jemand scrollt, bleibt
-     die Ansicht deshalb bei Schritt 3, höchstens HOLD_MS lang (holdInView). Nicht nach Neuladen oder Zurück und Vor auf diesen Eintrag
-     (keepRestoredView in src/lib/urlSecrets.ts): Dann öffnet der Hub dort, wo man war, wie ScrollManager auch. */
+     src/App.tsx) kommt, bevor Welle und freie Termine da sind, und die schieben Schritt 3 danach nach unten. Bis jemand scrollt, bleibt
+     die Ansicht deshalb bei Schritt 3, höchstens HOLD_MS lang (holdInView in src/lib/holdView.ts). Nicht nach Neuladen oder Zurück und Vor
+     auf diesen Eintrag (keepRestoredView in src/lib/urlSecrets.ts): Dann stellt src/pages/ChallengeHub.tsx die Stelle her, an der man war. */
   useEffect(() => {
     if (formInHub || !token || window.location.hash !== "#angaben" || keepRestoredView()) return;
-    const li = stepTwo.current, target = document.getElementById("angaben");
-    if (!li || !target) return;
-    return holdInView(target, li, HOLD_MS);
+    const target = document.getElementById("angaben");
+    if (!target) return;
+    return holdInView(target, HOLD_MS);
   }, [formInHub, token]);
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const fallback = (
@@ -155,7 +152,7 @@ export default function ChallengeSteps({ token, W, formInHub = false }: { token:
         <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-[56px] items-center gap-2 border-2 border-[#FBFF00] px-6 text-base font-bold uppercase tracking-wide text-[#FBFF00] transition-colors hover:bg-[#FBFF00] hover:text-black"><Smartphone className="h-5 w-5" /> App herunterladen</a>
         <p className="mt-3 text-sm leading-relaxed text-white/60">Für iPhone und Android. Kein App Store oder Google Play auf deinem Handy? Kein Problem, wir richten im Startscan alles mit dir ein, den Sensor bekommst du trotzdem.</p>
       </li>
-      <li ref={stepTwo}>
+      <li>
         <div className="flex items-center gap-4"><span className={booked ? done : num}>{booked ? <Check className="h-6 w-6" /> : "2"}</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">Startscan buchen</h3></div>
         <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, {scan1} Wir koppeln deinen Sensor mit der App. Such dir deine Zeit selbst aus.</p>
         {token ? <div className="mt-4"><OnboardingBooking token={token} kind="startscan" waText={waText} fallback={fallback} onBooked={setBooked} /></div> : fallback}

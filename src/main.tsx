@@ -10,6 +10,7 @@ import "./styles/index.css";
 import { initGads } from "./lib/gads";
 import { addressClean, smoothScrollAfterLoad } from "./lib/urlSecrets";
 import { guardAdFreeLinks } from "./lib/adFree";
+import { watchUserScroll } from "./lib/holdView";
 
 /* Google-Tag: lädt erst nach Zustimmung (src/lib/gads.ts) und nur mit geräumter Adresse, er schickt sie mit jedem Seitenaufruf mit. Bleibt
    sie stehen (Adresse nicht änderbar), lädt er in diesem Dokument nicht, auch nicht nach einer Zustimmung (loadGads prüft das ebenso). */
@@ -21,6 +22,10 @@ guardAdFreeLinks();
 
 /* Bis kurz nach dem Laden sofort statt weich scrollen (index.html), damit Neuladen und Zurück oder Vor ihre Stelle behalten */
 smoothScrollAfterLoad();
+
+/* Nach Neuladen, Zurück oder Vor: merken, ob jemand selbst scrollt, bevor der Challenge-Hub seine Stelle herstellt (src/lib/holdView.ts).
+   Vor dem Rendern. */
+watchUserScroll();
 
 const root = document.getElementById("root")!;
 const tree = <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>;

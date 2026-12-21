@@ -5,7 +5,7 @@
    1. Klick auf einen Link zu einer werbefreien Seite, während schon ein Werbe-Skript geladen ist: abfangen, bevor der Router ihn übernimmt
       (Capture-Phase am window, guardAdFreeLinks aus src/main.tsx), und die Seite ganz neu laden (reloadAt in src/lib/urlSecrets.ts).
    2. Zurück und Vor im Verlauf auf eine werbefreie Seite: popstate ebenso in der Capture-Phase am window, also vor dem Router und vor den
-      Skripten, sofort verstummen und einen Task später neu laden. Erst nach popstate stellt der Browser die Scroll-Position des Eintrags her
+      Skripten, sofort verstummen und nach dem nächsten Bild und einem Task neu laden. Erst nach popstate stellt der Browser die Scroll-Position des Eintrags her
       (so im HTML-Standard, geprüft in Chromium), und das Neuladen behält die Position, die das Dokument in dem Moment hat. Sofort neu
       geladen öffnete /kuendigung so weit unten, wie die verlassene Seite stand. Mit scroll-behavior smooth (src/styles/index.css) stellt
       Chromium sie weich über mehrere Bilder her, einen Task später stünde sie noch nicht. Deshalb noch in popstate sofort statt weich
@@ -14,7 +14,8 @@
       das es sich im alten Dokument gemerkt hat, also auf der verlassenen Seite. Deshalb bekommt das alte Dokument noch in popstate eine große Mindesthöhe und
       overflow-anchor none (roomForRestore in src/lib/urlSecrets.ts). Das neue Dokument behält die Stelle (index.html und
       smoothScrollAfterLoad, ScrollManager in src/App.tsx mit keepRestoredView). Lädt es oberhalb der Stelle danach noch Inhalt nach (der Plan
-      auf /kursplan am Handy), rückt der Browser die Ansicht um dessen Höhe weiter. Sicherheitsnetz für Wechsel ohne Link (navigate im Code):
+      auf /kursplan am Handy), rückt der Browser die Ansicht um dessen Höhe weiter. Der Challenge-Hub stellt seine Stelle selbst her, denn dort
+      erscheinen Schritte, Plan und Ergebnis erst nach dem Lesen des Zugangs (keepView in src/lib/holdView.ts). Sicherheitsnetz für Wechsel ohne Link (navigate im Code):
       src/App.tsx lädt neu, bevor die Seite angezeigt wird.
    3. Zurück von einer werbefreien auf eine normale Seite in der App: resumeAds lädt, was beim Laden dieser Seite geladen worden wäre, mit
       denselben Bedingungen (Zustimmung zum aktuellen Bannertext, geräumte Adresse, kein Studio-Gerät, kein Testmodus für Ereignisse). Ihr
@@ -74,7 +75,7 @@ let reloading = false;
 /* Quelle übergeben und verstummen immer sofort. later (Zurück und Vor, onAdFreePop unten): noch in popstate sofort statt weich scrollen,
    damit der Browser die Position des Eintrags gleich danach in einem Schritt herstellt und nicht weich über mehrere Bilder, und Platz
    ohne Anker schaffen (roomForRestore), damit er sie nicht auf das Ende einer kürzeren verlassenen Seite kürzt und das Neuladen sie nicht
-   über ein Element der verlassenen Seite herstellt. Dann erst im nächsten Task neu laden. Bleibt das Dokument, nimmt undoRoom den Platz
+   über ein Element der verlassenen Seite herstellt. Dann erst nach dem nächsten Bild und einem Task neu laden (afterRestore). Bleibt das Dokument, nimmt undoRoom den Platz
    nur in drei Fällen zurück: gleich, wenn location.reload wirft (undo unten), zu Beginn jedes popstate in diesem Dokument (onAdFreePop),
    etwa wenn Vor oder ein zweites Zurück das Neuladen abgebrochen hat, und bei navigateerror, wo der Browser die Navigation API hat
    (guardAdFreeLinks unten, geprüft in Chromium, auch beim Stopp mit Esc oder Stopp-Knopf, nicht während eines eigenen reloadAt, dort nur
@@ -89,12 +90,25 @@ function reloadForAdFree(to?: string, top?: boolean, later = false) {
   if (!later) { go(); return; }
   instantScroll();
   undo = roomForRestore();
-  window.setTimeout(go, 0);
+  afterRestore(go);
+}
+
+/* So lange höchstens wartet Zurück und Vor auf das Herstellen der Stelle, wenn kein Bild kommt (Tab im Hintergrund) */
+export const RESTORE_WAIT_MS = 250;
+/* Erst neu laden, wenn der Browser die Stelle des Eintrags nach popstate hergestellt hat: nach dem nächsten Bild und einem Task. Ein Task
+   allein reichte am Handy nicht immer (nach dem Logo auf die Startseite und schnellem Zurück öffnete /kuendigung oben statt bei 600, geprüft
+   in Chromium). Ohne requestAnimationFrame wie bisher einen Task später. */
+function afterRestore(go: () => void): void {
+  let done = false;
+  const run = () => { if (done) return; done = true; go(); };
+  if (typeof window.requestAnimationFrame !== "function") { window.setTimeout(run, 0); return; }
+  window.requestAnimationFrame(() => { window.setTimeout(run, 0); });
+  window.setTimeout(run, RESTORE_WAIT_MS);
 }
 
 /** Wechsel auf eine werbefreie Seite ohne Link, die Adresse ist schon die neue (Sicherheitsnetz in src/App.tsx, popstate unten), und ein
  *  Werbe-Skript ist geladen. top: oben öffnen (neuer Eintrag im Verlauf ohne Sprungmarke, nicht bei Zurück und Vor). later: Zurück und
- *  Vor (onAdFreePop), mit Platz für die Stelle des Eintrags und erst einen Task später neu laden. true: lädt neu. false: Speicher gesperrt,
+ *  Vor (onAdFreePop), mit Platz für die Stelle des Eintrags und erst nach dem nächsten Bild neu laden. true: lädt neu. false: Speicher gesperrt,
  *  kein Neuladen, dieses Dokument ist jetzt stumm und zeigt die Seite selbst, in seiner Höhe. */
 export function leaveForAdFree(top: boolean, later = false): boolean {
   if (!reloadKeepsState()) { silenceForReload(); return false; }
@@ -128,7 +142,7 @@ export function onAdFreeClick(e: ClickLike): boolean {
 
 /** Zurück oder Vor auf eine werbefreie Seite (eigene Funktion für den Test): Die Adresse ist schon die neue. Sofort stumm, und weder der
  *  Router noch ein Skript sieht popstate (stopImmediatePropagation). Vor der Rückkehr bekommt das Dokument Platz für die Stelle des
- *  Eintrags (roomForRestore), neu geladen wird erst einen Task später, wenn der Browser sie hergestellt hat, die das Neuladen dann behält
+ *  Eintrags (roomForRestore), neu geladen wird erst nach dem nächsten Bild und einem Task, wenn der Browser sie hergestellt hat, die das Neuladen dann behält
  *  (siehe oben). Ohne Speicher sehen Router und Skripte popstate wie bisher, das Dokument ist dann schon stumm. true: lädt neu.
  *  Zuerst, vor allen Prüfungen, nimmt jedes popstate den Platz eines früheren Zurück oder Vor zurück, dessen Neuladen nicht kam (undoRoom,
  *  etwa weil Vor oder ein zweites Zurück es abgebrochen hat). Auf einen normalen Eintrag zeigt der Router ihn dann in seiner Höhe, auf

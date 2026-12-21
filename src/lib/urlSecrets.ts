@@ -176,7 +176,7 @@ export function handOver(pathname: string, v: Values): void {
  *  unten, wie der Link im Footer stand. Deshalb nach pushState, damit nur der neue Eintrag oben beginnt, und vor dem Neuladen nach oben.
  *  Sofort statt weich (instantScroll unten), sonst steht beim Neuladen noch die alte Position. Ohne top behält das Neuladen die Position, die
  *  das Dokument im Moment des Aufrufs hat. Mit Sprungmarke springt die Seite danach selbst zum Ziel. Bei Zurück und Vor ruft
- *  src/lib/adFree.ts reloadAt erst einen Task nach popstate auf, wenn der Browser die Position des Eintrags hergestellt hat, sonst bliebe
+ *  src/lib/adFree.ts reloadAt erst nach dem nächsten Bild und einem Task nach popstate auf (afterRestore), wenn der Browser die Position des Eintrags hergestellt hat, sonst bliebe
  *  die der verlassenen Seite. Hat to eine Sprungmarke, steht im neuen Eintrag ein Merker (JUMP_MARK unten): Nur dieses eine Neuladen springt
  *  zur Sprungmarke, ein späteres Neuladen dieses Eintrags oder Zurück und Vor dorthin öffnen an der Stelle, an der man war (keepRestoredView).
  *  false: Ohne to warf das Neuladen, das Dokument bleibt (src/lib/adFree.ts nimmt dann roomForRestore zurück). */
@@ -276,12 +276,12 @@ function takeJumpMark(): boolean {
 }
 /* Zeigt das Dokument noch die Seite, mit der es geladen wurde? Bis zum ersten Seitenwechsel in der App (leftFirstView) */
 let firstView = true;
-/** Soll die Ansicht beim Anzeigen dort bleiben, wo der Browser sie hergestellt hat? Ja, solange das Dokument die Seite zeigt, mit der es nach
- *  einem Neuladen oder Zurück und Vor aus einem anderen Dokument geladen wurde (restoresScroll): Dann springt src/App.tsx weder nach oben
- *  noch zur Sprungmarke, und src/components/ChallengeSteps.tsx hält sie nicht bei Schritt 3. Sonst öffnete etwa der Hub nach Neuladen oder
- *  Zurück immer bei Schritt 3, denn die Sprungmarke angaben entsteht erst nach dem Lesen des Zugangs, also nach dem Herstellen der Stelle.
- *  Ausnahme: das eine Neuladen, das reloadAt für einen Link mit Sprungmarke startet (Merker JUMP_MARK), dort soll die Seite zur Sprungmarke.
- *  Beim Vorrendern (ohne window) nie. */
+/** Soll die Ansicht beim Anzeigen dort bleiben, wo man zuletzt war? Ja, solange das Dokument die Seite zeigt, mit der es nach einem Neuladen
+ *  oder Zurück und Vor aus einem anderen Dokument geladen wurde (restoresScroll): Dann springt src/App.tsx weder nach oben noch zur
+ *  Sprungmarke, und src/components/ChallengeSteps.tsx hält sie nicht bei Schritt 3. Sonst öffnete etwa der Hub nach Neuladen oder Zurück
+ *  immer bei Schritt 3, denn die Sprungmarke angaben entsteht erst nach dem Lesen des Zugangs, also nach dem Herstellen der Stelle. Die Stelle
+ *  stellt der Browser her, im Hub die Seite selbst (restoreView in src/lib/holdView.ts). Ausnahme: das eine Neuladen, das reloadAt für einen
+ *  Link mit Sprungmarke startet (Merker JUMP_MARK), dort soll die Seite zur Sprungmarke. Beim Vorrendern (ohne window) nie. */
 export function keepRestoredView(): boolean {
   if (typeof window === "undefined" || !firstView || !restoresScroll()) return false;
   return !takeJumpMark();
@@ -289,6 +289,34 @@ export function keepRestoredView(): boolean {
 /** Erster Seitenwechsel in der App (ScrollManager in src/App.tsx): Ab jetzt zeigt das Dokument eine andere Seite, keepRestoredView gilt nicht
  *  mehr, Sprungmarken springen wie gewohnt. */
 export function leftFirstView(): void { firstView = false; }
+
+/** Wert aus dem aktuellen Eintrag im Verlauf (history.state), sonst undefined. */
+export function entryValue(key: string): unknown {
+  try { const st = window.history.state as Record<string, unknown> | null; return st && typeof st === "object" ? st[key] : undefined; } catch { return undefined; }
+}
+/** Wert im aktuellen Eintrag ablegen (history.state), ohne die Adresse zu ändern und ohne die übrigen Werte (React Router, Sprungmarke), nur
+ *  Werte ohne Persönliches. Ein Eintrag ohne Zustand (etwa nach einem Ankerlink) bekommt dazu idx null, wie React Router ihn ohne Zustand
+ *  liest, sonst zählte der nächste Seitenwechsel von dort mit NaN statt 1. false: Verlauf gesperrt oder gedrosselt (Safari wirft nach 100
+ *  Aufrufen in 30 Sekunden, auch für React Router, deshalb sparsam: entryId einmal je Eintrag). */
+export function setEntryValue(key: string, value: unknown): boolean {
+  try {
+    const st = window.history.state as Record<string, unknown> | null;
+    window.history.replaceState({ ...(st && typeof st === "object" ? st : { idx: null }), [key]: value }, "");
+    return true;
+  } catch { return false; }
+}
+/* Kennung des Eintrags im Verlauf, für Werte im Tab-Speicher, die zu genau diesem Eintrag gehören (die Stelle im Challenge-Hub,
+   src/lib/holdView.ts). Ein Zufallswert, nie aus Persönlichem. */
+const ENTRY_MARK = "skillEntry";
+/** Kennung des aktuellen Eintrags, mit create beim ersten Mal vergeben (ein replaceState je Eintrag). Leer: keine Kennung oder Verlauf
+ *  gesperrt. Neuladen, Zurück und Vor behalten sie, denn sie steht im Eintrag. */
+export function entryId(create = false): string {
+  const v = entryValue(ENTRY_MARK);
+  if (typeof v === "string" && /^[a-z0-9]{6,40}$/.test(v)) return v;
+  if (!create) return "";
+  const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return setEntryValue(ENTRY_MARK, id) ? id : "";
+}
 
 /** Beim Start (src/main.tsx): index.html beginnt mit scroll-behavior auto am html-Element. So stellt der Browser die alte Position beim
  *  Neuladen und bei Zurück oder Vor in einem Schritt her. Weich über mehrere Bilder brach das Nachladen der Schriften das oft ab, und die

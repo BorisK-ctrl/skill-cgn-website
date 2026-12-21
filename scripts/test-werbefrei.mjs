@@ -2,7 +2,7 @@
    /weihnachten, /kuendigung, /widerruf, /kursplan, /challenge/hub und /challenge/coach laden Meta-Pixel, Google-Tag und OpenAI-Pixel nicht,
    auch mit Zustimmung, und kein Befehl und kein Ereignis geht raus. /challenge/danke misst den Kauf (Boris 21.12.2026) und zeigt das
    Formular für den Ernährungsplan nicht, Schritt 3 führt mit dem Zugang in den Hub. Ein Klick in der App dorthin mit schon geladenem
-   Skript lädt die Seite ganz neu (als reload, Werte aus Links und handOver bleiben), Zurück und Vor erst einen Task nach popstate, zurück auf
+   Skript lädt die Seite ganz neu (als reload, Werte aus Links und handOver bleiben), Zurück und Vor erst nach dem nächsten Bild und einem Task nach popstate, zurück auf
    einer normalen Seite laden die Skripte wie beim Laden. Ein stummes Dokument verwirft Anfragen an Werbe-Endpunkte (src/lib/adRequests.ts).
    Alle anderen Seiten wie bisher. Ohne Browser und ohne Netz: Die Module bündelt rolldown wie beim Build, import.meta.env mit erfundenen
    IDs, jede Seite lädt sie neu. Aufruf: npm run test:werbefrei */
@@ -89,9 +89,12 @@ function browser(href, { local = {}, session = {}, nav = "navigate", referrer = 
     head: { appendChild: (el) => { skripte.push(el.src); return el; }, querySelector: () => null },
     getElementsByTagName: (t) => (t === "script" ? [erstes] : []),
   };
+  /* Ereignisse am Dokument wie im Browser (visibilitychange, src/lib/holdView.ts) */
+  const docEvents = new EventTarget();
+  for (const k of ["addEventListener", "removeEventListener", "dispatchEvent"]) doc[k] = docEvents[k].bind(docEvents);
   const perf = { getEntriesByType: (t) => (t === "navigation" ? [{ type: nav }] : []), now: () => Date.now() };
   /* Stil anwenden (getComputedStyle) als Schritt in ops: Erst danach scrollt der Browser ohne scroll-behavior smooth */
-  const computed = (el) => { ops.push("stil " + (el?.style?.scrollBehavior || "")); return { scrollBehavior: el?.style?.scrollBehavior || "smooth" }; };
+  const computed = (el) => { ops.push("stil " + (el?.style?.scrollBehavior || "")); return { scrollBehavior: el?.style?.scrollBehavior || "smooth", scrollMarginTop: el?.style?.scrollMarginTop || "0px", scrollPaddingTop: el?.style?.scrollPaddingTop || "auto" }; };
   for (const [k, get] of Object.entries({ window: () => win, document: () => doc, localStorage: () => win.localStorage, sessionStorage: () => win.sessionStorage, location: () => loc, performance: () => perf, getComputedStyle: () => computed }))
     Object.defineProperty(globalThis, k, { get, configurable: true });
   return { win, doc, skripte, pushes, reloads, assigns, ops, local: lokal, session: sitzung, get path() { return url.pathname; }, get href() { return url.href; } };
@@ -389,7 +392,7 @@ test("Vor dem Neuladen verstummt das alte Dokument: Meta revoke und ohne wartend
   assert.equal(b.skripte.length, 3, "nichts neu geladen");
 });
 
-test("Zurück oder Vor auf eine werbefreie Seite: sofort stumm und vor dem Router abgefangen, neu geladen erst einen Task später, ohne nach oben zu springen", async () => {
+test("Zurück oder Vor auf eine werbefreie Seite: sofort stumm und vor dem Router abgefangen, neu geladen erst später (ohne requestAnimationFrame einen Task), ohne nach oben zu springen", async () => {
   const session = new Speicher();
   const b = browser("https://skill-studios.com/?utm_source=newsletter", { local: zustimmung(), session });
   const n = netz(b.win);
@@ -439,6 +442,37 @@ test("Zurück oder Vor auf eine werbefreie Seite: sofort stumm und vor dem Route
     assert.equal(m2.pixel.adFreePath(), false, `${wo}: nicht stumm`);
     klick(m2, "accepted");
     assert.deepEqual(b2.skripte.sort(), [GTAG_JS, META_JS, OAIQ_JS].sort(), `${wo}: eine Zustimmung danach lädt wie immer`);
+  }
+});
+
+test("Zurück oder Vor auf eine werbefreie Seite mit Bildern (requestAnimationFrame): neu geladen erst nach dem nächsten Bild und einem Task, wenn der Browser die Stelle hergestellt hat, ohne Bild nach RESTORE_WAIT_MS, nie zweimal", async () => {
+  for (const bilder of [true, false]) {
+    const b = browser("https://skill-studios.com/", { local: zustimmung() });
+    const m = await app();
+    start(m); m.adFree.guardAdFreeLinks();
+    const frames = [];
+    b.win.requestAnimationFrame = (cb) => { frames.push(cb); return frames.length; };
+    b.win.history.pushState(null, "", "/kuendigung");
+    b.win.dispatchEvent(new Event("popstate"));
+    await tick();
+    assert.deepEqual(b.reloads, [], `${bilder ? "mit" : "ohne"} Bild: ein Task allein reicht nicht, am Handy stand die Stelle dann noch nicht`);
+    assert.equal(frames.length, 1, "wartet auf das nächste Bild");
+    if (bilder) {
+      frames[0]();
+      assert.deepEqual(b.reloads, [], "im Bild selbst noch nicht, erst einen Task danach");
+      await tick();
+      assert.deepEqual(b.reloads, ["/kuendigung"], "nach dem Bild und einem Task");
+      await warte(m.adFree.RESTORE_WAIT_MS + 30);
+      assert.deepEqual(b.reloads, ["/kuendigung"], "nie zweimal");
+    } else {
+      assert.equal(m.adFree.RESTORE_WAIT_MS, 250);
+      await warte(m.adFree.RESTORE_WAIT_MS - 100);
+      assert.deepEqual(b.reloads, [], "noch nicht");
+      await warte(140);
+      assert.deepEqual(b.reloads, ["/kuendigung"], "ohne Bild (Tab im Hintergrund) nach RESTORE_WAIT_MS");
+      frames[0](); await tick();
+      assert.deepEqual(b.reloads, ["/kuendigung"], "ein spätes Bild lädt nicht noch einmal");
+    }
   }
 });
 
@@ -769,7 +803,16 @@ test("Neuladen und Zurück oder Vor behalten ihre Stelle: sofort statt weich bis
   assert.match(html, /^<!doctype html>\n(<!--[\s\S]*?-->\n)?<html lang="de" style="scroll-behavior:auto">/);
   assert.match(main, /\nsmoothScrollAfterLoad\(\);/);
   /* Beim ersten Anzeigen nach Neuladen oder Zurück und Vor weder nach oben noch zur Sprungmarke (keepRestoredView), danach wie gewohnt */
-  assert.match(appSrc, /const restored = useRef\(keepRestoredView\(\)\);\n  useEffect\(\(\) => \{\n    const keep = restored\.current; restored\.current = false;\n(    \/\*[^\n]*\*\/\n)?    if \(!keep\) leftFirstView\(\);\n    if \(keep\) return;\n    if \(!hash\) \{ window\.scrollTo\(0, 0\); return; \}/);
+  assert.match(appSrc, /const restored = useRef\(keepRestoredView\(\)\);\n  useEffect\(\(\) => \{\n    const keep = restored\.current; restored\.current = false;\n(    \/\*[^\n]*\*\/\n)?    if \(!keep\) leftFirstView\(\);\n    if \(keep\) return;\n(    \/\*[\s\S]*?\*\/\n)?    if \(!hash\) \{ if \(navType === "POP"\) window\.scrollTo\(0, 0\); else toTopNow\(\); return; \}\n/);
+  assert.match(appSrc, /\nimport \{ toTopNow \} from "@\/lib\/holdView";\n/);
+  /* Links und navigate sofort nach oben, Zurück und Vor in der App wie bisher weich (der Browser stellt dabei oft die Stelle her) */
+  /* Beim Start vor dem Rendern: merken, ob jemand schon selbst scrollt, bevor der Hub seine Stelle herstellt */
+  assert.match(main, /\nwatchUserScroll\(\);\n[\s\S]*hydrateRoot/);
+  /* Links und Ankerlinks in der App nie weich: Ein noch laufender Weg nach oben überschrieb sonst die Stelle, die der Browser bei einem
+     schnellen Zurück herstellt */
+  assert.match(appSrc, /el\.scrollIntoView\(\{ behavior: "instant" as ScrollBehavior \}\)/);
+  const holdSrc22 = await read("src/lib/holdView.ts");
+  assert.match(holdSrc22, /\nexport function toTopNow\(\): void \{\n  try \{ window\.scrollTo\(\{ top: 0, left: 0, behavior: "instant" as ScrollBehavior \}\); \} catch \{ window\.scrollTo\(0, 0\); \}\n\}/);
   assert.equal((appSrc.match(/keepRestoredView\(\)/g) || []).length, 1, "ScrollManager fragt einmal, beim ersten Anzeigen");
   assert.equal(/restoresScroll/.test(appSrc), false, "App.tsx entscheidet nur über keepRestoredView");
 });
@@ -790,10 +833,10 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   assert.match(adFree, /reloadForAdFree\(u\.pathname \+ u\.search \+ u\.hash, !u\.hash\);/, "Klick lädt das Ziel als reload, ohne Sprungmarke oben");
   assert.match(adFree, /window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);/, "Zurück und Vor vor dem Router");
   /* Jedes Neuladen für eine werbefreie Seite geht über reloadForAdFree: Quelle übergeben, stumm schalten, dann reloadAt, bei Zurück und Vor
-     mit Platz für die Stelle (roomForRestore) einen Task später, gleich zurückgenommen, wenn location.reload wirft. Sonst ruft niemand
+     mit Platz für die Stelle (roomForRestore) nach dem nächsten Bild und einem Task (afterRestore), gleich zurückgenommen, wenn location.reload wirft. Sonst ruft niemand
      reloadAt oder roomForRestore */
-  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  let undo = \(\) => \{\};\n  const go = \(\) => \{ reloading = true; try \{ if \(!reloadAt\(to, top\)\) undo\(\); \} finally \{ reloading = false; \} \};\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  undo = roomForRestore\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
-  assert.match(adFree, /  if \(!leaveForAdFree\(false, true\)\) return false;\n  e\.stopImmediatePropagation\?\.\(\);/, "popstate: Neuladen einen Task später");
+  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  let undo = \(\) => \{\};\n  const go = \(\) => \{ reloading = true; try \{ if \(!reloadAt\(to, top\)\) undo\(\); \} finally \{ reloading = false; \} \};\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  undo = roomForRestore\(\);\n  afterRestore\(go\);\n\}/);
+  assert.match(adFree, /  if \(!leaveForAdFree\(false, true\)\) return false;\n  e\.stopImmediatePropagation\?\.\(\);/, "popstate: Neuladen später (afterRestore)");
   /* Jedes popstate nimmt zuerst, vor allen Prüfungen, den Platz eines abgebrochenen Neuladens zurück. Sonst nimmt ihn nur reloadForAdFree
      zurück, über den Rückgabewert von roomForRestore, wenn location.reload wirft */
   assert.match(adFree, /export function onAdFreePop\(e: \{ stopImmediatePropagation\?: \(\) => void \}\): boolean \{\n  undoRoom\(\);\n  if \(typeof window === "undefined"/, "popstate: zuerst undoRoom");
@@ -1308,10 +1351,17 @@ test("Schritt 3 auf der Dankeseite: kein Formular für den Ernährungsplan, nur 
   assert.match(schritte, /<Link to="\/challenge\/hub#angaben" /);
   /* Im Hub bleibt die Ansicht bei Schritt 3, während Schritt 2 die Termine nachlädt, bis jemand scrollt, höchstens HOLD_MS (holdInView, Test
      unten). Nie nach Neuladen oder Zurück und Vor auf diesen Eintrag (keepRestoredView) */
-  assert.match(schritte, /\n    if \(formInHub \|\| !token \|\| window\.location\.hash !== "#angaben" \|\| keepRestoredView\(\)\) return;\n    const li = stepTwo\.current, target = document\.getElementById\("angaben"\);\n    if \(!li \|\| !target\) return;\n    return holdInView\(target, li, HOLD_MS\);\n  \}, \[formInHub, token\]\);/);
-  assert.match(schritte, /\nexport const HOLD_MS = 8000;\n/);
-  assert.match(schritte, /<li ref=\{stepTwo\}>/);
-  assert.equal((schritte.match(/ResizeObserver|scrollIntoView/g) || []).length, 0, "Halten nur in src/lib/holdView.ts");
+  assert.match(schritte, /\n    if \(formInHub \|\| !token \|\| window\.location\.hash !== "#angaben" \|\| keepRestoredView\(\)\) return;\n    const target = document\.getElementById\("angaben"\);\n    if \(!target\) return;\n    return holdInView\(target, HOLD_MS\);\n  \}, \[formInHub, token\]\);/);
+  assert.match(schritte, /\nimport \{ holdInView, HOLD_MS \} from "@\/lib\/holdView";\n/);
+  assert.equal((schritte.match(/ResizeObserver|scrollIntoView|scrollBy|getBoundingClientRect/g) || []).length, 0, "Halten nur in src/lib/holdView.ts");
+  /* Nach Neuladen, Zurück und Vor stellt der Hub die gemerkte Stelle selbst her, erst nach dem Lesen des Zugangs (keepView, Test unten) */
+  assert.match(hubSeite, /\n  const page = useRef<HTMLDivElement>\(null\);\n  useEffect\(\(\) => \{ if \(token === undefined \|\| !page\.current\) return; return keepView\(page\.current, HOLD_MS\); \}, \[token\]\);\n/);
+  assert.match(hubSeite, /\n    <div ref=\{page\} className="campaign-page">\n/);
+  assert.match(hubSeite, /\nimport \{ keepView, HOLD_MS \} from "@\/lib\/holdView";\n/);
+  const holdSrc = await read("src/lib/holdView.ts");
+  assert.match(holdSrc, /\nexport const HOLD_MS = 8000;\n/);
+  /* Tippen und Taste merken in der Capture-Phase, vor einem Link, auch wenn ein Knopf die Weitergabe stoppt */
+  assert.match(holdSrc, /\n  const cap: AddEventListenerOptions = \{ capture: true, passive: true \};\n[\s\S]*?\n  window\.addEventListener\("pointerdown", save, cap\);\n  window\.addEventListener\("keydown", save, cap\);\n/);
 });
 
 /* Kaufmeldung der Dankeseite (startChallengePurchase in src/pages/ChallengeDanke.tsx) im selben Bündel wie die Module, damit Pixel, Google und
@@ -1529,54 +1579,462 @@ test("Sprungmarke nach dem Neuladen für einen Link: nur dieses eine Mal, ein sp
   }
 });
 
-test("Hub bleibt bei Schritt 3, solange niemand scrollt: holdInView rückt das Ziel nach jeder Größenänderung von Schritt 2 sofort nach oben, Schluss nach fremdem Scrollen, nach der Zeit und beim Aufräumen, Tippen beendet es nicht", async () => {
+/* Seite als Modell für src/lib/holdView.ts: Elemente mit Position in der Seite (doc) und Höhe, Scrollen wie im Browser (begrenzt auf 0 bis
+   Höhe minus Ansicht, scrollBy nur mit behavior instant, sofort false wirft wie ein Browser ohne instant), getBoundingClientRect aus doc
+   minus scrollY, ResizeObserver mit Mitschrift, getElementById, root mit querySelectorAll und contains */
+function seite(b, { hoehe = 12000, ansicht = 844 } = {}) {
+  const m = { y: 0, hoehe, ansicht, els: [], scrolls: [], beobachter: [], sofort: true };
+  const clamp = (v) => Math.max(0, Math.min(v, m.hoehe - m.ansicht));
+  Object.defineProperty(b.win, "scrollY", { get: () => m.y, configurable: true });
+  Object.defineProperty(b.win, "innerHeight", { get: () => m.ansicht, configurable: true });
+  b.win.scrollBy = (o) => { if (!m.sofort || o?.behavior !== "instant") throw new TypeError("behavior"); m.scrolls.push(o.top); m.y = clamp(m.y + o.top); };
+  b.win.scrollTo = (x, y) => { m.scrolls.push(`to ${x},${y} ${b.doc.documentElement.style.scrollBehavior || "-"}`); m.y = clamp(y); };
+  m.el = (id, doc, h = 100) => { const e = { id, doc, h, style: {}, getBoundingClientRect: () => ({ top: e.doc - m.y, bottom: e.doc - m.y + e.h, height: e.h, width: e.h ? 390 : 0 }) }; m.els.push(e); return e; };
+  m.root = { getBoundingClientRect: () => ({ top: -m.y, bottom: m.hoehe - m.y, height: m.hoehe, width: 390 }), querySelectorAll: () => ({ forEach: (f) => m.els.forEach(f) }), contains: (e) => e === m.root || m.els.includes(e) };
+  b.doc.getElementById = (id) => m.els.find(e => e.id === id) || null;
+  b.doc.visibilityState = "visible"; b.doc.readyState = "complete";
+  Object.defineProperty(b.doc.documentElement, "scrollHeight", { get: () => m.hoehe, configurable: true });
+  b.doc.documentElement.style.scrollPaddingTop = "80px";
+  globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.ziele = []; this.aus = false; m.beobachter.push(this); } observe(el) { this.ziele.push(el); } disconnect() { this.aus = true; this.ziele = []; } };
+  m.top = (e) => e.doc - m.y;
+  return m;
+}
+/* Ereignis mit eigenen Werten (key, button, touches, target), target über defineProperty, Event hat dafür nur einen Getter */
+const ereignis = (name, extra = {}) => { const e = new Event(name); for (const [k, v] of Object.entries(extra)) Object.defineProperty(e, k, { value: v, configurable: true }); return e; };
+
+test("Hub bleibt bei Schritt 3: holdInView setzt das Ziel sofort dorthin, wo scrollIntoView es hinsetzt, und rückt es nach jeder Größenänderung der Seite zurück. Scroll-Anchoring, ein zweiter Sprung zum selben Ziel und Scrollen des Browsers gleich zu Beginn beenden es nicht, Scrollen danach schon", async () => {
   const b = browser("https://skill-studios.com/challenge/hub#angaben");
   const m = await app();
-  const beobachter = [];
-  globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.ziele = []; this.aus = false; beobachter.push(this); } observe(el) { this.ziele.push(el); } disconnect() { this.aus = true; this.ziele = []; } };
-  let y = 0;
-  Object.defineProperty(b.win, "scrollY", { get: () => y, configurable: true });
+  const s = seite(b);
   try {
-    const spruenge = [];
-    const ziel = { scrollIntoView: (o) => { spruenge.push(o); y = 500; } }, schritt2 = { name: "Schritt 2" };
-    const stop = m.holdView.holdInView(ziel, schritt2, 5000);
-    assert.deepEqual(spruenge, [{ behavior: "instant" }], "gleich zu Beginn, sofort statt weich");
-    assert.equal(beobachter.length, 1);
-    assert.deepEqual(beobachter[0].ziele, [schritt2], "beobachtet Schritt 2, nicht das Ziel");
-    b.win.dispatchEvent(new Event("scroll"));
-    beobachter[0].cb();
-    assert.equal(spruenge.length, 2, "eigenes Scrollen beendet nichts, nach der Größenänderung wieder an den Anfang");
-    for (const ev of ["pointerdown", "touchstart", "keydown", "click"]) b.win.dispatchEvent(new Event(ev));
-    beobachter[0].cb();
-    assert.equal(spruenge.length, 3, "Tippen ohne Scrollen beendet nichts, das Formular bleibt unter dem Finger");
-    y = 501; b.win.dispatchEvent(new Event("scroll"));
-    beobachter[0].cb();
-    assert.equal(spruenge.length, 4, "1 Pixel Rundung ist kein fremdes Scrollen");
-    y = 640; b.win.dispatchEvent(new Event("scroll"));
-    assert.equal(beobachter[0].aus, true, "fremdes Scrollen: Schluss");
-    beobachter[0].cb();
-    assert.equal(spruenge.length, 4, "danach kein Sprung mehr");
+    assert.equal(m.holdView.HOLD_MS, 8000);
+    const ziel = s.el("angaben", 2000, 900); ziel.style.scrollMarginTop = "96px";
+    const stop = m.holdView.holdInView(ziel, 5000);
+    assert.equal(s.top(ziel), 176, "scroll-margin-top 96 und scroll-padding-top 80 wie scrollIntoView");
+    assert.deepEqual(s.scrolls, [1824], "einmal und sofort (scrollBy nimmt hier nur instant)");
+    assert.equal(s.beobachter.length, 1);
+    assert.deepEqual(s.beobachter[0].ziele, [b.doc.body], "beobachtet die ganze Seite, auch die Zeile der Welle über Schritt 2");
+    /* Termine darüber: Schritt 3 rutscht 300 px nach unten, ohne dass der Browser scrollt */
+    ziel.doc += 300; s.beobachter[0].cb();
+    assert.equal(s.top(ziel), 176, "nach der Größenänderung zurück");
+    /* Auch kleine Änderungen (die Zeile der Welle bricht in Safari ohne Scroll-Anchoring um, 16 px) */
+    ziel.doc += 16; s.beobachter[0].cb();
+    assert.equal(s.top(ziel), 176, "auch 16 px");
+    ziel.doc += 1; s.beobachter[0].cb();
+    assert.equal(s.top(ziel), 177, "1 px Rundung bleibt");
+    ziel.doc -= 1; s.beobachter[0].cb();
+    /* Gleich zu Beginn stellt der Browser noch eine Stelle her (Zurück oder Vor in der App): zurück an Schritt 3 */
+    s.y += 400; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.top(ziel), 176, "Scrollen ohne Eingabe in den ersten GRACE_MS: zurück");
+    assert.equal(s.beobachter[0].aus, false);
+    assert.equal(m.holdView.GRACE_MS, 300);
+    await warte(m.holdView.GRACE_MS + 30);
+    /* Ab hier zählt nur noch, ob sich die Seite geändert hat. Scroll-Anchoring: Die Zeile der Welle bricht um (16 px), Chromium scrollt mit,
+       Schritt 3 bleibt in der Ansicht */
+    ziel.doc += 16; s.y += 16; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, false, "Scroll-Anchoring beendet nichts");
+    assert.equal(s.top(ziel), 176);
+    /* Scroll-Anchoring an einem Element zwischen Ziel und Änderung: Chromium scrollt nur zum Teil mit, Schritt 3 rückt zurück */
+    ziel.doc += 300; s.y += 120; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, false, "teilweises Mitscrollen beendet nichts");
+    assert.equal(s.top(ziel), 176, "und Schritt 3 steht wieder an seiner Stelle");
+    /* Zweiter Sprung des ScrollManagers zum selben Ziel, nachdem sich die Seite darüber geändert hat */
+    ziel.doc += 40; s.y = ziel.doc - 176; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, false, "Sprung zum selben Ziel beendet nichts");
+    /* Das eigene Zurückrücken löst im Browser ebenfalls ein scroll aus, erst nach dem Zurückrücken: Das ist kein fremdes Scrollen */
+    ziel.doc += 250; s.beobachter[0].cb(); b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, false, "eigenes Zurückrücken beendet nichts");
+    assert.equal(s.top(ziel), 176);
+    s.y += 1; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, false, "1 Pixel Rundung ist kein Scrollen");
+    /* Danach: Scrollen, ohne dass sich die Seite geändert hat, ist jemand anderes (Bildlaufleiste, Suchen, Ankerlink), schon ab 2 px */
+    s.y += 4; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, true, "fremdes Scrollen: Schluss");
+    const n = s.scrolls.length;
+    ziel.doc += 300; s.beobachter[0].cb(); b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.scrolls.length, n, "danach rückt nichts mehr");
     stop(); stop();
-    /* Nach der Zeit: Schluss, auch ohne Scrollen */
-    const s2 = [];
-    m.holdView.holdInView({ scrollIntoView: (o) => { s2.push(o); y = 700; } }, schritt2, 60);
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("Hub bleibt bei Schritt 3: Tippen, ein Zittern des Fingers und Tasten in Feldern beenden das Halten nicht, auch Tab nicht, Rad, Wischen, Tasten zum Scrollen, mittlere Maustaste, die Bildlaufleiste und Scrollen nach einer Eingabe schon", async () => {
+  const b = browser("https://skill-studios.com/challenge/hub#angaben");
+  const m = await app();
+  const s = seite(b);
+  try {
+    const ziel = s.el("angaben", 2000, 900);
+    const feld = { tagName: "INPUT" }, text = { tagName: "TEXTAREA" }, knopf = { tagName: "BUTTON" }, editierbar = { tagName: "DIV", isContentEditable: true };
+    const halte = () => { const stop = m.holdView.holdInView(ziel, 5000, 176); return { stop, ro: s.beobachter[s.beobachter.length - 1] }; };
+    /* Tippen auf einen Chip, Finger zittert 5 px, Tippen in ein Feld, Pfeile, Leertaste, Pos1 und Ende dort, Leertaste und Enter auf einem
+       Knopf, Tab von Chip zu Chip: weiter, die Termine darüber schieben das Formular nicht weg. Scrollt der Browser nach Tab zum Fokus, beendet
+       das Scrollen selbst das Halten (unten) */
+    let h = halte();
+    for (const e of [ereignis("pointerdown", { button: 0, target: knopf }), ereignis("mousedown", { button: 0, target: knopf }), ereignis("touchstart", { touches: [{ clientY: 500 }] }),
+      ereignis("touchmove", { touches: [{ clientY: 505 }] }), ereignis("click", { target: knopf }), ereignis("keydown", { key: "a", target: feld }),
+      ereignis("keydown", { key: "ArrowDown", target: feld }), ereignis("keydown", { key: " ", target: text }), ereignis("keydown", { key: "Home", target: feld }),
+      ereignis("keydown", { key: "End", target: editierbar }), ereignis("keydown", { key: " ", target: knopf }), ereignis("keydown", { key: "Enter", target: knopf }),
+      ereignis("keydown", { key: "Tab", target: knopf })])
+      b.win.dispatchEvent(e);
+    ziel.doc += 302; h.ro.cb();
+    assert.equal(s.top(ziel), 176, "Tippen ohne Scrollen: das Formular bleibt unter dem Finger");
+    assert.equal(h.ro.aus, false);
+    /* Nach einer Eingabe zählt Scrollen auch gleich zu Beginn als eigenes */
+    s.y += 200; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(h.ro.aus, true, "Scrollen nach einer Eingabe: Schluss, auch in den ersten GRACE_MS");
+    h.stop();
+    /* Jede Eingabe für sich zählt: nur eine Taste, die nicht scrollt, nur ein Fingerauflegen, nur ein Druck mit der Maus */
+    for (const [wo, e] of [["Taste im Feld", ereignis("keydown", { key: "a", target: feld })], ["Tab zum nächsten Feld", ereignis("keydown", { key: "Tab", target: feld })], ["Finger aufgelegt", ereignis("touchstart", { touches: [{ clientY: 500 }] })], ["Druck auf einen Knopf", ereignis("pointerdown", { button: 0, target: knopf })]]) {
+      h = halte();
+      b.win.dispatchEvent(e);
+      assert.equal(h.ro.aus, false, `${wo}: allein kein Schluss`);
+      s.y += 200; b.win.dispatchEvent(new Event("scroll"));
+      assert.equal(h.ro.aus, true, `${wo}, dann Scrollen: Schluss, auch in den ersten GRACE_MS`);
+      h.stop();
+    }
+    /* Jede dieser Eingaben beendet es sofort, schon vor dem Scrollen */
+    const schluss = [
+      ["Rad", ereignis("wheel")],
+      ["Wischen um 40 px", ereignis("touchstart", { touches: [{ clientY: 500 }] }), ereignis("touchmove", { touches: [{ clientY: 460 }] })],
+      ["Wischen, das vor dem Halten begann", ereignis("touchmove", { touches: [{ clientY: 460 }] })],
+      ["Bild ab", ereignis("keydown", { key: "PageDown", target: b.doc.body })],
+      ["Bild auf", ereignis("keydown", { key: "PageUp", target: b.doc.body })],
+      ["Pfeil hoch", ereignis("keydown", { key: "ArrowUp", target: b.doc.body })],
+      ["Pos1", ereignis("keydown", { key: "Home", target: b.doc.body })],
+      ["Pfeil auf einem Knopf", ereignis("keydown", { key: "ArrowDown", target: knopf })],
+      ["Leertaste auf der Seite", ereignis("keydown", { key: " ", target: b.doc.body })],
+      ["Ende auf der Seite", ereignis("keydown", { key: "End", target: b.doc.body })],
+      ["mittlere Maustaste", ereignis("pointerdown", { button: 1, target: knopf })],
+      ["Bildlaufleiste", ereignis("mousedown", { button: 0, target: b.doc.documentElement })],
+    ];
+    for (const [wo, ...evs] of schluss) {
+      h = halte();
+      for (const e of evs) b.win.dispatchEvent(e);
+      assert.equal(h.ro.aus, true, wo);
+      const vorher = s.y; ziel.doc += 50; h.ro.cb();
+      assert.equal(s.y, vorher, `${wo}: danach rückt nichts mehr`);
+      h.stop();
+    }
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("holdInView während des Ladens: Scrollen ohne Eingabe bis GRACE_MS nach dem Ende des Ladens als das des Browsers (Safari stellt die Stelle dann noch einmal her), höchstens MAX_GRACE_MS, mit Eingabe nie", async () => {
+  const b = browser("https://skill-studios.com/challenge/hub#angaben");
+  const m = await app();
+  const s = seite(b);
+  try {
+    assert.equal(m.holdView.MAX_GRACE_MS, 3000);
+    const ziel = s.el("angaben", 2000, 900);
+    b.doc.readyState = "loading";
+    let h = m.holdView.holdInView(ziel, 8000, 176);
+    await warte(m.holdView.GRACE_MS + 30);
+    s.y = 300; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.top(ziel), 176, "noch beim Laden: Scrollen ohne Eingabe ist das des Browsers, zurück");
+    assert.equal(s.beobachter[0].aus, false);
+    b.win.dispatchEvent(new Event("load"));
+    s.y = 300; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.top(ziel), 176, "gleich nach dem Ende des Ladens (Safari): zurück");
+    await warte(m.holdView.GRACE_MS + 30);
+    s.y += 140; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[0].aus, true, "danach: Schluss");
+    h();
+    /* Nach einer Eingabe gilt das auch beim Laden nicht */
+    h = m.holdView.holdInView(ziel, 8000, 176);
+    b.win.dispatchEvent(ereignis("pointerdown", { button: 0, target: { tagName: "BUTTON" } }));
+    s.y += 140; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[1].aus, true, "nach einer Eingabe: Schluss");
+    h();
+    /* Endet das Laden nie: höchstens MAX_GRACE_MS */
+    h = m.holdView.holdInView(ziel, 8000, 176);
+    await warte(m.holdView.MAX_GRACE_MS + 50);
+    s.y += 140; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[2].aus, true, "nach MAX_GRACE_MS: Schluss, auch ohne Ende des Ladens");
+    h();
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("holdInView: Schluss nach ms und beim Aufräumen, mit top genau dort, unten zu kurz erst nach dem Nachladen, ohne instant kurz ohne weiches Scrollen, ohne ResizeObserver nichts", async () => {
+  const b = browser("https://skill-studios.com/challenge/hub");
+  const m = await app();
+  const s = seite(b);
+  try {
+    const ziel = s.el("regeln", 9000, 1500);
+    m.holdView.holdInView(ziel, 60, -500);
+    assert.equal(s.top(ziel), -500, "mit top: genau dort, auch über dem Anfang der Ansicht");
     await warte(90);
-    assert.equal(beobachter[1].aus, true, "nach ms: Schluss");
-    beobachter[1].cb();
-    assert.equal(s2.length, 1, "danach kein Sprung mehr");
-    /* Aufräumen: Schluss, kein Zuhörer und kein Zeitgeber bleibt */
-    const s3 = [];
-    const weg = m.holdView.holdInView({ scrollIntoView: (o) => { s3.push(o); y = 800; } }, schritt2, 60);
+    assert.equal(s.beobachter[0].aus, true, "nach ms: Schluss");
+    ziel.doc += 100; s.beobachter[0].cb();
+    assert.equal(s.top(ziel), -400, "danach rückt nichts mehr");
+    /* Aufräumen: kein Zuhörer und kein Zeitgeber bleibt */
+    const weg = m.holdView.holdInView(ziel, 60, 0);
     weg();
-    assert.equal(beobachter[2].aus, true, "Aufräumen trennt den Beobachter");
-    beobachter[2].cb(); y = 1; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(s.beobachter[1].aus, true);
+    const n = s.scrolls.length;
+    s.y += 300; b.win.dispatchEvent(new Event("scroll")); b.win.dispatchEvent(ereignis("wheel")); s.beobachter[1].cb();
     await warte(90);
-    assert.equal(s3.length, 1, "nach dem Aufräumen nichts mehr");
+    assert.equal(s.scrolls.length, n, "nach dem Aufräumen nichts mehr");
+    weg();
+    /* Seite unten noch zu kurz: Der Browser begrenzt das Scrollen, nach dem Nachladen darunter rückt das Ziel an seine Stelle */
+    s.hoehe = 9500; s.y = 0;
+    const stop = m.holdView.holdInView(ziel, 5000, 0);
+    assert.equal(s.y, 9500 - 844, "begrenzt auf das Ende der Seite");
+    s.hoehe = 12000; s.beobachter[2].cb();
+    assert.equal(s.top(ziel), 0, "nach dem Nachladen an seiner Stelle");
+    stop();
+    /* Browser ohne behavior instant: kurz scroll-behavior auto am html-Element, danach wie vorher */
+    s.sofort = false; b.doc.documentElement.style.scrollBehavior = "";
+    const ohne = m.holdView.holdInView(ziel, 5000, 100);
+    assert.equal(s.top(ziel), 100);
+    assert.match(String(s.scrolls[s.scrolls.length - 1]), /^to 0,\d+ auto$/, "scrollTo mit scroll-behavior auto");
+    assert.equal(b.doc.documentElement.style.scrollBehavior, "", "danach wieder wie vorher");
+    ohne();
     /* Ohne ResizeObserver: nichts */
     delete globalThis.ResizeObserver;
-    const s4 = [];
-    m.holdView.holdInView({ scrollIntoView: (o) => s4.push(o) }, schritt2, 60)();
-    assert.deepEqual(s4, [], "ohne ResizeObserver kein Sprung");
+    const y0 = s.y;
+    m.holdView.holdInView(ziel, 60, 0)();
+    assert.equal(s.y, y0, "ohne ResizeObserver kein Scrollen");
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("Stelle im Hub: viewAnchor nimmt den letzten Abschnitt bis zur halben Ansicht, trackView merkt ihn im Tab-Speicher je Eintrag (Kennung im Eintrag, gleich zu Beginn vergeben), sofort bei pagehide, Tippen, Taste und im Hintergrund, nie für eine andere Seite", async () => {
+  const b = browser("https://skill-studios.com/challenge/hub#angaben", { state: { idx: 0, key: "k1" } });
+  const m = await app();
+  const s = seite(b);
+  try {
+    s.el("start", 600, 2400); s.el("angaben", 2000, 900); s.el("versteckt", 2100, 0); s.el("app", 3000, 1200); s.el(":r1:", 3100, 50); s.el("regeln", 9000, 1500);
+    s.y = 1824;
+    assert.deepEqual(m.holdView.viewAnchor(s.root), { id: "angaben", top: 176 }, "Schritt 3 oben: Schritt 3");
+    s.y = 2300;
+    assert.deepEqual(m.holdView.viewAnchor(s.root), { id: "angaben", top: -300 }, "mitten in Schritt 3");
+    s.y = 2700;
+    assert.deepEqual(m.holdView.viewAnchor(s.root), { id: "app", top: 300 }, "ausgeblendete und erzeugte ids zählen nicht");
+    s.y = 0;
+    assert.deepEqual(m.holdView.viewAnchor(s.root), { id: "", top: 0 }, "ganz oben: die Seite selbst");
+    s.y = 1823.6;
+    assert.deepEqual(m.holdView.viewAnchor(s.root), { id: "angaben", top: 176 }, "Bruchteile von Pixeln gerundet, sonst merkte er bei jedem Bild neu");
+    s.y = 0;
+    /* Kennung gleich zu Beginn, einmal je Eintrag, die übrigen Werte bleiben */
+    const verlauf = [];
+    const rs = b.win.history.replaceState.bind(b.win.history);
+    b.win.history.replaceState = (st, t, to) => { verlauf.push(st); rs(st, t, to); };
+    const gespeichert = [];
+    const si = b.session.setItem.bind(b.session);
+    b.session.setItem = (k, v) => { gespeichert.push([k, v]); si(k, v); };
+    const aus = m.holdView.trackView(s.root);
+    assert.equal(verlauf.length, 1, "eine Kennung für den Eintrag, gleich zu Beginn");
+    const id = b.win.history.state.skillEntry;
+    assert.match(id, /^[a-z0-9]{6,40}$/);
+    assert.deepEqual(b.win.history.state, { idx: 0, key: "k1", skillEntry: id }, "React Router behält idx und key");
+    assert.equal(m.urlSecrets.entryId(), id, "dieselbe Kennung beim Lesen");
+    assert.equal(m.urlSecrets.entryId(true), id, "und kein zweites Vergeben");
+    const k = m.holdView.VIEW_KEY + id;
+    assert.equal(k, `skill-view-${id}`);
+    const stelle = () => JSON.parse(b.session.getItem(k));
+    /* SAVE_MS nach dem letzten Scrollen, unverändert kein neues Schreiben */
+    s.y = 1824; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(gespeichert.length, 0, "nicht sofort beim Scrollen");
+    assert.equal(m.holdView.SAVE_MS, 250);
+    await warte(m.holdView.SAVE_MS + 40);
+    assert.deepEqual(stelle(), { id: "angaben", top: 176 }, "nur Abschnitt und Abstand");
+    b.win.dispatchEvent(new Event("scroll")); await warte(m.holdView.SAVE_MS + 40);
+    assert.equal(gespeichert.length, 1, "unveränderte Stelle: nichts Neues");
+    s.y = 2700; b.win.dispatchEvent(new Event("pagehide"));
+    assert.deepEqual(stelle(), { id: "app", top: 300 }, "pagehide (Neuladen, Verlassen): sofort, im Tab-Speicher kommt es an");
+    s.y = 1824; b.doc.visibilityState = "hidden"; b.doc.dispatchEvent(new Event("visibilitychange"));
+    assert.deepEqual(stelle(), { id: "angaben", top: 176 }, "Tab im Hintergrund: sofort");
+    b.doc.visibilityState = "visible"; s.y = 2700; b.doc.dispatchEvent(new Event("visibilitychange"));
+    assert.deepEqual(stelle(), { id: "angaben", top: 176 }, "zurück in den Vordergrund: nicht sofort");
+    s.y = 2300; b.win.dispatchEvent(ereignis("pointerdown", { button: 0 }));
+    assert.deepEqual(stelle(), { id: "angaben", top: -300 }, "Tippen, etwa auf einen Link: sofort");
+    s.y = 1824; b.win.dispatchEvent(ereignis("keydown", { key: "Enter" }));
+    assert.deepEqual(stelle(), { id: "angaben", top: 176 }, "Taste, etwa Enter auf einem Link: sofort");
+    assert.equal(verlauf.length, 1, "Merken schreibt nie in den Verlauf (Safari drosselt replaceState)");
+    /* Ankerlink im Hub (Kachel #kurse): neuer Eintrag ohne Zustand, bekommt gleich seine Kennung, mit idx null wie bei React Router */
+    b.win.history.pushState(null, "", "/challenge/hub#kurse"); b.win.dispatchEvent(new Event("hashchange"));
+    const id2 = b.win.history.state.skillEntry;
+    assert.notEqual(id2, id);
+    assert.deepEqual(b.win.history.state, { idx: null, skillEntry: id2 }, "ohne Zustand: idx null, der nächste Seitenwechsel zählt 1 statt NaN");
+    s.y = 2700; b.win.dispatchEvent(new Event("pagehide"));
+    assert.deepEqual(JSON.parse(b.session.getItem(m.holdView.VIEW_KEY + id2)), { id: "app", top: 300 }, "jeder Eintrag für sich");
+    assert.deepEqual(stelle(), { id: "angaben", top: 176 }, "der erste Eintrag behält seine Stelle");
+    /* Anderer Pfad in der Adresse (Seitenwechsel in der App): keine Kennung und keine Stelle für dessen Eintrag */
+    b.win.history.pushState({ idx: 1 }, "", "/challenge/teilnahmebedingungen"); b.win.dispatchEvent(new Event("popstate"));
+    const n = gespeichert.length;
+    s.y = 2300; b.win.dispatchEvent(new Event("pagehide")); b.win.dispatchEvent(new Event("scroll")); await warte(m.holdView.SAVE_MS + 40);
+    assert.deepEqual(b.win.history.state, { idx: 1 }, "Eintrag der nächsten Seite unberührt");
+    assert.equal(gespeichert.length, n, "und nichts im Tab-Speicher");
+    /* Aufräumen: nichts mehr */
+    b.win.history.pushState({ idx: 0, skillEntry: id }, "", "/challenge/hub#angaben");
+    aus();
+    s.y = 2700; b.win.dispatchEvent(new Event("pagehide")); b.win.dispatchEvent(new Event("scroll")); b.win.dispatchEvent(ereignis("pointerdown", { button: 0 }));
+    b.win.dispatchEvent(new Event("hashchange")); b.doc.visibilityState = "hidden"; b.doc.dispatchEvent(new Event("visibilitychange")); await warte(m.holdView.SAVE_MS + 40);
+    assert.equal(gespeichert.length, n, "nach dem Aufräumen nichts mehr");
+  } finally { delete globalThis.ResizeObserver; }
+  /* Ohne Tab-Speicher und mit gesperrtem Verlauf: nichts wirft */
+  const g = browser("https://skill-studios.com/challenge/hub", { blocked: "session" });
+  const mg = await app();
+  const sg = seite(g);
+  try {
+    sg.el("angaben", 2000, 900);
+    const aus = mg.holdView.trackView(sg.root);
+    assert.doesNotThrow(() => g.win.dispatchEvent(new Event("pagehide")));
+    g.win.history.replaceState = () => { throw new Error("SecurityError: Attempt to use history.replaceState() more than 100 times per 30 seconds"); };
+    g.win.history.state = null;
+    assert.equal(mg.urlSecrets.entryId(true), "", "Verlauf gesperrt: keine Kennung");
+    assert.equal(mg.urlSecrets.setEntryValue("x", 1), false);
+    assert.doesNotThrow(() => g.win.dispatchEvent(new Event("pagehide")));
+    aus();
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("Stelle im Hub herstellen: nach Neuladen, Zurück und Vor die gemerkte Stelle des Eintrags, gehalten, während darüber geladen wird. Nie bei neuem Aufruf, beim Neuladen für den Link, ohne oder mit kaputter Stelle, für fehlende oder fremde Abschnitte", async () => {
+  const hub = async (nav, state, session = {}) => {
+    const b = browser("https://skill-studios.com/challenge/hub#angaben", { nav, state, session });
+    const m = await app(); const s = seite(b);
+    const a = { start: s.el("start", 600, 2400), angaben: s.el("angaben", 2000, 900), app: s.el("app", 3000, 1200), regeln: s.el("regeln", 9000, 1500) };
+    return { b, m, s, a };
+  };
+  const gemerkt = (v) => ({ "skill-view-abc123def": JSON.stringify(v) });
+  try {
+    for (const nav of ["reload", "back_forward"]) {
+      const { m, s, a } = await hub(nav, { idx: 0, key: "k1", skillEntry: "abc123def" }, gemerkt({ id: "angaben", top: 176 }));
+      s.y = 1824; // Chromium hat die Position im vorgerenderten Hub hergestellt, danach erscheinen die Schritte darüber
+      for (const e of [a.angaben, a.app, a.regeln]) e.doc += 2893;
+      const weg = m.holdView.restoreView(s.root, 5000);
+      assert.equal(s.top(a.angaben), 176, `${nav}: Schritt 3 wieder dort, wo er war`);
+      a.angaben.doc += 302; s.beobachter[0].cb();
+      assert.equal(s.top(a.angaben), 176, `${nav}: gehalten, während die Termine darüber laden`);
+      weg();
+    }
+    const faelle = [
+      ["neuer Aufruf", "navigate", { skillEntry: "abc123def" }, gemerkt({ id: "angaben", top: 176 })],
+      ["Neuladen für den Link", "reload", { skillHashJump: 1, skillEntry: "abc123def" }, gemerkt({ id: "angaben", top: 176 })],
+      ["ohne Kennung", "reload", { idx: 0 }, gemerkt({ id: "angaben", top: 176 })],
+      ["ohne Zustand", "reload", null, gemerkt({ id: "angaben", top: 176 })],
+      ["Kennung ungültig", "reload", { skillEntry: "../x" }, { "skill-view-../x": JSON.stringify({ id: "angaben", top: 176 }) }],
+      ["ohne Stelle", "reload", { skillEntry: "abc123def" }, {}],
+      ["kein JSON", "reload", { skillEntry: "abc123def" }, { "skill-view-abc123def": "{kaputt" }],
+      ["id keine Zeichenkette", "reload", { skillEntry: "abc123def" }, gemerkt({ id: 5, top: 176 })],
+      ["id mit Sonderzeichen", "reload", { skillEntry: "abc123def" }, gemerkt({ id: "a b", top: 176 })],
+      ["top keine Zahl", "reload", { skillEntry: "abc123def" }, gemerkt({ id: "angaben", top: "176" })],
+      ["Abschnitt fehlt", "reload", { skillEntry: "abc123def" }, gemerkt({ id: "ergebnis", top: 100 })],
+      ["Abschnitt außerhalb", "reload", { skillEntry: "abc123def" }, gemerkt({ id: "fremd", top: 100 })],
+    ];
+    for (const [wo, nav, state, session] of faelle) {
+      const { b, m, s } = await hub(nav, state, session);
+      if (wo === "Abschnitt außerhalb") { const fremd = s.el("fremd", 5000, 100); s.els.splice(s.els.indexOf(fremd), 1); const get = b.doc.getElementById; b.doc.getElementById = (id) => (id === "fremd" ? fremd : get(id)); }
+      s.y = 4717;
+      m.holdView.restoreView(s.root, 5000)();
+      assert.equal(s.y, 4717, wo);
+      assert.equal(s.beobachter.length, 0, `${wo}: kein Halten`);
+    }
+    /* Ohne Tab-Speicher: nichts, kein Fehler */
+    {
+      const b = browser("https://skill-studios.com/challenge/hub", { nav: "reload", state: { skillEntry: "abc123def" }, blocked: "session" });
+      const m = await app(); const s = seite(b); s.el("angaben", 2000, 900);
+      s.y = 4717;
+      assert.doesNotThrow(() => m.holdView.restoreView(s.root, 5000)());
+      assert.equal(s.y, 4717, "ohne Tab-Speicher bleibt die Stelle des Browsers");
+    }
+    /* id leer: die Seite selbst */
+    {
+      const { m, s } = await hub("reload", { skillEntry: "abc123def" }, gemerkt({ id: "", top: -1200 }));
+      m.holdView.restoreView(s.root, 5000)();
+      assert.equal(s.y, 1200, "id leer: die Seite selbst");
+    }
+    /* keepView: erst herstellen, dann merken. Die Stelle des Browsers kommt nie in den Speicher */
+    {
+      const { b, m, s, a } = await hub("reload", { idx: 0, skillEntry: "abc123def" }, gemerkt({ id: "angaben", top: 176 }));
+      s.y = 1824; for (const e of [a.angaben, a.app, a.regeln]) e.doc += 2893; // Schritte in #start eingefügt, alles darunter rückt mit
+      const gespeichert = [];
+      const si = b.session.setItem.bind(b.session);
+      b.session.setItem = (k, v) => { gespeichert.push(JSON.parse(v)); si(k, v); };
+      const weg = m.holdView.keepView(s.root, 5000);
+      assert.equal(s.top(a.angaben), 176);
+      b.win.dispatchEvent(new Event("pagehide"));
+      assert.equal(gespeichert.every(v => v.id === "angaben" && v.top === 176), true, "nur die hergestellte Stelle");
+      assert.equal(JSON.parse(b.session.getItem("skill-view-abc123def")).id, "angaben");
+      weg();
+    }
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("Stelle im Hub: Wer nach dem Start schon selbst gescrollt hat, bleibt dort (watchUserScroll, wie Chromium, das sein Herstellen dann abbricht). Wo die Seite beim Start steht, zählt nicht (Chromium stellt dort über ein Anker-Element her). Achtet nur bis zur Entscheidung, höchstens WATCH_MS", async () => {
+  const hub = async (startY, nav = "reload") => {
+    const b = browser("https://skill-studios.com/challenge/hub#angaben", { nav, state: { idx: 0, skillEntry: "abc123def" }, session: { "skill-view-abc123def": JSON.stringify({ id: "app", top: 50 }) } });
+    const m = await app(); const s = seite(b, { hoehe: 9282 });
+    const ziel = s.el("app", 3000, 1200);
+    s.y = startY;
+    const zuhoerer = new Map();
+    const add = b.win.addEventListener.bind(b.win), rem = b.win.removeEventListener.bind(b.win);
+    b.win.addEventListener = (n, f, o) => { zuhoerer.set(n, (zuhoerer.get(n) || 0) + 1); add(n, f, o); };
+    b.win.removeEventListener = (n, f, o) => { zuhoerer.set(n, (zuhoerer.get(n) || 0) - 1); rem(n, f, o); };
+    m.holdView.watchUserScroll();
+    s.hoehe = 12000; ziel.doc += 1300;
+    return { b, m, s, ziel, zuhoerer };
+  };
+  try {
+    /* Ohne Eingabe: herstellen, egal wo die Seite beim Start stand, auch nach Chromiums Herstellen über ein Anker-Element im vorgerenderten Hub
+       (Abschnitt zur App, eine andere Position als die gemerkte) */
+    for (const [wo, y, nav] of [["oben", 0, "reload"], ["über ein Anker-Element hergestellt", 377, "reload"], ["am Ende", 9282 - 844, "reload"], ["Zurück aus einem anderen Dokument", 377, "back_forward"]]) {
+      const { m, s, ziel, zuhoerer } = await hub(y, nav);
+      assert.ok(zuhoerer.get("wheel") > 0, `${wo}: achtet auf Eingaben`);
+      m.holdView.restoreView(s.root, 5000)();
+      assert.equal(s.top(ziel), 50, `${wo}: hergestellt`);
+      for (const n of ["wheel", "touchstart", "touchmove", "keydown", "pointerdown", "mousedown"]) assert.equal(zuhoerer.get(n), 0, `${wo}: ${n} nach der Entscheidung wieder ab`);
+    }
+    /* Nach dem Start, vor dem Herstellen: jede Eingabe, mit der man scrollt, auch nach Zurück aus einem anderen Dokument */
+    const scrollt = () => [
+      ["Rad", [ereignis("wheel")]],
+      ["Wischen", [ereignis("touchstart", { touches: [{ clientY: 500 }] }), ereignis("touchmove", { touches: [{ clientY: 420 }] })]],
+      ["Bild ab", [ereignis("keydown", { key: "PageDown", target: { tagName: "BODY" } })]],
+      ["mittlere Maustaste", [ereignis("pointerdown", { button: 1, target: { tagName: "DIV" } })]],
+      ["Bildlaufleiste", [ereignis("mousedown", { button: 0 })]],
+    ];
+    for (const nav of ["reload", "back_forward"]) for (const [wo, evs] of scrollt()) {
+      const { b, m, s, zuhoerer } = await hub(377, nav);
+      for (const e of evs) { if (wo === "Bildlaufleiste") Object.defineProperty(e, "target", { value: b.doc.documentElement, configurable: true }); b.win.dispatchEvent(e); }
+      assert.equal(zuhoerer.get("wheel"), 0, `${nav} ${wo}: nach der ersten Eingabe wieder ab`);
+      s.y = 2400;
+      m.holdView.restoreView(s.root, 5000)();
+      assert.equal(s.y, 2400, `${nav} ${wo}: nicht hergestellt`);
+      assert.equal(s.beobachter.length, 0);
+    }
+    /* Kein Scrollen: Tippen, ein Zittern, eine Taste im Feld, Tab */
+    {
+      const { b, m, s, ziel } = await hub(377);
+      for (const e of [ereignis("pointerdown", { button: 0, target: { tagName: "BUTTON" } }), ereignis("touchstart", { touches: [{ clientY: 500 }] }), ereignis("touchmove", { touches: [{ clientY: 505 }] }),
+        ereignis("keydown", { key: "a", target: { tagName: "INPUT" } }), ereignis("keydown", { key: "Tab", target: { tagName: "INPUT" } })]) b.win.dispatchEvent(e);
+      m.holdView.restoreView(s.root, 5000)();
+      assert.equal(s.top(ziel), 50, "Tippen ohne Scrollen: hergestellt");
+    }
+    /* Stellt der Hub nie her (andere Seite): höchstens WATCH_MS */
+    {
+      assert.equal((await app()).holdView.WATCH_MS, 20000);
+      const b = browser("https://skill-studios.com/mitgliedschaft", { nav: "reload" });
+      const m = await app(); seite(b);
+      const zuhoerer = new Map();
+      const add = b.win.addEventListener.bind(b.win), rem = b.win.removeEventListener.bind(b.win);
+      b.win.addEventListener = (n, f, o) => { zuhoerer.set(n, (zuhoerer.get(n) || 0) + 1); add(n, f, o); };
+      b.win.removeEventListener = (n, f, o) => { zuhoerer.set(n, (zuhoerer.get(n) || 0) - 1); rem(n, f, o); };
+      const st = b.win.setTimeout;
+      const zeiten = [];
+      b.win.setTimeout = (fn, ms, ...a) => { zeiten.push([fn, ms]); return st(() => {}, 0); };
+      m.holdView.watchUserScroll();
+      const [fn, ms] = zeiten.find(([, ms]) => ms === m.holdView.WATCH_MS) || [];
+      assert.equal(ms, 20000, "Zeitgeber über WATCH_MS");
+      fn();
+      assert.equal(zuhoerer.get("wheel"), 0, "danach ab");
+    }
+    /* Neuer Aufruf: watchUserScroll tut nichts */
+    {
+      const b = browser("https://skill-studios.com/challenge/hub", { nav: "navigate" });
+      const m = await app(); seite(b);
+      const zuhoerer = [];
+      const add = b.win.addEventListener.bind(b.win);
+      b.win.addEventListener = (n, f, o) => { zuhoerer.push(n); add(n, f, o); };
+      m.holdView.watchUserScroll();
+      assert.deepEqual(zuhoerer, [], "neuer Aufruf: kein Zuhörer");
+    }
   } finally { delete globalThis.ResizeObserver; }
 });
 

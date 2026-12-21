@@ -3,7 +3,7 @@
    drei Schritte bis zum Start: App, Startscan selbst buchen, Angaben für den Ernährungsplan (src/components/ChallengeSteps.tsx).
    Ohne Zugang: dieselben Schritte mit Hinweis auf die Mail. Kursbuchung und Rangliste sind die eingebetteten Bausteine von Mywellness und
    kommen live von dort. Die Rangliste zeigt nur, wer in Mywellness in der Challenge ist. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { usePageMeta } from "@/lib/meta";
@@ -15,6 +15,7 @@ import ChallengeApp from "@/components/ChallengeApp";
 import ChallengeSteps from "@/components/ChallengeSteps";
 import { linkValue } from "@/lib/urlSecrets";
 import { adScriptsLoaded } from "@/lib/adFree";
+import { keepView, HOLD_MS } from "@/lib/holdView";
 import ChallengeResults from "@/components/ChallengeResults";
 import ChallengePlan from "@/components/ChallengePlan";
 import ChallengeLinkRequest from "@/components/ChallengeLinkRequest";
@@ -42,11 +43,17 @@ export default function ChallengeHub() {
      (Gesundheitsdaten) gibt es deshalb nur in einem frisch geladenen Hub, der Hinweis zeigt den Weg über die Mail. */
   const [token, setToken] = useState<string | undefined>(undefined);
   useEffect(() => { setToken(adScriptsLoaded() ? "" : linkValue("t")); }, []);
+  /* Stelle nach Neuladen, Zurück und Vor (keepView in src/lib/holdView.ts): Chromium stellt sie schon im vorgerenderten Hub ohne Schritte,
+     Plan und Ergebnis her, die danach darüber erscheinen. Der Hub merkt sich deshalb Abschnitt und Abstand je Eintrag des Verlaufs im Tab-Speicher und stellt die Stelle
+     selbst her, sobald er den Zugang gelesen hat, und hält sie, bis jemand scrollt, höchstens HOLD_MS lang, während Welle, Termine und Plan
+     noch laden. Erst ab dann merkt er sich die Stelle neu. */
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (token === undefined || !page.current) return; return keepView(page.current, HOLD_MS); }, [token]);
   const W = useChallengeWave(token);
   const ph = useChallengePhase(W);
   const rules = rulesFor(W);
   return (
-    <div className="campaign-page">
+    <div ref={page} className="campaign-page">
       <section className="mx-auto max-w-[1100px] px-5 pb-10 pt-14 md:px-10 md:pt-24">
         <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">Six Week Challenge{W ? ` · ${W.range}` : ""}</p>
         <h1 className="campaign-display mt-3 text-[64px] uppercase leading-[0.88] md:text-[112px]">Dein Hub.</h1>
