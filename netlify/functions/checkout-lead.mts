@@ -4,7 +4,7 @@
    POST { token, done: true }                                                 → Vertrag ist da, keine Mail
    GET  ?token=…                                                              → Schritt-1-Daten für die Wiederherstellung aus der Mail */
 import type { Config } from "@netlify/functions";
-import { json, normEmail, validEmail } from "./lib/util";
+import { json, normEmail, validEmail, clientKey } from "./lib/util";
 import { getCheckoutLead, saveCheckoutLead, lockedKey, oldExpress, type CheckoutLead } from "./lib/store";
 import { sendPurchase, capiConfigured } from "./lib/meta-capi";
 import { sendContractMails } from "./lib/notify";
@@ -88,7 +88,7 @@ export default async (req: Request) => {
       /* Six Week Challenge inklusive bei 12 Monaten (Boris 20.12.2026, lib/challenge-enrol.ts): nur GYM und SKILL, nur bis 14.01.2027 (Platz in der nächsten offenen Welle), nur
          solange Plätze frei sind. Ein Fehler hier hält den Abschluss nie auf. */
       if (l.months === 12 && (offerName === "SKILL" || offerName === "GYM") && contractOfferOpen() && l.email)
-        (l as any).challenge = await enrolByContract({ name: `${l.firstName} ${l.lastName}`.trim(), email: l.email, phone: l.phone, tariff: `${offerName} 12 Monate`, source: "online" })
+        (l as any).challenge = await enrolByContract({ name: `${l.firstName} ${l.lastName}`.trim(), email: l.email, phone: l.phone, tariff: `${offerName} 12 Monate`, source: "online", contractId: l.contractId, client: clientKey(req) })
           .then(r => r.status).catch(e => { console.log("challenge enrol error", String(e)); return "error"; });
       const welcomePrice = price ?? 0;
       const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? String(b.startDate) : undefined;

@@ -47,7 +47,7 @@ export async function completeMembership(l: CheckoutLead, ref: StripeRef, client
   await saveCheckoutLead(l);
   /* Six Week Challenge inklusive bei 12 Monaten (Boris 20.12.2026, lib/challenge-enrol.ts), wie beim SEPA-Weg in checkout-lead.mts */
   if (l.months === 12 && (c.offerName === "SKILL" || c.offerName === "GYM") && contractOfferOpen() && l.email)
-    (l as any).challenge = await enrolByContract({ name: `${l.firstName} ${l.lastName}`.trim(), email: l.email, phone: l.phone, tariff: `${c.offerName} 12 Monate`, source: "online" })
+    (l as any).challenge = await enrolByContract({ name: `${l.firstName} ${l.lastName}`.trim(), email: l.email, phone: l.phone, tariff: `${c.offerName} 12 Monate`, source: "online", contractId: String(r.contractId || ""), verified: true })
       .then(x => x.status).catch(e => { console.log("challenge enrol error", String(e)); return "error"; });
   const mails = await sendContractMails({ firstName: l.firstName, lastName: l.lastName, email: l.email, phone: l.phone, customerNumber: l.customerNumber, contractId: r.contractId, offerName: c.offerName, price: price || undefined, startDate: c.startDate, payment: l.express ? "express" : "card", months: l.months, token: l.token, source: l.utm, reminded: !!l.mailedAt }).catch(e => { console.log("contract mail error", String(e)); return { staff: false, customer: false }; });
   /* Ein Paket (Issue #2): Willkommensmail mit Vertrag und SEPA-Mandat, Rest über checkout-reminder */

@@ -35,6 +35,7 @@ function Choice({ name, label, options, value, onChange, required }: { name: str
 
 function NutritionForm({ token, onSaved }: { token: string; onSaved: (saved: boolean) => void }) {
   const [phase, setPhase] = useState<"loading" | "form" | "saved" | "error">("loading");
+  const [locked, setLocked] = useState("");
   const [opt, setOpt] = useState<Options | null>(null);
   const [consentText, setConsentText] = useState("");
   const [p, setP] = useState<Profile>(EMPTY);
@@ -48,6 +49,8 @@ function NutritionForm({ token, onSaved }: { token: string; onSaved: (saved: boo
     fetch(`/api/challenge/profil?t=${encodeURIComponent(token)}`).then(async r => {
       const j = await r.json().catch(() => ({}));
       if (stop) return;
+      /* 403: Platz auf /challenge/coach entfernt (netlify/functions/lib/store.ts challengeLocked), dann den Text vom Server zeigen */
+      if (r.status === 403) { setLocked(j.error || "Dein Platz in der Six Week Challenge ist nicht mehr aktiv."); setPhase("error"); return; }
       if (!r.ok || !j.options) { setPhase("error"); return; }
       setOpt(j.options); setConsentText(j.consentText || "");
       if (j.profile) { setP({ ...EMPTY, ...j.profile }); setPhase("saved"); onSaved(true); } else setPhase("form");
@@ -75,7 +78,7 @@ function NutritionForm({ token, onSaved }: { token: string; onSaved: (saved: boo
   };
 
   if (phase === "loading") return <p className="mt-4 flex items-center gap-2 text-sm text-white/70"><Loader2 className="h-4 w-4 animate-spin" /> Lädt</p>;
-  if (phase === "error" || !opt) return <p className="mt-4 text-sm text-white/80">Das Formular lässt sich gerade nicht laden. Bring deine Angaben einfach zum Startscan mit.</p>;
+  if (phase === "error" || !opt) return <p className="mt-4 text-sm text-white/80">{locked || "Das Formular lässt sich gerade nicht laden. Bring deine Angaben einfach zum Startscan mit."}</p>;
   if (phase === "saved") return (
     <div className="mt-4 border-l-4 border-[#FBFF00] bg-black p-5">
       <p className="font-bold text-white">Angaben gespeichert.</p>

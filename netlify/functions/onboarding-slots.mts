@@ -8,6 +8,7 @@ import { gcalConfigured } from "./lib/gcal";
 import { verifyToken, KINDS, inStartscanWindow, type Kind } from "./lib/onboarding";
 import { buyerWave } from "./lib/challenge";
 import { freeByDay, currentBooking, bookedView } from "./lib/booking";
+import { challengeLocked } from "./lib/store";
 
 export default async (req: Request) => {
   const t = verifyToken(new URL(req.url).searchParams.get("t") || "");
@@ -17,6 +18,8 @@ export default async (req: Request) => {
   if (t.k === "probetraining" || t.s === 1) return json({ error: "Bitte die Seite /probetraining bzw. /onboarding nutzen." }, 400);
   const firstName = t.n.split(/\s+/)[0] || "";
   const kind: Kind = t.k === "startscan" ? "startscan" : "onboarding";
+  /* Challenge-Platz auf /challenge/coach entfernt: keine Startscan-Zeiten mehr für den alten Link (lib/store.ts challengeLocked) */
+  if (kind === "startscan" && await challengeLocked(t.e).catch(() => false)) return json({ error: "Dein Platz in der Six Week Challenge ist nicht mehr aktiv. Bei Fragen melde dich bei uns, per Mail an info@skill-studios.com oder per WhatsApp." }, 403);
   try {
     const cur = await currentBooking(t.e, kind);
     if (cur.state === "booked") return json({ firstName, booked: bookedView(cur.rec) });

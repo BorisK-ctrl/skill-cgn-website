@@ -1,14 +1,22 @@
 /* /challenge/coach: Oberfläche der Coaches für die Ernährungspläne der Six Week Challenge (Boris 19.12.2026). Nicht verlinkt, noindex.
    Zugang über einen Link, den die Seite nur an die Team-Adresse schickt (/api/challenge/coach, action link). Der Link steht nie in der
    Adresse (src/lib/cleanAddress.ts), die Seite liest ihn mit linkValue. Ablauf: Teilnehmer wählen, Angaben und Scanwerte lesen, Zielwerte
-   setzen (Vorschlag als Rechenhilfe), Vorlage laden und anpassen, als Entwurf speichern oder freigeben. Erst die Freigabe zeigt den Plan im Hub. */
+   setzen (Vorschlag als Rechenhilfe), Vorlage laden und anpassen, als Entwurf speichern oder freigeben. Erst die Freigabe zeigt den Plan im Hub.
+   Termine, Runden und Fristen in Hinweisen kommen aus WAVES (src/config/challenge.ts, challengeOffer.ts coachAddHint), nie ein festes Datum. */
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Copy, Loader2, Mail, Send, TriangleAlert } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { linkValue } from "@/lib/urlSecrets";
 import { TEMPLATE_NAMES, templateFor, buildTemplate } from "@/config/challengePlanTemplates";
+import { WAVES, wave as waveOf } from "@/config/challenge";
+import { coachAddHint } from "@/config/challengeOffer";
 
 type Person = { who: string; name: string; wave?: number; via?: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
+type Hold = { hid: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: number };
+const HOLD = { doppelkauf: "Weiterer Kauf mit derselben E-Mail", offen: "Zahlung noch offen", pruefung: "Online-Vertrag zur Prüfung" } as const;
+/* Ende des Angebots über 12 Monate: Anmeldeschluss der letzten Welle ohne Wochentag (src/config/challenge.ts WAVES), nie ein festes Datum */
+const OFFER_UNTIL = WAVES[WAVES.length - 1].signupUntil.replace(/^\S+\s+/, "");
+const dayTime = (iso: string) => new Date(iso).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
 type Profile = { goal: string; diet: string; avoid: string[]; intolerances: string; dislikes: string; meals: string; cooking: string; work: string; tracking: string; medical: boolean; notes: string };
 type Targets = { kcal: number; proteinG: number; fatG: number; carbsG: number };
 type Detail = { who: string; name: string; days: string[]; slots: string[]; profile: Profile | null; scan: { day: string; weightKg?: number; fatPct?: number; muscleKg?: number } | null;
@@ -32,7 +40,7 @@ function Row({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
   return <div className="border-t border-white/15 py-2 md:grid md:grid-cols-[190px_1fr] md:gap-4"><dt className="campaign-mono text-[11px] uppercase tracking-[0.14em] text-white/55">{k}</dt><dd className={`text-base ${warn ? "font-bold text-[#FBFF00]" : "text-white/90"}`}>{v}</dd></div>;
 }
 
-function Editor({ token, who, onBack }: { token: string; who: string; onBack: () => void }) {
+function Editor({ token, who, onBack }: { token: string; who: string; onBack: (note?: string) => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [f, setF] = useState<Draft>({ kcal: "", proteinG: "", fatG: "", carbsG: "", days: EMPTY_DAYS(), note: "" });
   const [day, setDay] = useState(0);
@@ -60,7 +68,7 @@ function Editor({ token, who, onBack }: { token: string; who: string; onBack: ()
   const p = d.profile;
   return (
     <div className="mt-6">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-bold text-[#FBFF00]"><ArrowLeft className="h-4 w-4" /> Alle Teilnehmer</button>
+      <button type="button" onClick={() => onBack()} className="inline-flex items-center gap-2 text-sm font-bold text-[#FBFF00]"><ArrowLeft className="h-4 w-4" /> Alle Teilnehmer</button>
       <h2 className="campaign-display mt-3 text-5xl uppercase md:text-6xl">{d.name}</h2>
       <p className="campaign-mono mt-1 text-xs uppercase tracking-[0.16em] text-white/60">Plan: {STATE[d.plan?.status || "none"]}</p>
 
@@ -123,7 +131,93 @@ function Editor({ token, who, onBack }: { token: string; who: string; onBack: ()
       </div>
       {d.plan?.status === "released" && <p className="mt-3 text-sm text-white/60">Der Plan ist freigegeben. Jede gespeicherte Änderung steht sofort im Hub, ohne neue Mail.</p>}
       {note && <p className="mt-4 border-l-4 border-[#FBFF00] bg-black p-4 text-base text-white" role="status">{note}</p>}
+      <RemovePerson token={token} who={who} name={d.name} onDone={onBack} />
     </div>
+  );
+}
+
+/* Teilnehmer entfernen (Widerruf, Storno, Testkauf). Absichtlich umständlich, das lässt sich nicht rückgängig machen (Prüfung 20.12.2026):
+   erst aufklappen, dann den Haken setzen, dann bestätigen. Abbrechen steht vorn, der Knopf zum Entfernen erscheint nie dort, wo vorher geklickt
+   wurde, ein Doppelklick entfernt also nichts. Der Server sperrt den alten Link, löscht Angaben, Scanwerte, Plan und Platz und gleicht den
+   Stripe-Link ab (netlify/functions/challenge-coach.mts, lib/challenge-seats.ts). Mywellness, Erstattung und einen gebuchten Startscan erledigt
+   das Team selbst, ein gebuchter Startscan steht danach im Hinweis über der Liste. */
+function RemovePerson({ token, who, name, onDone }: { token: string; who: string; name: string; onDone: (note?: string) => void }) {
+  const [step, setStep] = useState<"idle" | "confirm" | "busy">("idle");
+  const [sure, setSure] = useState(false);
+  const [note, setNote] = useState("");
+  const go = async () => {
+    setStep("busy"); setNote("");
+    try {
+      const r = await api({ t: token, action: "remove", who });
+      if (r.ok) { onDone(`${name} ist entfernt, der Platz ist wieder frei.${r.d.startscan ? ` Gebuchter Startscan am ${dayTime(r.d.startscan)} Uhr, bitte im Kalender absagen.` : ""}`); return; }
+      setNote(r.d?.error || "Entfernen hat nicht geklappt."); setStep("confirm");
+    } catch { setNote("Keine Verbindung. Bitte in der Liste prüfen, ob die Person noch da ist."); setStep("confirm"); }
+  };
+  return (
+    <section className="mt-10 border-t border-white/15 pt-6">
+      <h3 className="campaign-display text-3xl uppercase">Teilnehmer entfernen</h3>
+      <p className="mt-2 text-sm leading-relaxed text-white/75">Nur bei Widerruf, Storno oder Testkauf. Löscht den Platz mit Angaben, Scanwerten und Ernährungsplan, das lässt sich nicht rückgängig machen. Der Platz geht danach wieder in den Verkauf, solange der Stripe-Link offen ist, und der Link in den Hub ist gesperrt. Danach bitte selbst die Person aus der Mywellness-Gruppe nehmen, eine Zahlung in Stripe erstatten und einen gebuchten Startscan im Kalender absagen.</p>
+      {step === "idle" ? <button type="button" onClick={() => { setSure(false); setStep("confirm"); }} className={`${btnO} mt-4`}>Teilnehmer entfernen</button> : (
+        <div className="mt-4 bg-[#2A3133] p-5">
+          <p className="text-base text-white/90">Wirklich {name} entfernen?</p>
+          <label className="mt-3 flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>Widerruf, Storno oder Testkauf ist geklärt.</span></label>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" onClick={() => { setStep("idle"); setNote(""); }} className={btnY}>Abbrechen</button>
+            <button type="button" disabled={!sure || step === "busy"} onClick={go} className={btnO}>{step === "busy" && <Loader2 className="h-4 w-4 animate-spin" />} {name} entfernen</button>
+          </div>
+        </div>
+      )}
+      {note && <p className="mt-3 text-sm text-white/80" role="status">{note}</p>}
+    </section>
+  );
+}
+
+/* Vorbehaltene Plätze (weiterer Kauf mit derselben E-Mail, Zahlung noch offen, Online-Vertrag zur Prüfung): zählen zu den 20, bis das Team sie
+   übernimmt oder freigibt (netlify/functions/challenge-coach.mts action confirm und release). Übernehmen: offene Zahlung nur, wenn Stripe sie
+   bezahlt meldet, Prüfung nach dem Blick in Magicline. Gleiche Vorsicht wie beim Entfernen: erst die Frage, dann der Haken, dann bestätigen.
+   An der Stelle des Knopfs steht danach nur Text, ein Doppelklick setzt also keinen Haken. Der Hinweis danach folgt der Antwort: note vom
+   Server (etwa weiterer Kauf mit derselben E-Mail), mailed false, wenn die Bestätigung nicht rausging. Der Haken beim Freigeben einer Prüfung
+   zwingt zu keiner falschen Aussage, auch ein echter Vertrag nach dem letzten Start wird so freigegeben. */
+function HoldRow({ token, h, start, onDone }: { token: string; h: Hold; start: string; onDone: (note?: string) => void }) {
+  const [mode, setMode] = useState<"" | "confirm" | "release">("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const canConfirm = h.kind !== "doppelkauf";
+  const go = async () => {
+    setBusy(true); setNote("");
+    try {
+      const r = await api({ t: token, action: mode, hid: h.hid });
+      if (r.ok) { onDone(r.d.note || (mode === "confirm" ? (r.d.mailed === false ? "Eingetragen, aber die Mail ging nicht raus. Bitte den Link in den Hub selbst schicken." : `${h.name || "Die Person"} ist jetzt Teilnehmer, die Bestätigung ist unterwegs.`) : `Vorbehaltener Platz von ${h.name || "ohne Namen"} ist freigegeben.`)); return; }
+      setNote(r.d?.error || "Das hat nicht geklappt.");
+    } catch { setNote("Keine Verbindung. Bitte die Liste neu laden und prüfen."); }
+    setBusy(false);
+  };
+  const question = mode === "confirm" ? (h.kind === "offen" ? `Zahlung von ${h.name || "ohne Namen"} übernehmen?` : `${h.name || "Ohne Namen"} als Teilnehmer eintragen?`) : `Platz von ${h.name || "ohne Namen"} freigeben?`;
+  const tick = mode === "confirm" ? (h.kind === "offen" ? "In Stripe geprüft, die Zahlung ist da." : "In Magicline geprüft, der Vertrag ist echt.") : h.kind === "offen" ? "In Stripe geprüft, die Zahlung kommt nicht." : h.kind === "pruefung" ? "In Magicline geprüft. Der Vertrag ist nicht echt oder kann nicht mehr eingetragen werden." : "In Stripe erstattet oder anders geklärt.";
+  return (
+    <li className="bg-[#2A3133] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-lg font-black uppercase tracking-wide text-white">{h.name || "Ohne Namen"}</span>
+        <span className="campaign-mono text-[11px] uppercase tracking-[0.12em] text-[#FBFF00]">{HOLD[h.kind]}{start ? ` · Start ${start}` : ""} · {dayTime(h.at)}</span>
+      </div>
+      {!mode ? (
+        <div className="mt-3 flex flex-wrap gap-3">
+          {canConfirm && <button type="button" onClick={() => { setSure(false); setMode("confirm"); }} className={btnO}>{h.kind === "offen" ? "Zahlung übernehmen" : "Als Teilnehmer eintragen"}</button>}
+          <button type="button" onClick={() => { setSure(false); setMode("release"); }} className={btnO}>Platz freigeben</button>
+        </div>
+      ) : (
+        <div className="mt-3">
+          <p className="text-base text-white/90">{question}</p>
+          <label className="mt-3 inline-flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>{tick}</span></label>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" onClick={() => { setMode(""); setNote(""); }} className={btnY}>Abbrechen</button>
+            <button type="button" disabled={!sure || busy} onClick={go} className={btnO}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {mode === "confirm" ? "Bestätigen" : "Platz freigeben"}</button>
+          </div>
+        </div>
+      )}
+      {note && <p className="mt-3 text-sm text-white/80" role="status">{note}</p>}
+    </li>
   );
 }
 
@@ -145,7 +239,8 @@ function AddPerson({ token, tariffs, full, onDone }: { token: string; tariffs: s
   return (
     <div className="mt-8 bg-[#2A3133] p-5">
       <h2 className="campaign-display text-3xl uppercase">Platz über Mitgliedschaft</h2>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">Nur für neue Verträge mit 12 Monaten Laufzeit, GYM oder SKILL, abgeschlossen bis 14.01. Bis 31.12. liegt der Platz in der Runde mit Start 02.01., danach in der Runde mit Start 16.01. Wer online SKILL mit 12 Monaten abschließt, wird automatisch eingetragen. Erst den Vertrag in Magicline anlegen, dann hier eintragen.</p>
+      {/* Fristen und Runden aus WAVES (src/config/challengeOffer.ts coachAddHint), nie ein festes Datum */}
+      <p className="mt-2 text-sm leading-relaxed text-white/70">{coachAddHint()}</p>
       {full ? <p className="mt-4 text-base font-bold text-[#FBFF00]">Alle Plätze sind vergeben.</p> : (
         <>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -154,7 +249,7 @@ function AddPerson({ token, tariffs, full, onDone }: { token: string; tariffs: s
             <label className="block"><span className={label}>Mobilnummer (optional)</span><input type="tel" value={f.phone} onChange={e => setF(x => ({ ...x, phone: e.target.value }))} className={`${field} mt-2`} autoComplete="off" /></label>
             <label className="block"><span className={label}>Tarif</span><select value={f.tariff} onChange={e => setF(x => ({ ...x, tariff: e.target.value }))} className={`${field} mt-2`}><option value="">Bitte wählen</option>{tariffs.map(t => <option key={t}>{t}</option>)}</select></label>
           </div>
-          <label className="mt-4 flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>Der Vertrag mit 12 Monaten ist in Magicline angelegt und unterschrieben.</span></label>
+          <label className="mt-4 flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>Der Vertrag mit 12 Monaten ist bis {OFFER_UNTIL} abgeschlossen, in Magicline angelegt und unterschrieben.</span></label>
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" disabled={busy || !sure || !f.name || !f.email || !f.tariff} onClick={submit} className={btnY}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Eintragen und Bestätigung senden</button>
             <button type="button" onClick={() => setOpen(false)} className={btnO}>Schließen</button>
@@ -170,14 +265,17 @@ export default function ChallengeCoach() {
   usePageMeta("Ernährungspläne, Six Week Challenge — SKILL CGN", "Interne Seite für Coaches.", "noindex,nofollow");
   const [token, setToken] = useState<string | undefined>(undefined);
   const [people, setPeople] = useState<Person[] | null>(null);
-  const [meta, setMeta] = useState<{ seats: number; tariffs: string[]; waves: { id: number; short: string; range: string }[] }>({ seats: 20, tariffs: [], waves: [] });
+  const [holds, setHolds] = useState<Hold[]>([]);
+  const [flash, setFlash] = useState("");
+  const [meta, setMeta] = useState<{ seats: number; tariffs: string[]; waves: { id: number; short: string; range: string }[]; taken: Record<string, number> }>({ seats: 20, tariffs: [], waves: [], taken: {} });
   const [moving, setMoving] = useState("");
   const [moveNote, setMoveNote] = useState("");
   const move = (who: string, wave: number) => api({ t: token, action: "move", who, wave }).then(r => { setMoving(""); setMoveNote(r.ok ? (r.d.mailed ? "Verschoben. Der Teilnehmer hat eine Mail mit den neuen Terminen. Bitte in Mywellness in die andere Gruppe setzen." : "Verschoben, aber die Mail ging nicht raus. Bitte den Teilnehmer selbst informieren und in Mywellness umsetzen.") : r.d?.error || "Das hat nicht geklappt."); list(); });
   const [who, setWho] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "sent" | "error" | "denied">("idle");
   useEffect(() => { setToken(linkValue("t")); }, []);
-  const list = () => { if (token) api({ t: token, action: "list" }).then(r => { if (r.ok) { setPeople(r.d.people); setMeta({ seats: r.d.seats || 20, tariffs: r.d.tariffs || [], waves: r.d.waves || [] }); } else setState(r.status === 401 ? "denied" : "error"); }); };
+  const list = () => { if (token) api({ t: token, action: "list" }).then(r => { if (r.ok) { setPeople(r.d.people); setHolds(r.d.holds || []); setMeta({ seats: r.d.seats || 20, tariffs: r.d.tariffs || [], waves: r.d.waves || [], taken: r.d.taken && typeof r.d.taken === "object" ? r.d.taken : {} }); } else setState(r.status === 401 ? "denied" : "error"); }); };
+  const back = (note?: string) => { setWho(""); setFlash(note || ""); list(); window.scrollTo(0, 0); };
   useEffect(list, [token]);
   const ask = async () => { setState("busy"); const r = await api({ action: "link" }); setState(r.ok ? "sent" : "error"); };
   const open = people && state !== "denied";
@@ -194,17 +292,18 @@ export default function ChallengeCoach() {
             {state === "error" && <p className="mt-3 text-sm text-white/80">Das hat gerade nicht geklappt. Versuch es später noch einmal.</p>}
           </div>
         ) : !open ? <p className="mt-8 inline-flex items-center gap-2 text-sm text-white/70"><Loader2 className="h-4 w-4 animate-spin" /> Lädt</p>
-          : who ? <Editor token={token} who={who} onBack={() => { setWho(""); list(); window.scrollTo(0, 0); }} />
+          : who ? <Editor token={token} who={who} onBack={back} />
           : (
             <div className="mt-8">
-              <p className="text-base text-white/80">{meta.waves.length ? meta.waves.map(w => `Start ${w.short}: ${people!.filter(x => (x.wave || 1) === w.id).length} von ${meta.seats}`).join(". ") + ". " : `${people!.length} von ${meta.seats} Plätzen vergeben. `}Davon {people!.filter(x => x.via && x.via !== "Kauf").length} über Mitgliedschaft. {people!.filter(x => x.plan === "released").length} Pläne freigegeben, {people!.filter(x => x.plan === "draft").length} im Entwurf.</p>
+              {flash && <p className="mb-4 border-l-4 border-[#FBFF00] bg-black p-4 text-base text-white" role="status">{flash}</p>}
+              <p className="text-base text-white/80">{meta.waves.length ? meta.waves.map(w => `Start ${w.short}: ${meta.taken[w.id] ?? people!.filter(x => (x.wave || 1) === w.id).length} von ${meta.seats}`).join(". ") + ". " : `${people!.length} von ${meta.seats} Plätzen vergeben. `}Davon {people!.filter(x => x.via && x.via !== "Kauf").length} über Mitgliedschaft{holds.length ? ` und ${holds.length} vorbehalten` : ""}. {people!.filter(x => x.plan === "released").length} Pläne freigegeben, {people!.filter(x => x.plan === "draft").length} im Entwurf.</p>
               <ul className="mt-4 space-y-1">
                 {people!.map(x => (
                   <li key={x.who}>
                     <button type="button" onClick={() => { setWho(x.who); window.scrollTo(0, 0); }} className="flex w-full flex-wrap items-center justify-between gap-2 bg-[#2A3133] px-5 py-4 text-left hover:bg-black">
                       <span className="text-lg font-black uppercase tracking-wide text-white">{x.name}{x.medical && <TriangleAlert className="ml-2 inline h-4 w-4 text-[#FBFF00]" aria-label="Rücksprache nötig" />}</span>
                       <span className="campaign-mono flex flex-wrap gap-2 text-[11px] uppercase tracking-[0.12em]">
-                        <span className="text-white">Start {meta.waves.find(w => w.id === (x.wave || 1))?.short || "02.01."}</span>
+                        <span className="text-white">Start {meta.waves.find(w => w.id === (x.wave || 1))?.short || waveOf(x.wave).short}</span>
                         {x.via && x.via !== "Kauf" && <span className="text-[#FBFF00]">{x.via}</span>}
                         <span className={x.profile ? "text-white/70" : "text-white/35"}>Angaben {x.profile ? "da" : "fehlen"}</span>
                         <span className={x.scan ? "text-white/70" : "text-white/35"}>Scan {x.scan ? "da" : "fehlt"}</span>
@@ -223,7 +322,12 @@ export default function ChallengeCoach() {
               </ul>
               {moveNote && <p className="mt-3 border-l-4 border-[#FBFF00] bg-black px-4 py-3 text-sm text-white" role="status">{moveNote}</p>}
               {people!.length === 0 && <p className="mt-4 text-base text-white/70">Noch keine Teilnehmer.</p>}
-              <AddPerson token={token} tariffs={meta.tariffs} full={people!.length >= meta.seats * Math.max(1, meta.waves.length)} onDone={list} />
+              {holds.length > 0 && <>
+                <h2 className="campaign-display mt-10 text-3xl uppercase">Vorbehaltene Plätze</h2>
+                <p className="mt-2 text-sm leading-relaxed text-white/70">Bezahlt, noch offen oder zur Prüfung, aber noch ohne eigenen Teilnehmer. Sie zählen zu den Plätzen ihrer Runde, damit Stripe nicht zu viel verkauft. Nach der Klärung in Stripe oder Magicline hier übernehmen oder freigeben.</p>
+                <ul className="mt-4 space-y-1">{holds.map(h => <HoldRow key={h.hid} token={token} h={h} start={meta.waves.find(w => w.id === (h.wave || 1))?.short || ""} onDone={back} />)}</ul>
+              </>}
+              <AddPerson token={token} tariffs={meta.tariffs} full={meta.waves.length ? meta.waves.every(w => (meta.taken[w.id] ?? 0) >= meta.seats) : people!.length >= meta.seats} onDone={list} />
             </div>
           )}
       </section>

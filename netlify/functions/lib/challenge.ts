@@ -12,6 +12,9 @@ import { wave, type Wave, type WaveId } from "../../../src/config/challenge";
 export const CHALLENGE_CAMPAIGN = "six_week_2027", CHALLENGE_LINK = "plink_1UnkciHMQZbugHGZNQU220fp", CHALLENGE_LINK_2 = "plink_1UopANHMQZbugHGZ538P3Qas";
 export const isChallengeSession = (s: any) => s?.metadata?.campaign === CHALLENGE_CAMPAIGN || s?.payment_link === CHALLENGE_LINK || s?.payment_link === CHALLENGE_LINK_2;
 export const sessionWave = (s: any): WaveId => s?.payment_link === CHALLENGE_LINK_2 || (s?.payment_link !== CHALLENGE_LINK && String(s?.metadata?.wave || "") === "2") ? 2 : 1;
+/** Kauf der Challenge bezahlt: paid, oder no_payment_required bei einem Code über 100 % (Prüfung 20.12.2026). Sonst bliebe der Kauf ein
+ *  offener Vorbehalt, den keine Zahlung je klärt. Nur für die Challenge (stripe-webhook.mts, lib/challenge-purchase.ts), andere Produkte unverändert. */
+export const challengePaid = (s: any) => s?.payment_status === "paid" || s?.payment_status === "no_payment_required";
 /** Welle einer Person: gespeicherter Käufer, sonst der Zugang, sonst Welle 1. */
 export async function buyerWave(email: string, t?: Pick<OnbToken, "w"> | null): Promise<Wave> {
   const b = await getChallengeBuyer(email).catch(() => null);

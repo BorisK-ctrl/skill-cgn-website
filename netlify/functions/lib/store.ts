@@ -33,6 +33,14 @@ async function setJSON(name: string, key: string, value: unknown) {
   if (!s) { (mem[name] ||= new Map()).set(key, copy(value)); return; }
   await s.setJSON(key, value);
 }
+/* Nur anlegen, wenn der Schlüssel noch fehlt (onlyIfNew): von gleichzeitigen Aufrufen legt genau einer an, auch ohne Sperre. Rückgabe:
+   angelegt. Lokal ohne Blobs: false, wenn der Schlüssel schon da ist. */
+async function createJSON(name: string, key: string, value: unknown): Promise<boolean> {
+  safeKey(key);
+  const s = store(name);
+  if (!s) { const m = (mem[name] ||= new Map()); if (m.has(key)) return false; m.set(key, copy(value)); return true; }
+  return (await s.setJSON(key, value, { onlyIfNew: true })).modified;
+}
 async function listKeys(name: string, prefix: string): Promise<string[]> {
   if (prefix) safeKey(prefix);
   const s = store(name);
@@ -182,19 +190,25 @@ export async function allowHit(key: string, limit: number, windowMs: number): Pr
 }
 
 /* ---------- Kurze Sperren (Netlify Blobs, starke Konsistenz): immer nur eine Buchung je Kunde und je Rasterzelle gleichzeitig ----------
-   Erwerb mit onlyIfNew; eine Sperre älter als ttlMs gilt als verwaist (Funktion abgebrochen) und wird per onlyIfMatch übernommen. */
+   Erwerb mit onlyIfNew; eine Sperre gilt erst nach der Frist als verwaist (Funktion abgebrochen), die sich ihr Halter selbst gegeben hat
+   (until = Erwerb plus seine ttlMs), und wird dann per onlyIfMatch übernommen. Nicht nach der Frist des Fragenden (Prüfung 20.12.2026): sonst
+   übernähme ein kurzer Abgleich (8 Sekunden) die Sperre eines stündlichen Laufs (25 Sekunden), der noch arbeitet. Ältere Einträge ohne until:
+   Erwerb plus die eigene ttlMs wie bisher. Wer immer dieselbe ttlMs nimmt (Gutschein, Buchungen, Webhook), merkt keinen Unterschied. */
+/* Ohne Blobs: Sperre → until ihres Halters */
 const lockMem = new Map<string, number>();
 export async function acquireLock(key: string, ttlMs: number): Promise<string | null> {
   safeKey(key);
   const owner = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const rec = () => { const at = Date.now(); return { owner, at, until: at + ttlMs }; };
   const s = store("locks");
-  if (!s) { const t = lockMem.get(key); if (t && Date.now() - t < ttlMs) return null; lockMem.set(key, Date.now()); return owner; }
-  const r = await s.setJSON(key, { owner, at: Date.now() }, { onlyIfNew: true });
+  if (!s) { const until = lockMem.get(key); if (until !== undefined && Date.now() <= until) return null; lockMem.set(key, Date.now() + ttlMs); return owner; }
+  const r = await s.setJSON(key, rec(), { onlyIfNew: true });
   if (r.modified) return owner;
-  const cur = await s.getWithMetadata(key, { type: "json" }) as { data: { owner: string; at: number } | null; etag?: string } | null;
-  if (!cur?.data) { const again = await s.setJSON(key, { owner, at: Date.now() }, { onlyIfNew: true }); return again.modified ? owner : null; }
-  if (Date.now() - Number(cur.data.at || 0) < ttlMs || !cur.etag) return null;
-  const take = await s.setJSON(key, { owner, at: Date.now() }, { onlyIfMatch: cur.etag });
+  const cur = await s.getWithMetadata(key, { type: "json" }) as { data: { owner: string; at: number; until?: number } | null; etag?: string } | null;
+  if (!cur?.data) { const again = await s.setJSON(key, rec(), { onlyIfNew: true }); return again.modified ? owner : null; }
+  const until = typeof cur.data.until === "number" ? cur.data.until : Number(cur.data.at || 0) + ttlMs;
+  if (Date.now() <= until || !cur.etag) return null;
+  const take = await s.setJSON(key, rec(), { onlyIfMatch: cur.etag });
   return take.modified ? owner : null;
 }
 export async function releaseLock(key: string, owner: string) {
@@ -265,13 +279,145 @@ export async function deleteChallengeResults(email: string) { const key = result
 
 /* Six Week Challenge: Käufer für die automatischen Erinnerungen (challenge-erinnerung.mts). Schlüssel gehasht aus der E-Mail, je Person ein
    Eintrag. remind: wann welche Erinnerung rausging (jede höchstens einmal). */
-/* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen, ohne Stripe.
-   sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über Stripe. */
+/* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen oder online
+   abgeschlossen (lib/challenge-enrol.ts), ohne Stripe. sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über
+   Stripe. Beide Wege legen nur mit createChallengeBuyer an. */
 /* wave: Welle 1 (Start 02.01.) oder 2 (Start 16.01.), ohne Angabe Welle 1. */
-export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string } }
+/* mailPending: Platz eines Kaufs ist gespeichert, Bestätigung und Meldung ans Team sind noch nicht raus (lib/challenge-purchase.ts speichert
+   den Platz vor den Mails). mailClaimAt: seit wann ein Lauf die Mails dieses Eintrags schickt (Anspruch). Nur wer den Anspruch gewinnt
+   (mailPending gesetzt, mailClaimAt fehlt oder älter als MAIL_CLAIM_MS), schickt, so gehen sie auch bei gleichzeitigen Läufen nur einmal
+   raus. Nach den Mails fallen beide Felder weg. Bricht die Function davor ab (auch mitten in den Mails) oder löscht auch der zweite Versuch
+   sie nicht (Fehler, oder patchJSON schreibt nach 5 Konflikten nichts), holen die nächste Lieferung derselben Sitzung oder der stündliche
+   Lauf (resendPendingMails) die Mails nach, schon verschickte gehen dann ein zweites Mal raus. Ohne Feld (ältere Einträge, Verträge): Mails
+   sind raus. */
+export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string }; mailPending?: boolean; mailClaimAt?: string }
 const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
 export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
 export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
+/** Neuen Platz anlegen, nur wenn die Person noch keinen hat (createJSON, onlyIfNew): ein gleichzeitiger Aufruf überschreibt ihn nie, auch
+ *  wenn die Sperre des Abgleichs nicht greift (Kauf in lib/challenge-purchase.ts, Vertrag in lib/challenge-enrol.ts). false: es steht schon
+ *  ein Platz, nichts geschrieben. */
+export async function createChallengeBuyer(b: ChallengeBuyer): Promise<boolean> { return createJSON("challenge", buyerKey(b.email), b); }
+/** Platz entfernen (Widerruf, Storno, Testkauf, /challenge/coach "remove"). Danach gleicht lib/challenge-seats.ts den Stripe-Link ab. */
+export async function deleteChallengeBuyer(email: string) { const key = buyerKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+/* Eintrag ändern, ohne einen inzwischen entfernten neu anzulegen: frisch lesen, patch anwenden und nur schreiben, solange er seit dem Lesen
+   unverändert ist (etag, onlyIfMatch, wie patchGift), sonst neu lesen, höchstens 5 Versuche. Gibt patch false zurück, wird nichts
+   geschrieben (Anspruch auf die Mails schon vergeben, Platz gehört inzwischen zu einer anderen Sitzung). Rückgabe: geschrieben. */
+async function patchJSON<T>(name: string, key: string, patch: (v: T) => void | boolean): Promise<boolean> {
+  safeKey(key); const s = store(name);
+  if (!s) {
+    const m = (mem[name] ||= new Map()), cur = m.get(key) as T | undefined;
+    if (cur === undefined) return false;
+    const v = copy(cur); if (patch(v) === false) return false;
+    m.set(key, copy(v)); return true;
+  }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: T | null; etag?: string } | null;
+    if (!got?.data) return false;
+    if (patch(got.data) === false) return false;
+    if (!got.etag) { await s.setJSON(key, got.data); return true; }
+    if ((await s.setJSON(key, got.data, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
+}
+/** Vermerk am Platz nachtragen (challenge-erinnerung.mts, Umzug, Anspruch und Ende der Mails in lib/challenge-purchase.ts), ohne einen
+ *  inzwischen entfernten Platz neu anzulegen (patchJSON). false: Platz nicht mehr da, patch lehnt ab oder dauernd geändert. */
+export async function patchChallengeBuyer(email: string, patch: (b: ChallengeBuyer) => void | boolean): Promise<boolean> {
+  return patchJSON("challenge", buyerKey(email), patch);
+}
+
+/* Vorbehaltene Plätze (Boris 20.12.2026, lib/challenge-seats.ts): bezahlte oder noch offene Käufe über den Stripe-Link ohne eigenen Teilnehmer,
+   also ein weiterer Kauf mit einer E-Mail, die schon einen Platz hat (doppelkauf), oder eine Zahlung, die noch läuft (offen, etwa SEPA-Lastschrift).
+   Sie zählen zu den 20 Plätzen, bis das Team sie auf /challenge/coach freigibt, damit Stripe nie mehr verkauft, als frei ist. Ein Eintrag je
+   Stripe-Sitzung, Schlüssel gehasht aus der Sitzung. */
+/* pruefung: Online-Vertrag (SEPA, im Browser angelegt) über der Bremse in lib/challenge-enrol.ts. Der Platz ist vorbehalten, das Team
+   bestätigt ihn auf /challenge/coach nach dem Blick in Magicline. Nur dieser Eintrag trägt E-Mail, Telefon, Tarif und Vertragsnummer, damit
+   die Bestätigung den Teilnehmer anlegen kann, die Liste auf /challenge/coach zeigt davon nur den Namen. */
+/* mailPending und mailClaimAt: wie am Teilnehmer, für einen neuen Doppelkauf (Mails nach dem Speichern, lib/challenge-purchase.ts) */
+export interface ChallengeHold { sessionId: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: 1 | 2; email?: string; phone?: string; tariff?: string; contractId?: string; mailPending?: boolean; mailClaimAt?: string }
+const holdKey = (sessionId: string) => "vorbehalt/" + hashKey(sessionId);
+export async function saveChallengeHold(h: ChallengeHold) { await setJSON("challenge", holdKey(h.sessionId), h); }
+/** Offenen Vorbehalt anlegen (lib/challenge-purchase.ts challengePaymentPending), nur wenn für die Sitzung noch keiner steht (createJSON,
+ *  onlyIfNew): eine späte oder gleichzeitige Meldung überschreibt nie einen Doppelkauf derselben Sitzung. false: es steht schon einer. */
+export async function createChallengeHold(h: ChallengeHold): Promise<boolean> { return createJSON("challenge", holdKey(h.sessionId), h); }
+export async function getChallengeHold(sessionId: string) { return getJSON<ChallengeHold>("challenge", holdKey(sessionId)); }
+/** Vorbehalt ändern (Anspruch und Ende der Mails eines Doppelkaufs), wie patchChallengeBuyer: ein inzwischen freigegebener Vorbehalt entsteht
+ *  nie neu. false: Vorbehalt weg, patch lehnt ab oder dauernd geändert. */
+export async function patchChallengeHold(sessionId: string, patch: (h: ChallengeHold) => void | boolean): Promise<boolean> {
+  return patchJSON("challenge", holdKey(sessionId), patch);
+}
+/** Doppelkauf einer Sitzung anlegen (lib/challenge-purchase.ts), ohne sich auf die Sperre des Abgleichs zu verlassen: neu nur, wenn für die
+ *  Sitzung noch kein Vorbehalt steht (onlyIfNew), ein offener Vorbehalt derselben Sitzung wird zum Doppelkauf (onlyIfMatch auf seinen etag,
+ *  der Platz zählt weiter einmal, ohne etag keine Umwandlung), nie über einen bestehenden Doppelkauf. Höchstens 5 Versuche. false:
+ *  abgelehnt oder der Eintrag ändert sich laufend, nichts geschrieben. */
+export async function createDoppelkaufHold(h: ChallengeHold & { kind: "doppelkauf" }): Promise<boolean> {
+  const key = holdKey(h.sessionId); safeKey(key); const s = store("challenge");
+  if (!s) {
+    const m = (mem["challenge"] ||= new Map()), cur = m.get(key) as ChallengeHold | undefined;
+    if (cur !== undefined && cur.kind !== "offen") return false;
+    m.set(key, copy(h)); return true;
+  }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: ChallengeHold | null; etag?: string } | null;
+    if (!got?.data) { if ((await s.setJSON(key, h, { onlyIfNew: true })).modified) return true; continue; }
+    if (got.data.kind !== "offen" || !got.etag) return false;
+    if ((await s.setJSON(key, h, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
+}
+export async function listChallengeHolds(): Promise<(ChallengeHold & { hid: string })[]> {
+  const out: (ChallengeHold & { hid: string })[] = [];
+  for (const k of await listKeys("challenge", "vorbehalt/")) { const h = await getJSON<ChallengeHold>("challenge", k); if (h) out.push({ ...h, hid: k.slice("vorbehalt/".length) }); }
+  return out;
+}
+/** Vorbehalt einer Stripe-Sitzung entfernen (Zahlung angekommen oder fehlgeschlagen, stripe-webhook.mts) */
+export async function deleteChallengeHoldOf(sessionId: string) { await deleteChallengeHold(holdKey(sessionId).slice("vorbehalt/".length)); }
+/** hid: die gehashte Kennung aus listChallengeHolds, nie die Sitzung selbst */
+export async function deleteChallengeHold(hid: string) { const key = "vorbehalt/" + hid; safeKey(key); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
+/** Belegte Plätze: Teilnehmer plus vorbehaltene Plätze, nur die Schlüssel (zwei Abfragen statt einer je Eintrag), für den Abgleich mit
+ *  Stripe (lib/challenge-seats.ts) und die Grenze beim Vertragsweg (lib/challenge-enrol.ts) */
+export async function countChallengeSeats(): Promise<number> {
+  const [a, b] = await Promise.all([listKeys("challenge", "kauf/"), listKeys("challenge", "vorbehalt/")]);
+  return a.length + b.length;
+}
+/** Belegte Plätze je Welle (zwei Wellen, je 20 Plätze, src/config/challenge.ts WAVES): Teilnehmer und Vorbehalte nach ihrer Welle (ohne Angabe
+ *  Welle 1). Liest die Einträge gleichzeitig. Ein Eintrag, der sich nicht lesen lässt, zählt in beiden Wellen, so verkauft Stripe eher zu wenig.
+ *  unknown: so viele Einträge ließen sich nicht lesen. Der Abgleich mit Stripe schreibt dann nichts (lib/challenge-seats.ts), er riete sonst. */
+export async function countChallengeSeatsByWave(): Promise<{ 1: number; 2: number; unknown: number }> {
+  const keys = (await Promise.all([listKeys("challenge", "kauf/"), listKeys("challenge", "vorbehalt/")])).flat();
+  const recs = await Promise.all(keys.map(k => getJSON<{ wave?: number }>("challenge", k).catch(() => undefined)));
+  const out = { 1: 0, 2: 0, unknown: 0 };
+  for (const r of recs) { if (r === undefined) { out[1]++; out[2]++; out.unknown++; } else if (r) out[r.wave === 2 ? 2 : 1]++; }
+  return out;
+}
+
+/* Entfernt auf /challenge/coach: Merker "entfernt/<Person>" mit der Sitzung des zuletzt entfernten Platzes (sessionId) und den letzten 20
+   entfernten Sitzungen der Person (sessions). challengeLocked sperrt den alten Link für Hub, Angaben, Scanwerte, Plan, Startscan und den
+   Zugang über die Dankeseite, sobald der Merker steht, also schon während des Löschens (Prüfung 20.12.2026), und solange die Person keinen
+   neuen Platz hat. Ein neuer Kauf oder Vertrag hat eine andere Sitzung und gibt ihn frei. Ältere Merker ohne sessions: nur sessionId. */
+type RemovedMark = { at: string; sessionId?: string; sessions?: string[] };
+const removedKey = (email: string) => "entfernt/" + hashKey(personKey(email));
+/** Merker setzen. Liest den alten Merker zuerst, damit die Liste früherer Sitzungen bleibt. Ein Lesefehler wirft (removePerson bricht dann ab). */
+export async function markChallengeRemoved(email: string, sessionId: string) {
+  const old = await getJSON<RemovedMark>("challenge", removedKey(email));
+  const before = [...(old?.sessions || []), ...(old?.sessionId ? [old.sessionId] : [])].filter(x => x && x !== sessionId);
+  await setJSON("challenge", removedKey(email), { at: new Date().toISOString(), sessionId, sessions: [...new Set(before), sessionId].slice(-20) });
+}
+/** Gehört sessionId zu einem entfernten Platz dieser Person (zuletzt entfernt oder in der Liste)? Kommt zu so einer Sitzung später noch ein
+ *  Ereignis von Stripe (erneute Lieferung, spätere Zahlung, stündlicher Lauf), legt lib/challenge-purchase.ts keinen Platz und keinen
+ *  Vorbehalt neu an. Ein Lesefehler wirft, er gilt nie als "nicht entfernt". */
+export async function isRemovedSession(email: string, sessionId: string): Promise<boolean> {
+  if (!email || !sessionId) return false;
+  const m = await getJSON<RemovedMark>("challenge", removedKey(email));
+  return !!m && (m.sessionId === sessionId || !!m.sessions?.includes(sessionId));
+}
+export async function challengeLocked(email: string): Promise<boolean> {
+  if (!email) return false;
+  const m = await getJSON<RemovedMark>("challenge", removedKey(email));
+  if (!m) return false;
+  const b = await getChallengeBuyer(email);
+  return !b || (!!m.sessionId && b.sessionId === m.sessionId);
+}
 export async function listChallengeBuyers(): Promise<ChallengeBuyer[]> {
   const out: ChallengeBuyer[] = [];
   for (const k of await listKeys("challenge", "kauf/")) { const b = await getJSON<ChallengeBuyer>("challenge", k); if (b) out.push(b); }
@@ -287,3 +433,4 @@ export const challengePersonId = (email: string) => hashKey(personKey(email));
 const planKey = (email: string) => "plan/" + challengePersonId(email);
 export async function getChallengePlan(email: string) { return getJSON<ChallengePlan>("challenge", planKey(email)); }
 export async function saveChallengePlan(p: ChallengePlan) { await setJSON("challenge", planKey(p.email), p); }
+export async function deleteChallengePlan(email: string) { const key = planKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
