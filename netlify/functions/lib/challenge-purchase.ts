@@ -5,20 +5,28 @@
    (dauerhafter Datenträger), Auftrag ans Team, Platz in der Teilnehmerliste, danach Abgleich der Plätze (lib/challenge-seats.ts).
    Reihenfolge (Prüfung 20.12.2026): erst entscheiden, was der Kauf ist, dann den Platz speichern, erst danach PDF und Mails, zuletzt der
    Abgleich. Stripe zählt die Sitzung schon mit, ein Abgleich in den Sekunden der Mails sähe sonst einen Kauf ohne Platz und gäbe ihn noch
-   einmal frei. Scheitert das Speichern, wirft es: der Webhook antwortet 500 ohne markEvent, Stripe liefert neu, und der Platz geht nie still
-   verloren. Bis die Mails versucht sind, trägt der neue Platz (oder Doppelkauf) mailPending, bricht die Function dazwischen ab, holt die
-   nächste Lieferung derselben Sitzung die Mails nach. Einträge ohne das Feld (ältere) gelten als verschickt.
+   einmal frei. Scheitert das Speichern oder schon das Lesen von Platz, Vorbehalt oder Merker, wirft es: der Webhook antwortet 500 ohne
+   markEvent, Stripe liefert neu, und der Platz geht nie still verloren. Ein Lesefehler gilt nie als "kein Eintrag", sonst überschriebe ein
+   Kauf einen Teilnehmer oder legte einen entfernten Platz neu an (Prüfung 21.12.2026). Gespeichert wird unter der Sperre des Abgleichs nach
+   einem zweiten Lesen, kamen zwei Aufrufe derselben Sitzung gleichzeitig, legt nur der erste an, der zweite entscheidet neu.
+   Mails genau einmal (Prüfung 21.12.2026): Der neue Platz (oder Doppelkauf) trägt mailPending und mailClaimAt, der anlegende Lauf hält damit
+   den Anspruch auf die Mails. Wer später kommt (erneute Lieferung, stündlicher Lauf), schickt nur, wenn er den Anspruch gewinnt: mailPending
+   steht und mailClaimAt fehlt oder ist älter als MAIL_CLAIM_MS (lib/store.ts patchChallengeBuyer und patchChallengeHold, etag). Nach den
+   Mails fallen beide Felder weg, ein inzwischen freigegebener Vorbehalt bleibt frei. Bricht die Function nach dem Speichern ab (auch beim
+   Übernehmen auf /challenge/coach), holen die nächste Lieferung derselben Sitzung oder der stündliche Lauf (resendPendingMails) die Mails
+   nach. Einträge ohne die Felder (ältere) gelten als verschickt.
    Dieselbe Sitzung zweimal (Stripe liefert erneut, oder Webhook und stündlicher Lauf treffen sich) wird nur einmal verarbeitet: Gehört der
-   Platz dieser E-Mail schon zu dieser Sitzung oder gibt es schon den Doppelkauf dieser Sitzung, gehen keine Mails und es entsteht kein
-   Vorbehalt. Ein weiterer Kauf mit einer E-Mail, die schon einen Platz hat, belegt einen vorbehaltenen Platz (doppelkauf), eine noch offene
-   Zahlung ebenso (offen), beide zählen zu den 20. Wurde der Platz dieser Sitzung auf /challenge/coach entfernt (lib/store.ts
-   challengeRemovedSession), legt ein spätes Ereignis nichts neu an, ein Kauf mit neuer Sitzung schon.
+   Platz dieser E-Mail schon zu dieser Sitzung oder gibt es schon den Doppelkauf dieser Sitzung, gehen ohne Anspruch keine Mails und es
+   entsteht kein Vorbehalt. Ein weiterer Kauf mit einer E-Mail, die schon einen Platz hat, belegt einen vorbehaltenen Platz (doppelkauf), eine
+   noch offene Zahlung ebenso (offen), beide zählen zu den 20. Wurde der Platz dieser Sitzung auf /challenge/coach entfernt (lib/store.ts
+   isRemovedSession, auch frühere entfernte Plätze derselben Person), legt ein spätes Ereignis nichts neu an und räumt einen
+   liegengebliebenen Vorbehalt dieser Sitzung weg, ein Kauf mit neuer Sitzung gibt wieder einen Platz.
    Test: npm run test:plaetze, Bestätigung und Hub-Knopf auch npm run test:startscan. */
 import { normEmail, berlinDate } from "./util";
 import { challengeAccess, challengePaid, isChallengeSession, sessionWave } from "./challenge";
 import { wave as waveOf } from "../../../src/config/challenge";
 import { TECHNOGYM_APP } from "./onboarding-mail";
-import { getChallengeBuyer, saveChallengeBuyer, patchChallengeBuyer, saveChallengeHold, getChallengeHold, deleteChallengeHoldOf, listChallengeHolds, challengeRemovedSession } from "./store";
+import { getChallengeBuyer, saveChallengeBuyer, patchChallengeBuyer, saveChallengeHold, getChallengeHold, patchChallengeHold, deleteChallengeHoldOf, listChallengeHolds, listChallengeBuyers, isRemovedSession } from "./store";
 import { syncSeats, withSeatLock } from "./challenge-seats";
 import { stripe, stripeConfigured } from "./stripe";
 import { sendStaffAlert, send, wrap } from "./notify";
@@ -30,24 +38,37 @@ const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/<
  *  verarbeitet, removed: der Platz dieser Sitzung wurde entfernt, noemail: Stripe nennt keine E-Mail (kein Platz). */
 export type PurchaseOutcome = "participant" | "doppelkauf" | "already" | "removed" | "noemail";
 export type PurchaseResult = { sessionId: string; outcome: PurchaseOutcome; already?: true; customer: boolean; staff: boolean };
+/** So lange gehört der Anspruch auf die Mails einem Lauf (mailClaimAt), länger als jeder Lauf einer Function. Danach gilt er als verwaist. */
+export const MAIL_CLAIM_MS = 5 * 60 * 1000;
+/** Höchstens so viele Einträge holt der stündliche Lauf je Stunde nach, der Rest wartet auf die nächste Stunde */
+export const RESEND_MAX = 5;
+/** Anspruch frei: keiner eingetragen oder älter als MAIL_CLAIM_MS */
+const claimFree = (at: string | undefined, now: number) => !at || !(now - Date.parse(at) < MAIL_CLAIM_MS);
+/** Jetzt als ISO aus Date.now, dieselbe Uhr wie claimFree und die Sperren (lib/store.ts) */
+const nowIso = () => new Date(Date.now()).toISOString();
 
 /** Bezahlter Kauf (auch eine später bezahlte Lastschrift). already true und outcome "already", wenn diese Sitzung schon verarbeitet war.
- *  Wirft, wenn der Platz oder Doppelkauf nicht gespeichert werden kann, damit Stripe neu liefert. */
-export async function handleChallengePurchase(s: any): Promise<PurchaseResult> {
+ *  Wirft, wenn Platz, Vorbehalt oder Merker nicht gelesen oder Platz und Doppelkauf nicht gespeichert werden können, damit Stripe neu liefert.
+ *  again: nur intern, zweiter Durchlauf, nachdem ein gleichzeitiger Aufruf den Eintrag schon angelegt hatte. */
+export async function handleChallengePurchase(s: any, again = false): Promise<PurchaseResult> {
   const sid = String(s.id);
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
   const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
   const phone = String(s.customer_details?.phone || ""); const amount = ((s.amount_total ?? 29000) / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 }) + " €";
   /* Welle aus dem Zahlungslink (Start 02.01. oder 16.01.), alle Termine in Mail und Meldung kommen aus src/config/challenge.ts */
   const W = waveOf(sessionWave(s));
-  /* Platz dieser Sitzung auf /challenge/coach entfernt: ein spätes Ereignis (erneute Lieferung, spätere Zahlung, stündlicher Lauf) legt ihn
-     nicht neu an, ohne Mails, ohne Vorbehalt, ohne Abgleich. Ein Kauf mit neuer Sitzung gibt wieder einen Platz. */
-  if (email && (await challengeRemovedSession(email).catch(() => null)) === sid) {
-    console.log(`challenge purchase ${sid} gehört zu einem entfernten Platz, nichts angelegt`);
+  /* Platz dieser Sitzung auf /challenge/coach entfernt (auch ein früherer Platz derselben Person): ein spätes Ereignis (erneute Lieferung,
+     spätere Zahlung, stündlicher Lauf) legt ihn nicht neu an, ohne Mails. Ein liegengebliebener Vorbehalt dieser Sitzung zählte sonst weiter
+     und käme jede Stunde in reconcileOpenHolds, er wird gelöscht und abgeglichen. Ein Kauf mit neuer Sitzung gibt wieder einen Platz. */
+  if (email && await isRemovedSession(email, sid)) {
+    const left = !!(await getChallengeHold(sid));
+    if (left) { await deleteChallengeHoldOf(sid); await syncSeats("Vorbehalt eines entfernten Platzes aufgeräumt", Date.now()).catch(() => null); }
+    console.log(`challenge purchase ${sid} gehört zu einem entfernten Platz, nichts angelegt${left ? ", Vorbehalt gelöscht" : ""}`);
     return { sessionId: sid, outcome: "removed", customer: false, staff: false };
   }
-  const existing = email ? await getChallengeBuyer(email).catch(() => null) : null;
-  const prev = await getChallengeHold(sid).catch(() => null);
+  /* Kein catch: ein Lesefehler ist kein fehlender Eintrag (Webhook 500, Stripe liefert neu) */
+  const existing = email ? await getChallengeBuyer(email) : null;
+  const prev = await getChallengeHold(sid);
 
   /* Bestätigung an den Käufer und Meldungen ans Team. at: Zeitpunkt des gespeicherten Platzes, für den Beleg auch beim Nachholen. */
   const sendMails = async (kind: "participant" | "doppelkauf" | "noemail", at: string) => {
@@ -104,54 +125,73 @@ export async function handleChallengePurchase(s: any): Promise<PurchaseResult> {
     ]).catch(() => false);
     return { customer: !!customer, staff: !!staff };
   };
-  /* Mails versucht: mailPending am Doppelkauf löschen, nur solange er noch steht (eine Freigabe in der Zwischenzeit bleibt bestehen) */
-  const holdMailed = async () => {
-    const h = await getChallengeHold(sid).catch(() => null);
-    if (h?.kind === "doppelkauf" && h.mailPending) { const { mailPending: _done, ...rest } = h; await saveChallengeHold(rest).catch(e => console.log("challenge hold mail mark", String(e))); }
-  };
+  /* Anspruch auf die Mails: nur wenn sie ausstehen und kein anderer Lauf sie gerade schickt (etag, lib/store.ts patchJSON). Danach die Felder
+     löschen, beim Teilnehmer nur, solange der Platz noch zu dieser Sitzung gehört, beim Doppelkauf nur, solange er steht. Ein Fehler beim
+     Löschen nach den Mails geht nur ins Log, die Mails sind raus. */
+  const claimBuyer = () => patchChallengeBuyer(email, b => {
+    if (b.sessionId !== sid || !b.mailPending || !claimFree(b.mailClaimAt, Date.now())) return false;
+    b.mailClaimAt = nowIso();
+  });
+  const doneBuyer = () => patchChallengeBuyer(email, b => { if (b.sessionId !== sid) return false; delete b.mailPending; delete b.mailClaimAt; })
+    .catch(e => { console.log("challenge buyer mail mark", String(e)); return false; });
+  const claimHold = () => patchChallengeHold(sid, h => {
+    if (h.kind !== "doppelkauf" || !h.mailPending || !claimFree(h.mailClaimAt, Date.now())) return false;
+    h.mailClaimAt = nowIso();
+  });
+  const doneHold = () => patchChallengeHold(sid, h => { delete h.mailPending; delete h.mailClaimAt; })
+    .catch(e => { console.log("challenge hold mail mark", String(e)); return false; });
 
   /* Dieselbe Sitzung noch einmal: schon verarbeitet, kein Vorbehalt. Stehen ihre Mails noch aus (mailPending, die Function brach nach dem
-     Speichern ab), gehen sie jetzt raus, sonst keine zweite Bestätigung. Ein liegengebliebener Vorbehalt dieser Sitzung (offene Zahlung)
-     wird dabei aufgeräumt. */
+     Speichern ab) und gewinnt dieser Lauf den Anspruch, gehen sie jetzt raus, sonst keine zweite Bestätigung. Ein liegengebliebener Vorbehalt
+     dieser Sitzung (offene Zahlung) wird dabei aufgeräumt, scheitert das, wirft es (/challenge/coach meldet dann, der Vorbehalt steht noch). */
   if (existing && existing.sessionId === sid) {
     let m = { customer: false, staff: false };
-    if (existing.mailPending) {
-      m = await sendMails("participant", existing.paidAt);
-      await patchChallengeBuyer(email, b => { delete b.mailPending; }).catch(e => console.log("challenge buyer mail mark", String(e)));
-    }
-    if (prev) { await deleteChallengeHoldOf(sid).catch(() => null); await syncSeats("Kauf über Stripe, schon verarbeitet", Date.now()).catch(() => null); }
-    console.log(`challenge purchase ${sid} schon verarbeitet${existing.mailPending ? ", Mails nachgeholt" : ""}`);
+    const claimed = !!existing.mailPending && await claimBuyer();
+    if (claimed) { m = await sendMails("participant", existing.paidAt); await doneBuyer(); }
+    if (prev) { await deleteChallengeHoldOf(sid); await syncSeats("Kauf über Stripe, schon verarbeitet", Date.now()).catch(() => null); }
+    console.log(`challenge purchase ${sid} schon verarbeitet${claimed ? ", Mails nachgeholt" : ""}`);
     return { sessionId: sid, outcome: "already", already: true, ...m };
   }
-  /* Derselbe Doppelkauf noch einmal (Stripe liefert erneut): ein Vorbehalt, Mails nur, wenn sie noch ausstehen */
+  /* Derselbe Doppelkauf noch einmal (Stripe liefert erneut): ein Vorbehalt, Mails nur, wenn sie noch ausstehen und der Anspruch frei ist */
   if (prev?.kind === "doppelkauf") {
     let m = { customer: false, staff: false };
-    if (prev.mailPending) { m = await sendMails("doppelkauf", prev.at); await holdMailed(); }
-    console.log(`challenge purchase ${sid} Doppelkauf schon verarbeitet${prev.mailPending ? ", Mails nachgeholt" : ""}`);
+    const claimed = !!prev.mailPending && await claimHold();
+    if (claimed) { m = await sendMails("doppelkauf", prev.at); await doneHold(); }
+    console.log(`challenge purchase ${sid} Doppelkauf schon verarbeitet${claimed ? ", Mails nachgeholt" : ""}`);
     return { sessionId: sid, outcome: "already", already: true, ...m };
   }
 
   /* Erst entscheiden, dann den Platz speichern, erst danach die Mails. Lief für diese Sitzung eine offene Zahlung, zählt ihr Vorbehalt den
      Platz schon: er wird unter der Sperre des Abgleichs zum Teilnehmer, so zählt der Platz nie doppelt und ein gleichzeitiger Abgleich sieht
      nie 21 (lib/challenge-seats.ts withSeatLock). Dann kein added, sonst käme die Meldung voll ein zweites Mal. Kein catch: scheitert das
-     Speichern, wirft es bis zum Webhook (500, Stripe liefert neu). */
+     Speichern, wirft es bis zum Webhook (500, Stripe liefert neu). Unter der Sperre wird noch einmal gelesen: hat ein gleichzeitiger Aufruf
+     den Teilnehmer oder Doppelkauf schon angelegt, legt dieser nichts an und entscheidet neu (dieselbe Sitzung ist dann schon verarbeitet,
+     eine andere Sitzung derselben E-Mail wird Doppelkauf statt den Platz zu überschreiben). Der neue Eintrag hält den Anspruch (mailClaimAt). */
   const outcome: PurchaseOutcome = !email ? "noemail" : existing ? "doppelkauf" : "participant";
-  const at = new Date().toISOString();
+  const at = nowIso();
   const hadHold = !!prev;
-  if (outcome === "participant") {
-    await withSeatLock(async () => {
-      await saveChallengeBuyer({ email, name, ...(phone ? { phone } : {}), sessionId: sid, paidAt: at, ...(W.id === 2 ? { wave: 2 as const } : {}), mailPending: true });
+  const created = outcome === "noemail" || await withSeatLock(async () => {
+    if (outcome === "participant") {
+      if (await getChallengeBuyer(email)) return false;
+      await saveChallengeBuyer({ email, name, ...(phone ? { phone } : {}), sessionId: sid, paidAt: at, ...(W.id === 2 ? { wave: 2 as const } : {}), mailPending: true, mailClaimAt: at });
       if (hadHold) await deleteChallengeHoldOf(sid);
-    });
-  } else if (outcome === "doppelkauf") {
+      return true;
+    }
     /* Weiterer Kauf mit einer E-Mail, die schon einen Platz hat: belegt einen vorbehaltenen Platz, bis das Team ihn auf /challenge/coach
        freigibt (lib/store.ts ChallengeHold), sonst verkaufte Stripe ihn noch einmal. Ein offener Vorbehalt derselben Sitzung wird dabei zum
        Doppelkauf (gleicher Schlüssel), der Platz zählt weiter einmal. */
-    await saveChallengeHold({ sessionId: sid, kind: "doppelkauf", name, at, ...(W.id === 2 ? { wave: 2 as const } : {}), mailPending: true });
+    if ((await getChallengeHold(sid))?.kind === "doppelkauf") return false;
+    await saveChallengeHold({ sessionId: sid, kind: "doppelkauf", name, at, ...(W.id === 2 ? { wave: 2 as const } : {}), mailPending: true, mailClaimAt: at });
+    return true;
+  });
+  if (!created) {
+    if (again) throw new Error(`challenge purchase ${sid}: Eintrag ändert sich laufend, bitte neu liefern`);
+    console.log(`challenge purchase ${sid}: gleichzeitig schon angelegt, neu entschieden`);
+    return handleChallengePurchase(s, true);
   }
   const m = await sendMails(outcome, at);
-  if (outcome === "participant") await patchChallengeBuyer(email, b => { delete b.mailPending; }).catch(e => console.log("challenge buyer mail mark", String(e)));
-  else if (outcome === "doppelkauf") await holdMailed();
+  if (outcome === "participant") await doneBuyer();
+  else if (outcome === "doppelkauf") await doneHold();
   const added = outcome !== "noemail" && !hadHold;
   /* Plätze mit den Vertragskunden abgleichen: Limit des Links nachziehen, bei 20 schließen, Meldung bei voll oder überbucht (lib/challenge-seats.ts) */
   await syncSeats("Kauf über Stripe", Date.now(), { added, wave: W.id }).catch(() => null);
@@ -161,33 +201,36 @@ export async function handleChallengePurchase(s: any): Promise<PurchaseResult> {
 
 /* Zahlung noch offen (payment_status unpaid, etwa SEPA-Lastschrift): Stripe zählt die Sitzung schon mit. Der Platz wird vorbehalten (zählt zu
    den 20), das Team bekommt Bescheid. Bestätigung und Zugang erst, wenn die Zahlung da ist: sofort über async_payment_succeeded, sofern am
-   Webhook eingeschaltet, sonst spätestens mit dem stündlichen Lauf (reconcileOpenHolds), oder das Team übernimmt auf /challenge/coach. */
+   Webhook eingeschaltet, sonst spätestens mit dem stündlichen Lauf (reconcileOpenHolds), oder das Team übernimmt auf /challenge/coach.
+   Lese- und Speicherfehler werfen bis zum Webhook (500 ohne markEvent, Stripe liefert neu). Meldung und Abgleich erst nach dem Speichern,
+   sonst hieße es "vorbehalten", während Stripe den Platz wieder verkauft (Prüfung 21.12.2026). */
 export async function challengePaymentPending(s: any) {
-  const email = normEmail(s.customer_details?.email || s.customer_email || ""), name = String(s.customer_details?.name || "").trim();
+  const sid = String(s.id), email = normEmail(s.customer_details?.email || s.customer_email || ""), name = String(s.customer_details?.name || "").trim();
   /* Platz dieser Sitzung wurde entfernt: eine verspätete Meldung legt keinen Vorbehalt neu an (wie handleChallengePurchase) */
-  if (email && (await challengeRemovedSession(email).catch(() => null)) === String(s.id)) {
+  if (email && await isRemovedSession(email, sid)) {
     console.log(`challenge purchase offen ${s.id} gehört zu einem entfernten Platz, kein Vorbehalt`);
     return { sessionId: s.id, outcome: "removed" as const };
   }
-  const existing = email ? await getChallengeBuyer(email).catch(() => null) : null;
-  if (existing && existing.sessionId === String(s.id)) return { sessionId: s.id, hold: "participant" };
-  if (await getChallengeHold(String(s.id)).catch(() => null)) return { sessionId: s.id, hold: "exists" };
+  const existing = email ? await getChallengeBuyer(email) : null;
+  if (existing && existing.sessionId === sid) return { sessionId: s.id, hold: "participant" };
+  if (await getChallengeHold(sid)) return { sessionId: s.id, hold: "exists" };
   const W = waveOf(sessionWave(s));
-  const saved = await saveChallengeHold({ sessionId: String(s.id), kind: "offen", name, at: new Date().toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}) }).then(() => true, e => { console.log("challenge hold save", String(e)); return false; });
+  await saveChallengeHold({ sessionId: sid, kind: "offen", name, at: new Date().toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}) });
   await sendStaffAlert("Six Week Challenge: Zahlung noch offen, Platz vorbehalten", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Stripe: ${escHtml(s.id)}`, `Welle ${W.id}: ${W.range}`, `Zahlungsstatus: ${escHtml(String(s.payment_status || "-"))}`,
     "Die Zahlung läuft noch, etwa per SEPA-Lastschrift. Der Platz ist vorbehalten und zählt zu den 20.",
     "Der Server prüft die Zahlung jede Stunde bei Stripe. Ist sie da, gehen Bestätigung und Zugang zum Hub automatisch raus. Kommt sie nicht, gibt er den Platz frei und meldet sich. Ihr könnt den Platz auch selbst auf /challenge/coach übernehmen, sobald die Zahlung in Stripe da ist.",
   ]).catch(() => false);
-  await syncSeats("Zahlung noch offen", Date.now(), { added: saved, wave: W.id }).catch(() => null);
-  console.log(`challenge purchase offen ${s.id} hold=${saved}`);
-  return { sessionId: s.id, hold: saved };
+  await syncSeats("Zahlung noch offen", Date.now(), { added: true, wave: W.id }).catch(() => null);
+  console.log(`challenge purchase offen ${s.id} vorbehalten`);
+  return { sessionId: s.id, hold: true as const };
 }
 
-/* Zahlung fehlgeschlagen: vorbehaltenen Platz freigeben, Team informieren */
+/* Zahlung fehlgeschlagen: vorbehaltenen Platz freigeben, Team informieren. Ein Lesefehler wirft (Webhook 500, Stripe liefert neu), sonst
+   hieße es "kein Platz vorbehalten" und der Vorbehalt bliebe stehen. */
 export async function challengePaymentFailed(s: any) {
   const email = normEmail(s.customer_details?.email || s.customer_email || ""), name = String(s.customer_details?.name || "").trim();
-  const had = !!(await getChallengeHold(String(s.id)).catch(() => null));
+  const had = !!(await getChallengeHold(String(s.id)));
   if (had) await deleteChallengeHoldOf(String(s.id)).catch(e => console.log("challenge hold delete", String(e)));
   await sendStaffAlert("Six Week Challenge: Zahlung fehlgeschlagen", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Stripe: ${escHtml(s.id)}`,
@@ -223,4 +266,28 @@ export async function reconcileOpenHolds(): Promise<number> {
     } catch (e) { console.log("challenge reconcile", String(e).slice(0, 200)); }
   }
   return done;
+}
+
+/** Ausstehende Mails nachholen (stündlich nach reconcileOpenHolds, challenge-plaetze.mts): Teilnehmer mit mailPending und einer
+ *  Stripe-Sitzung und Doppelkäufe mit mailPending, deren Anspruch frei ist (mailClaimAt fehlt oder älter als MAIL_CLAIM_MS). Sonst gingen
+ *  Bestätigung und Auftrag ans Team verloren, wenn die Function nach dem Speichern abbrach und Stripe nichts mehr liefert, etwa nach dem
+ *  Übernehmen auf /challenge/coach oder einem Lauf von reconcileOpenHolds (Prüfung 21.12.2026). Höchstens RESEND_MAX je Lauf. Nur was Stripe
+ *  bezahlt meldet: handleChallengePurchase geht dann den Weg "schon verarbeitet", sichert sich den Anspruch und schickt. Fehler je Eintrag
+ *  nur ins Log. Zahl der Einträge, deren Mails rausgingen. */
+export async function resendPendingMails(now = Date.now()): Promise<number> {
+  const ids = [
+    ...(await listChallengeBuyers()).filter(b => b.mailPending && /^cs_(live|test)_/.test(b.sessionId) && claimFree(b.mailClaimAt, now)).map(b => b.sessionId),
+    ...(await listChallengeHolds()).filter(h => h.kind === "doppelkauf" && h.mailPending && claimFree(h.mailClaimAt, now)).map(h => h.sessionId),
+  ];
+  if (ids.length > RESEND_MAX) console.log(`challenge Mails nachholen: ${ids.length - RESEND_MAX} warten auf den nächsten Lauf`);
+  let sent = 0;
+  for (const sid of ids.slice(0, RESEND_MAX)) {
+    try {
+      const st = await sessionPaymentState(sid);
+      if (st.state !== "paid") { console.log(`challenge Mails nachholen ${sid}: Stripe meldet ${st.state}`); continue; }
+      const r = await handleChallengePurchase(st.session);
+      if (r.customer || r.staff) sent++;
+    } catch (e) { console.log("challenge Mails nachholen", String(e).slice(0, 200)); }
+  }
+  return sent;
 }

@@ -1,13 +1,15 @@
 /* /challenge/coach: Oberfläche der Coaches für die Ernährungspläne der Six Week Challenge (Boris 19.12.2026). Nicht verlinkt, noindex.
    Zugang über einen Link, den die Seite nur an die Team-Adresse schickt (/api/challenge/coach, action link). Der Link steht nie in der
    Adresse (src/lib/cleanAddress.ts), die Seite liest ihn mit linkValue. Ablauf: Teilnehmer wählen, Angaben und Scanwerte lesen, Zielwerte
-   setzen (Vorschlag als Rechenhilfe), Vorlage laden und anpassen, als Entwurf speichern oder freigeben. Erst die Freigabe zeigt den Plan im Hub. */
+   setzen (Vorschlag als Rechenhilfe), Vorlage laden und anpassen, als Entwurf speichern oder freigeben. Erst die Freigabe zeigt den Plan im Hub.
+   Termine, Runden und Fristen in Hinweisen kommen aus WAVES (src/config/challenge.ts, challengeOffer.ts coachAddHint), nie ein festes Datum. */
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Copy, Loader2, Mail, Send, TriangleAlert } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { linkValue } from "@/lib/urlSecrets";
 import { TEMPLATE_NAMES, templateFor, buildTemplate } from "@/config/challengePlanTemplates";
-import { WAVES } from "@/config/challenge";
+import { WAVES, wave as waveOf } from "@/config/challenge";
+import { coachAddHint } from "@/config/challengeOffer";
 
 type Person = { who: string; name: string; wave?: number; via?: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
 type Hold = { hid: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: number };
@@ -237,7 +239,8 @@ function AddPerson({ token, tariffs, full, onDone }: { token: string; tariffs: s
   return (
     <div className="mt-8 bg-[#2A3133] p-5">
       <h2 className="campaign-display text-3xl uppercase">Platz über Mitgliedschaft</h2>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">Nur für neue Verträge mit 12 Monaten Laufzeit, GYM oder SKILL, abgeschlossen bis 14.01. Bis 31.12. liegt der Platz in der Runde mit Start 02.01., danach in der Runde mit Start 16.01. Wer online SKILL mit 12 Monaten abschließt, wird automatisch eingetragen. Erst den Vertrag in Magicline anlegen, dann hier eintragen.</p>
+      {/* Fristen und Runden aus WAVES (src/config/challengeOffer.ts coachAddHint), nie ein festes Datum */}
+      <p className="mt-2 text-sm leading-relaxed text-white/70">{coachAddHint()}</p>
       {full ? <p className="mt-4 text-base font-bold text-[#FBFF00]">Alle Plätze sind vergeben.</p> : (
         <>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -300,7 +303,7 @@ export default function ChallengeCoach() {
                     <button type="button" onClick={() => { setWho(x.who); window.scrollTo(0, 0); }} className="flex w-full flex-wrap items-center justify-between gap-2 bg-[#2A3133] px-5 py-4 text-left hover:bg-black">
                       <span className="text-lg font-black uppercase tracking-wide text-white">{x.name}{x.medical && <TriangleAlert className="ml-2 inline h-4 w-4 text-[#FBFF00]" aria-label="Rücksprache nötig" />}</span>
                       <span className="campaign-mono flex flex-wrap gap-2 text-[11px] uppercase tracking-[0.12em]">
-                        <span className="text-white">Start {meta.waves.find(w => w.id === (x.wave || 1))?.short || "02.01."}</span>
+                        <span className="text-white">Start {meta.waves.find(w => w.id === (x.wave || 1))?.short || waveOf(x.wave).short}</span>
                         {x.via && x.via !== "Kauf" && <span className="text-[#FBFF00]">{x.via}</span>}
                         <span className={x.profile ? "text-white/70" : "text-white/35"}>Angaben {x.profile ? "da" : "fehlen"}</span>
                         <span className={x.scan ? "text-white/70" : "text-white/35"}>Scan {x.scan ? "da" : "fehlt"}</span>

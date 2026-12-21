@@ -190,7 +190,8 @@ export default async (req: Request) => {
   }
   const s = event.data.object; const md = s.metadata || {};
   /* Six Week Challenge, spätere Zahlung: bezahlt wie ein Kauf (Bestätigung, Platz), fehlgeschlagen gibt den vorbehaltenen Platz frei.
-     handleChallengePurchase wirft, wenn der Platz nicht gespeichert werden kann: dann kein markEvent, Netlify antwortet 500, Stripe liefert neu. */
+     handleChallengePurchase und challengePaymentFailed werfen, wenn Platz oder Vorbehalt nicht gelesen oder gespeichert werden können: dann
+     kein markEvent, Netlify antwortet 500, Stripe liefert neu. Darum hier kein catch. */
   if (event.type === "checkout.session.async_payment_succeeded" || event.type === "checkout.session.async_payment_failed") {
     if (!isChallengeSession(s)) { await markEvent(event.id); return json({ received: true, ignored: "async payment outside the challenge" }); }
     if (event.type === "checkout.session.async_payment_succeeded" && challengePaid(s)) {
@@ -212,8 +213,9 @@ export default async (req: Request) => {
   }
   /* Six Week Challenge 2027 (Payment Link plink_1UnkciHMQZbugHGZNQU220fp, metadata.campaign six_week_2027): Bestätigung mit
      Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta.
-     Ein Code über 100 % (no_payment_required) zählt hier wie bezahlt (challengePaid), nur bei der Challenge. Scheitert das Speichern des
-     Platzes, wirft handleChallengePurchase (kein markEvent, Stripe liefert neu). */
+     Ein Code über 100 % (no_payment_required) zählt hier wie bezahlt (challengePaid), nur bei der Challenge. Scheitert das Lesen oder
+     Speichern des Platzes oder des offenen Vorbehalts, werfen handleChallengePurchase und challengePaymentPending (kein markEvent, kein catch,
+     Stripe liefert neu, die Meldung "Platz vorbehalten" geht erst nach dem Speichern raus). */
   if (isChallengeSession(s)) {
     if (!challengePaid(s)) { const m = await challengePaymentPending(s); await markEvent(event.id); return json({ received: true, challengePending: m }); }
     const m = await handleChallengePurchase(s); await markEvent(event.id);
