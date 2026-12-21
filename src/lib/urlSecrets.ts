@@ -46,7 +46,7 @@ export const SECRET_PATHS = {
   "/s/:code": "Vorname und Mitgliedsnummer des Mitglieds, das den Startmonat verschenkt (src/lib/startmonat.ts). Seite /startmonat",
 } as const;
 export const HARMLESS_PATHS = { "/mitgliedschaft/:tarif": "Tarifname" } as const;
-export const HARMLESS_HASHES = { formular: "Sprungmarke zum Formular" } as const;
+export const HARMLESS_HASHES = { formular: "Sprungmarke zum Formular", angaben: "Sprungmarke zu Schritt 3 im Challenge-Hub (src/components/ChallengeSteps.tsx)" } as const;
 
 /** Parameter, die Functions annehmen (keine Seitenadressen). Geheim heißt: Zugang zu Daten oder Handlung einer Person. */
 export const API_PARAMS = {

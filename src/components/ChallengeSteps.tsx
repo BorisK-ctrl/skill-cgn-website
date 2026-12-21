@@ -8,7 +8,7 @@
  * token = persönlicher Zugang aus der Bestätigungsmail oder von /api/challenge/zugang. Ohne Zugang zeigt die Komponente die Schritte mit dem
  * Hinweis auf die Mail und den Weg über WhatsApp.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, Loader2, MessageCircle, Smartphone } from "lucide-react";
 import OnboardingBooking from "@/components/OnboardingBooking";
@@ -125,6 +125,23 @@ export default function ChallengeSteps({ token, W, formInHub = false }: { token:
   const scan1 = W ? `im Zeitraum ${W.scan1}` : "in der Woche vor deinem Start.";
   const [booked, setBooked] = useState(false);
   const [saved, setSaved] = useState(false);
+  const stepTwo = useRef<HTMLLIElement>(null);
+  /* Ankunft im Hub über "Angaben im Hub eintragen" (#angaben, src/pages/ChallengeDanke.tsx): Der Sprung zu Schritt 3 (ScrollManager in
+     src/App.tsx) kommt, bevor Schritt 2 die freien Termine zeigt, und die schieben Schritt 3 danach nach unten. Solange niemand selbst
+     scrollt, tippt oder eine Taste drückt, bleibt die Ansicht deshalb bei Schritt 3, höchstens 4 Sekunden lang. */
+  useEffect(() => {
+    if (formInHub || !token || typeof ResizeObserver === "undefined" || window.location.hash !== "#angaben") return;
+    const li = stepTwo.current, target = document.getElementById("angaben");
+    if (!li || !target) return;
+    let on = true;
+    const off = () => { on = false; };
+    const ro = new ResizeObserver(() => { if (on) target.scrollIntoView({ behavior: "instant" as ScrollBehavior }); });
+    const evs = ["wheel", "touchstart", "keydown", "pointerdown"];
+    for (const ev of evs) window.addEventListener(ev, off, { passive: true });
+    ro.observe(li);
+    const t = window.setTimeout(() => { off(); ro.disconnect(); }, 4000);
+    return () => { ro.disconnect(); window.clearTimeout(t); for (const ev of evs) window.removeEventListener(ev, off); };
+  }, [formInHub, token]);
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const fallback = (
     <div className="mt-4 border-l-4 border-[#FBFF00] bg-black p-5 text-sm leading-relaxed text-white/85">
@@ -140,7 +157,7 @@ export default function ChallengeSteps({ token, W, formInHub = false }: { token:
         <a href={TECHNOGYM_APP} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-[56px] items-center gap-2 border-2 border-[#FBFF00] px-6 text-base font-bold uppercase tracking-wide text-[#FBFF00] transition-colors hover:bg-[#FBFF00] hover:text-black"><Smartphone className="h-5 w-5" /> App herunterladen</a>
         <p className="mt-3 text-sm leading-relaxed text-white/60">Für iPhone und Android. Kein App Store oder Google Play auf deinem Handy? Kein Problem, wir richten im Startscan alles mit dir ein, den Sensor bekommst du trotzdem.</p>
       </li>
-      <li>
+      <li ref={stepTwo}>
         <div className="flex items-center gap-4"><span className={booked ? done : num}>{booked ? <Check className="h-6 w-6" /> : "2"}</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">Startscan buchen</h3></div>
         <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, {scan1} Wir koppeln deinen Sensor mit der App. Such dir deine Zeit selbst aus.</p>
         {token ? <div className="mt-4"><OnboardingBooking token={token} kind="startscan" waText={waText} fallback={fallback} onBooked={setBooked} /></div> : fallback}

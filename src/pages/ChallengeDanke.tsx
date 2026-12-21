@@ -1,6 +1,7 @@
 /* /challenge/danke: Ziel nach der Zahlung bei Stripe (Payment Link, /challenge/danke?session_id={CHECKOUT_SESSION_ID}). Kaufmessung im
    Browser für Meta und Google nur mit Zustimmung, einmal je Stripe-Sitzung und nur mit Sitzung (ohne Sitzung zählt ein bloßer Aufruf nie als
-   Kauf). Die Sitzung nimmt src/lib/cleanAddress.ts aus der Adresse (linkValue), an die Pixel geht nur trackerId("challenge_" + Sitzung).
+   Kauf, startChallengePurchase unten). Die Sitzung nimmt src/lib/cleanAddress.ts aus der Adresse (linkValue), an die Pixel geht nur
+   trackerId("challenge_" + Sitzung).
    Der Server meldet nichts (Payment Link ohne Cookie-Wahl, wie Black Month). Wert ist der Listenpreis, der Mitgliedercode ist hier unbekannt.
    Die Seite misst den Kauf (Boris 21.12.2026), die Angaben für den Ernährungsplan (Gesundheitsdaten) gibt es deshalb nur im werbefreien Hub:
    Schritt 3 führt dorthin (ChallengeSteps mit formInHub), den Zugang gibt die Seite mit handOver an /challenge/hub weiter, nie in der Adresse.
@@ -17,6 +18,50 @@ import { CONSENT_EVENT, adFreePath, marketingAllowed, track } from "@/lib/pixel"
 import { gadsPurchase } from "@/lib/gads";
 import { linkValue, handOver } from "@/lib/urlSecrets";
 import { trackerId } from "@/lib/trackerId";
+import { testModeActive } from "@/lib/testmode";
+
+/* Meta hält einen Kauf nach track noch kurz fest (Konfiguration des Pixels), bis er rausgeht. Verstummt das Dokument in dieser Zeit für eine
+   werbefreie Seite (Schritt 3 in den Hub, src/lib/adFree.ts), verwirft es ihn. */
+export const PURCHASE_HOLD_MS = 5000;
+
+/** Kauf der Challenge melden: Meta Purchase und Google-Conversion "Kauf", Wert ist der Listenpreis 290 EUR (wie InitiateCheckout in
+ *  src/pages/Challenge.tsx). Nur mit Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät), nie im Testmodus (Netlify-Vorschau, sonst
+ *  ginge jeder Probeaufruf als echter Kauf an Meta und Google), nie auf einer werbefreien Seite und nie in einem stummen Dokument (adFreePath).
+ *  Einmal je Stripe-Sitzung: Die Sperre im sessionStorage entsteht erst, wenn das Meta-Pixel geladen ist und den Kauf gleich nimmt, nie für
+ *  einen Kauf, der nur in der Warteschlange stünde (die verwirft das Verstummen). Verlässt die Seite den Kauf binnen PURCHASE_HOLD_MS für eine
+ *  werbefreie Seite (pagehide im stummen Dokument, Wechsel in der App), fällt die Sperre wieder weg: Ein späterer Besuch der Dankeseite in
+ *  diesem Tab meldet ihn dann erneut, mit derselben eventID, die Meta nur einmal zählt. Die Sperre der Google-Conversion regelt gadsPurchase
+ *  (src/lib/gads.ts) ebenso. Rückgabe: aufräumen, alles, was die Funktion plant, endet damit. */
+export function startChallengePurchase(sessionId: string): () => void {
+  if (typeof window === "undefined" || !sessionId || adFreePath() || testModeActive()) return () => {};
+  const value = 290;
+  const eid = trackerId("challenge_" + sessionId);
+  const key = "skill-challenge-purchase-" + eid;
+  const stopGads = gadsPurchase({ value, currency: "EUR", transactionId: eid });
+  let fired = false, stopped = false, sentAt = 0;
+  const timers = new Set<number>();
+  const later = (fn: () => void, ms: number) => { const id = window.setTimeout(() => { timers.delete(id); if (!stopped) fn(); }, ms); timers.add(id); };
+  const send = (tries: number) => {
+    if (stopped || !marketingAllowed() || adFreePath()) return;
+    /* Erst wenn fbevents.js geladen ist (callMethod): Bis dahin stünde der Kauf nur in der Warteschlange des Pixels */
+    if (!(window.fbq as unknown as { callMethod?: unknown } | undefined)?.callMethod) { if (tries < 40) later(() => send(tries + 1), 300); return; }
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch {}
+    sentAt = Date.now();
+    track("Purchase", { value, currency: "EUR", content_name: "Six Week Challenge", content_type: "product" }, { eventID: eid });
+  };
+  const fire = () => { if (stopped || fired || !marketingAllowed() || adFreePath()) return; fired = true; send(0); };
+  const giveBack = () => { if (sentAt && Date.now() - sentAt < PURCHASE_HOLD_MS && adFreePath()) { sentAt = 0; try { sessionStorage.removeItem(key); } catch {} } };
+  if (marketingAllowed()) later(fire, 300);
+  const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") later(fire, 500); };
+  window.addEventListener(CONSENT_EVENT, onConsent);
+  window.addEventListener("pagehide", giveBack);
+  return () => {
+    giveBack(); stopped = true;
+    for (const id of timers) window.clearTimeout(id);
+    timers.clear(); stopGads();
+    window.removeEventListener(CONSENT_EVENT, onConsent); window.removeEventListener("pagehide", giveBack);
+  };
+}
 
 export default function ChallengeDanke() {
   usePageMeta("Du bist dabei, Six Week Challenge — SKILL CGN", "Deine Zahlung ist angekommen.", "noindex,nofollow");
@@ -50,36 +95,7 @@ export default function ChallengeDanke() {
     return () => { stop = true; };
   }, [sessionId]);
 
-  useEffect(() => {
-    /* Stummes Dokument (adFreePath in src/lib/pixel.ts, etwa zurück aus dem werbefreien Hub, wenn ohne Speicher nicht neu geladen wurde):
-       Der Kauf wird gar nicht erst vorgemerkt. Sonst stünde die Sperre unten, ohne dass etwas rausging, und nach dem nächsten Laden käme
-       der Kauf nie mehr. */
-    if (!sessionId || adFreePath()) return;
-    const value = 290; /* Listenpreis in EUR, wie InitiateCheckout in src/pages/Challenge.tsx */
-    const eid = trackerId("challenge_" + sessionId);
-    const stopGads = gadsPurchase({ value, currency: "EUR", transactionId: eid });
-    /* Alles, was dieser Effekt plant, endet mit ihm: Zeitgeber merken und beim Aufräumen löschen, stopped hält auch einen schon laufenden an */
-    let fired = false, stopped = false;
-    const timers = new Set<number>();
-    const later = (fn: () => void, ms: number) => { const id = window.setTimeout(() => { timers.delete(id); if (!stopped) fn(); }, ms); timers.add(id); };
-    const fire = () => {
-      if (stopped || fired || !marketingAllowed()) return; fired = true;
-      const key = "skill-challenge-purchase-" + eid;
-      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch {}
-      let tries = 0;
-      const send = () => {
-        if (stopped) return;
-        if (window.fbq) track("Purchase", { value, currency: "EUR", content_name: "Six Week Challenge", content_type: "product" }, { eventID: eid });
-        else if (++tries < 20) later(send, 300);
-      };
-      send();
-    };
-    /* Nur mit Zustimmung, auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
-    if (marketingAllowed()) later(fire, 300);
-    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") later(fire, 500); };
-    window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => { stopped = true; for (const id of timers) window.clearTimeout(id); timers.clear(); stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
-  }, [sessionId]);
+  useEffect(() => startChallengePurchase(sessionId), [sessionId]);
 
   return (
     <div className="campaign-page">

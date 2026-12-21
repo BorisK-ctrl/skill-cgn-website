@@ -808,11 +808,12 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   /* /widerruf selbst ruft keine Messung auf (Name, E-Mail und Vertragsnummer im Formular) */
   const widerruf = await read("src/pages/Widerruf.tsx");
   assert.equal(/from "@\/lib\/(pixel|oaiq|gads|events)"|\b(track|trackCta|trackEvent|oaiqMeasure|gadsLead|gadsPurchase|afterConsent)\(|\b(fbq|gtag|oaiq|dataLayer)\b/.test(widerruf), false, "Widerruf.tsx ohne Messung");
-  /* Kauf auf /challenge/danke im stummen Dokument gar nicht erst vorgemerkt, Zeitgeber enden mit dem Effekt, kein Schedule im Kursplan */
+  /* Kauf auf /challenge/danke: nie im Testmodus, nie auf einer werbefreien Seite oder im stummen Dokument (startChallengePurchase, das
+     Verhalten prüft der Test zur Kaufmeldung unten), jeder Zeitgeber über later, kein Schedule im Kursplan */
   const danke = await read("src/pages/ChallengeDanke.tsx"), kursplan = await read("src/pages/Kursplan.tsx");
-  assert.match(danke, /if \(!sessionId \|\| adFreePath\(\)\) return;/);
-  assert.match(danke, /return \(\) => \{ stopped = true; for \(const id of timers\) window\.clearTimeout\(id\); timers\.clear\(\); stopGads\(\); window\.removeEventListener\(CONSENT_EVENT, onConsent\); \};/);
-  assert.equal(/\bsetTimeout\(send|setTimeout\(fire/.test(danke), false, "jeder Zeitgeber des Kaufs über later");
+  assert.match(danke, /if \(typeof window === "undefined" \|\| !sessionId \|\| adFreePath\(\) \|\| testModeActive\(\)\) return \(\) => \{\};/);
+  assert.match(danke, /\n  useEffect\(\(\) => startChallengePurchase\(sessionId\), \[sessionId\]\);/);
+  assert.equal(/\bsetTimeout\(send|setTimeout\(fire|setTimeout\(\(\) => send/.test(danke), false, "jeder Zeitgeber des Kaufs über later");
   assert.equal(/track\("Schedule"/.test(kursplan), false);
   assert.match(appSrc, /if \(adFreePath\(pathname\)\) return;\n[^\n]*\n[^\n]*\n    const metaBefore = typeof window !== "undefined" && !!window\.fbq;\n    if \(adFreePath\(from\)\) resumeAds\(\);\n    if \(metaBefore\) track\("PageView"\);\n    oaiqPageView\(pathname\);/);
   assert.match(main, /^(\/\*[\s\S]*?\*\/\n)?import "\.\/lib\/cleanAddress";/, "cleanAddress bleibt der erste Import");
@@ -1257,9 +1258,12 @@ test("Schritt 3 auf der Dankeseite: kein Formular für den Ernährungsplan, nur 
       transform(c, id) { return id.startsWith(file("src/")) ? { code: c.split("import.meta.env").join(`(${JSON.stringify(ENV)})`) } : null; },
     }],
   });
-  const { render } = await import("data:text/javascript;base64," + Buffer.from(out.output[0].code).toString("base64"));
+  const { render: roh } = await import("data:text/javascript;base64," + Buffer.from(out.output[0].code).toString("base64"));
+  /* React meldet auf dem Server, dass der Link des Routers useLayoutEffect nutzt, das ist hier ohne Belang */
+  const render = (props) => { const err = console.error; console.error = (...a) => { if (!/useLayoutEffect does nothing on the server/.test(String(a[0]))) err(...a); }; try { return roh(props); } finally { console.error = err; } };
   const danke = render({ token: "ZUGANG-IM-SPEICHER", W: null, formInHub: true });
   assert.match(danke, /<a [^>]*href="\/challenge\/hub#angaben"[^>]*>Angaben im Hub eintragen/, "Link in den Hub zu den Angaben");
+  assert.equal(/<a [^>]*href="\/challenge\/hub#angaben"[^>]*target=/.test(danke), false, "im selben Tab, ein neuer Tab kennt den Zugang nicht");
   assert.equal(/<form|<input|<textarea|Angaben speichern|Einwilligung|Unverträglichkeiten|Allergien|schwanger|Medikamente|Lädt/.test(danke), false, "kein Formular und keine Gesundheitsfrage auf der Dankeseite");
   assert.equal(danke.includes("ZUGANG-IM-SPEICHER"), false, "der Zugang steht nirgends im HTML");
   const hub = render({ token: "ZUGANG-IM-SPEICHER", W: null });
@@ -1270,8 +1274,165 @@ test("Schritt 3 auf der Dankeseite: kein Formular für den Ernährungsplan, nur 
   assert.match(ohne, /Das Formular öffnest du über den Knopf in deiner Bestätigungsmail/);
   assert.equal(ohne.includes("/challenge/hub#angaben"), false, "ohne Zugang kein Link, der Hub zeigte nur den Weg über die Mail");
   /* Die Dankeseite nutzt formInHub und legt den Zugang ab, bevor Schritt 3 erscheint. Der Hub zeigt das Formular. */
-  const seite = await read("src/pages/ChallengeDanke.tsx"), hubSeite = await read("src/pages/ChallengeHub.tsx");
+  const seite = await read("src/pages/ChallengeDanke.tsx"), hubSeite = await read("src/pages/ChallengeHub.tsx"), schritte = await read("src/components/ChallengeSteps.tsx");
   assert.match(seite, /<ChallengeSteps token=\{access\} W=\{W\} formInHub \/>/);
-  assert.match(seite, /if \(j\.available && j\.t\) \{ handOver\("\/challenge\/hub", \{ t: j\.t \}\); setAccess\(j\.t\); return; \}/);
+  assert.equal((seite.match(/<ChallengeSteps\b/g) || []).length, 1, "ChallengeSteps auf der Dankeseite genau einmal, mit formInHub");
+  assert.equal((seite.match(/=\{access\}/g) || []).length, 1, "der Zugang nur als token für ChallengeSteps");
+  assert.equal(/\$\{access\b|\baccess \+|\+ access\b|to=\{|href=\{(?!W\.pdf\})/.test(seite), false, "der Zugang nie in einer Adresse oder einem Link");
+  assert.match(seite, /\n {10}if \(j\.available && j\.t\) \{ handOver\("\/challenge\/hub", \{ t: j\.t \}\); setAccess\(j\.t\); return; \}/, "handOver vor setAccess, als Code");
+  assert.equal((seite.match(/setAccess\(j\.t\)/g) || []).length, 1);
   assert.match(hubSeite, /<ChallengeSteps token=\{token\} W=\{W\} \/>/);
+  /* Link der App (Router, ohne neuen Aufruf), damit ohne geladenes Skript der Zugang aus dem Arbeitsspeicher reicht */
+  assert.match(schritte, /<Link to="\/challenge\/hub#angaben" /);
+  /* Im Hub bleibt die Ansicht bei Schritt 3, während Schritt 2 die Termine nachlädt, nur bis jemand selbst scrollt und höchstens 4 Sekunden */
+  assert.match(schritte, /if \(formInHub \|\| !token \|\| typeof ResizeObserver === "undefined" \|\| window\.location\.hash !== "#angaben"\) return;/);
+  assert.match(schritte, /const evs = \["wheel", "touchstart", "keydown", "pointerdown"\];/);
+  assert.match(schritte, /window\.setTimeout\(\(\) => \{ off\(\); ro\.disconnect\(\); \}, 4000\)/);
+  assert.match(schritte, /<li ref=\{stepTwo\}>/);
+});
+
+/* Kaufmeldung der Dankeseite (startChallengePurchase in src/pages/ChallengeDanke.tsx) im selben Bündel wie die Module, damit Pixel, Google und
+   das Verstummen dieselben sind */
+let codeDanke = null;
+async function bundleDanke() {
+  if (codeDanke) return codeDanke;
+  const out = await build({
+    input: "danke-einstieg", platform: "browser", write: false, logLevel: "silent", output: { format: "esm" },
+    resolve: { alias: { "@": file("src") } },
+    plugins: [{
+      name: "danke",
+      resolveId: (id) => (id === "danke-einstieg" ? "\0danke-einstieg" : null),
+      load(id) {
+        if (id !== "\0danke-einstieg") return null;
+        return [...["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree", "adRequests"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`),
+          `export { startChallengePurchase, PURCHASE_HOLD_MS } from ${JSON.stringify(file("src/pages/ChallengeDanke.tsx"))};`].join("\n");
+      },
+      transform(c, id) { return id.startsWith(file("src/")) ? { code: c.split("import.meta.env").join(`(${JSON.stringify(ENV)})`) } : null; },
+    }],
+  });
+  return (codeDanke = out.output[0].code);
+}
+const appDanke = async () => import("data:text/javascript;base64," + Buffer.from(`${await bundleDanke()}\n// Seite ${++seq}`).toString("base64"));
+/* fbevents.js geladen: ab jetzt nimmt das Pixel Befehle direkt (callMethod), sie stehen in der Mitschrift */
+const pixelDa = (b) => { const calls = []; b.win.fbq.callMethod = (...a) => calls.push(a); return calls; };
+const kaeufe = (calls) => calls.filter(a => a[0] === "track" && a[1] === "Purchase");
+const conversions = (b) => (b.win.dataLayer || []).map(a => Array.from(a)).filter(a => a[0] === "event" && a[1] === "conversion");
+const warte = (ms) => new Promise(r => setTimeout(r, ms));
+const dankeSeite = async (href, opts) => { const b = browser(href, opts); const m = await appDanke(); start(m); return { b, m }; };
+
+test("Kaufmeldung der Dankeseite: einmal mit Wert und eventID an Meta und Google, die Sperre erst, wenn das Pixel den Kauf nimmt, nie vorher", async () => {
+  const session = new Speicher();
+  let { b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_KAUF", { local: zustimmung(), session });
+  /* Pixel noch nicht geladen: kein Kauf in der Warteschlange und keine Sperre */
+  let stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(450);
+  assert.equal(kaeufe(Array.from(b.win.fbq.queue)).length, 0, "kein Kauf in der Warteschlange des Pixels");
+  assert.equal([...session.m.keys()].some(k => k.startsWith("skill-challenge-purchase-")), false, "keine Sperre, solange das Pixel nicht geladen ist");
+  const conv = conversions(b);
+  assert.equal(conv.length, 1, "Google-Conversion einmal");
+  const eid = conv[0][2].transaction_id;
+  assert.match(eid, /^e_[0-9a-f]{32}$/, "pseudonyme Kennung aus der Sitzung");
+  assert.equal(conv[0][2].value, 290);
+  /* Pixel geladen: der Kauf geht beim nächsten Versuch raus, mit Sperre */
+  const calls = pixelDa(b);
+  await warte(400);
+  assert.deepEqual(kaeufe(calls), [["track", "Purchase", { value: 290, currency: "EUR", content_name: "Six Week Challenge", content_type: "product" }, { eventID: eid }]]);
+  assert.equal(session.getItem("skill-challenge-purchase-" + eid), "1");
+  stop();
+  /* Neuladen: kein zweiter Kauf, keine zweite Conversion */
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke", { local: zustimmung(), session, nav: "reload" }));
+  const calls2 = pixelDa(b);
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(450);
+  assert.equal(kaeufe(calls2).length, 0, "Neuladen meldet nicht erneut");
+  assert.equal(conversions(b).length, 0);
+  stop();
+  /* Ohne Zustimmung, auf dem Studio-Gerät und im Testmodus der Vorschau: nichts, keine Sperre */
+  for (const [href, local, wo] of [["https://skill-studios.com/challenge/danke?session_id=cs_test_OHNE", {}, "ohne Wahl"],
+    ["https://skill-studios.com/challenge/danke?session_id=cs_test_STUDIO", { ...zustimmung(), "skill-pos-staff": "" }, "Studio-Gerät"],
+    ["https://deploy-preview-30--stellular-lokum-05d42f.netlify.app/challenge/danke?session_id=cs_test_VORSCHAU", zustimmung(), "Vorschau"]]) {
+    const s2 = new Speicher();
+    ({ b, m } = await dankeSeite(href, { local, session: s2 }));
+    const c = b.win.fbq ? pixelDa(b) : [];
+    stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+    await warte(450);
+    assert.equal(kaeufe(c).length, 0, `${wo}: kein Purchase`);
+    assert.equal(conversions(b).length, 0, `${wo}: keine Conversion`);
+    assert.equal([...s2.m.keys()].some(k => /^skill-(challenge-purchase|gads-conv)-/.test(k)), false, `${wo}: keine Sperre`);
+    stop();
+  }
+});
+
+test("Kaufmeldung der Dankeseite: Wer vor dem Senden in den werbefreien Hub wechselt, verliert den Kauf nicht, ein späterer Besuch meldet ihn", async () => {
+  const session = new Speicher();
+  let { b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_SCHNELL", { local: zustimmung(), session });
+  let stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  /* Gleich auf Schritt 3, bevor fbevents.js und gtag.js da sind: das Dokument verstummt und lädt den Hub */
+  const eid = conversions(b)[0][2].transaction_id;
+  assert.equal(session.getItem("skill-gads-conv-" + eid), "1", "Google-Sperre gesetzt, gtag.js hat noch nicht bestätigt");
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), true);
+  assert.equal(session.getItem("skill-gads-conv-" + eid), null, "Google-Sperre zurück, der Kauf stand nur im dataLayer");
+  const calls = pixelDa(b);
+  await warte(450);
+  assert.equal(kaeufe(calls).length, 0, "das stumme Dokument meldet nichts");
+  assert.equal(session.getItem("skill-challenge-purchase-" + eid), null, "und setzt keine Sperre");
+  stop();
+  /* Zurück auf die Dankeseite: Kauf und Conversion kommen jetzt, einmal */
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke", { local: zustimmung(), session, nav: "back_forward" }));
+  const calls2 = pixelDa(b);
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(450);
+  assert.equal(kaeufe(calls2).length, 1, "Purchase beim nächsten Besuch");
+  assert.equal(conversions(b).length, 1, "Conversion beim nächsten Besuch");
+  assert.equal(kaeufe(calls2)[0][3].eventID, eid, "dieselbe eventID, Meta zählt sie einmal");
+  /* Bestätigt gtag.js den Treffer, bleibt die Sperre auch beim Wechsel in den Hub */
+  conversions(b)[0][2].event_callback();
+  stop();
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), true);
+  assert.equal(session.getItem("skill-gads-conv-" + eid), "1", "bestätigte Conversion behält ihre Sperre");
+  /* Der Kauf wartet schon auf das Pixel (fire lief), dann der Wechsel, dann lädt fbevents.js: keine Sperre im stummen Dokument */
+  const s2 = new Speicher();
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_WARTET", { local: zustimmung(), session: s2 }));
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(400);
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), true);
+  const calls3 = pixelDa(b);
+  await warte(400);
+  assert.equal(kaeufe(calls3).length, 0);
+  assert.equal([...s2.m.keys()].some(k => k.startsWith("skill-challenge-purchase-")), false, "wartender Kauf setzt im stummen Dokument keine Sperre");
+  stop();
+});
+
+test("Kaufmeldung der Dankeseite: Hält Meta den Kauf noch, gibt ein Wechsel in den Hub binnen PURCHASE_HOLD_MS die Sperre zurück, danach nicht mehr", async () => {
+  for (const [nachMs, zurueck] of [[1000, true], [6000, false]]) {
+    const session = new Speicher();
+    const { b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_HALT" + nachMs, { local: zustimmung(), session });
+    const calls = pixelDa(b);
+    const stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+    await warte(400);
+    const kauf = kaeufe(calls);
+    assert.equal(kauf.length, 1);
+    const key = "skill-challenge-purchase-" + kauf[0][3].eventID;
+    assert.equal(session.getItem(key), "1");
+    assert.equal(m.PURCHASE_HOLD_MS, 5000);
+    const echt = Date.now;
+    Date.now = () => echt() + nachMs;
+    try {
+      assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), true);
+      b.win.dispatchEvent(new Event("pagehide"));
+    } finally { Date.now = echt; }
+    assert.equal(session.getItem(key), zurueck ? null : "1", `${nachMs} ms nach dem Senden: Sperre ${zurueck ? "zurück" : "bleibt"}`);
+    stop();
+  }
+  /* Ohne Wechsel auf eine werbefreie Seite (Tab zu, normaler Link) bleibt die Sperre */
+  const session = new Speicher();
+  const { b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_ZU", { local: zustimmung(), session });
+  const calls = pixelDa(b);
+  const stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(400);
+  const key = "skill-challenge-purchase-" + kaeufe(calls)[0][3].eventID;
+  b.win.dispatchEvent(new Event("pagehide"));
+  b.win.history.pushState(null, "", "/probetraining");
+  stop();
+  assert.equal(session.getItem(key), "1", "Tab zu oder Wechsel auf eine normale Seite: die Sperre bleibt");
 });

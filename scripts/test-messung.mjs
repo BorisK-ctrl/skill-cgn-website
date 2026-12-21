@@ -196,7 +196,9 @@ test("Google an (Stand 3): erst mit dem Klick auf Marketing akzeptieren, consent
   assert.deepEqual(meta(b.win).filter(a => a[0] === "trackCustom"), [["trackCustom", "cta_probetraining_hero", { utm_source: "google", fbclid: "F1" }]]);
   /* Kauf mit pseudonymer Kennung */
   m.gads.gadsPurchase({ value: 39, transactionId: "e_0123456789abcdef" });
-  assert.deepEqual(google(b.win).at(-1), ["event", "conversion", { send_to: "AW-123456789/TESTLABEL", value: 39, currency: "EUR", transaction_id: "e_0123456789abcdef" }]);
+  const [cmd, name, { event_callback: bestaetigt, ...params }] = google(b.win).at(-1);
+  assert.deepEqual([cmd, name, params], ["event", "conversion", { send_to: "AW-123456789/TESTLABEL", value: 39, currency: "EUR", transaction_id: "e_0123456789abcdef" }]);
+  assert.equal(typeof bestaetigt, "function", "event_callback meldet, wann gtag.js den Kauf bestätigt hat");
   /* Zweiter Klick und Neuladen mit gespeicherter Zustimmung: kein zweites Tag in diesem Dokument, im neuen gleich beim Start */
   klick(m, "accepted");
   assert.equal(b.skripte.filter(u => u.includes("google")).length, 1);

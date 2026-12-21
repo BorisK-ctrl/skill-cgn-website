@@ -135,11 +135,15 @@ function stopGads() {
 }
 /** Vor dem Neuladen für eine werbefreie Seite und bei gesperrtem Speicher ohne Neuladen (silenceForReload in src/lib/adFree.ts): wie stopGads
  *  gtag und dataLayer ersetzen und wartende Käufe verwerfen, aber ohne consent update. Das Update wäre selbst ein Befehl, den gtag.js mit der
- *  Adresse des Augenblicks weitergeben kann, und die ist dann oft schon die der werbefreien Seite. Bis zum nächsten Laden kommt nichts mehr. */
+ *  Adresse des Augenblicks weitergeben kann, und die ist dann oft schon die der werbefreien Seite. Bis zum nächsten Laden kommt nichts mehr.
+ *  Käufe, die gtag.js noch nicht bestätigt hat (unconfirmed unten), verwirft das mit dem dataLayer, ihre Sperre im sessionStorage fällt
+ *  deshalb wieder weg: Ein späterer Besuch ihrer Dankeseite in diesem Tab meldet sie erneut, Google zählt dieselbe transaction_id einmal. */
 export function silenceGads() {
   if (!loaded || stopped) return;
   stopped = true;
   pending.clear();
+  for (const k of unconfirmed) { try { sessionStorage.removeItem(k); } catch { /* gesperrt */ } }
+  unconfirmed.clear();
   window.gtag = () => {};
   window.dataLayer = [];
 }
@@ -150,6 +154,9 @@ type Purchase = { value?: number; currency?: string; transactionId?: string };
 const convMemo = new Set<string>();
 /* Käufe, die auf die Zustimmung warten, solange ihre Dankeseite offen ist */
 const pending = new Map<number, { key: string; p: Purchase }>();
+/* Gemeldete Käufe, deren Treffer gtag.js noch nicht bestätigt hat (event_callback): Lädt gtag.js langsam, stehen sie bis dahin nur im
+   dataLayer (silenceGads oben) */
+const unconfirmed = new Set<string>();
 let pendingSeq = 0;
 /* Zustimmung auf einem Studio-Gerät oder im Kassen-Tab: keine Conversion (siehe oben) */
 const studioWithConsent = () => consent() === "accepted" && trackingOff();
@@ -164,7 +171,8 @@ function sendPurchase(key: string, p: Purchase): "sent" | "never" | "later" {
   if (!gadsLive()) return "later";
   try { if (sessionStorage.getItem(key)) { convMemo.add(key); return "never"; } sessionStorage.setItem(key, "1"); } catch {}
   convMemo.add(key);
-  window.gtag!("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });
+  unconfirmed.add(key);
+  window.gtag!("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId, event_callback: () => { unconfirmed.delete(key); } });
   return "sent";
 }
 
