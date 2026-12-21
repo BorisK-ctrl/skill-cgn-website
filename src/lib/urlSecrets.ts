@@ -217,10 +217,11 @@ let beforeRoom: [string, string] | null = null;
  *  anderes (am Handy öffnete /kuendigung so bei 1959 statt 958). Deshalb eine große Mindesthöhe und overflow-anchor none am html-Element.
  *  Das Layout gleich anwenden (scrollHeight lesen) ist Vorsicht für Browser, die die Stelle ohne neues Layout herstellen, Chromium braucht
  *  es nicht. Nie beim Link, nie beim Sicherheitsnetz in src/App.tsx und nie ohne Neuladen. Bleibt das Dokument trotzdem, nimmt undoRoom
- *  den Platz zurück, aber nur in zwei Fällen: gleich, wenn location.reload wirft, und zu Beginn jedes popstate in diesem Dokument, etwa
- *  wenn Vor oder ein zweites Zurück das ausstehende Neuladen abgebrochen hat (so in Chromium, onAdFreePop in src/lib/adFree.ts). Ein
- *  Stopp (Esc, Stopp-Knopf) hat kein Ereignis, dann bleibt der Platz bis zum nächsten Zurück oder Vor oder bis zum nächsten ganzen Laden,
- *  auch auf Seiten, die man danach in der App über Links öffnet. Rückgabe: undoRoom. */
+ *  den Platz zurück, aber nur in drei Fällen: gleich, wenn location.reload wirft, zu Beginn jedes popstate in diesem Dokument, etwa
+ *  wenn Vor oder ein zweites Zurück das ausstehende Neuladen abgebrochen hat (onAdFreePop in src/lib/adFree.ts), und bei navigateerror,
+ *  wo der Browser die Navigation API hat, außer während eines eigenen reloadAt (guardAdFreeLinks in src/lib/adFree.ts, geprüft in
+ *  Chromium, dort auch nach einem Stopp mit Esc oder Stopp-Knopf). Ohne diese API bleibt der Platz nach einem Stopp bis zum nächsten
+ *  Zurück oder Vor oder bis zum nächsten ganzen Laden, auch auf Seiten, die man danach in der App über Links öffnet. Rückgabe: undoRoom. */
 export function roomForRestore(): () => void {
   try {
     const root = document.documentElement, st = root.style;

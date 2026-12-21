@@ -77,8 +77,10 @@ function browser(href, { local = {}, session = {}, nav = "navigate", referrer = 
   const kekse = new Map();
   const erstes = { parentNode: { insertBefore: (el) => { skripte.push(el.src); return el; } } };
   const doc = {
-    /* Höhe lesen wendet im Browser das Layout an: als Schritt in ops, mit Mindesthöhe und overflow-anchor des Augenblicks */
+    /* Höhe lesen wendet im Browser das Layout an: als Schritt in ops, mit Mindesthöhe und overflow-anchor des Augenblicks. body mit eigenem
+       Stil wie im Browser: Der Platz gehört an das html-Element, nicht an body */
     referrer, title: "Seite", documentElement: { style: {}, get scrollHeight() { ops.push(`layout ${this.style.minHeight || "-"} ${this.style.overflowAnchor || "-"}`); return 0; } },
+    body: { style: {} },
     get cookie() { return [...kekse].map(([k, v]) => `${k}=${v}`).join("; "); },
     set cookie(s) { const [kv, ...rest] = String(s).split(";"); const i = kv.indexOf("="); const k = kv.slice(0, i).trim(); if (/max-age=0/i.test(rest.join(";"))) kekse.delete(k); else kekse.set(k, kv.slice(i + 1)); },
     createElement: () => ({ async: false, src: "" }),
@@ -785,7 +787,7 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   /* Jedes Neuladen für eine werbefreie Seite geht über reloadForAdFree: Quelle übergeben, stumm schalten, dann reloadAt, bei Zurück und Vor
      mit Platz für die Stelle (roomForRestore) einen Task später, gleich zurückgenommen, wenn location.reload wirft. Sonst ruft niemand
      reloadAt oder roomForRestore */
-  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  let undo = \(\) => \{\};\n  const go = \(\) => \{ if \(!reloadAt\(to, top\)\) undo\(\); \};\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  undo = roomForRestore\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
+  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  let undo = \(\) => \{\};\n  const go = \(\) => \{ reloading = true; try \{ if \(!reloadAt\(to, top\)\) undo\(\); \} finally \{ reloading = false; \} \};\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  undo = roomForRestore\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
   assert.match(adFree, /  if \(!leaveForAdFree\(false, true\)\) return false;\n  e\.stopImmediatePropagation\?\.\(\);/, "popstate: Neuladen einen Task später");
   /* Jedes popstate nimmt zuerst, vor allen Prüfungen, den Platz eines abgebrochenen Neuladens zurück. Sonst nimmt ihn nur reloadForAdFree
      zurück, über den Rückgabewert von roomForRestore, wenn location.reload wirft */
@@ -798,7 +800,8 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
     const text = await read("src/" + f);
     assert.equal((text.match(/\breloadAt\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, f);
     assert.equal((text.match(/\broomForRestore\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, `${f}: roomForRestore`);
-    assert.equal((text.match(/\bundoRoom\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, `${f}: undoRoom`);
+    assert.equal((text.match(/\bundoRoom\(/g) || []).length, f === "lib/adFree.ts" ? 2 : f === "lib/urlSecrets.ts" ? 1 : 0, `${f}: undoRoom (popstate und navigateerror)`);
+    assert.equal((text.match(/navigateerror"/g) || []).length, f === "lib/adFree.ts" ? 1 : 0, `${f}: navigateerror nur in guardAdFreeLinks`);
     assert.equal((text.match(/\bblockAdRequests\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/adRequests.ts" ? 1 : 0, `${f}: blockAdRequests`);
   }
   /* /widerruf selbst ruft keine Messung auf (Name, E-Mail und Vertragsnummer im Formular) */
@@ -875,6 +878,18 @@ const stil = (b) => [b.doc.documentElement.style.minHeight, b.doc.documentElemen
 const PLATZ = ["100000px", "none"];
 const eigeneWerte = (b) => { const st = b.doc.documentElement.style; st.minHeight = "1px"; st.overflowAnchor = "auto"; return ["1px", "auto"]; };
 const zurueckAuf = (b, pfad) => { b.win.history.pushState(null, "", pfad); b.win.dispatchEvent(new Event("popstate")); };
+/* Navigation API wie in Chromium (geprüft im Browser): window.navigation als EventTarget, navigateerror löst der Test dort aus, wo Chromium
+   es im alten Dokument meldet. Beim Stopp (Esc, Stopp-Knopf) eines ausstehenden Neuladens, vor dem popstate von Vor oder einem zweiten Zurück,
+   das es abbricht, und noch im Aufruf eines zweiten location.reload, solange das erste aussteht (mitNavigation unten). */
+const abbruch = (nav) => nav.dispatchEvent(new Event("navigateerror"));
+function mitNavigation(b) {
+  const nav = b.win.navigation = new EventTarget();
+  let aus = false; const reload = b.win.location.reload;
+  b.win.location.reload = () => { if (aus) abbruch(nav); reload(); aus = true; };
+  /* Stopp, Vor und Zurück beenden das ausstehende Neuladen */
+  const stopp = () => { if (aus) { aus = false; abbruch(nav); } };
+  return { nav, stopp, zurueck: (pfad) => { stopp(); zurueckAuf(b, pfad); } };
+}
 
 test("Zweimal Zurück oder Vor auf werbefreie Einträge, das Neuladen kam nicht: die Werte von vorher einmal gemerkt und genau zurück, auf einem normalen Eintrag und wenn das Neuladen wirft", async () => {
   /* Zwei werbefreie Einträge nacheinander, beide Neuladen kamen nicht, dann ein normaler Eintrag */
@@ -920,7 +935,7 @@ test("Zweimal Zurück oder Vor auf werbefreie Einträge, das Neuladen kam nicht:
   assert.deepEqual(stil(b), ["2px", "auto"], "ohne Platz ändert Zurücknehmen nichts");
 });
 
-test("Neuladen nach Zurück abgebrochen, dann Vor oder Zurück auf einen normalen Eintrag: Platz weg, der Router zeigt ihn in seiner Höhe. Nach einem Stopp bleibt der Platz bis zum nächsten popstate. Beim Link, beim Sicherheitsnetz und ohne Speicher nie Platz, auch popstate ändert dort nichts", async () => {
+test("Neuladen nach Zurück abgebrochen, dann Vor oder Zurück auf einen normalen Eintrag: Platz weg, der Router zeigt ihn in seiner Höhe. Nach einem Stopp ohne Navigation API bleibt der Platz bis zum nächsten popstate. Beim Link, beim Sicherheitsnetz und ohne Speicher nie Platz, auch popstate ändert dort nichts", async () => {
   /* Wie adv-cancel: auf der Bestätigung Zurück auf /kuendigung, das Neuladen steht aus, dann Vor zurück auf die Bestätigung */
   let b = browser("https://skill-studios.com/kuendigung-bestaetigt", { local: zustimmung() });
   let m = await app();
@@ -936,7 +951,8 @@ test("Neuladen nach Zurück abgebrochen, dann Vor oder Zurück auf einen normale
   await tick();
   assert.deepEqual(b.reloads, ["/kuendigung"], "kein weiteres Neuladen");
   assert.equal(b.ops.filter(o => o.startsWith("layout")).length, 1, "kein neuer Platz");
-  /* Stopp (kein Ereignis): Der Platz bleibt, auch auf einer Seite, die man danach in der App über einen Link öffnet, bis zum nächsten popstate */
+  /* Stopp ohne Navigation API (kein Ereignis): Der Platz bleibt, auch auf einer Seite, die man danach in der App über einen Link öffnet, bis
+     zum nächsten popstate */
   b = browser("https://skill-studios.com/", { local: zustimmung() });
   m = await app();
   start(m); m.adFree.guardAdFreeLinks();
@@ -967,6 +983,197 @@ test("Neuladen nach Zurück abgebrochen, dann Vor oder Zurück auf einen normale
     assert.deepEqual(stil(b2), alt, `${wie}: popstate auf einen normalen Eintrag ändert die eigenen Werte nicht`);
     if (opts.blocked) { zurueckAuf(b2, "/kursplan"); await tick(); assert.deepEqual(stil(b2), alt, `${wie}: ohne Speicher auch popstate auf einen werbefreien nicht`); }
     assert.equal(b2.ops.some(o => o.startsWith("layout")), false, `${wie}: kein Layout für Platz`);
+  }
+});
+
+test("Stopp während des Neuladens nach Zurück, mit Navigation API: navigateerror nimmt den Platz mit genau den Werten von vorher zurück, sonst ändert sich nichts, kein Neuladen, kein Ereignis für den Router, das Dokument bleibt stumm", async () => {
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const { nav, stopp } = mitNavigation(b);
+  const n = netz(b.win);
+  const m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  let router = 0; b.win.addEventListener("popstate", () => { router++; });
+  let fehler = 0; nav.addEventListener("navigateerror", () => { fehler++; });
+  const vorher = n.stand(), alt = eigeneWerte(b);
+  zurueckAuf(b, "/kursplan");
+  assert.deepEqual(stil(b), PLATZ, "Platz für die Stelle des Eintrags");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kursplan"], "das Neuladen steht aus");
+  const ops = b.ops.length, befehle = b.win.fbq.queue.length;
+  stopp();
+  assert.equal(fehler, 1, "Chromium meldet den Stopp mit navigateerror");
+  assert.deepEqual(stil(b), alt, "genau die Werte von vorher, nicht leer und nicht die des Platzes");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kursplan"], "kein neues Neuladen");
+  assert.deepEqual(b.ops.slice(ops), [], "kein Scrollen, kein Layout");
+  assert.equal(router, 0, "kein Ereignis für den Router");
+  /* Ein Link in der App danach: ohne Platz, das Dokument bleibt stumm bis zum nächsten Laden */
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/probetraining")), false);
+  b.win.history.pushState(null, "", "/probetraining");
+  assert.deepEqual(stil(b), alt, "kein Platz auf der Seite danach");
+  assert.equal(m.pixel.adFreePath(), true, "stumm");
+  m.adFree.resumeAds(); m.pixel.track("PageView");
+  assert.equal(b.win.fbq.queue.length, befehle, "kein Befehl an Meta"); assert.equal(b.skripte.length, 3, "nichts neu geladen");
+  assert.notEqual(n.stand().beacon, vorher.beacon, "Netzwerk-Sperre bleibt");
+  assert.deepEqual(b.reloads, ["/kursplan"]); assert.equal(router, 0);
+});
+
+test("navigateerror ohne Platz ändert nichts: ohne Zurück, nach Link, Sicherheitsnetz, Zurück auf einen normalen Eintrag, ohne Speicher und nach dem Zurücknehmen", async () => {
+  for (const [wie, opts, los] of [
+    ["ohne Zurück", { local: zustimmung() }, () => {}],
+    ["Link", { local: zustimmung() }, (m2) => m2.adFree.onAdFreeClick(linkKlick("/kuendigung"))],
+    ["Link mit Sprungmarke", { local: zustimmung() }, (m2) => m2.adFree.onAdFreeClick(linkKlick("/kursplan#termin"))],
+    ["Sicherheitsnetz", { local: zustimmung() }, (m2, b2) => { b2.win.history.pushState(null, "", "/kuendigung"); m2.adFree.leaveForAdFree(true); }],
+    ["Zurück auf einen normalen Eintrag", { local: zustimmung() }, (m2, b2) => zurueckAuf(b2, "/probetraining")],
+    ["Zurück ohne sessionStorage", { blocked: "session", local: zustimmung() }, (m2, b2) => zurueckAuf(b2, "/kuendigung")],
+    ["Zurück ohne jeden Speicher", { blocked: true }, (m2, b2) => zurueckAuf(b2, "/kuendigung")],
+  ]) {
+    const b2 = browser("https://skill-studios.com/kuendigung-bestaetigt", opts);
+    const { nav } = mitNavigation(b2);
+    const m2 = await app();
+    start(m2); m2.adFree.guardAdFreeLinks();
+    if (opts.blocked === true) klick(m2, "accepted"); // Wahl dann nur im Arbeitsspeicher
+    const alt = eigeneWerte(b2);
+    los(m2, b2); await tick();
+    const ops = b2.ops.length;
+    abbruch(nav); abbruch(nav);
+    assert.deepEqual(stil(b2), alt, `${wie}: eigene Werte bleiben`);
+    assert.deepEqual(b2.ops.slice(ops), [], `${wie}: kein Schritt`);
+  }
+  /* Nach dem Zurücknehmen: weitere navigateerror ändern nichts, auch nicht Werte, die danach jemand anders setzt */
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const { nav, stopp } = mitNavigation(b);
+  const m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  const alt = eigeneWerte(b);
+  zurueckAuf(b, "/kuendigung"); await tick();
+  stopp();
+  assert.deepEqual(stil(b), alt);
+  b.doc.documentElement.style.minHeight = "2px";
+  abbruch(nav); abbruch(nav);
+  assert.deepEqual(stil(b), ["2px", "auto"], "ohne Platz ändert navigateerror nichts");
+});
+
+test("Ohne Navigation API (kein window.navigation oder ohne addEventListener daran): nichts wirft, Klick und Zurück wie bisher, nach einem Stopp bleibt der Platz bis zum nächsten popstate", async () => {
+  for (const [wie, navigation] of [["ohne window.navigation", undefined], ["window.navigation ohne addEventListener", {}], ["addEventListener keine Funktion", { addEventListener: "x" }]]) {
+    const b = browser("https://skill-studios.com/", { local: zustimmung() });
+    if (navigation !== undefined) b.win.navigation = navigation;
+    const m = await app();
+    start(m);
+    assert.doesNotThrow(() => m.adFree.guardAdFreeLinks(), wie);
+    let router = 0; b.win.addEventListener("popstate", () => { router++; });
+    const alt = eigeneWerte(b);
+    zurueckAuf(b, "/kursplan");
+    assert.equal(router, 0, `${wie}: vor dem Router abgefangen`);
+    await tick();
+    assert.deepEqual(b.reloads, ["/kursplan"], wie);
+    /* Stopp: ohne Ereignis bleibt der Platz, auch nach einem Link in der App */
+    assert.equal(m.adFree.onAdFreeClick(linkKlick("/probetraining")), false);
+    b.win.history.pushState(null, "", "/probetraining");
+    assert.deepEqual(stil(b), PLATZ, `${wie}: Platz bleibt nach dem Stopp`);
+    zurueckAuf(b, "/");
+    assert.deepEqual(stil(b), alt, `${wie}: das nächste popstate nimmt ihn zurück`);
+    assert.equal(router, 1, wie);
+    /* Ein Klick auf eine werbefreie Seite in einem neuen Dokument lädt wie bisher neu */
+    const b3 = browser("https://skill-studios.com/", { local: zustimmung() });
+    if (navigation !== undefined) b3.win.navigation = navigation;
+    const m3 = await app();
+    start(m3); m3.adFree.guardAdFreeLinks();
+    assert.equal(m3.adFree.onAdFreeClick(linkKlick("/kuendigung")), true, wie);
+    assert.deepEqual(b3.reloads, ["/kuendigung"], wie);
+  }
+});
+
+test("Mit Navigation API: Vor oder ein zweites Zurück bricht das Neuladen ab, navigateerror kommt vor deren popstate (so in Chromium). Ein zweiter werbefreier Eintrag bekommt neuen Platz, der bis zum neuen Dokument bleibt, ein normaler nicht", async () => {
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const { stopp, zurueck } = mitNavigation(b);
+  const m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  let router = 0; b.win.addEventListener("popstate", () => { router++; });
+  const alt = eigeneWerte(b);
+  zurueckAuf(b, "/kuendigung"); await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung"]);
+  /* Zweites Zurück auf /widerruf: erst navigateerror des abgebrochenen Neuladens, dann popstate */
+  stopp();
+  assert.deepEqual(stil(b), alt, "navigateerror nimmt den Platz schon vor dem popstate zurück");
+  zurueckAuf(b, "/widerruf");
+  assert.deepEqual(stil(b), PLATZ, "zweiter werbefreier Eintrag: neuer Platz");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung", "/widerruf"]);
+  assert.deepEqual(stil(b), PLATZ, "bleibt bis zum neuen Dokument");
+  assert.equal(router, 0, "der Router sieht beide nicht");
+  zurueck("/");
+  assert.deepEqual(stil(b), alt, "Vor auf einen normalen Eintrag: Platz weg, genau die Werte von vorher");
+  assert.equal(router, 1, "der Router zeigt ihn");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung", "/widerruf"], "kein weiteres Neuladen");
+});
+
+test("Mit Navigation API, zweimal Zurück vor dem ersten Zeitgeber (so in Chromium): Das zweite Neuladen bricht das erste ab, dessen navigateerror kommt im Aufruf des zweiten und nimmt den Platz für den zweiten Eintrag nicht. Ein Stopp danach nimmt ihn, auch nachdem ein Neuladen geworfen hat", async () => {
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const { nav, stopp } = mitNavigation(b);
+  const m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  let fehler = 0; nav.addEventListener("navigateerror", () => { fehler++; });
+  const alt = eigeneWerte(b);
+  zurueckAuf(b, "/kuendigung"); zurueckAuf(b, "/widerruf");
+  assert.deepEqual(stil(b), PLATZ);
+  await tick();
+  assert.deepEqual(b.reloads, ["/widerruf", "/widerruf"], "beide Zeitgeber laden die aktuelle Adresse neu");
+  assert.equal(fehler, 1, "das zweite Neuladen bricht das erste ab");
+  assert.deepEqual(stil(b), PLATZ, "der Platz für den zweiten Eintrag bleibt bis zum neuen Dokument");
+  stopp();
+  assert.deepEqual(stil(b), alt, "Stopp: genau die Werte von vorher");
+  /* Zurück, das Neuladen steht aus, dann ein Link auf eine werbefreie Seite, bei dem location.reload und assign werfen: Der Fehler geht wie
+     bisher weiter, der Platz des Zurück bleibt. Ein Stopp danach nimmt ihn, reloading gilt nach dem Fehler nicht mehr */
+  zurueckAuf(b, "/kursplan"); await tick();
+  assert.deepEqual(stil(b), PLATZ);
+  const reload = b.win.location.reload, assign = b.win.location.assign;
+  b.win.location.reload = () => { throw new Error("SecurityError: reload"); };
+  b.win.location.assign = () => { throw new Error("SecurityError: assign"); };
+  assert.throws(() => m.adFree.onAdFreeClick(linkKlick("/kuendigung")), /assign/);
+  b.win.location.reload = reload; b.win.location.assign = assign;
+  assert.deepEqual(stil(b), PLATZ, "der Link nimmt keinen Platz zurück");
+  stopp();
+  assert.deepEqual(stil(b), alt, "nach dem geworfenen Neuladen nimmt navigateerror den Platz wieder");
+});
+
+test("Einbau navigateerror: genau einmal angemeldet, in guardAdFreeLinks gleich nach popstate, mit Prüfung auf die Navigation API, auch bei mehrfachem Aufruf", async () => {
+  const adFree = await read("src/lib/adFree.ts");
+  assert.match(adFree, /  window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);\n  const nav = \(window as unknown as \{ navigation\?: EventTarget \}\)\.navigation;\n  if \(nav && typeof nav\.addEventListener === "function"\) nav\.addEventListener\("navigateerror", \(\) => \{ if \(!reloading\) undoRoom\(\); \}\);\n\}/);
+  assert.equal((adFree.match(/addEventListener\("navigateerror"/g) || []).length, 1, "eine Anmeldung im Quelltext");
+  assert.equal((adFree.match(/\breloading = true\b/g) || []).length, 1, "reloading nur in go");
+  /* Zur Laufzeit: zweimal guardAdFreeLinks meldet navigateerror einmal an, click und popstate je einmal am window */
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const nav = new EventTarget(), add = nav.addEventListener.bind(nav), amNav = [], amFenster = [];
+  nav.addEventListener = (t, f, o) => { amNav.push(t); add(t, f, o); };
+  b.win.navigation = nav;
+  const addWin = b.win.addEventListener.bind(b.win);
+  b.win.addEventListener = (t, f, o) => { amFenster.push(t); addWin(t, f, o); };
+  const m = await app();
+  m.adFree.guardAdFreeLinks(); m.adFree.guardAdFreeLinks();
+  assert.deepEqual(amNav, ["navigateerror"]);
+  assert.deepEqual(amFenster.filter(t => t === "click" || t === "popstate"), ["click", "popstate"]);
+});
+
+test("Platz nur am html-Element: body behält seinen eigenen Stil, während das html-Element den Platz bekommt und wieder abgibt", async () => {
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const { stopp } = mitNavigation(b);
+  const m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  const body = b.doc.body.style; body.minHeight = "3px"; body.overflowAnchor = "auto";
+  const koerper = () => ({ ...body }), BODY = { minHeight: "3px", overflowAnchor: "auto" };
+  const alt = eigeneWerte(b);
+  /* Zurücknehmen beim popstate, bei navigateerror und wenn location.reload wirft */
+  for (const [wie, weg] of [["popstate", () => zurueckAuf(b, "/")], ["navigateerror", () => stopp()], ["reload wirft", null]]) {
+    if (!weg) b.win.location.reload = () => { throw new Error("SecurityError: reload"); };
+    zurueckAuf(b, "/kuendigung");
+    assert.deepEqual(stil(b), PLATZ, `${wie}: html-Element mit Platz`);
+    assert.deepEqual(koerper(), BODY, `${wie}: body unberührt`);
+    await tick();
+    if (weg) weg();
+    assert.deepEqual(stil(b), alt, `${wie}: html-Element mit den Werten von vorher`);
+    assert.deepEqual(koerper(), BODY, `${wie}: body danach unberührt`);
   }
 });
 

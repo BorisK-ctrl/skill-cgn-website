@@ -65,18 +65,24 @@ export function silenceForReload() {
  *  Wahl im Banner gespeichert (sonst stünde sie nur im Arbeitsspeicher, und der Banner käme nach dem Neuladen wieder). */
 export function reloadKeepsState(): boolean { return sessionWritable() && consentStored(); }
 
+/* Läuft gerade ein eigenes reloadAt (go unten)? Ein navigateerror in dem Moment meldet ein früheres Neuladen, das dieses ersetzt, nicht
+   den Abbruch von diesem (so in Chromium nach zweimal Zurück vor dem ersten Zeitgeber), und nimmt den Platz dann nicht zurück
+   (guardAdFreeLinks unten). */
+let reloading = false;
 /* Quelle übergeben und verstummen immer sofort. later (Zurück und Vor, onAdFreePop unten): noch in popstate sofort statt weich scrollen,
    damit der Browser die Position des Eintrags gleich danach in einem Schritt herstellt und nicht weich über mehrere Bilder, und Platz
    ohne Anker schaffen (roomForRestore), damit er sie nicht auf das Ende einer kürzeren verlassenen Seite kürzt und das Neuladen sie nicht
    über ein Element der verlassenen Seite herstellt. Dann erst im nächsten Task neu laden. Bleibt das Dokument, nimmt undoRoom den Platz
-   nur in zwei Fällen zurück: gleich, wenn location.reload wirft (undo unten), und zu Beginn des nächsten popstate in diesem Dokument
-   (onAdFreePop), etwa wenn Vor oder ein zweites Zurück das Neuladen abgebrochen hat. Nach einem Stopp (kein Ereignis) bleibt er bis zum
-   nächsten Zurück oder Vor oder bis zum nächsten ganzen Laden. Platz ohne Anker nie beim Link und nie beim Sicherheitsnetz in src/App.tsx. */
+   nur in drei Fällen zurück: gleich, wenn location.reload wirft (undo unten), zu Beginn jedes popstate in diesem Dokument (onAdFreePop),
+   etwa wenn Vor oder ein zweites Zurück das Neuladen abgebrochen hat, und bei navigateerror, wo der Browser die Navigation API hat
+   (guardAdFreeLinks unten, geprüft in Chromium, auch beim Stopp mit Esc oder Stopp-Knopf, nicht während eines eigenen reloadAt). Ohne
+   diese API bleibt er nach einem Stopp bis zum nächsten Zurück oder Vor oder bis zum nächsten ganzen Laden. Platz ohne Anker nie beim
+   Link und nie beim Sicherheitsnetz in src/App.tsx. */
 function reloadForAdFree(to?: string, top?: boolean, later = false) {
   handOverLandingSource();
   silenceForReload();
   let undo = () => {};
-  const go = () => { if (!reloadAt(to, top)) undo(); };
+  const go = () => { reloading = true; try { if (!reloadAt(to, top)) undo(); } finally { reloading = false; } };
   if (!later) { go(); return; }
   instantScroll();
   undo = roomForRestore();
@@ -123,7 +129,8 @@ export function onAdFreeClick(e: ClickLike): boolean {
  *  (siehe oben). Ohne Speicher sehen Router und Skripte popstate wie bisher, das Dokument ist dann schon stumm. true: lädt neu.
  *  Zuerst, vor allen Prüfungen, nimmt jedes popstate den Platz eines früheren Zurück oder Vor zurück, dessen Neuladen nicht kam (undoRoom,
  *  etwa weil Vor oder ein zweites Zurück es abgebrochen hat). Auf einen normalen Eintrag zeigt der Router ihn dann in seiner Höhe, auf
- *  einen werbefreien gibt reloadForAdFree den Platz neu. */
+ *  einen werbefreien gibt reloadForAdFree den Platz neu. Mit Navigation API kommt navigateerror des abgebrochenen Neuladens vor diesem
+ *  popstate (geprüft in Chromium) und hat den Platz dann schon zurückgenommen, bevor dieses popstate neuen gibt. */
 export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boolean {
   undoRoom();
   if (typeof window === "undefined" || !adFreePath(window.location.pathname) || !adScriptsLoaded()) return false;
@@ -134,12 +141,19 @@ export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boole
 
 let guarded = false;
 /** Einmal beim Start (src/main.tsx): Klicks und popstate am window in der Capture-Phase prüfen, also vor dem Router (React hört Klicks erst
- *  am Wurzelelement, React Router popstate ohne Capture) und vor den Werbe-Skripten, die sich erst nach der Zustimmung anmelden. */
+ *  am Wurzelelement, React Router popstate ohne Capture) und vor den Werbe-Skripten, die sich erst nach der Zustimmung anmelden.
+ *  Wo der Browser die Navigation API hat (window.navigation mit addEventListener), nimmt navigateerror den Platz zurück (undoRoom, ohne
+ *  Platz tut es nichts): Chromium meldet so den Stopp eines ausstehenden Neuladens (Esc, Stopp-Knopf), der kein popstate hat, ebenso Vor
+ *  oder ein zweites Zurück, dann vor deren popstate. Auch ein Link in der App während des Neuladens löst es aus, das Neuladen kommt dann
+ *  trotzdem. Nicht während eines eigenen reloadAt (reloading oben). Ohne diese API bleibt der Platz nach einem Stopp bis zum nächsten
+ *  Zurück oder Vor oder bis zum nächsten ganzen Laden. */
 export function guardAdFreeLinks() {
   if (guarded || typeof window === "undefined") return;
   guarded = true;
   window.addEventListener("click", (e) => { onAdFreeClick(e as unknown as ClickLike); }, true);
   window.addEventListener("popstate", (e) => { onAdFreePop(e); }, true);
+  const nav = (window as unknown as { navigation?: EventTarget }).navigation;
+  if (nav && typeof nav.addEventListener === "function") nav.addEventListener("navigateerror", () => { if (!reloading) undoRoom(); });
 }
 
 /** Zurück von einer werbefreien Seite auf eine normale (src/App.tsx): Meta-Pixel, OpenAI-Pixel und Google-Tag laden wie beim Laden einer
