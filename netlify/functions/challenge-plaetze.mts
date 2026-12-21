@@ -2,11 +2,12 @@
    bezahlt wird ein Teilnehmer mit Bestätigung, fehlgeschlagen gibt den Platz frei. Das hilft, solange Stripe die Ereignisse
    checkout.session.async_payment_succeeded und async_payment_failed nicht an den Webhook schickt, und bis zur Siegerehrung der letzten Welle (HOLD_UNTIL),
    denn eine Lastschrift braucht Tage. 2. ausstehende Mails nachholen (resendPendingMails, Prüfung 21.12.2026): Brach eine Function nach dem
-   Speichern eines Platzes ab, etwa beim Übernehmen auf /challenge/coach, gehen Bestätigung und Auftrag ans Team hier raus, genau einmal
-   (Anspruch mailClaimAt), höchstens 5 je Lauf. 3. Plätze in beiden Stripe-Links abgleichen (lib/challenge-seats.ts), bis 3 Tage nach dem
-   letzten Anmeldeschluss, mit dem Rest der Zeit: 24 Sekunden abzüglich der Zeit für 1. und 2., mindestens 5, so bleibt der Lauf unter den 30
-   Sekunden einer geplanten Function. Fehler als Meldung nur im Lauf um 9 Uhr Berliner Zeit, also höchstens einmal am Tag. Eigene Function,
-   damit die Erinnerungen (challenge-erinnerung.mts) nie auf Stripe warten. Test: npm run test:plaetze. */
+   Speichern eines Platzes ab, etwa beim Übernehmen auf /challenge/coach, gehen Bestätigung und Auftrag ans Team hier raus, mit Anspruch
+   (mailClaimAt, lib/challenge-purchase.ts), höchstens 5 je Lauf, reihum je Stunde (resendWindow). 3. Plätze in beiden Stripe-Links
+   abgleichen (lib/challenge-seats.ts), bis 3 Tage nach dem letzten Anmeldeschluss, mit dem Rest der Zeit: 24 Sekunden abzüglich der Zeit
+   für 1. und 2., mindestens 5, so bleibt der Lauf unter den 30 Sekunden einer geplanten Function. Fehler als Meldung nur im Lauf um 9 Uhr
+   Berliner Zeit, also höchstens einmal am Tag. Eigene Function, damit die Erinnerungen (challenge-erinnerung.mts) nie auf Stripe warten.
+   Test: npm run test:plaetze. */
 import type { Config } from "@netlify/functions";
 import { berlinTime } from "./lib/util";
 import { syncSeats, SYNC_UNTIL } from "./lib/challenge-seats";

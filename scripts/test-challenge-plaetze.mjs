@@ -8,10 +8,14 @@
    steht vor den Mails (mailPending, Speicherfehler wirft bis zum Webhook), Text der vollen früheren Welle schon am offenen Link, keine Zahl
    aus einer unlesbaren Teilnehmerliste, Sperre bis zur Frist ihres Halters, Grund und Rat der Meldungen, Code über 100 Prozent, Antworten
    beim Übernehmen, kein neuer Platz aus einem entfernten, gleiche Person nach personKey, Plan während des Entfernens, Prüfung nach dem Start.
-   Seit der Prüfung vom 21.12.2026 (P1 bis P9): Mails genau einmal mit Anspruch (mailClaimAt) und stündlichem Nachholen, auch nach einem
-   Abbruch beim Übernehmen, Anmeldeschluss trotz unlesbarer Teilnehmerliste, offener Vorbehalt und Lesefehler werfen bis zum Webhook, Text
-   der Meldung nach dem Anmeldeschluss, Liste entfernter Sitzungen, Hinweis bei schon eingetragener Zahlung, Termine aus WAVES, Zugang zum Hub
-   mit einem Code über 100 Prozent.
+   Seit der Prüfung vom 21.12.2026 (P1 bis P9): Mails mit Anspruch (mailClaimAt) und stündlichem Nachholen, auch nach einem Abbruch beim
+   Übernehmen, Anmeldeschluss trotz unlesbarer Teilnehmerliste, offener Vorbehalt und Lesefehler werfen bis zum Webhook, Text der Meldung
+   nach dem Anmeldeschluss, Liste entfernter Sitzungen, Hinweis bei schon eingetragener Zahlung, Termine aus WAVES, Zugang zum Hub mit einem
+   Code über 100 Prozent. Die Mails gehen einmal raus, ein zweites Mal nur, wenn mailPending nach dem Verschicken stehen bleibt (das Löschen
+   scheitert auch beim zweiten Versuch oder die Function bricht davor ab, R2).
+   Seit der zweiten Prüfung vom 21.12.2026 (R1 bis R5): Teilnehmer und Doppelkauf entstehen nur, wo noch nichts steht (onlyIfNew), auch wenn
+   die Sperre nicht greift, zweiter Versuch beim Löschen der Felder nach den Mails, Meldung überbucht aus der zuletzt gelesenen Zahl,
+   Nachholen reihum je Stunde, halb entfernter Platz ohne Mails, dazu Tests gegen die Mutanten der Prüfung.
    Ohne Netz: Stripe und Resend sind nachgebaut, gespeichert wird im Arbeitsspeicher (einzelne Tests mit einem Ersatz für Netlify Blobs, der
    Lese- und Schreibfehler vortäuscht), die Uhr der Functions steht auf dem 20.12.2026 (läuft weiter). Erfundene Personen, Schlüssel sind
    Platzhalter. Aufruf: npm run test:plaetze */
@@ -151,6 +155,15 @@ const fakeBlobs = () => {
 };
 /** fn mit dem Ersatz für Netlify Blobs (leer), danach wieder ohne */
 const withBlobs = async (fn) => { const b = fakeBlobs(); globalThis.__testBlobs = b.open; try { return await fn(b); } finally { delete globalThis.__testBlobs; } };
+/** Wie withBlobs, jede Anfrage an den Speicher dauert ms (wie über das Netz), so verschränken sich gleichzeitige Aufrufe */
+const withSlowBlobs = async (ms, fn) => {
+  const b = fakeBlobs(), wait = () => new Promise(r => setTimeout(r, ms));
+  globalThis.__testBlobs = (name) => { const st = b.open(name); return {
+    async get(k, o) { await wait(); return st.get(k, o); }, async getWithMetadata(k, o) { await wait(); return st.getWithMetadata(k, o); },
+    async setJSON(k, v, o) { await wait(); return st.setJSON(k, v, o); }, async set(k, v, o) { await wait(); return st.set(k, v, o); },
+    async list(o) { await wait(); return st.list(o); }, async delete(k) { await wait(); return st.delete(k); } }; };
+  try { return await fn(b); } finally { delete globalThis.__testBlobs; }
+};
 const session = (id, email, name, paid = true, wave = 1) => ({ id, object: "checkout.session", mode: "payment", payment_link: wave === 2 ? L2 : L1, metadata: { campaign: "six_week_2027" },
   payment_status: paid ? "paid" : "unpaid", amount_total: 29000, created: Math.floor(Date.now() / 1000), payment_intent: "pi_test_" + id, customer_details: { email, name, phone: "+49 170 0000000" } });
 
@@ -674,8 +687,9 @@ test("Erinnerungen: wer während des Laufs entfernt wird, bekommt keine Mail und
 test("Aufrufe im Code: Kauf, Webhook, Vertragsweg, Coach, stündlicher Lauf, Sperre an allen Zugängen des Hubs, Hub zeigt die Sperre", () => {
   const src = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   const buy = src("netlify/functions/lib/challenge-purchase.ts");
-  const lock = buy.indexOf("await withSeatLock(async () => {"), save = buy.indexOf("await saveChallengeBuyer({ email, name", lock), del = buy.indexOf("if (hadHold) await deleteChallengeHoldOf(", lock);
-  assert.ok(lock > 0 && save > lock && del > save && del - lock < 500, "Vorbehalt wird unter der Sperre zum Teilnehmer");
+  const lock = buy.indexOf("await withSeatLock(async () => {"), save = buy.indexOf("await createChallengeBuyer({ email, name", lock), del = buy.indexOf("if (hadHold) await deleteChallengeHoldOf(", lock);
+  assert.ok(lock > 0 && save > lock && del > save && del - lock < 500, "Vorbehalt wird unter der Sperre zum Teilnehmer, angelegt nur, wo noch keiner steht");
+  assert.ok(buy.indexOf("return createDoppelkaufHold({ sessionId: sid", del) > del && !/saveChallengeBuyer\(/.test(buy), "Doppelkauf ebenso, der Kauf schreibt nie einen ganzen Platz");
   assert.ok(buy.indexOf('await syncSeats("Kauf über Stripe", Date.now(), { added, wave: W.id })') > del, "Abgleich nach dem Speichern, mit der Welle des Kaufs");
   const hook = src("netlify/functions/stripe-webhook.mts");
   assert.match(hook, /"checkout\.session\.async_payment_succeeded", "checkout\.session\.async_payment_failed"\]/);
@@ -1330,4 +1344,288 @@ test("P9 Zugang über die Dankeseite: auch ein Code über 100 Prozent öffnet de
   assert.equal(z.available, true); assert.equal(typeof z.t, "string");
   assert.equal((await ask(open)).available, false);
   assert.match(readFileSync(new URL("../netlify/functions/challenge-zugang.mts", import.meta.url), "utf8"), /!challengePaid\(s\)/);
+});
+
+/* ---------- Zweite Prüfung 21.12.2026 (R1 bis R5) ---------- */
+/** fn, während ein langsamer Abgleich die Sperre hält: withSeatLock wartet 3 Sekunden und läuft dann ohne sie. Mit der ersten Mail ist der
+ *  Abgleich fertig und gibt die Sperre frei, sonst wartete auch jeder Abgleich nach dem Kauf bis zu seiner Zeitgrenze. */
+const whileLocked = async (fn) => {
+  const owner = await store.acquireLock("challenge-seats", 60000); assert.ok(owner, "Sperre gehalten wie von einem langen Abgleich");
+  let held = true; const free = async () => { if (held) { held = false; await store.releaseLock("challenge-seats", owner); } };
+  mailHook = free;
+  try { return await fn(); } finally { mailHook = null; await free(); }
+};
+/** Mails an eine Adresse, Meldungen ans Team mit dieser Adresse im Text */
+const to = (email) => mails.filter(m => JSON.stringify(m.to).includes(email)).map(m => m.subject);
+const about = (subject, email) => mails.filter(m => m.subject === subject && m.html.includes(email)).length;
+const outcomes = (xs) => xs.map(x => (x.challenge || x).outcome).sort();
+
+test("R1 Anlegen ohne Sperre: hält ein langsamer Abgleich die Sperre, legt dieselbe neue Sitzung zweimal zugleich einen Platz an, zwei Sitzungen derselben E-Mail einen Platz und einen Doppelkauf", async () => {
+  const run = async (where) => {
+    await reset(); link.count = 6;
+    /* Probe A4: Stripe liefert dieselbe neue Sitzung zweimal zugleich. Probe A2: zwei bezahlte Sitzungen derselben E-Mail zugleich. */
+    const ada = session("cs_test_r1_ada", "ada.vier@example.com", "Ada Vier"), evt = "evt_test_r1_ada_" + where;
+    const anna1 = session("cs_test_r1_anna_eins", "anna.zwei@example.com", "Anna Zwei"), anna2 = session("cs_test_r1_anna_zwei", "anna.zwei@example.com", "Anna Zwei");
+    const [a, b, x, y] = await whileLocked(() => Promise.all([signed("checkout.session.completed", ada, evt), signed("checkout.session.completed", ada, evt),
+      purchase.handleChallengePurchase(anna1), purchase.handleChallengePurchase(anna2)]));
+    assert.deepEqual(outcomes([a, b]), ["already", "participant"], `${where}: dieselbe Sitzung ist ein Kauf`);
+    assert.deepEqual([to("ada.vier@example.com"), about(STAFF_NEW, "ada.vier@example.com")], [[CONFIRM], 1], `${where}: eine Bestätigung, eine Meldung ans Team`);
+    assert.deepEqual(outcomes([x, y]), ["doppelkauf", "participant"], `${where}: die zweite Sitzung derselben E-Mail wird Doppelkauf`);
+    const anna = await store.getChallengeBuyer("anna.zwei@example.com"), other = anna.sessionId === anna1.id ? anna2.id : anna1.id;
+    assert.deepEqual([(await store.getChallengeHold(other))?.kind, about(DOPPEL, "anna.zwei@example.com")], ["doppelkauf", 1], `${where}: ein Doppelkauf mit einer Meldung`);
+    assert.deepEqual([(await store.getChallengeBuyer("ada.vier@example.com")).sessionId, await store.countChallengeSeats(), (await store.listChallengeHolds()).length], [ada.id, 3, 1], `${where}: drei Plätze, nichts überschrieben`);
+    for (const e of ["ada.vier@example.com", "anna.zwei@example.com"]) assert.deepEqual(Object.keys(await store.getChallengeBuyer(e)).filter(k => k.startsWith("mail")), [], `${where}: Mails sind raus`);
+  };
+  await withSlowBlobs(10, () => run("Netlify Blobs"));
+  await run("Arbeitsspeicher");
+});
+
+test("R1 Doppelkauf ohne Sperre: derselbe Doppelkauf zweimal zugleich und eine bezahlte offene Zahlung zweimal zugleich ergeben je einen Vorbehalt und eine Meldung", async () => {
+  const run = async (where) => {
+    await reset(); link.count = 6;
+    const now = new Date().toISOString();
+    await store.saveChallengeBuyer({ email: "dora.dk@example.com", name: "Dora Dk", sessionId: "cs_test_r1_dora_eins", paidAt: now });
+    await store.saveChallengeBuyer({ email: "otto.ok@example.com", name: "Otto Ok", sessionId: "cs_test_r1_otto_eins", paidAt: now });
+    await store.saveChallengeHold({ sessionId: "cs_test_r1_otto_zwei", kind: "offen", name: "Otto Ok", at: now }); // Lastschrift lief, jetzt bezahlt
+    const dora = session("cs_test_r1_dora_zwei", "dora.dk@example.com", "Dora Dk"), otto = session("cs_test_r1_otto_zwei", "otto.ok@example.com", "Otto Ok");
+    const [a, b, c, d] = await whileLocked(() => Promise.all([signed("checkout.session.completed", dora, "evt_test_r1_dora_" + where), signed("checkout.session.completed", dora, "evt_test_r1_dora_" + where),
+      signed("checkout.session.async_payment_succeeded", otto, "evt_test_r1_otto_" + where), signed("checkout.session.async_payment_succeeded", otto, "evt_test_r1_otto_" + where)]));
+    assert.deepEqual([outcomes([a, b]), outcomes([c, d])], [["already", "doppelkauf"], ["already", "doppelkauf"]], `${where}: je ein Kauf`);
+    assert.deepEqual([about(DOPPEL, "dora.dk@example.com"), about(DOPPEL, "otto.ok@example.com")], [1, 1], `${where}: je eine Meldung Doppelkauf`);
+    for (const id of [dora.id, otto.id]) {
+      const h = await store.getChallengeHold(id);
+      assert.deepEqual([h.kind, h.mailPending, h.mailClaimAt], ["doppelkauf", undefined, undefined], `${where}: ${id} ist ein Doppelkauf, die offene Zahlung wurde umgewandelt`);
+    }
+    assert.equal(await store.countChallengeSeats(), 4, `${where}: zwei Teilnehmer und zwei Vorbehalte, der umgewandelte zählt einmal`);
+  };
+  await withSlowBlobs(10, () => run("Netlify Blobs"));
+  await run("Arbeitsspeicher");
+});
+
+test("R1 Speicher: createChallengeBuyer und createDoppelkaufHold legen nur an, wo nichts steht, ein offener Vorbehalt wird Doppelkauf, nie über einen Doppelkauf", async () => {
+  const run = async (where) => {
+    await reset();
+    const b = { email: "nele.neu@example.com", name: "Nele Neu", sessionId: "cs_test_r1_nele", paidAt: new Date().toISOString() };
+    assert.deepEqual([await store.createChallengeBuyer(b), await store.createChallengeBuyer({ ...b, sessionId: "cs_test_r1_nele_zwei" })], [true, false], where);
+    assert.equal((await store.getChallengeBuyer("nele.neu@example.com")).sessionId, "cs_test_r1_nele", `${where}: der erste Platz bleibt`);
+    const dk = (id, name) => ({ sessionId: id, kind: "doppelkauf", name, at: new Date().toISOString() });
+    assert.equal(await store.createDoppelkaufHold(dk("cs_test_r1_dk", "Erster")), true);
+    assert.equal(await store.createDoppelkaufHold(dk("cs_test_r1_dk", "Zweiter")), false, `${where}: nie über einen Doppelkauf`);
+    assert.equal((await store.getChallengeHold("cs_test_r1_dk")).name, "Erster");
+    await hold("cs_test_r1_offen", "offen");
+    assert.equal(await store.createDoppelkaufHold(dk("cs_test_r1_offen", "Umgewandelt")), true);
+    assert.deepEqual(await store.getChallengeHold("cs_test_r1_offen").then(h => [h.kind, h.name]), ["doppelkauf", "Umgewandelt"], `${where}: offen wird Doppelkauf`);
+    await store.saveChallengeHold({ sessionId: "pruefung-test-r1", kind: "pruefung", name: "Prüfung", at: new Date().toISOString() });
+    assert.equal(await store.createDoppelkaufHold(dk("pruefung-test-r1", "x")), false, `${where}: ein anderer Vorbehalt bleibt`);
+  };
+  await withBlobs(() => run("Netlify Blobs"));
+  await run("Arbeitsspeicher");
+});
+
+test("R2 Felder nach den Mails: scheitert das Löschen einmal, klappt der zweite Versuch und der stündliche Lauf schickt nichts zweimal, scheitert es auch dann, schickt er die Mails nach MAIL_CLAIM_MS ein zweites Mal", async () => {
+  await reset(); link.count = 6;
+  await withBlobs(async (b) => {
+    let sent = null, n = 0;
+    mailHook = async (m) => { if (m.subject === CONFIRM || m.subject === DOPPEL) sent = m.subject; };
+    /* Teilnehmer: das erste Löschen nach den Mails scheitert */
+    const key = (e) => "kauf/" + store.hashKey(store.personKey(e));
+    b.fail.write = (name, k) => sent === CONFIRM && name === "challenge" && k === key("rudi.retry@example.com") && ++n === 1;
+    await purchase.handleChallengePurchase(paid("cs_test_r2_rudi", "rudi.retry@example.com", "Rudi Retry"));
+    assert.equal(n, 2, "zweiter Versuch nach dem Fehler"); assert.equal((await store.getChallengeBuyer("rudi.retry@example.com")).mailPending, undefined);
+    /* Doppelkauf: dasselbe am Vorbehalt */
+    sent = null; n = 0;
+    const hk = "vorbehalt/" + store.hashKey("cs_test_r2_rudi_zwei");
+    b.fail.write = (name, k) => sent === DOPPEL && name === "challenge" && k === hk && ++n === 1;
+    assert.equal((await purchase.handleChallengePurchase(paid("cs_test_r2_rudi_zwei", "rudi.retry@example.com", "Rudi Retry"))).outcome, "doppelkauf");
+    assert.deepEqual([n, (await store.getChallengeHold("cs_test_r2_rudi_zwei")).mailPending], [2, undefined]);
+    b.fail.write = null; mails.length = 0;
+    await at(Date.now() + purchase.MAIL_CLAIM_MS + 60000, () => plaetze.hourly(new Date(Date.now())));
+    assert.deepEqual([count(CONFIRM), count(DOPPEL)], [0, 0], "keine zweite Bestätigung, keine zweite Meldung");
+    /* Scheitert auch der zweite Versuch, bleibt mailPending: der stündliche Lauf schickt die Mails nach MAIL_CLAIM_MS noch einmal (höchstens so oft) */
+    sent = null;
+    b.fail.write = (name, k) => sent === CONFIRM && name === "challenge" && k === key("dauer.fehler@example.com");
+    await purchase.handleChallengePurchase(paid("cs_test_r2_dauer", "dauer.fehler@example.com", "Dauer Fehler"));
+    assert.equal((await store.getChallengeBuyer("dauer.fehler@example.com")).mailPending, true);
+    b.fail.write = null;
+    await at(Date.now() + purchase.MAIL_CLAIM_MS + 60000, () => plaetze.hourly(new Date(Date.now())));
+    assert.deepEqual([to("dauer.fehler@example.com"), (await store.getChallengeBuyer("dauer.fehler@example.com")).mailPending], [[CONFIRM, CONFIRM], undefined]);
+  });
+});
+
+test("R3 Meldung überbucht: ist nur die Zählung in der Runde unlesbar, kommt sie mit der zuletzt gelesenen Zahl genau einmal, Stripe bleibt vor dem Anmeldeschluss unberührt", async () => {
+  await reset(); link.count = 24;
+  await withBlobs(async (b) => {
+    await fill(21);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    let reads = 0;
+    b.fail.read = (name, key) => name === "challenge" && key === bad && ++reads > 1; // vor der Sperre lesbar, in der Runde nicht mehr
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { added: true, wave: 1 });
+    assert.deepEqual([r.ok, r.why], [false, "Teilnehmerliste nicht vollständig lesbar"]);
+    assert.deepEqual(subjects(), [`${tag(1)}: überbucht, 21 von 20 Plätzen`], "die Meldung überbucht statt der allgemeinen, genau eine");
+    assert.match(mails[0].html, /Der Abgleich mit Stripe ist fehlgeschlagen \(Teilnehmerliste nicht vollständig lesbar\)\. Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist\./);
+    assert.match(mails[0].html, /Welle 1 \(02\.01\. bis 12\.02\.2027\): 21 von 20 Plätzen belegt/);
+    assert.deepEqual([writes, writes2, link.active], [[], [], true], "keine Zahl aus einer unlesbaren Liste in Stripe");
+  });
+});
+
+test("R4 Nachholen reihum: fünf Einträge, die Stripe nie bezahlt meldet, halten einen bezahlten nicht auf, er bekommt seine Mails spätestens im Lauf der nächsten Stunde", async () => {
+  await reset(); link.count = 6;
+  const old = ago(10 * 60000);
+  for (let i = 0; i < 5; i++) await store.saveChallengeBuyer({ email: `haengt${i}@example.com`, name: `Haengt ${i}`, sessionId: `cs_test_r4_haengt_${i}`, paidAt: old, mailPending: true });
+  await store.saveChallengeBuyer({ email: "echt.wartet@example.com", name: "Echt Wartet", sessionId: "cs_test_r4_zahlt", paidAt: old, mailPending: true });
+  paid("cs_test_r4_zahlt", "echt.wartet@example.com", "Echt Wartet");
+  const t0 = Date.now(), outs = [await plaetze.hourly(new Date(t0)), await plaetze.hourly(new Date(t0 + 3600000))];
+  assert.deepEqual([to("echt.wartet@example.com"), count(STAFF_NEW)], [[CONFIRM], 1], "der bezahlte kommt dran, einmal");
+  assert.equal(outs.filter(o => /Mails nachgeholt 1/.test(o)).length, 1);
+  assert.deepEqual((await store.listChallengeBuyers()).filter(x => x.mailPending).map(x => x.sessionId).sort(), [0, 1, 2, 3, 4].map(i => `cs_test_r4_haengt_${i}`), "nie bezahlte warten weiter");
+  /* resendWindow: sortiert, höchstens RESEND_MAX, je Stunde um RESEND_MAX weiter, im Kreis */
+  const ids = ["cs_e", "cs_a", "cs_c", "cs_f", "cs_b", "cs_d"], H = 3600000, w = (h) => purchase.resendWindow(ids, h * H);
+  assert.deepEqual(purchase.resendWindow(["cs_c", "cs_a", "cs_b"], 7 * H), ["cs_a", "cs_b", "cs_c"], "bis RESEND_MAX alle, keiner doppelt");
+  assert.deepEqual([w(0), w(1), w(2)], [["cs_a", "cs_b", "cs_c", "cs_d", "cs_e"], ["cs_f", "cs_a", "cs_b", "cs_c", "cs_d"], ["cs_e", "cs_f", "cs_a", "cs_b", "cs_c"]]);
+  for (let h = 0; h < 6; h++) assert.equal(new Set([...w(h), ...w(h + 1)]).size, 6, "in zwei Stunden kommt jeder dran");
+});
+
+test("R4 Entfernen halb fertig: ausstehende Mails eines Platzes, dessen Sitzung im Merker steht, streicht der stündliche Lauf ohne Mails, ein neuer Platz derselben Person behält seine", async () => {
+  await reset(); link.count = 6;
+  const email = "hanna.halb@example.com";
+  await store.saveChallengeBuyer({ email, name: "Hanna Halb", sessionId: "cs_test_r4_halb", paidAt: ago(10 * 60000), mailPending: true });
+  await store.markChallengeRemoved(email, "cs_test_r4_halb"); // removePerson hat begonnen, der Platz steht noch
+  paid("cs_test_r4_halb", email, "Hanna Halb");
+  assert.match(await plaetze.hourly(new Date(Date.now())), /Mails nachgeholt 0/);
+  const b = await store.getChallengeBuyer(email);
+  assert.deepEqual([b.sessionId, b.mailPending, b.mailClaimAt, mails.length], ["cs_test_r4_halb", undefined, undefined, 0], "keine Mail, nichts steht mehr aus, den Platz räumt das Team");
+  mails.length = 0; await plaetze.hourly(new Date(Date.now()));
+  assert.equal(mails.length, 0, "auch in der nächsten Stunde nichts");
+  /* Neuer Kauf derselben Person mit neuer Sitzung: ein spätes Ereignis der entfernten Sitzung lässt dessen ausstehende Mails stehen */
+  await store.saveChallengeBuyer({ email, name: "Hanna Halb", sessionId: "cs_test_r4_neu", paidAt: new Date().toISOString(), mailPending: true, mailClaimAt: new Date().toISOString() });
+  assert.equal((await purchase.handleChallengePurchase(sessions.cs_test_r4_halb)).outcome, "removed");
+  assert.equal((await store.getChallengeBuyer(email)).mailPending, true, "nur der Platz der entfernten Sitzung");
+});
+
+test("R5 derselbe Doppelkauf zweimal zugleich bei freier Sperre: eine Meldung, eine Bestätigung, ein Vorbehalt (Arbeitsspeicher und Netlify Blobs)", async () => {
+  /* Probe B: langsame Mails, der zweite Aufruf entscheidet neu, während der erste noch schickt (Anspruch frisch) */
+  await reset(); link.count = 6;
+  await signed("checkout.session.completed", session("cs_test_r5_bea_eins", "bea.probe@example.com", "Bea Probe"));
+  mails.length = 0; mailHook = () => sleep(80);
+  const s2 = session("cs_test_r5_bea_zwei", "bea.probe@example.com", "Bea Probe");
+  const both = await Promise.all([purchase.handleChallengePurchase(s2), purchase.handleChallengePurchase(s2)]);
+  assert.deepEqual([outcomes(both), count(DOPPEL), count(CONFIRM), (await store.listChallengeHolds()).length], [["already", "doppelkauf"], 1, 1, 1]);
+  /* Probe B2: langsamer Speicher */
+  await reset(); link.count = 6;
+  await withSlowBlobs(20, async () => {
+    await purchase.handleChallengePurchase(session("cs_test_r5_cem_eins", "cem.probe@example.com", "Cem Probe"));
+    mails.length = 0;
+    const s3 = session("cs_test_r5_cem_zwei", "cem.probe@example.com", "Cem Probe");
+    const two = await Promise.all([purchase.handleChallengePurchase(s3), purchase.handleChallengePurchase(s3)]);
+    assert.deepEqual([outcomes(two), count(DOPPEL), count(CONFIRM), (await store.listChallengeHolds()).length], [["already", "doppelkauf"], 1, 1, 1]);
+  });
+});
+
+test("R5 Anspruch mit etag: zwei Aufrufe und ein Nachhol-Lauf zugleich für denselben verwaisten Eintrag schicken eine Bestätigung", async () => {
+  await reset(); link.count = 6;
+  await withSlowBlobs(20, async () => {
+    const old = ago(10 * 60000);
+    await store.saveChallengeBuyer({ email: "lars.lauf@example.com", name: "Lars Lauf", sessionId: "cs_test_r5_lars", paidAt: old, mailPending: true, mailClaimAt: old });
+    const s = paid("cs_test_r5_lars", "lars.lauf@example.com", "Lars Lauf");
+    await Promise.all([purchase.handleChallengePurchase(s), purchase.handleChallengePurchase(s), purchase.resendPendingMails()]);
+    assert.deepEqual([count(CONFIRM), count(STAFF_NEW), (await store.getChallengeBuyer("lars.lauf@example.com")).mailPending], [1, 1, undefined]);
+  });
+});
+
+test("R5 Lesefehler: Kauf mit unlesbarem Platz oder einmal unlesbarem offenem Vorbehalt und offene Zahlung mit unlesbarem Platz oder Vorbehalt werfen, ohne etwas anzulegen", async () => {
+  await reset(); link.count = 6;
+  await withBlobs(async (b) => {
+    /* Kauf, Platz der E-Mail unlesbar (noch keiner da): kein Platz, keine Mail, Stripe liefert neu */
+    const email = "uwe.unlesbar@example.com", key = "kauf/" + store.hashKey(store.personKey(email)), evt = "evt_test_r5_uwe", s1 = session("cs_test_r5_uwe", email, "Uwe Unlesbar");
+    b.fail.read = (name, k) => name === "challenge" && k === key;
+    await assert.rejects(signed("checkout.session.completed", s1, evt), /Lesefehler/);
+    b.fail.read = null;
+    assert.deepEqual([await store.getChallengeBuyer(email), mails.length, writes.length + writes2.length, await store.seenEvent(evt)], [null, 0, 0, false]);
+    assert.equal((await signed("checkout.session.completed", s1, evt)).challenge.outcome, "participant", "die neue Lieferung legt an");
+    /* Kauf, offener Vorbehalt derselben Sitzung einmal unlesbar: wirft, statt einen Teilnehmer neben dem Vorbehalt anzulegen */
+    const id = "cs_test_r5_mona", hk = "vorbehalt/" + store.hashKey(id); let n = 0;
+    await store.saveChallengeHold({ sessionId: id, kind: "offen", name: "Mona Vier", at: new Date().toISOString() });
+    b.fail.read = (name, k) => name === "challenge" && k === hk && ++n === 1;
+    await assert.rejects(purchase.handleChallengePurchase(session(id, "mona.vier@example.com", "Mona Vier")), /Lesefehler/);
+    assert.deepEqual([await store.getChallengeBuyer("mona.vier@example.com"), await store.countChallengeSeats()], [null, 2], "der Platz zählt nie doppelt");
+    assert.equal((await purchase.handleChallengePurchase(session(id, "mona.vier@example.com", "Mona Vier"))).outcome, "participant");
+    assert.deepEqual([await store.getChallengeHold(id), await store.countChallengeSeats()], [null, 2], "der Vorbehalt wurde der Teilnehmer");
+    /* Offene Zahlung: Platz derselben Sitzung unlesbar, dann Vorbehalt derselben Sitzung unlesbar */
+    const fred = "fred.frei@example.com", fk = "kauf/" + store.hashKey(store.personKey(fred));
+    await store.saveChallengeBuyer({ email: fred, name: "Fred Frei", sessionId: "cs_test_r5_fred", paidAt: new Date().toISOString() });
+    b.fail.read = (name, k) => name === "challenge" && k === fk; mails.length = 0;
+    await assert.rejects(purchase.challengePaymentPending({ ...session("cs_test_r5_fred", fred, "Fred Frei", false), payment_intent: { id: "pi_fred", status: "processing" } }), /Lesefehler/);
+    b.fail.read = null;
+    assert.deepEqual([await store.getChallengeHold("cs_test_r5_fred"), mails.length], [null, 0]);
+    const gabi = { ...session("cs_test_r5_gabi", "gabi.gleich@example.com", "Gabi Gleich", false), payment_intent: { id: "pi_gabi", status: "processing" } };
+    await purchase.challengePaymentPending(gabi); mails.length = 0;
+    const gk = "vorbehalt/" + store.hashKey("cs_test_r5_gabi");
+    b.fail.read = (name, k) => name === "challenge" && k === gk;
+    await assert.rejects(purchase.challengePaymentPending(gabi), /Lesefehler/);
+    b.fail.read = null;
+    assert.deepEqual([mails.length, (await store.listChallengeHolds()).filter(h => h.sessionId === "cs_test_r5_gabi").length], [0, 1], "keine zweite Meldung, ein Vorbehalt");
+  });
+});
+
+test("R5 entfernte Sitzung mit liegengebliebenem Vorbehalt: Übernehmen räumt ihn weg und Stripe darf den Platz wieder verkaufen", async () => {
+  await reset(); link.count = 6;
+  const email = "ina.weg@example.com", t = plan.coachAccess.token();
+  await signed("checkout.session.completed", session("cs_test_r5_ina", email, "Ina Weg"));
+  assert.equal((await coachPost({ t, action: "remove", who: store.challengePersonId(email) })).status, 200);
+  await store.saveChallengeHold({ sessionId: "cs_test_r5_ina", kind: "offen", name: "Ina Weg", at: new Date().toISOString() });
+  await seats.syncSeats("Test", BEFORE); assert.equal(link.limit, 6 + 19, "der Vorbehalt zählt");
+  paid("cs_test_r5_ina", email, "Ina Weg");
+  const c = await coachPost({ t, action: "confirm", hid: (await coachPost({ t, action: "list" })).j.holds[0].hid });
+  assert.deepEqual([c.status, await store.countChallengeSeats(), link.limit], [200, 0, 6 + 20], "aufgeräumt und abgeglichen");
+});
+
+test("R5 Nachholen nur, was Stripe bezahlt meldet: offene oder fehlgeschlagene Zahlung bekommt keine Mail, mailPending bleibt", async () => {
+  await reset(); link.count = 6;
+  const old = ago(10 * 60000), state = { cs_test_r5_offen: "processing", cs_test_r5_geplatzt: "requires_payment_method" };
+  for (const [id, status] of Object.entries(state)) {
+    const email = id.slice(8) + "@example.com";
+    await store.saveChallengeBuyer({ email, name: "Nicht Bezahlt", sessionId: id, paidAt: old, mailPending: true });
+    sessions[id] = { ...session(id, email, "Nicht Bezahlt", false), payment_intent: { id: "pi_" + id, status } };
+  }
+  await store.saveChallengeHold({ sessionId: "cs_test_r5_dk_offen", kind: "doppelkauf", name: "Nicht Bezahlt", at: old, mailPending: true });
+  sessions.cs_test_r5_dk_offen = { ...session("cs_test_r5_dk_offen", "r5_offen@example.com", "Nicht Bezahlt", false), payment_intent: { id: "pi_dk", status: "processing" } };
+  assert.match(await plaetze.hourly(new Date(Date.now())), /Mails nachgeholt 0/);
+  assert.equal(mails.length, 0, "keine Bestätigung ohne Zahlung");
+  assert.deepEqual([(await store.listChallengeBuyers()).filter(b => b.mailPending).length, (await store.getChallengeHold("cs_test_r5_dk_offen")).mailPending], [2, true]);
+});
+
+test("R5 stündlicher Lauf: die Zeitgrenze des Abgleichs ist 24 Sekunden abzüglich der Zeit für offene Zahlungen und Mails, mindestens 5", async () => {
+  await reset(); link.count = 6;
+  await withBlobs(async (b) => {
+    const ttl = [];
+    /* Bei jeder Anfrage an den Link der Welle 1 die Frist der Sperre notieren: sie ist die Zeitgrenze des Abgleichs plus 5 Sekunden */
+    link.onGet = async function note() { const r = await b.open("locks").get("challenge-seats", { type: "json" }); ttl.push(r ? r.until - r.at : null); link.onGet = note; };
+    for (const [i, jump] of [[0, 10000], [1, 22000]]) {
+      const email = `zeit${i}@example.com`, id = `cs_test_r5_zeit_${i}`;
+      await store.saveChallengeHold({ sessionId: id, kind: "offen", name: "Zeit Lauf", at: new Date().toISOString() });
+      paid(id, email, "Zeit Lauf");
+      /* Die offene Zahlung braucht im Lauf lange: die Uhr springt bei ihrer Bestätigung um jump weiter */
+      mailHook = async (m) => { if (m.subject === CONFIRM) { mailHook = null; clock(Date.now() + jump); } };
+      ttl.length = 0;
+      try { assert.match(await plaetze.hourly(new Date(Date.now())), /^offen geklärt 1, /); } finally { clock(BEFORE); }
+      const last = ttl.at(-1);
+      if (i === 0) assert.ok(last > 18000 && last <= 19000, `24 - 10 Sekunden plus 5 Sekunden Frist, war ${last}`);
+      else assert.equal(last, 10000, "mindestens 5 Sekunden plus 5 Sekunden Frist");
+    }
+    link.onGet = null;
+  });
+});
+
+test("R5 Teilnehmerliste in der Runde unlesbar: genau eine Anfrage je Link, kein Text für volle Plätze, auch wenn der Text in Stripe abweicht", async () => {
+  await reset({ text: "Alter Text aus Stripe" });
+  await withBlobs(async (b) => {
+    await fill(3);
+    const bad = (await b.open("challenge").list({ prefix: "kauf/" })).blobs[0].key;
+    b.fail.read = (name, key) => name === "challenge" && key === bad;
+    const g1 = link.gets, g2 = link2.gets;
+    const r = await seats.syncSeats("Kauf über Stripe", BEFORE, { quiet: true });
+    assert.deepEqual([r.ok, r.why], [false, "Teilnehmerliste nicht vollständig lesbar"]);
+    assert.deepEqual([link.gets - g1, link2.gets - g2], [1, 1], "nach einer Runde ohne lesbare Liste keine weitere");
+    assert.deepEqual([writes, writes2, link.text], [[], [], "Alter Text aus Stripe"], "weder Limit noch Text aus einer unlesbaren Liste");
+  });
 });

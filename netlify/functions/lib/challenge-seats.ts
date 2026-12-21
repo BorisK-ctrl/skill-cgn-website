@@ -22,9 +22,10 @@
    nichts mehr, der Kauf oder Abschluss wartet nicht länger, der nächste Abgleich holt es nach. Gezählt wird vor der Sperre.
    Meldung an das Team je Welle, sobald alle Plätze belegt sind (der Server schließt, oder Stripe hat am Limit geschlossen und gerade kam ein
    Platz dazu), und wenn mehr als 20 belegt sind (überbucht), auch wenn Stripe dabei nicht antwortet, je Abgleich und Welle höchstens eine.
-   Voll meldet sie nur mit einer vollständig gelesenen Liste. Sie nennt den Grund der Runde, die geschlossen hat, und rät nach dem
-   Anmeldeschluss der Welle nicht, den Link wieder zu öffnen. "Der Link bleibt geschlossen" sagt sie dann nur, wenn dieser Abgleich den Link
-   geschlossen oder geschlossen gesehen hat, sonst bittet sie, ihn nicht wieder zu öffnen.
+   Voll meldet sie nur mit einer vollständig gelesenen Liste, bei einem Fehler mit der zuletzt vollständig gelesenen (vor der Sperre oder
+   aus einer früheren Runde), auch wenn nur die Zählung in der Runde unlesbar war. Sie nennt den Grund der Runde, die geschlossen hat, und
+   rät nach dem Anmeldeschluss der Welle nicht, den Link wieder zu öffnen. "Der Link bleibt geschlossen" sagt sie dann nur, wenn dieser
+   Abgleich den Link geschlossen oder geschlossen gesehen hat, sonst bittet sie, ihn nicht wieder zu öffnen.
    Ein Fehler hält nie einen Kauf oder Abschluss auf, er geht als Meldung an das Team, im stündlichen Lauf nur einmal am Tag. Braucht
    STRIPE_SECRET_KEY mit Schreibrecht für Payment Links. Test: npm run test:plaetze. */
 import { stripe, stripeConfigured } from "./stripe";
@@ -215,7 +216,11 @@ async function runSync(reason: string, now: number, opt: SyncOpt, addedWave: Wav
     if (signal.aborted) { console.log(`challenge-seats ${reason}: abgebrochen`); return { ok: false, action: "error", why: "abgebrochen", taken: total(counts, opt.wave), waves: [] }; }
     const msg = String((e as Error)?.message || e).slice(0, 200);
     console.log(`challenge-seats ${reason}: Fehler ${msg}`);
-    if (addedWave && counts && counts[addedWave] >= SEATS) await alertFull(seen, waveOfId(addedWave), counts[addedWave], reason, `Der Abgleich mit Stripe ist fehlgeschlagen (${esc(msg)}). Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist.`, false, now);
+    /* Voll und überbucht nach der zuletzt vollständig gelesenen Zahl: war nur die Zählung in der Runde unlesbar, kennt seen.taken sie noch
+       (vor der Sperre oder aus einer früheren Runde), sonst ginge die Meldung überbucht verloren (zweite Prüfung 21.12.2026). Nur für die
+       Meldung, geschrieben wird damit nichts. */
+    const known = counts ?? seen.taken;
+    if (addedWave && known && known[addedWave] >= SEATS) await alertFull(seen, waveOfId(addedWave), known[addedWave], reason, `Der Abgleich mit Stripe ist fehlgeschlagen (${esc(msg)}). Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist.`, false, now);
     else if (!opt.quiet) await sendStaffAlert("Six Week Challenge: Plätze im Stripe-Link nicht abgeglichen", [
       `Anlass: ${esc(reason)}. Fehler: ${esc(msg)}.`,
       counts ? WAVES.map(W => `Welle ${W.id} (Start ${W.short}): ${counts![W.id]} von ${SEATS} Plätzen belegt`).join(". ") + "." : "Belegte Plätze unbekannt.",

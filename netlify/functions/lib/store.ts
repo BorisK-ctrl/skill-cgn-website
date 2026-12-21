@@ -33,6 +33,14 @@ async function setJSON(name: string, key: string, value: unknown) {
   if (!s) { (mem[name] ||= new Map()).set(key, copy(value)); return; }
   await s.setJSON(key, value);
 }
+/* Nur anlegen, wenn der Schlüssel noch fehlt (onlyIfNew): von gleichzeitigen Aufrufen legt genau einer an, auch ohne Sperre. Rückgabe:
+   angelegt. Lokal ohne Blobs: false, wenn der Schlüssel schon da ist. */
+async function createJSON(name: string, key: string, value: unknown): Promise<boolean> {
+  safeKey(key);
+  const s = store(name);
+  if (!s) { const m = (mem[name] ||= new Map()); if (m.has(key)) return false; m.set(key, copy(value)); return true; }
+  return (await s.setJSON(key, value, { onlyIfNew: true })).modified;
+}
 async function listKeys(name: string, prefix: string): Promise<string[]> {
   if (prefix) safeKey(prefix);
   const s = store(name);
@@ -276,13 +284,17 @@ export async function deleteChallengeResults(email: string) { const key = result
 /* wave: Welle 1 (Start 02.01.) oder 2 (Start 16.01.), ohne Angabe Welle 1. */
 /* mailPending: Platz eines Kaufs ist gespeichert, Bestätigung und Meldung ans Team sind noch nicht raus (lib/challenge-purchase.ts speichert
    den Platz vor den Mails). mailClaimAt: seit wann ein Lauf die Mails dieses Eintrags schickt (Anspruch). Nur wer den Anspruch gewinnt
-   (mailPending gesetzt, mailClaimAt fehlt oder älter als MAIL_CLAIM_MS), schickt, so gehen sie auch bei gleichzeitigen Läufen einmal raus.
-   Bricht die Function dazwischen ab, holen die nächste Lieferung derselben Sitzung oder der stündliche Lauf (resendPendingMails) die Mails
-   nach. Ohne Feld (ältere Einträge, Verträge): Mails sind raus. */
+   (mailPending gesetzt, mailClaimAt fehlt oder älter als MAIL_CLAIM_MS), schickt, so gehen sie auch bei gleichzeitigen Läufen nur einmal
+   raus. Nach den Mails fallen beide Felder weg. Bricht die Function davor ab (auch mitten in den Mails) oder scheitert das Löschen auch beim
+   zweiten Versuch, holen die nächste Lieferung derselben Sitzung oder der stündliche Lauf (resendPendingMails) die Mails nach, schon
+   verschickte gehen dann ein zweites Mal raus. Ohne Feld (ältere Einträge, Verträge): Mails sind raus. */
 export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string }; mailPending?: boolean; mailClaimAt?: string }
 const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
 export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
 export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
+/** Neuen Platz anlegen, nur wenn die Person noch keinen hat (createJSON, onlyIfNew): ein gleichzeitiger Aufruf überschreibt ihn nie, auch
+ *  wenn die Sperre des Abgleichs nicht greift (lib/challenge-purchase.ts). false: es steht schon ein Platz, nichts geschrieben. */
+export async function createChallengeBuyer(b: ChallengeBuyer): Promise<boolean> { return createJSON("challenge", buyerKey(b.email), b); }
 /** Platz entfernen (Widerruf, Storno, Testkauf, /challenge/coach "remove"). Danach gleicht lib/challenge-seats.ts den Stripe-Link ab. */
 export async function deleteChallengeBuyer(email: string) { const key = buyerKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
 /* Eintrag ändern, ohne einen inzwischen entfernten neu anzulegen: frisch lesen, patch anwenden und nur schreiben, solange er seit dem Lesen
@@ -327,6 +339,25 @@ export async function getChallengeHold(sessionId: string) { return getJSON<Chall
  *  nie neu. false: Vorbehalt weg, patch lehnt ab oder dauernd geändert. */
 export async function patchChallengeHold(sessionId: string, patch: (h: ChallengeHold) => void | boolean): Promise<boolean> {
   return patchJSON("challenge", holdKey(sessionId), patch);
+}
+/** Doppelkauf einer Sitzung anlegen (lib/challenge-purchase.ts), ohne sich auf die Sperre des Abgleichs zu verlassen: neu nur, wenn für die
+ *  Sitzung noch kein Vorbehalt steht (onlyIfNew), ein offener Vorbehalt derselben Sitzung wird zum Doppelkauf (onlyIfMatch auf seinen etag,
+ *  der Platz zählt weiter einmal, ohne etag keine Umwandlung), nie über einen bestehenden Doppelkauf. Höchstens 5 Versuche. false:
+ *  abgelehnt oder der Eintrag ändert sich laufend, nichts geschrieben. */
+export async function createDoppelkaufHold(h: ChallengeHold & { kind: "doppelkauf" }): Promise<boolean> {
+  const key = holdKey(h.sessionId); safeKey(key); const s = store("challenge");
+  if (!s) {
+    const m = (mem["challenge"] ||= new Map()), cur = m.get(key) as ChallengeHold | undefined;
+    if (cur !== undefined && cur.kind !== "offen") return false;
+    m.set(key, copy(h)); return true;
+  }
+  for (let i = 0; i < 5; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: ChallengeHold | null; etag?: string } | null;
+    if (!got?.data) { if ((await s.setJSON(key, h, { onlyIfNew: true })).modified) return true; continue; }
+    if (got.data.kind !== "offen" || !got.etag) return false;
+    if ((await s.setJSON(key, h, { onlyIfMatch: got.etag })).modified) return true;
+  }
+  return false;
 }
 export async function listChallengeHolds(): Promise<(ChallengeHold & { hid: string })[]> {
   const out: (ChallengeHold & { hid: string })[] = [];
