@@ -125,7 +125,7 @@ function netz(win) {
   const gesendet = [], inhalt = [], abs = (u) => new URL(String(u), win.location.href).href;
   class Navigator { sendBeacon(url, daten) { gesendet.push("beacon " + abs(url)); inhalt.push({ weg: "beacon", ziel: abs(url), daten }); return true; } }
   class XMLHttpRequest {
-    open(method, url, async = true) { this.methode = method; this.ziel = abs(url); this.async = async; this.argumente = arguments.length; }
+    open(method, url, async = true) { this.methode = method; this.ziel = abs(url); this.async = async; this.argumente = arguments.length; this.alle = [...arguments]; }
     send(daten) { gesendet.push("xhr " + this.ziel); inhalt.push({ weg: "xhr", ziel: this.ziel, methode: this.methode, daten }); }
   }
   class Element {
@@ -667,6 +667,37 @@ test("Netzwerk-Sperre nach dem Verstummen: jeder Weg verwirft Werbe-Endpunkte un
   }
 });
 
+test("Netzwerk-Sperre: open von XMLHttpRequest bekommt im stummen Dokument jedes Argument, synchron mit false und mit Nutzer und Passwort", async () => {
+  for (const [wie, opts, weg] of [["vor dem Neuladen", { local: zustimmung() }, "klick"], ["ohne Speicher, ohne Neuladen", { blocked: "session", local: zustimmung() }, "klick"], ["Zurück und Vor", { local: zustimmung() }, "pop"]]) {
+    const b = browser("https://skill-studios.com/probetraining", opts);
+    const n = netz(b.win);
+    const m = await app();
+    start(m); m.adFree.guardAdFreeLinks();
+    const vorher = n.stand().open;
+    if (weg === "klick") m.adFree.onAdFreeClick(linkKlick("/kuendigung"));
+    else { b.win.history.pushState(null, "", "/kuendigung"); b.win.dispatchEvent(new Event("popstate")); }
+    assert.notEqual(n.stand().open, vorher, `${wie}: open ersetzt`);
+    /* Eigene Ziele: open bekommt genau die Argumente des Aufrufs, also auch async false (synchron) und Nutzer und Passwort, und send geht raus */
+    for (const url of ["/api/kuendigung", "https://skill-studios.com/api/x", "https://api.stripe.com/v1/payment_intents"]) {
+      for (const args of [["POST", url, false], ["GET", url, true, "testnutzer", "testpasswort"]]) {
+        const vor = n.gesendet.length;
+        const x = new b.win.XMLHttpRequest(); x.open(...args); x.send("inhalt");
+        assert.deepEqual(x.alle, args, `${wie}: open mit allen ${args.length} Argumenten ${url}`);
+        assert.equal(x.async, args[2], `${wie}: ${args[2] ? "asynchron" : "synchron"} ${url}`);
+        assert.deepEqual(n.gesendet.slice(vor), [`xhr ${n.abs(url)}`], `${wie}: geht raus ${url}`);
+        assert.deepEqual([n.inhalt.at(-1).methode, n.inhalt.at(-1).daten], [args[0], "inhalt"], `${wie}: mit Methode und Inhalt ${url}`);
+      }
+    }
+    /* Werbe-Ziel mit denselben Formen: open bekommt sie ebenso, send verwirft */
+    const vorWerbung = n.gesendet.length;
+    for (const args of [["POST", "https://www.facebook.com/tr/", false], ["GET", "https://bzr.openai.com/v1/e", true, "testnutzer", "testpasswort"]]) {
+      const x = new b.win.XMLHttpRequest(); x.open(...args); x.send("x");
+      assert.deepEqual(x.alle, args, `${wie}: open mit allen Argumenten ${args[1]}`);
+    }
+    assert.equal(n.gesendet.length, vorWerbung, `${wie}: nichts an Meta oder OpenAI`);
+  }
+});
+
 test("isAdUrl: Meta, Google Ads und OpenAI mit Subdomains, google.<tld> nur mit Pfaden der Messung, relative Adressen zur Seite, Unlesbares geht durch", async () => {
   browser("https://skill-studios.com/kuendigung");
   const m = await app();
@@ -752,10 +783,13 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   assert.match(adFree, /reloadForAdFree\(u\.pathname \+ u\.search \+ u\.hash, !u\.hash\);/, "Klick lädt das Ziel als reload, ohne Sprungmarke oben");
   assert.match(adFree, /window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);/, "Zurück und Vor vor dem Router");
   /* Jedes Neuladen für eine werbefreie Seite geht über reloadForAdFree: Quelle übergeben, stumm schalten, dann reloadAt, bei Zurück und Vor
-     mit Platz für die Stelle (roomForRestore) einen Task später, zurückgenommen, wenn das Neuladen scheitert. Sonst ruft niemand reloadAt
-     oder roomForRestore */
+     mit Platz für die Stelle (roomForRestore) einen Task später, gleich zurückgenommen, wenn location.reload wirft. Sonst ruft niemand
+     reloadAt oder roomForRestore */
   assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  let undo = \(\) => \{\};\n  const go = \(\) => \{ if \(!reloadAt\(to, top\)\) undo\(\); \};\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  undo = roomForRestore\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
   assert.match(adFree, /  if \(!leaveForAdFree\(false, true\)\) return false;\n  e\.stopImmediatePropagation\?\.\(\);/, "popstate: Neuladen einen Task später");
+  /* Jedes popstate nimmt zuerst, vor allen Prüfungen, den Platz eines abgebrochenen Neuladens zurück. Sonst nimmt ihn nur reloadForAdFree
+     zurück, über den Rückgabewert von roomForRestore, wenn location.reload wirft */
+  assert.match(adFree, /export function onAdFreePop\(e: \{ stopImmediatePropagation\?: \(\) => void \}\): boolean \{\n  undoRoom\(\);\n  if \(typeof window === "undefined"/, "popstate: zuerst undoRoom");
   /* Die Netzwerk-Sperre nur im stummen Dokument: zuerst in silenceForReload, sonst nirgends */
   assert.match(adFree, /export function silenceForReload\(\) \{\n  blockAdRequests\(\);\n  silenceAds\(\);\n  silenceOaiq\(\);\n  silenceGads\(\);\n\}/);
   const { readdir } = await import("node:fs/promises");
@@ -764,6 +798,7 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
     const text = await read("src/" + f);
     assert.equal((text.match(/\breloadAt\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, f);
     assert.equal((text.match(/\broomForRestore\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, `${f}: roomForRestore`);
+    assert.equal((text.match(/\bundoRoom\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, `${f}: undoRoom`);
     assert.equal((text.match(/\bblockAdRequests\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/adRequests.ts" ? 1 : 0, `${f}: blockAdRequests`);
   }
   /* /widerruf selbst ruft keine Messung auf (Name, E-Mail und Vertragsnummer im Formular) */
@@ -782,7 +817,7 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   assert.match(await read("package.json"), /"test:werbefrei": "node --no-warnings --test scripts\/test-werbefrei\.mjs"/);
 });
 
-test("Zurück und Vor: noch in popstate bekommt das alte Dokument eine große Mindesthöhe und overflow-anchor none, damit der Browser die Stelle des Eintrags nicht kürzt und nicht über ein Element der verlassenen Seite herstellt, nie beim Link, beim Sicherheitsnetz und ohne Speicher, zurück, wenn das Neuladen scheitert", async () => {
+test("Zurück und Vor: noch in popstate bekommt das alte Dokument eine große Mindesthöhe und overflow-anchor none, damit der Browser die Stelle des Eintrags nicht kürzt und nicht über ein Element der verlassenen Seite herstellt, nie beim Link, beim Sicherheitsnetz und ohne Speicher, gleich zurück, wenn location.reload wirft", async () => {
   const hoehe = (b) => b.doc.documentElement.style.minHeight || "", anker = (b) => b.doc.documentElement.style.overflowAnchor || "";
   /* Wie nach dem Absenden ganz unten auf /kuendigung: Der Router zeigt die kurze Bestätigung, ihre Skripte laden, dann Zurück */
   let b = browser("https://skill-studios.com/kuendigung-bestaetigt", { local: zustimmung() });
@@ -799,7 +834,7 @@ test("Zurück und Vor: noch in popstate bekommt das alte Dokument eine große Mi
   assert.equal(gestoppt, true);
   await tick();
   assert.deepEqual(b.reloads, ["/kuendigung"]); assert.deepEqual([hoehe(b), anker(b)], [h, "none"], "bleibt bis zum neuen Dokument");
-  /* Scheitert das Neuladen, bleibt das Dokument und bekommt seine Höhe zurück */
+  /* Wirft location.reload, bleibt das Dokument und bekommt seine Höhe gleich zurück */
   b = browser("https://skill-studios.com/kuendigung-bestaetigt", { local: zustimmung(), reloadThrows: true });
   m = await app();
   start(m);
@@ -830,6 +865,108 @@ test("Zurück und Vor: noch in popstate bekommt das alte Dokument eine große Mi
     await tick();
     assert.deepEqual([hoehe(b2), anker(b2)], ["", ""], `${wie}: auch danach nicht`); assert.equal(b2.ops.some(o => o.startsWith("layout")), false, wie);
     assert.equal(b2.reloads.length, neu ? 1 : 0, `${wie}: neu geladen ${neu}`);
+  }
+});
+
+/* Für die Tests zum Platz: Stil am html-Element, Platz von roomForRestore, eigene Werte vor dem Platz (im Browser sonst leer, hier gesetzt,
+   damit Zurücknehmen genau sie zeigen muss und nicht leer oder die des Platzes) und Zurück oder Vor im selben Dokument. Im Ersatz endet das
+   Dokument nach reload nicht, wie im Browser, wenn Vor, ein zweites Zurück oder ein Stopp das Neuladen abbricht. */
+const stil = (b) => [b.doc.documentElement.style.minHeight, b.doc.documentElement.style.overflowAnchor];
+const PLATZ = ["100000px", "none"];
+const eigeneWerte = (b) => { const st = b.doc.documentElement.style; st.minHeight = "1px"; st.overflowAnchor = "auto"; return ["1px", "auto"]; };
+const zurueckAuf = (b, pfad) => { b.win.history.pushState(null, "", pfad); b.win.dispatchEvent(new Event("popstate")); };
+
+test("Zweimal Zurück oder Vor auf werbefreie Einträge, das Neuladen kam nicht: die Werte von vorher einmal gemerkt und genau zurück, auf einem normalen Eintrag und wenn das Neuladen wirft", async () => {
+  /* Zwei werbefreie Einträge nacheinander, beide Neuladen kamen nicht, dann ein normaler Eintrag */
+  let b = browser("https://skill-studios.com/", { local: zustimmung() });
+  let m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  let router = 0; b.win.addEventListener("popstate", () => { router++; });
+  const alt = eigeneWerte(b);
+  zurueckAuf(b, "/kuendigung");
+  assert.deepEqual(stil(b), PLATZ, "erster werbefreier Eintrag: Platz");
+  await tick();
+  zurueckAuf(b, "/kursplan");
+  assert.deepEqual(stil(b), PLATZ, "zweiter werbefreier Eintrag: wieder Platz");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung", "/kursplan"]); assert.equal(router, 0, "der Router sieht beide nicht");
+  zurueckAuf(b, "/");
+  assert.equal(router, 1, "normaler Eintrag: der Router zeigt ihn");
+  assert.deepEqual(stil(b), alt, "genau die Werte von vor dem ersten Platz, nicht die des Platzes");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung", "/kursplan"], "kein weiteres Neuladen");
+  /* Zwei werbefreie Einträge nacheinander, das zweite Neuladen wirft: das Dokument bleibt mit den Werten von vorher */
+  b = browser("https://skill-studios.com/", { local: zustimmung() });
+  m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  const alt2 = eigeneWerte(b);
+  zurueckAuf(b, "/kuendigung"); await tick();
+  b.win.location.reload = () => { throw new Error("SecurityError: reload"); };
+  zurueckAuf(b, "/challenge/hub");
+  assert.deepEqual(stil(b), PLATZ);
+  await tick();
+  assert.deepEqual(stil(b), alt2, "Neuladen wirft: genau die Werte von vorher, nicht die des ersten Platzes");
+  /* Unmittelbar: zweimal roomForRestore ohne Zurücknehmen dazwischen merkt sich die Werte nur einmal. Zurücknehmen ohne Platz tut nichts */
+  b = browser("https://skill-studios.com/");
+  m = await app();
+  const alt3 = eigeneWerte(b);
+  m.urlSecrets.roomForRestore();
+  const weg = m.urlSecrets.roomForRestore();
+  assert.deepEqual(stil(b), PLATZ);
+  weg();
+  assert.deepEqual(stil(b), alt3, "einmal gemerkt, genau zurück");
+  b.doc.documentElement.style.minHeight = "2px";
+  m.urlSecrets.undoRoom(); weg();
+  assert.deepEqual(stil(b), ["2px", "auto"], "ohne Platz ändert Zurücknehmen nichts");
+});
+
+test("Neuladen nach Zurück abgebrochen, dann Vor oder Zurück auf einen normalen Eintrag: Platz weg, der Router zeigt ihn in seiner Höhe. Nach einem Stopp bleibt der Platz bis zum nächsten popstate. Beim Link, beim Sicherheitsnetz und ohne Speicher nie Platz, auch popstate ändert dort nichts", async () => {
+  /* Wie adv-cancel: auf der Bestätigung Zurück auf /kuendigung, das Neuladen steht aus, dann Vor zurück auf die Bestätigung */
+  let b = browser("https://skill-studios.com/kuendigung-bestaetigt", { local: zustimmung() });
+  let m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  let router = 0; b.win.addEventListener("popstate", () => { router++; });
+  zurueckAuf(b, "/kuendigung");
+  assert.deepEqual(stil(b), PLATZ);
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung"]);
+  zurueckAuf(b, "/kuendigung-bestaetigt");
+  assert.deepEqual(stil(b), ["", ""], "Platz weg, Anker wie immer");
+  assert.equal(router, 1, "der Router zeigt den Eintrag");
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung"], "kein weiteres Neuladen");
+  assert.equal(b.ops.filter(o => o.startsWith("layout")).length, 1, "kein neuer Platz");
+  /* Stopp (kein Ereignis): Der Platz bleibt, auch auf einer Seite, die man danach in der App über einen Link öffnet, bis zum nächsten popstate */
+  b = browser("https://skill-studios.com/", { local: zustimmung() });
+  m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  zurueckAuf(b, "/kursplan"); await tick();
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/probetraining")), false);
+  b.win.history.pushState(null, "", "/probetraining");
+  assert.deepEqual(stil(b), PLATZ, "nach einem Stopp bleibt der Platz, auch nach einem Link in der App");
+  zurueckAuf(b, "/");
+  assert.deepEqual(stil(b), ["", ""], "das nächste popstate nimmt ihn zurück");
+  /* Link, Sicherheitsnetz und ohne Speicher: nie Platz, und popstate danach lässt die eigenen Werte am html-Element, wie sie sind */
+  for (const [wie, opts, los] of [
+    ["Link", { local: zustimmung() }, (m2) => m2.adFree.onAdFreeClick(linkKlick("/kuendigung"))],
+    ["Link mit Sprungmarke", { local: zustimmung() }, (m2) => m2.adFree.onAdFreeClick(linkKlick("/kursplan#termin"))],
+    ["Sicherheitsnetz", { local: zustimmung() }, (m2, b2) => { b2.win.history.pushState(null, "", "/kuendigung"); return m2.adFree.leaveForAdFree(true); }],
+    ["Zurück ohne sessionStorage", { blocked: "session", local: zustimmung() }, (m2, b2) => zurueckAuf(b2, "/kuendigung")],
+    ["Zurück ohne gespeicherte Wahl", { blocked: "local" }, (m2, b2) => zurueckAuf(b2, "/kuendigung")],
+    ["Zurück ohne jeden Speicher", { blocked: true }, (m2, b2) => zurueckAuf(b2, "/kuendigung")],
+  ]) {
+    const b2 = browser("https://skill-studios.com/kuendigung-bestaetigt", opts);
+    const m2 = await app();
+    start(m2); m2.adFree.guardAdFreeLinks();
+    if (opts.blocked === "local" || opts.blocked === true) klick(m2, "accepted"); // Wahl dann nur im Arbeitsspeicher
+    assert.equal(m2.adFree.adScriptsLoaded(), true, `${wie}: Skript geladen`);
+    const alt = eigeneWerte(b2);
+    los(m2, b2); await tick();
+    assert.deepEqual(stil(b2), alt, `${wie}: nie Platz`);
+    zurueckAuf(b2, "/kuendigung-bestaetigt"); await tick();
+    assert.deepEqual(stil(b2), alt, `${wie}: popstate auf einen normalen Eintrag ändert die eigenen Werte nicht`);
+    if (opts.blocked) { zurueckAuf(b2, "/kursplan"); await tick(); assert.deepEqual(stil(b2), alt, `${wie}: ohne Speicher auch popstate auf einen werbefreien nicht`); }
+    assert.equal(b2.ops.some(o => o.startsWith("layout")), false, `${wie}: kein Layout für Platz`);
   }
 });
 

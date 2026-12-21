@@ -207,20 +207,34 @@ export function instantScroll(): void {
 
 /* Mindesthöhe für roomForRestore: die längste werbefreie Seite ist am Handy rund 12000 px hoch (Challenge-Hub, 21.12.2026) */
 const ROOM = "100000px";
+/* Werte am html-Element von vor dem Platz, einmal gemerkt, bis undoRoom sie zurückgibt. Ein zweites roomForRestore davor merkt sich so nie
+   die Werte des Platzes als die alten. */
+let beforeRoom: [string, string] | null = null;
 /** Zurück und Vor auf eine werbefreie Seite, noch in popstate (src/lib/adFree.ts): Bis zum Neuladen zeigt das Dokument die verlassene Seite,
  *  und zwei Dinge verfälschten die Stelle des Eintrags, die das Neuladen behält. Ist die Seite kürzer als die Stelle, kürzt der Browser die
  *  Stelle auf ihr Ende. Und Chromium stellt sie nach dem Neuladen über ein Anker-Element her, das es sich im alten Dokument gemerkt hat
  *  (Scroll-Anchoring, über den Pfad des Elements). Das wäre ein Element der verlassenen Seite, und derselbe Pfad trifft auf der neuen ein
  *  anderes (am Handy öffnete /kuendigung so bei 1959 statt 958). Deshalb eine große Mindesthöhe und overflow-anchor none am html-Element.
  *  Das Layout gleich anwenden (scrollHeight lesen) ist Vorsicht für Browser, die die Stelle ohne neues Layout herstellen, Chromium braucht
- *  es nicht. Nie, wenn das Dokument sichtbar bleibt. Rückgabe: nimmt beides zurück, falls das Neuladen scheitert. */
+ *  es nicht. Nie beim Link, nie beim Sicherheitsnetz in src/App.tsx und nie ohne Neuladen. Bleibt das Dokument trotzdem, nimmt undoRoom
+ *  den Platz zurück, aber nur in zwei Fällen: gleich, wenn location.reload wirft, und zu Beginn jedes popstate in diesem Dokument, etwa
+ *  wenn Vor oder ein zweites Zurück das ausstehende Neuladen abgebrochen hat (so in Chromium, onAdFreePop in src/lib/adFree.ts). Ein
+ *  Stopp (Esc, Stopp-Knopf) hat kein Ereignis, dann bleibt der Platz bis zum nächsten Zurück oder Vor oder bis zum nächsten ganzen Laden,
+ *  auch auf Seiten, die man danach in der App über Links öffnet. Rückgabe: undoRoom. */
 export function roomForRestore(): () => void {
   try {
-    const root = document.documentElement, st = root.style, before = [st.minHeight || "", st.overflowAnchor || ""];
+    const root = document.documentElement, st = root.style;
+    if (!beforeRoom) beforeRoom = [st.minHeight || "", st.overflowAnchor || ""];
     st.minHeight = ROOM; st.overflowAnchor = "none";
     void root.scrollHeight;
-    return () => { try { st.minHeight = before[0]; st.overflowAnchor = before[1]; } catch { /* bleibt */ } };
-  } catch { return () => {}; }
+  } catch { /* dann ohne Platz */ }
+  return undoRoom;
+}
+
+/** Platz von roomForRestore zurücknehmen, mit genau den Werten von vorher. Ohne Platz tut es nichts. */
+export function undoRoom(): void {
+  if (!beforeRoom) return;
+  try { const st = document.documentElement.style; st.minHeight = beforeRoom[0]; st.overflowAnchor = beforeRoom[1]; beforeRoom = null; } catch { /* bleibt */ }
 }
 
 /** Neuladen oder Zurück und Vor aus einem anderen Dokument: Dann stellt der Browser nach dem Laden die alte Scroll-Position her, und

@@ -37,7 +37,7 @@
 import { adFreePath, marketingAllowed, loadPixel, pixelLoaded, silenceAds, consentStored } from "./pixel";
 import { syncOaiq, oaiqLoaded, silenceOaiq } from "./oaiq";
 import { syncGads, gadsLoaded, silenceGads } from "./gads";
-import { reloadAt, sessionWritable, instantScroll, roomForRestore } from "./urlSecrets";
+import { reloadAt, sessionWritable, instantScroll, roomForRestore, undoRoom } from "./urlSecrets";
 import { handOverLandingSource } from "./events";
 import { blockAdRequests } from "./adRequests";
 
@@ -68,8 +68,10 @@ export function reloadKeepsState(): boolean { return sessionWritable() && consen
 /* Quelle übergeben und verstummen immer sofort. later (Zurück und Vor, onAdFreePop unten): noch in popstate sofort statt weich scrollen,
    damit der Browser die Position des Eintrags gleich danach in einem Schritt herstellt und nicht weich über mehrere Bilder, und Platz
    ohne Anker schaffen (roomForRestore), damit er sie nicht auf das Ende einer kürzeren verlassenen Seite kürzt und das Neuladen sie nicht
-   über ein Element der verlassenen Seite herstellt. Dann erst im nächsten Task neu laden. Scheitert das Neuladen, bleibt das Dokument, und
-   roomForRestore wird zurückgenommen. Platz ohne Anker nie beim Link und nie beim Sicherheitsnetz in src/App.tsx. */
+   über ein Element der verlassenen Seite herstellt. Dann erst im nächsten Task neu laden. Bleibt das Dokument, nimmt undoRoom den Platz
+   nur in zwei Fällen zurück: gleich, wenn location.reload wirft (undo unten), und zu Beginn des nächsten popstate in diesem Dokument
+   (onAdFreePop), etwa wenn Vor oder ein zweites Zurück das Neuladen abgebrochen hat. Nach einem Stopp (kein Ereignis) bleibt er bis zum
+   nächsten Zurück oder Vor oder bis zum nächsten ganzen Laden. Platz ohne Anker nie beim Link und nie beim Sicherheitsnetz in src/App.tsx. */
 function reloadForAdFree(to?: string, top?: boolean, later = false) {
   handOverLandingSource();
   silenceForReload();
@@ -118,8 +120,12 @@ export function onAdFreeClick(e: ClickLike): boolean {
 /** Zurück oder Vor auf eine werbefreie Seite (eigene Funktion für den Test): Die Adresse ist schon die neue. Sofort stumm, und weder der
  *  Router noch ein Skript sieht popstate (stopImmediatePropagation). Vor der Rückkehr bekommt das Dokument Platz für die Stelle des
  *  Eintrags (roomForRestore), neu geladen wird erst einen Task später, wenn der Browser sie hergestellt hat, die das Neuladen dann behält
- *  (siehe oben). Ohne Speicher sehen Router und Skripte popstate wie bisher, das Dokument ist dann schon stumm. true: lädt neu. */
+ *  (siehe oben). Ohne Speicher sehen Router und Skripte popstate wie bisher, das Dokument ist dann schon stumm. true: lädt neu.
+ *  Zuerst, vor allen Prüfungen, nimmt jedes popstate den Platz eines früheren Zurück oder Vor zurück, dessen Neuladen nicht kam (undoRoom,
+ *  etwa weil Vor oder ein zweites Zurück es abgebrochen hat). Auf einen normalen Eintrag zeigt der Router ihn dann in seiner Höhe, auf
+ *  einen werbefreien gibt reloadForAdFree den Platz neu. */
 export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boolean {
+  undoRoom();
   if (typeof window === "undefined" || !adFreePath(window.location.pathname) || !adScriptsLoaded()) return false;
   if (!leaveForAdFree(false, true)) return false;
   e.stopImmediatePropagation?.();
