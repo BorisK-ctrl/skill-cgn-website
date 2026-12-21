@@ -36,7 +36,9 @@ function ScrollManager() {
   /* Werbefreie Seite (adFreePath in src/lib/pixel.ts) mit schon geladenem Werbe-Skript, erreicht ohne Link (navigate im Code): ganz neu laden,
      bevor die Seite angezeigt wird, dann läuft dort kein Skript mit, ohne Sprungmarke oben wie jeder Seitenwechsel. Links und Zurück oder Vor
      fängt src/lib/adFree.ts schon vor dem Router ab (guardAdFreeLinks in src/main.tsx). Zurück und Vor öffnen dann an der Stelle, die der
-     Eintrag hatte, denn onAdFreePop lädt erst neu, wenn der Browser sie nach popstate hergestellt hat. Ohne beschreibbaren Speicher bleibt
+     Eintrag hatte, auch von einer kürzeren Seite aus, denn onAdFreePop lädt erst neu, wenn der Browser sie nach popstate hergestellt hat, und
+     gibt dem alten Dokument vorher Platz dafür, ohne Anker auf der verlassenen Seite (roomForRestore). Lädt die Seite oberhalb der Stelle
+     danach noch Inhalt nach (der Plan auf /kursplan am Handy), rückt die Ansicht um dessen Höhe weiter. Ohne beschreibbaren Speicher bleibt
      das Dokument und ist dann stumm (leaveForAdFree). */
   useBeforePaint(() => { if (adFreePath(pathname) && adScriptsLoaded()) leaveForAdFree(navType !== "POP" && !hash); }, [pathname]);
   useEffect(() => {

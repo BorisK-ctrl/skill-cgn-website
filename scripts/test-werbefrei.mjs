@@ -47,17 +47,19 @@ class Speicher {
   removeItem(k) { this.m.delete(k); }
   get length() { return this.m.size; }
 }
-/* Browser-Ersatz für eine Seite: Adresse und Verlauf (pushState, replaceState), Neuladen, assign und Scrollen als Mitschrift (ops in der
-   Reihenfolge), Speicher, Cookies, eingefügte Skripte, Art des Ladens (navigate, reload) für src/lib/urlSecrets.ts. blocked: "local",
-   "session" oder true (beide) wirft beim Zugriff wie ein Browser mit gesperrten Website-Daten. */
-function browser(href, { local = {}, session = {}, nav = "navigate", referrer = "", blocked = false } = {}) {
+/* Browser-Ersatz für eine Seite: Adresse und Verlauf (pushState, replaceState), Neuladen, assign, Scrollen und Layout als Mitschrift (ops in
+   der Reihenfolge), Speicher, Cookies, eingefügte Skripte, Art des Ladens (navigate, reload) für src/lib/urlSecrets.ts. blocked: "local",
+   "session" oder true (beide) wirft beim Zugriff wie ein Browser mit gesperrten Website-Daten. reloadThrows: location.reload wirft. */
+const zeitgeber = new Set();
+function browser(href, { local = {}, session = {}, nav = "navigate", referrer = "", blocked = false, reloadThrows = false } = {}) {
   let url = new URL(href);
   const skripte = [], pushes = [], reloads = [], assigns = [], ops = [];
   const win = new EventTarget();
   const loc = {
     get href() { return url.href; }, get pathname() { return url.pathname; }, get search() { return url.search; }, get hash() { return url.hash; },
     get hostname() { return url.hostname; }, get host() { return url.host; }, get origin() { return url.origin; }, get protocol() { return url.protocol; },
-    reload: () => { reloads.push(url.pathname + url.search + url.hash); ops.push("reload " + url.pathname + url.search + url.hash); }, assign: (to) => { assigns.push(String(to)); ops.push("assign " + to); },
+    reload: () => { if (reloadThrows) throw new Error("SecurityError: reload"); reloads.push(url.pathname + url.search + url.hash); ops.push("reload " + url.pathname + url.search + url.hash); },
+    assign: (to) => { assigns.push(String(to)); ops.push("assign " + to); },
   };
   Object.defineProperty(win, "location", { get: () => loc });
   win.history = { state: null, replaceState: (_s, _t, to) => { url = new URL(to, url.href); }, pushState: (_s, _t, to) => { url = new URL(to, url.href); pushes.push(url.pathname + url.search + url.hash); ops.push("push " + url.pathname + url.search + url.hash); } };
@@ -65,12 +67,18 @@ function browser(href, { local = {}, session = {}, nav = "navigate", referrer = 
   const gesperrt = () => { throw new Error("SecurityError: The operation is insecure."); };
   Object.defineProperty(win, "localStorage", { get: () => (blocked === true || blocked === "local" ? gesperrt() : lokal) });
   Object.defineProperty(win, "sessionStorage", { get: () => (blocked === true || blocked === "session" ? gesperrt() : sitzung) });
-  win.setTimeout = setTimeout; win.clearTimeout = clearTimeout;
+  /* Zeitgeber je Seite: Eine neue Seite beendet die der vorigen wie ein neues Dokument, sonst liefe etwa ein Neuladen eines fehlgeschlagenen
+     Tests einen Task später im nächsten Test */
+  for (const t of zeitgeber) clearTimeout(t);
+  zeitgeber.clear();
+  win.setTimeout = (fn, ms, ...a) => { const t = setTimeout(() => { zeitgeber.delete(t); fn(...a); }, ms); zeitgeber.add(t); return t; };
+  win.clearTimeout = (t) => { zeitgeber.delete(t); clearTimeout(t); };
   win.scrollTo = (x, y) => { ops.push(`scroll ${x},${y}`); };
   const kekse = new Map();
   const erstes = { parentNode: { insertBefore: (el) => { skripte.push(el.src); return el; } } };
   const doc = {
-    referrer, title: "Seite", documentElement: { style: {} },
+    /* Höhe lesen wendet im Browser das Layout an: als Schritt in ops, mit Mindesthöhe und overflow-anchor des Augenblicks */
+    referrer, title: "Seite", documentElement: { style: {}, get scrollHeight() { ops.push(`layout ${this.style.minHeight || "-"} ${this.style.overflowAnchor || "-"}`); return 0; } },
     get cookie() { return [...kekse].map(([k, v]) => `${k}=${v}`).join("; "); },
     set cookie(s) { const [kv, ...rest] = String(s).split(";"); const i = kv.indexOf("="); const k = kv.slice(0, i).trim(); if (/max-age=0/i.test(rest.join(";"))) kekse.delete(k); else kekse.set(k, kv.slice(i + 1)); },
     createElement: () => ({ async: false, src: "" }),
@@ -107,15 +115,18 @@ function linkKlick(href, extra = {}, attrs = {}) {
 }
 /* Ein Task weiter (setTimeout 0), wie im Browser nach popstate */
 const tick = () => new Promise(r => setTimeout(r, 0));
+/* Alle Mikrotasks abarbeiten, ohne einen Task weiterzugehen: Was queueMicrotask oder Promise.then vorhat, ist danach gelaufen */
+const mikrotasks = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 /* Netz-Ersatz für die Sperre (src/lib/adRequests.ts): sendBeacon, fetch, XMLHttpRequest, src von img, script und iframe, setAttribute und
-   Formulare wie im Browser auf den Prototypen. Was wirklich gesendet würde, steht in gesendet (Art und volle Adresse). Je Seite neue
-   Klassen, die Sperre ändert ihre Prototypen. */
+   Formulare wie im Browser auf den Prototypen. Was wirklich gesendet würde, steht in gesendet (Art und volle Adresse), was dabei mitging in
+   inhalt (Daten von sendBeacon, Eingabe und init von fetch, Methode und Inhalt von XMLHttpRequest). Je Seite neue Klassen, die Sperre ändert
+   ihre Prototypen. */
 function netz(win) {
-  const gesendet = [], abs = (u) => new URL(String(u), win.location.href).href;
-  class Navigator { sendBeacon(url) { gesendet.push("beacon " + abs(url)); return true; } }
+  const gesendet = [], inhalt = [], abs = (u) => new URL(String(u), win.location.href).href;
+  class Navigator { sendBeacon(url, daten) { gesendet.push("beacon " + abs(url)); inhalt.push({ weg: "beacon", ziel: abs(url), daten }); return true; } }
   class XMLHttpRequest {
-    open(_method, url, async = true) { this.ziel = abs(url); this.async = async; this.argumente = arguments.length; }
-    send() { gesendet.push("xhr " + this.ziel); }
+    open(method, url, async = true) { this.methode = method; this.ziel = abs(url); this.async = async; this.argumente = arguments.length; }
+    send(daten) { gesendet.push("xhr " + this.ziel); inhalt.push({ weg: "xhr", ziel: this.ziel, methode: this.methode, daten }); }
   }
   class Element {
     constructor(tag) { this.localName = tag; this.attribute = {}; }
@@ -134,7 +145,11 @@ function netz(win) {
   }
   Object.defineProperty(HTMLFormElement.prototype, "action", { configurable: true, enumerable: true, get() { return abs(this.ziel ?? ""); } });
   const klassen = { Navigator, XMLHttpRequest, Element, HTMLImageElement: mitSrc("img"), HTMLScriptElement: mitSrc("script"), HTMLIFrameElement: mitSrc("iframe"), HTMLFormElement };
-  const fetch = async (input) => { gesendet.push("fetch " + abs(typeof input === "object" && input?.url ? input.url : input)); return new Response("echt", { status: 200 }); };
+  const fetch = async (input, init) => {
+    const ziel = abs(typeof input === "object" && input?.url ? input.url : input);
+    gesendet.push("fetch " + ziel); inhalt.push({ weg: "fetch", ziel, input, init });
+    return new Response("echt", { status: 200 });
+  };
   Object.assign(win, klassen, { navigator: new Navigator(), fetch });
   const ELEMENTE = ["HTMLImageElement", "HTMLScriptElement", "HTMLIFrameElement"];
   /* Alles, was die Sperre ersetzen darf, zum Vergleich vorher und nachher */
@@ -143,16 +158,18 @@ function netz(win) {
     setAttribute: Element.prototype.setAttribute, submit: HTMLFormElement.prototype.submit, requestSubmit: HTMLFormElement.prototype.requestSubmit,
     ...Object.fromEntries(ELEMENTE.map(k => [k, Object.getOwnPropertyDescriptor(klassen[k].prototype, "src").set])),
   });
-  /* Jeder Weg einmal mit dieser Adresse, wie ein SDK ihn benutzt. Rückgabe: was sendBeacon und fetch zurückgeben, Argumente bei open */
+  /* Jeder Weg einmal mit dieser Adresse, wie ein SDK ihn benutzt, je Weg mit eigenem Inhalt. Rückgabe: was sendBeacon und fetch zurückgeben,
+     Argumente bei open und der Inhalt (daten) zum Vergleich mit dem, was ankam */
   const alle = async (url) => {
-    const beacon = win.navigator.sendBeacon(url, "x");
-    const res = await win.fetch(url, { method: "POST", keepalive: true });
-    const x = new win.XMLHttpRequest(); x.open("POST", url); x.send("x");
+    const daten = { beacon: new Blob(["beacon " + url]), init: { method: "POST", keepalive: true, body: "fetch " + url, headers: { "Content-Type": "text/plain" } }, xhr: "xhr " + url };
+    const beacon = win.navigator.sendBeacon(url, daten.beacon);
+    const res = await win.fetch(url, daten.init);
+    const x = new win.XMLHttpRequest(); x.open("PUT", url); x.send(daten.xhr);
     for (const k of ELEMENTE) { new win[k]().src = url; new win[k]().setAttribute("src", url); }
     new win.HTMLFormElement(url).submit(); new win.HTMLFormElement(url).requestSubmit();
-    return { beacon, fetch: [res.status, await res.text()], open: [x.argumente, x.async] };
+    return { beacon, fetch: [res.status, await res.text()], open: [x.argumente, x.async], daten };
   };
-  return { gesendet, stand, alle, abs, klassen };
+  return { gesendet, inhalt, stand, alle, abs, klassen };
 }
 const WEGE = 11; // beacon, fetch, xhr, je src und setAttribute an img, script und iframe, submit, requestSubmit
 /* Werbe-Endpunkte und eigene Ziele (Seite, /api, Netlify Forms, Stripe, Magicline, Google Kalender und Maps, mywellness, Schriften) */
@@ -380,10 +397,15 @@ test("Zurück oder Vor auf eine werbefreie Seite: sofort stumm und vor dem Route
   b.win.history.pushState(null, "", "/challenge/hub");
   b.win.dispatchEvent(new Event("popstate"));
   /* Neu geladen erst im nächsten Task: Erst nach popstate stellt der Browser die Stelle des Eintrags her, die das Neuladen dann behält. Dafür
-     noch in popstate sofort statt weich (scroll-behavior smooth), sonst stünde die Stelle einen Task später noch nicht */
+     noch in popstate sofort statt weich (scroll-behavior smooth), sonst stünde die Stelle einen Task später noch nicht, und Platz ohne Anker
+     für die Stelle (roomForRestore). Auch nicht als Mikrotask: Der liefe noch vor dem Herstellen der Stelle, deshalb erst alle abarbeiten */
+  await mikrotasks();
   assert.equal(router, 0, "Router und Skripte sehen popstate nicht mehr");
-  assert.deepEqual(b.reloads, [], "noch nicht neu geladen");
-  assert.deepEqual(b.ops, ["push /challenge/hub", "stil auto"], "in popstate nur sofort statt weich, kein Scrollen, kein Neuladen");
+  assert.deepEqual(b.reloads, [], "noch nicht neu geladen, auch nicht nach allen Mikrotasks");
+  const platz = b.doc.documentElement.style.minHeight;
+  assert.ok(parseInt(platz, 10) >= 100000, `große Mindesthöhe (${platz || "keine"})`);
+  assert.equal(b.doc.documentElement.style.overflowAnchor, "none", "kein Anker auf der verlassenen Seite");
+  assert.deepEqual(b.ops, ["push /challenge/hub", "stil auto", `layout ${platz} none`], "in popstate nur sofort statt weich und Platz ohne Anker, kein Scrollen, kein Neuladen");
   assert.equal(b.doc.documentElement.style.scrollBehavior, "auto");
   /* Aber schon im selben Augenblick: Quelle übergeben, stumm, Sperre an */
   assert.deepEqual([...b.win.fbq.queue.at(-1)], ["consent", "revoke"], "Meta sofort stumm");
@@ -392,7 +414,7 @@ test("Zurück oder Vor auf eine werbefreie Seite: sofort stumm und vor dem Route
   assert.notEqual(n.stand().beacon, vorher.beacon, "Netzwerk-Sperre sofort an");
   await tick();
   assert.deepEqual(b.reloads, ["/challenge/hub"]);
-  assert.deepEqual(b.ops, ["push /challenge/hub", "stil auto", "reload /challenge/hub"], "nicht nach oben, der Eintrag behält seine Stelle");
+  assert.deepEqual(b.ops, ["push /challenge/hub", "stil auto", `layout ${platz} none`, "reload /challenge/hub"], "nicht nach oben, der Eintrag behält seine Stelle");
   /* Normale Seite: popstate wie bisher */
   b.win.history.pushState(null, "", "/probetraining"); b.win.dispatchEvent(new Event("popstate"));
   await tick();
@@ -590,16 +612,43 @@ test("Netzwerk-Sperre nach dem Verstummen: jeder Weg verwirft Werbe-Endpunkte un
     await b.win.fetch(new Request("https://bzr.openai.com/v1/e")); b.win.navigator.sendBeacon(new URL("https://www.facebook.com/tr"));
     assert.deepEqual(n.gesendet, [], `${wie}: keine Anfrage an Meta, Google oder OpenAI`);
     for (const url of EIGEN) {
+      const vor = n.inhalt.length;
       const r = await n.alle(url);
       assert.deepEqual(r.fetch, [200, "echt"], `${wie}: eigene Antwort ${url}`); assert.deepEqual(r.open, [2, true], `${wie}: open mit denselben Argumenten (asynchron)`);
+      /* Was mitgeht, kommt unverändert an: dieselben Daten bei sendBeacon, dasselbe init bei fetch (Methode, Inhalt, Kopfzeilen), Methode und
+         Inhalt bei XMLHttpRequest */
+      const kam = n.inhalt.slice(vor);
+      assert.deepEqual(kam.map(i => `${i.weg} ${i.ziel}${i.methode ? " " + i.methode : ""}`), [`beacon ${n.abs(url)}`, `fetch ${n.abs(url)}`, `xhr ${n.abs(url)} PUT`], `${wie}: ${url}`);
+      assert.equal(kam[0].daten, r.daten.beacon, `${wie}: sendBeacon mit seinen Daten ${url}`);
+      assert.equal(kam[1].input, url, `${wie}: fetch mit derselben Eingabe ${url}`); assert.equal(kam[1].init, r.daten.init, `${wie}: fetch mit seinem init ${url}`);
+      assert.equal(kam[2].daten, r.daten.xhr, `${wie}: XMLHttpRequest mit seinem Inhalt ${url}`);
     }
     assert.equal(n.gesendet.length, EIGEN.length * WEGE, `${wie}: jedes eigene Ziel auf jedem Weg durch`);
     for (const url of EIGEN) assert.equal(n.gesendet.filter(g => g.endsWith(" " + n.abs(url))).length, WEGE, `${wie}: ${url}`);
-    /* Kündigung wie src/pages/Kuendigung.tsx: /api/kuendigung, sonst Netlify Forms an die eigene Seite */
-    const vorKuendigung = n.gesendet.length;
-    await b.win.fetch("/api/kuendigung", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    await b.win.fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "form-name=kuendigung" });
+    /* Kündigung wie src/pages/Kuendigung.tsx: /api/kuendigung, sonst Netlify Forms an die eigene Seite, jeweils mit ihrem Inhalt */
+    const vorKuendigung = n.gesendet.length, vorInhalt = n.inhalt.length;
+    const json = { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" };
+    const formular = { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "form-name=kuendigung" };
+    await b.win.fetch("/api/kuendigung", json);
+    await b.win.fetch("/", formular);
     assert.deepEqual(n.gesendet.slice(vorKuendigung), ["fetch https://skill-studios.com/api/kuendigung", "fetch https://skill-studios.com/"], `${wie}: Kündigung geht raus`);
+    assert.deepEqual(n.inhalt.slice(vorInhalt).map(i => i.init === json || i.init === formular ? i.init.body : null), ["{}", "form-name=kuendigung"], `${wie}: Kündigung mit ihrem Inhalt`);
+    const anfrage = new Request("https://skill-studios.com/api/kuendigung", { method: "POST", body: "{}" });
+    await b.win.fetch(anfrage);
+    assert.equal(n.inhalt.at(-1).input, anfrage, `${wie}: fetch mit Request kommt als derselbe Request an`);
+    /* Dasselbe XMLHttpRequest erneut geöffnet: Es gilt das Ziel des letzten open. Erst Werbung, dann eigenes Ziel geht raus, umgekehrt nicht */
+    const vorXhr = n.gesendet.length;
+    const x1 = new b.win.XMLHttpRequest(); x1.open("POST", "https://www.facebook.com/tr/"); x1.open("POST", "/api/kuendigung"); x1.send("zweites open");
+    const x2 = new b.win.XMLHttpRequest(); x2.open("POST", "/api/kuendigung"); x2.open("POST", "https://bzr.openai.com/v1/e"); x2.send("x");
+    const x3 = new b.win.XMLHttpRequest(); x3.open("GET", "https://www.facebook.com/tr/"); x3.send(); x3.open("POST", "/api/x"); x3.send("danach");
+    assert.deepEqual(n.gesendet.slice(vorXhr), ["xhr https://skill-studios.com/api/kuendigung", "xhr https://skill-studios.com/api/x"], `${wie}: XMLHttpRequest wiederverwendet`);
+    assert.deepEqual(n.inhalt.slice(-2).map(i => [i.methode, i.daten]), [["POST", "zweites open"], ["POST", "danach"]], `${wie}: mit Methode und Inhalt`);
+    /* Attributname in jeder Schreibweise, wie ihn der Browser bei HTML-Elementen nimmt: SRC ist src */
+    const vorGross = n.gesendet.length;
+    for (const k of ["HTMLImageElement", "HTMLScriptElement", "HTMLIFrameElement"]) for (const name of ["SRC", "Src", "sRc"]) new b.win[k]().setAttribute(name, "https://www.facebook.com/tr/");
+    assert.equal(n.gesendet.length, vorGross, `${wie}: setAttribute("SRC") mit Werbe-Ziel verworfen`);
+    for (const k of ["HTMLImageElement", "HTMLScriptElement", "HTMLIFrameElement"]) new b.win[k]().setAttribute("SRC", "/img/logo-white.svg");
+    assert.equal(n.gesendet.length, vorGross + 3, `${wie}: setAttribute("SRC") mit eigenem Ziel geht durch`);
     /* Andere Attribute und andere Elemente bleiben, ebenso ein Formular mit verdecktem action-Feld oder mit eigenem Knopf */
     const vorRest = n.gesendet.length;
     const img = new b.win.HTMLImageElement(); img.setAttribute("alt", "https://www.facebook.com/tr"); assert.equal(img.attribute.alt, "https://www.facebook.com/tr");
@@ -611,6 +660,10 @@ test("Netzwerk-Sperre nach dem Verstummen: jeder Weg verwirft Werbe-Endpunkte un
     assert.equal(n.gesendet.length, vorRest + 1, `${wie}: Ziel des Formulars über den Prototyp, formaction des Knopfs zählt`);
     new b.win.HTMLFormElement("https://www.facebook.com/tr").requestSubmit({ hasAttribute: (x) => x === "formaction", formAction: "https://skill-studios.com/api/x" });
     assert.equal(n.gesendet.at(-1), "requestSubmit https://skill-studios.com/api/x", `${wie}: eigener Knopf an fremdem Formular geht an das eigene Ziel`);
+    /* submit nimmt keinen Knopf wie im Browser: Auch mit einem Argument zählt das Ziel des Formulars */
+    const vorSubmit = n.gesendet.length;
+    new b.win.HTMLFormElement("https://www.facebook.com/tr").submit({ hasAttribute: (x) => x === "formaction", formAction: "https://skill-studios.com/api/x" });
+    assert.equal(n.gesendet.length, vorSubmit, `${wie}: submit mit Argument geht nicht an das Werbe-Ziel des Formulars`);
   }
 });
 
@@ -619,9 +672,12 @@ test("isAdUrl: Meta, Google Ads und OpenAI mit Subdomains, google.<tld> nur mit 
   const m = await app();
   const ist = m.adRequests.isAdUrl;
   for (const u of WERBUNG) assert.equal(ist(u), true, u);
-  for (const u of [new URL("https://www.facebook.com/tr"), new Request("https://bzr.openai.com/v1/e"), "https://facebook.com/x", "https://openai.com/", "https://www.google.co.uk/pagead/x", "https://google.com.au/ccm/collect", "https://www.google.com/ADS/x", "http://www.googletagmanager.com/gtm.js"])
+  for (const u of [new URL("https://www.facebook.com/tr"), new Request("https://bzr.openai.com/v1/e"), "https://facebook.com/x", "https://openai.com/", "https://www.google.co.uk/pagead/x", "https://google.com.au/ccm/collect", "https://www.google.com/ADS/x", "http://www.googletagmanager.com/gtm.js",
+    "https://www.google.de/pagead/x", "https://google.de/pagead/x", "https://WWW.Google.DE./rmkt/x"])
     assert.equal(ist(u), true, String(u.url || u));
-  for (const u of [...EIGEN, "tr?ev=PageView", "pagead/1p-conversion/x", "/pagead/1p-conversion/x", "https://www.google.com/", "https://www.google.com/search?q=pagead", "https://www.google.de/adsense-nicht", "https://calendar.google.com/calendar/u/0/r", "https://googleapis.com/pagead/x", "https://www.gstatic.com/pagead/x"])
+  /* google.<tld> am Host verankert: vorne ganzer Name oder Subdomain, hinten nichts mehr dahinter */
+  for (const u of [...EIGEN, "tr?ev=PageView", "pagead/1p-conversion/x", "/pagead/1p-conversion/x", "https://www.google.com/", "https://www.google.com/search?q=pagead", "https://www.google.de/adsense-nicht", "https://calendar.google.com/calendar/u/0/r", "https://googleapis.com/pagead/x", "https://www.gstatic.com/pagead/x",
+    "https://notgoogle.de/pagead/x", "https://www.notgoogle.com/ccm/collect", "https://google.de.example.org/pagead/x", "https://www.google.com.example.org/ads/x", "https://skill-studios.com/google.de/pagead/x"])
     assert.equal(ist(u), false, u);
   for (const u of ["http://[", "https://exa mple.com/", { toString() { throw new Error("kaputt"); } }, undefined, null, 42]) assert.equal(ist(u), false, String(typeof u));
 });
@@ -696,8 +752,9 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   assert.match(adFree, /reloadForAdFree\(u\.pathname \+ u\.search \+ u\.hash, !u\.hash\);/, "Klick lädt das Ziel als reload, ohne Sprungmarke oben");
   assert.match(adFree, /window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);/, "Zurück und Vor vor dem Router");
   /* Jedes Neuladen für eine werbefreie Seite geht über reloadForAdFree: Quelle übergeben, stumm schalten, dann reloadAt, bei Zurück und Vor
-     einen Task später. Sonst ruft niemand reloadAt */
-  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  const go = \(\) => reloadAt\(to, top\);\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
+     mit Platz für die Stelle (roomForRestore) einen Task später, zurückgenommen, wenn das Neuladen scheitert. Sonst ruft niemand reloadAt
+     oder roomForRestore */
+  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  let undo = \(\) => \{\};\n  const go = \(\) => \{ if \(!reloadAt\(to, top\)\) undo\(\); \};\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  undo = roomForRestore\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
   assert.match(adFree, /  if \(!leaveForAdFree\(false, true\)\) return false;\n  e\.stopImmediatePropagation\?\.\(\);/, "popstate: Neuladen einen Task später");
   /* Die Netzwerk-Sperre nur im stummen Dokument: zuerst in silenceForReload, sonst nirgends */
   assert.match(adFree, /export function silenceForReload\(\) \{\n  blockAdRequests\(\);\n  silenceAds\(\);\n  silenceOaiq\(\);\n  silenceGads\(\);\n\}/);
@@ -706,6 +763,7 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   for (const f of quellen) {
     const text = await read("src/" + f);
     assert.equal((text.match(/\breloadAt\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, f);
+    assert.equal((text.match(/\broomForRestore\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, `${f}: roomForRestore`);
     assert.equal((text.match(/\bblockAdRequests\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/adRequests.ts" ? 1 : 0, `${f}: blockAdRequests`);
   }
   /* /widerruf selbst ruft keine Messung auf (Name, E-Mail und Vertragsnummer im Formular) */
@@ -722,4 +780,83 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   assert.match(main, /\nguardAdFreeLinks\(\);/);
   assert.match(await read("CLAUDE.md"), /Werbefreie Seiten/);
   assert.match(await read("package.json"), /"test:werbefrei": "node --no-warnings --test scripts\/test-werbefrei\.mjs"/);
+});
+
+test("Zurück und Vor: noch in popstate bekommt das alte Dokument eine große Mindesthöhe und overflow-anchor none, damit der Browser die Stelle des Eintrags nicht kürzt und nicht über ein Element der verlassenen Seite herstellt, nie beim Link, beim Sicherheitsnetz und ohne Speicher, zurück, wenn das Neuladen scheitert", async () => {
+  const hoehe = (b) => b.doc.documentElement.style.minHeight || "", anker = (b) => b.doc.documentElement.style.overflowAnchor || "";
+  /* Wie nach dem Absenden ganz unten auf /kuendigung: Der Router zeigt die kurze Bestätigung, ihre Skripte laden, dann Zurück */
+  let b = browser("https://skill-studios.com/kuendigung-bestaetigt", { local: zustimmung() });
+  let m = await app();
+  start(m);
+  b.win.history.pushState(null, "", "/kuendigung");
+  let gestoppt = false;
+  assert.equal(m.adFree.onAdFreePop({ stopImmediatePropagation() { gestoppt = true; } }), true);
+  /* Schon bei der Rückkehr aus onAdFreePop, also bevor der Browser nach popstate die Stelle herstellt, mit gleich angewendetem Layout */
+  const h = hoehe(b);
+  assert.ok(/^\d+px$/.test(h) && parseInt(h, 10) >= 100000, `große Mindesthöhe vor der Rückkehr aus popstate (${h || "keine"})`);
+  assert.equal(anker(b), "none", "kein Anker vor der Rückkehr aus popstate");
+  assert.deepEqual(b.ops, ["push /kuendigung", "stil auto", `layout ${h} none`], "Layout mit neuer Höhe und ohne Anker, noch kein Neuladen");
+  assert.equal(gestoppt, true);
+  await tick();
+  assert.deepEqual(b.reloads, ["/kuendigung"]); assert.deepEqual([hoehe(b), anker(b)], [h, "none"], "bleibt bis zum neuen Dokument");
+  /* Scheitert das Neuladen, bleibt das Dokument und bekommt seine Höhe zurück */
+  b = browser("https://skill-studios.com/kuendigung-bestaetigt", { local: zustimmung(), reloadThrows: true });
+  m = await app();
+  start(m);
+  b.win.history.pushState(null, "", "/kuendigung");
+  assert.equal(m.adFree.onAdFreePop({}), true);
+  assert.deepEqual([hoehe(b), anker(b)], [h, "none"]);
+  await tick();
+  assert.deepEqual(b.reloads, []); assert.deepEqual([hoehe(b), anker(b)], ["", ""], "nach dem gescheiterten Neuladen wie vorher");
+  /* Link (oben oder Sprungmarke), Sicherheitsnetz in src/App.tsx (navigate im Code) und ohne Speicher oder ohne gespeicherte Wahl (das
+     Dokument bleibt sichtbar und zeigt die werbefreie Seite selbst): nie */
+  const pop = (m2, b2) => { b2.win.history.pushState(null, "", "/kuendigung"); return m2.adFree.onAdFreePop({}); };
+  for (const [wie, opts, los, neu] of [
+    ["Link", { local: zustimmung() }, (m2) => m2.adFree.onAdFreeClick(linkKlick("/kuendigung")), true],
+    ["Link mit Sprungmarke", { local: zustimmung() }, (m2) => m2.adFree.onAdFreeClick(linkKlick("/kursplan#termin")), true],
+    ["Sicherheitsnetz oben", { local: zustimmung() }, (m2, b2) => { b2.win.history.pushState(null, "", "/kuendigung"); return m2.adFree.leaveForAdFree(true); }, true],
+    ["Sicherheitsnetz ohne top", { local: zustimmung() }, (m2, b2) => { b2.win.history.pushState(null, "", "/kuendigung"); return m2.adFree.leaveForAdFree(false); }, true],
+    ["Zurück ohne sessionStorage", { blocked: "session", local: zustimmung() }, pop, false],
+    ["Zurück ohne gespeicherte Wahl", { blocked: "local" }, pop, false],
+    ["Zurück ohne jeden Speicher", { blocked: true }, pop, false],
+  ]) {
+    const b2 = browser("https://skill-studios.com/kuendigung-bestaetigt", opts);
+    const m2 = await app();
+    start(m2);
+    if (opts.blocked === "local" || opts.blocked === true) klick(m2, "accepted"); // Wahl dann nur im Arbeitsspeicher
+    assert.equal(m2.adFree.adScriptsLoaded(), true, `${wie}: Skript geladen`);
+    assert.equal(los(m2, b2), neu, wie);
+    assert.deepEqual([hoehe(b2), anker(b2)], ["", ""], `${wie}: keine Mindesthöhe, Anker wie immer`);
+    await tick();
+    assert.deepEqual([hoehe(b2), anker(b2)], ["", ""], `${wie}: auch danach nicht`); assert.equal(b2.ops.some(o => o.startsWith("layout")), false, wie);
+    assert.equal(b2.reloads.length, neu ? 1 : 0, `${wie}: neu geladen ${neu}`);
+  }
+});
+
+test("Nur das OpenAI-Pixel oder nur das Google-Tag geladen (window.fbq etwa von einer Erweiterung, Meta lädt dann nicht): Klick und Zurück auf eine werbefreie Seite laden trotzdem neu", async () => {
+  for (const [wer, laden] of [["OpenAI", (m) => m.oaiq.syncOaiq()], ["Google", (m) => m.gads.initGads()]]) {
+    for (const weg of ["klick", "zurück"]) {
+      const b = browser("https://skill-studios.com/", { local: zustimmung() });
+      const m = await app();
+      b.win.fbq = function () {}; // Erweiterung: Der eigene Lader findet window.fbq vor und fügt nichts ein
+      m.urlSecrets.takeSecretsFromUrl();
+      m.pixel.loadPixel();
+      laden(m);
+      assert.deepEqual([m.pixel.pixelLoaded(), m.oaiq.oaiqLoaded(), m.gads.gadsLoaded()], [false, wer === "OpenAI", wer === "Google"], `${wer}: nur dieses Skript`);
+      assert.equal(m.adFree.adScriptsLoaded(), true, wer);
+      if (weg === "klick") {
+        const e = linkKlick("/kuendigung");
+        assert.equal(m.adFree.onAdFreeClick(e), true, `${wer} ${weg}`); assert.equal(e.prevented, true);
+        assert.deepEqual(b.reloads, ["/kuendigung"], `${wer} ${weg}`);
+      } else {
+        m.adFree.guardAdFreeLinks();
+        let router = 0; b.win.addEventListener("popstate", () => { router++; });
+        b.win.history.pushState(null, "", "/kursplan"); b.win.dispatchEvent(new Event("popstate"));
+        assert.equal(router, 0, `${wer} ${weg}: vor dem Router abgefangen`);
+        await tick();
+        assert.deepEqual(b.reloads, ["/kursplan"], `${wer} ${weg}`);
+      }
+      if (wer === "OpenAI") assert.equal(b.win.oaiq.q, undefined, `${wer} ${weg}: stumm`); else assert.deepEqual(b.win.dataLayer, [], `${wer} ${weg}: stumm`);
+    }
+  }
 });

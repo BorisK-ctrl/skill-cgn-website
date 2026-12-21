@@ -177,8 +177,8 @@ export function handOver(pathname: string, v: Values): void {
  *  Sofort statt weich (instantScroll unten), sonst steht beim Neuladen noch die alte Position. Ohne top behält das Neuladen die Position, die
  *  das Dokument im Moment des Aufrufs hat. Mit Sprungmarke springt die Seite danach selbst zum Ziel. Bei Zurück und Vor ruft
  *  src/lib/adFree.ts reloadAt erst einen Task nach popstate auf, wenn der Browser die Position des Eintrags hergestellt hat, sonst bliebe
- *  die der verlassenen Seite. */
-export function reloadAt(to?: string, top = false): void {
+ *  die der verlassenen Seite. false: Ohne to warf das Neuladen, das Dokument bleibt (src/lib/adFree.ts nimmt dann roomForRestore zurück). */
+export function reloadAt(to?: string, top = false): boolean {
   try {
     if (to !== undefined) window.history.pushState(null, "", to);
     if (top) {
@@ -186,7 +186,12 @@ export function reloadAt(to?: string, top = false): void {
       try { window.scrollTo(0, 0); } catch { /* dann ohne nach oben zu scrollen */ }
     }
     window.location.reload();
-  } catch { if (to !== undefined) window.location.assign(to); }
+    return true;
+  } catch {
+    if (to === undefined) return false;
+    window.location.assign(to);
+    return true;
+  }
 }
 
 /** Ab jetzt sofort statt weich scrollen (scroll-behavior smooth in src/styles/index.css), vor einem Neuladen. Den geänderten Stil gleich
@@ -198,6 +203,24 @@ export function instantScroll(): void {
     root.style.scrollBehavior = "auto";
     void getComputedStyle(root).scrollBehavior;
   } catch { /* dann weich */ }
+}
+
+/* Mindesthöhe für roomForRestore: die längste werbefreie Seite ist am Handy rund 12000 px hoch (Challenge-Hub, 21.12.2026) */
+const ROOM = "100000px";
+/** Zurück und Vor auf eine werbefreie Seite, noch in popstate (src/lib/adFree.ts): Bis zum Neuladen zeigt das Dokument die verlassene Seite,
+ *  und zwei Dinge verfälschten die Stelle des Eintrags, die das Neuladen behält. Ist die Seite kürzer als die Stelle, kürzt der Browser die
+ *  Stelle auf ihr Ende. Und Chromium stellt sie nach dem Neuladen über ein Anker-Element her, das es sich im alten Dokument gemerkt hat
+ *  (Scroll-Anchoring, über den Pfad des Elements). Das wäre ein Element der verlassenen Seite, und derselbe Pfad trifft auf der neuen ein
+ *  anderes (am Handy öffnete /kuendigung so bei 1959 statt 958). Deshalb eine große Mindesthöhe und overflow-anchor none am html-Element.
+ *  Das Layout gleich anwenden (scrollHeight lesen) ist Vorsicht für Browser, die die Stelle ohne neues Layout herstellen, Chromium braucht
+ *  es nicht. Nie, wenn das Dokument sichtbar bleibt. Rückgabe: nimmt beides zurück, falls das Neuladen scheitert. */
+export function roomForRestore(): () => void {
+  try {
+    const root = document.documentElement, st = root.style, before = [st.minHeight || "", st.overflowAnchor || ""];
+    st.minHeight = ROOM; st.overflowAnchor = "none";
+    void root.scrollHeight;
+    return () => { try { st.minHeight = before[0]; st.overflowAnchor = before[1]; } catch { /* bleibt */ } };
+  } catch { return () => {}; }
 }
 
 /** Neuladen oder Zurück und Vor aus einem anderen Dokument: Dann stellt der Browser nach dem Laden die alte Scroll-Position her, und

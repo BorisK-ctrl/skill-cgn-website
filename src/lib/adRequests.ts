@@ -53,7 +53,7 @@ export function blockAdRequests() {
       return isAdUrl(input) ? Promise.resolve(new Response(null, { status: 204 })) : Reflect.apply(f, this, arguments);
     } as typeof fetch;
   } catch { /* dann ohne */ }
-  /* XMLHttpRequest: open merkt sich ein Werbe-Ziel, send tut dann nichts */
+  /* XMLHttpRequest: open merkt sich ein Werbe-Ziel, send tut dann nichts. Ein neues open am selben Objekt gilt für sein eigenes Ziel. */
   try {
     const p = w.XMLHttpRequest?.prototype, open = p?.open, send = p?.send;
     if (p && typeof open === "function" && typeof send === "function") {
@@ -72,7 +72,7 @@ export function blockAdRequests() {
       if (p && d && set && d.configurable) Object.defineProperty(p, "src", { ...d, set(this: Element, v: unknown) { if (!isAdUrl(v)) set.call(this, v); } });
     } catch { /* dann ohne */ }
   }
-  /* setAttribute("src", …) an denselben Elementen */
+  /* setAttribute("src", …) an denselben Elementen, der Name in jeder Schreibweise wie bei HTML-Attributen im Browser */
   try {
     const p = w.Element?.prototype, set = p?.setAttribute;
     if (p && typeof set === "function") p.setAttribute = function (this: Element, name: string, value: string) {

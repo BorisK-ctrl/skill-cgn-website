@@ -9,9 +9,13 @@
       (so im HTML-Standard, geprüft in Chromium), und das Neuladen behält die Position, die das Dokument in dem Moment hat. Sofort neu
       geladen öffnete /kuendigung so weit unten, wie die verlassene Seite stand. Mit scroll-behavior smooth (src/styles/index.css) stellt
       Chromium sie weich über mehrere Bilder her, einen Task später stünde sie noch nicht. Deshalb noch in popstate sofort statt weich
-      (instantScroll in src/lib/urlSecrets.ts). Das neue Dokument behält die Stelle (index.html und smoothScrollAfterLoad, ScrollManager in
-      src/App.tsx mit restoresScroll). Sicherheitsnetz für Wechsel ohne Link (navigate im Code): src/App.tsx lädt neu, bevor die Seite
-      angezeigt wird.
+      (instantScroll in src/lib/urlSecrets.ts). Zwei Dinge verfälschten die Stelle sonst: Ist die verlassene Seite kürzer als die Stelle des
+      Eintrags, kürzt der Browser die Stelle auf das Ende dieser Seite. Und Chromium stellt sie nach dem Neuladen über ein Anker-Element her,
+      das es sich im alten Dokument gemerkt hat, also auf der verlassenen Seite. Deshalb bekommt das alte Dokument noch in popstate eine große Mindesthöhe und
+      overflow-anchor none (roomForRestore in src/lib/urlSecrets.ts). Das neue Dokument behält die Stelle (index.html und
+      smoothScrollAfterLoad, ScrollManager in src/App.tsx mit restoresScroll). Lädt es oberhalb der Stelle danach noch Inhalt nach (der Plan
+      auf /kursplan am Handy), rückt der Browser die Ansicht um dessen Höhe weiter. Sicherheitsnetz für Wechsel ohne Link (navigate im Code):
+      src/App.tsx lädt neu, bevor die Seite angezeigt wird.
    3. Zurück von einer werbefreien auf eine normale Seite in der App: resumeAds lädt, was beim Laden dieser Seite geladen worden wäre, mit
       denselben Bedingungen (Zustimmung zum aktuellen Bannertext, geräumte Adresse, kein Studio-Gerät, kein Testmodus für Ereignisse). Ihr
       erster PageView und page_viewed kommen dann wie beim Laden von den Skripten selbst.
@@ -33,7 +37,7 @@
 import { adFreePath, marketingAllowed, loadPixel, pixelLoaded, silenceAds, consentStored } from "./pixel";
 import { syncOaiq, oaiqLoaded, silenceOaiq } from "./oaiq";
 import { syncGads, gadsLoaded, silenceGads } from "./gads";
-import { reloadAt, sessionWritable, instantScroll } from "./urlSecrets";
+import { reloadAt, sessionWritable, instantScroll, roomForRestore } from "./urlSecrets";
 import { handOverLandingSource } from "./events";
 import { blockAdRequests } from "./adRequests";
 
@@ -62,21 +66,25 @@ export function silenceForReload() {
 export function reloadKeepsState(): boolean { return sessionWritable() && consentStored(); }
 
 /* Quelle übergeben und verstummen immer sofort. later (Zurück und Vor, onAdFreePop unten): noch in popstate sofort statt weich scrollen,
-   damit der Browser die Position des Eintrags gleich danach in einem Schritt herstellt und nicht weich über mehrere Bilder, dann erst im
-   nächsten Task neu laden. */
+   damit der Browser die Position des Eintrags gleich danach in einem Schritt herstellt und nicht weich über mehrere Bilder, und Platz
+   ohne Anker schaffen (roomForRestore), damit er sie nicht auf das Ende einer kürzeren verlassenen Seite kürzt und das Neuladen sie nicht
+   über ein Element der verlassenen Seite herstellt. Dann erst im nächsten Task neu laden. Scheitert das Neuladen, bleibt das Dokument, und
+   roomForRestore wird zurückgenommen. Platz ohne Anker nie beim Link und nie beim Sicherheitsnetz in src/App.tsx. */
 function reloadForAdFree(to?: string, top?: boolean, later = false) {
   handOverLandingSource();
   silenceForReload();
-  const go = () => reloadAt(to, top);
+  let undo = () => {};
+  const go = () => { if (!reloadAt(to, top)) undo(); };
   if (!later) { go(); return; }
   instantScroll();
+  undo = roomForRestore();
   window.setTimeout(go, 0);
 }
 
 /** Wechsel auf eine werbefreie Seite ohne Link, die Adresse ist schon die neue (Sicherheitsnetz in src/App.tsx, popstate unten), und ein
- *  Werbe-Skript ist geladen. top: oben öffnen (neuer Eintrag im Verlauf ohne Sprungmarke, nicht bei Zurück und Vor). later: erst einen
- *  Task später neu laden (onAdFreePop). true: lädt neu. false: Speicher gesperrt, kein Neuladen, dieses Dokument ist jetzt stumm und zeigt
- *  die Seite selbst. */
+ *  Werbe-Skript ist geladen. top: oben öffnen (neuer Eintrag im Verlauf ohne Sprungmarke, nicht bei Zurück und Vor). later: Zurück und
+ *  Vor (onAdFreePop), mit Platz für die Stelle des Eintrags und erst einen Task später neu laden. true: lädt neu. false: Speicher gesperrt,
+ *  kein Neuladen, dieses Dokument ist jetzt stumm und zeigt die Seite selbst, in seiner Höhe. */
 export function leaveForAdFree(top: boolean, later = false): boolean {
   if (!reloadKeepsState()) { silenceForReload(); return false; }
   reloadForAdFree(undefined, top, later);
@@ -108,9 +116,9 @@ export function onAdFreeClick(e: ClickLike): boolean {
 }
 
 /** Zurück oder Vor auf eine werbefreie Seite (eigene Funktion für den Test): Die Adresse ist schon die neue. Sofort stumm, und weder der
- *  Router noch ein Skript sieht popstate (stopImmediatePropagation). Neu geladen wird erst einen Task später, wenn der Browser die
- *  Scroll-Position des Eintrags hergestellt hat, die das Neuladen dann behält (siehe oben). Ohne Speicher sehen Router und Skripte popstate
- *  wie bisher, das Dokument ist dann schon stumm. true: lädt neu. */
+ *  Router noch ein Skript sieht popstate (stopImmediatePropagation). Vor der Rückkehr bekommt das Dokument Platz für die Stelle des
+ *  Eintrags (roomForRestore), neu geladen wird erst einen Task später, wenn der Browser sie hergestellt hat, die das Neuladen dann behält
+ *  (siehe oben). Ohne Speicher sehen Router und Skripte popstate wie bisher, das Dokument ist dann schon stumm. true: lädt neu. */
 export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boolean {
   if (typeof window === "undefined" || !adFreePath(window.location.pathname) || !adScriptsLoaded()) return false;
   if (!leaveForAdFree(false, true)) return false;
