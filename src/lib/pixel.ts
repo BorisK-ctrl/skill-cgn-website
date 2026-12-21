@@ -30,13 +30,14 @@ export function trackingOff(): boolean {
 }
 /* Werbefreie Seiten (Boris 20.12.2026): Auf diesen Pfaden läuft keine Werbemessung, auch nicht mit gespeicherter Zustimmung. Dort stehen
    Daten Dritter (die Beschenkten auf /weihnachten, Kundendaten, die das Team auf /challenge/coach eintippt), Gesundheitsdaten (Challenge-Hub
-   und Dankeseite mit den Angaben für den Ernährungsplan) oder Formulare mit eigenem Zweck (/kuendigung, die Buchung im /kursplan). Weder das
-   Meta-Pixel noch das Google-Tag noch das OpenAI-Pixel laden dort, kein Befehl und kein Ereignis geht an Meta, Google oder OpenAI. Gilt nur für
-   genau diese Pfade, in jeder Schreibweise, unter der der Router sie zeigt (routerPath unten). /weihnachten/danke,
-   /kuendigung-bestaetigt und alle anderen Seiten messen wie bisher. Was die Website mit Zustimmung im eigenen Browser-Speicher ablegt
-   (Klick-IDs, UTM, Quelle, src/lib/events.ts), bleibt wie bisher, es geht erst auf einer normalen Seite mit. Wechsel in der App auf eine
-   werbefreie Seite mit schon geladenem Skript: ganzes Neuladen, zurück auf eine normale Seite: Skripte laden wie beim Laden (src/lib/adFree.ts). */
-export const AD_FREE_PATHS = ["/weihnachten", "/kuendigung", "/kursplan", "/challenge/hub", "/challenge/danke", "/challenge/coach"] as const;
+   und Dankeseite mit den Angaben für den Ernährungsplan) oder Formulare mit eigenem Zweck (/kuendigung, /widerruf mit Name, E-Mail und
+   Vertragsnummer, die Buchung im /kursplan). Weder das Meta-Pixel noch das Google-Tag noch das OpenAI-Pixel laden dort, kein Befehl und kein
+   Ereignis geht an Meta, Google oder OpenAI. Gilt nur für genau diese Pfade, in jeder Schreibweise, unter der der Router sie zeigt
+   (routerPath unten). /weihnachten/danke, /kuendigung-bestaetigt und alle anderen Seiten messen wie bisher. Was die Website mit Zustimmung
+   im eigenen Browser-Speicher ablegt (Klick-IDs, UTM, Quelle, src/lib/events.ts), bleibt wie bisher, es geht erst auf einer normalen Seite
+   mit. Wechsel in der App auf eine werbefreie Seite mit schon geladenem Skript: ganzes Neuladen, zurück auf eine normale Seite: Skripte laden
+   wie beim Laden (src/lib/adFree.ts). */
+export const AD_FREE_PATHS = ["/weihnachten", "/kuendigung", "/widerruf", "/kursplan", "/challenge/hub", "/challenge/danke", "/challenge/coach"] as const;
 const AD_FREE = new Set<string>(AD_FREE_PATHS);
 /* Pfad so, wie React Router ihn findet (decodePath und die Pfadsuche ohne Groß- und Kleinschreibung): jeder Abschnitt dekodiert, ein
    dekodiertes "/" bleibt Teil seines Abschnitts (%2F trennt nicht), Schrägstriche am Ende fallen weg. Sonst zeigten /kurspl%61n, /KURSPLAN/

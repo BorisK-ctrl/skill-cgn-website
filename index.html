@@ -1,5 +1,8 @@
 <!doctype html>
-<html lang="de">
+<!-- Sofort statt weich scrollen bis kurz nach dem Laden (smoothScrollAfterLoad in src/lib/urlSecrets.ts): Beim Neuladen und bei Zurück oder
+     Vor stellt der Browser die alte Scroll-Position dann in einem Schritt her. Weich (src/styles/index.css) brach das Nachladen der Schriften
+     das oft ab, und die Seite stand oben. -->
+<html lang="de" style="scroll-behavior:auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

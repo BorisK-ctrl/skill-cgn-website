@@ -1,9 +1,10 @@
 /* Test werbefreie Seiten (AD_FREE_PATHS und adFreePath in src/lib/pixel.ts, Seitenwechsel in src/lib/adFree.ts, Boris 20.12.2026): Auf
-   /weihnachten, /kuendigung, /kursplan, /challenge/hub, /challenge/danke und /challenge/coach laden Meta-Pixel, Google-Tag und OpenAI-Pixel
-   nicht, auch mit Zustimmung, und kein Befehl und kein Ereignis geht raus. Ein Klick in der App dorthin mit schon geladenem Skript lädt die
-   Seite ganz neu (als reload, Werte aus Links und handOver bleiben), zurück auf einer normalen Seite laden die Skripte wie beim Laden. Alle
-   anderen Seiten wie bisher. Ohne Browser und ohne Netz: Die Module bündelt rolldown wie beim Build, import.meta.env mit erfundenen IDs,
-   jede Seite lädt sie neu. Aufruf: npm run test:werbefrei */
+   /weihnachten, /kuendigung, /widerruf, /kursplan, /challenge/hub, /challenge/danke und /challenge/coach laden Meta-Pixel, Google-Tag und
+   OpenAI-Pixel nicht, auch mit Zustimmung, und kein Befehl und kein Ereignis geht raus. Ein Klick in der App dorthin mit schon geladenem
+   Skript lädt die Seite ganz neu (als reload, Werte aus Links und handOver bleiben), Zurück und Vor erst einen Task nach popstate, zurück auf
+   einer normalen Seite laden die Skripte wie beim Laden. Ein stummes Dokument verwirft Anfragen an Werbe-Endpunkte (src/lib/adRequests.ts).
+   Alle anderen Seiten wie bisher. Ohne Browser und ohne Netz: Die Module bündelt rolldown wie beim Build, import.meta.env mit erfundenen
+   IDs, jede Seite lädt sie neu. Aufruf: npm run test:werbefrei */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -16,7 +17,7 @@ const read = (f) => readFile(new URL(f, ROOT), "utf8");
 const ENV = { VITE_GADS_ID: "AW-123456789", VITE_GADS_LABEL: "TESTLABEL", VITE_GADS_LABEL_PROBETRAINING: "TESTLABELPT", VITE_OPENAI_PIXEL_ID: "TESTPIXEL", VITE_META_PIXEL_ID: "111122223333444" };
 const META_JS = "https://connect.facebook.net/en_US/fbevents.js", OAIQ_JS = "https://bzrcdn.openai.com/sdk/oaiq.min.js", GTAG_JS = "https://www.googletagmanager.com/gtag/js?id=AW-123456789";
 const KEY = "skill-cgn-cookie-consent", VERSION_KEY = "skill-cgn-consent-version";
-const FREI = ["/weihnachten", "/kuendigung", "/kursplan", "/challenge/hub", "/challenge/danke", "/challenge/coach"];
+const FREI = ["/weihnachten", "/kuendigung", "/widerruf", "/kursplan", "/challenge/hub", "/challenge/danke", "/challenge/coach"];
 const NORMAL = ["/", "/probetraining", "/weihnachten/danke", "/kuendigung-bestaetigt", "/challenge", "/challenge/teilnahmebedingungen", "/mitgliedschaft"];
 
 let code = null;
@@ -29,7 +30,7 @@ async function bundle() {
       resolveId: (id) => (id === "werbefrei-einstieg" ? "\0werbefrei-einstieg" : null),
       load(id) {
         if (id !== "\0werbefrei-einstieg") return null;
-        return ["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`).join("\n");
+        return ["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree", "adRequests"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`).join("\n");
       },
       transform(c, id) { return id.startsWith(file("src/")) ? { code: c.split("import.meta.env").join(`(${JSON.stringify(ENV)})`) } : null; },
     }],
@@ -104,9 +105,71 @@ function linkKlick(href, extra = {}, attrs = {}) {
     preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...extra };
   return e;
 }
+/* Ein Task weiter (setTimeout 0), wie im Browser nach popstate */
+const tick = () => new Promise(r => setTimeout(r, 0));
+/* Netz-Ersatz für die Sperre (src/lib/adRequests.ts): sendBeacon, fetch, XMLHttpRequest, src von img, script und iframe, setAttribute und
+   Formulare wie im Browser auf den Prototypen. Was wirklich gesendet würde, steht in gesendet (Art und volle Adresse). Je Seite neue
+   Klassen, die Sperre ändert ihre Prototypen. */
+function netz(win) {
+  const gesendet = [], abs = (u) => new URL(String(u), win.location.href).href;
+  class Navigator { sendBeacon(url) { gesendet.push("beacon " + abs(url)); return true; } }
+  class XMLHttpRequest {
+    open(_method, url, async = true) { this.ziel = abs(url); this.async = async; this.argumente = arguments.length; }
+    send() { gesendet.push("xhr " + this.ziel); }
+  }
+  class Element {
+    constructor(tag) { this.localName = tag; this.attribute = {}; }
+    setAttribute(name, value) { const n = String(name).toLowerCase(); this.attribute[n] = String(value); if (n === "src") gesendet.push(`${this.localName}@src ${abs(value)}`); }
+    hasAttribute(name) { return String(name).toLowerCase() in this.attribute; }
+  }
+  const mitSrc = (tag) => {
+    const C = class extends Element { constructor() { super(tag); } };
+    Object.defineProperty(C.prototype, "src", { configurable: true, enumerable: true, get() { return this._src ?? ""; }, set(v) { this._src = abs(v); gesendet.push(`${tag}.src ${abs(v)}`); } });
+    return C;
+  };
+  class HTMLFormElement extends Element {
+    constructor(ziel) { super("form"); this.ziel = ziel; }
+    submit() { gesendet.push("submit " + this.action); }
+    requestSubmit(knopf) { gesendet.push("requestSubmit " + (knopf?.hasAttribute?.("formaction") ? knopf.formAction : this.action)); }
+  }
+  Object.defineProperty(HTMLFormElement.prototype, "action", { configurable: true, enumerable: true, get() { return abs(this.ziel ?? ""); } });
+  const klassen = { Navigator, XMLHttpRequest, Element, HTMLImageElement: mitSrc("img"), HTMLScriptElement: mitSrc("script"), HTMLIFrameElement: mitSrc("iframe"), HTMLFormElement };
+  const fetch = async (input) => { gesendet.push("fetch " + abs(typeof input === "object" && input?.url ? input.url : input)); return new Response("echt", { status: 200 }); };
+  Object.assign(win, klassen, { navigator: new Navigator(), fetch });
+  const ELEMENTE = ["HTMLImageElement", "HTMLScriptElement", "HTMLIFrameElement"];
+  /* Alles, was die Sperre ersetzen darf, zum Vergleich vorher und nachher */
+  const stand = () => ({
+    beacon: Navigator.prototype.sendBeacon, fetch: win.fetch, open: XMLHttpRequest.prototype.open, send: XMLHttpRequest.prototype.send,
+    setAttribute: Element.prototype.setAttribute, submit: HTMLFormElement.prototype.submit, requestSubmit: HTMLFormElement.prototype.requestSubmit,
+    ...Object.fromEntries(ELEMENTE.map(k => [k, Object.getOwnPropertyDescriptor(klassen[k].prototype, "src").set])),
+  });
+  /* Jeder Weg einmal mit dieser Adresse, wie ein SDK ihn benutzt. Rückgabe: was sendBeacon und fetch zurückgeben, Argumente bei open */
+  const alle = async (url) => {
+    const beacon = win.navigator.sendBeacon(url, "x");
+    const res = await win.fetch(url, { method: "POST", keepalive: true });
+    const x = new win.XMLHttpRequest(); x.open("POST", url); x.send("x");
+    for (const k of ELEMENTE) { new win[k]().src = url; new win[k]().setAttribute("src", url); }
+    new win.HTMLFormElement(url).submit(); new win.HTMLFormElement(url).requestSubmit();
+    return { beacon, fetch: [res.status, await res.text()], open: [x.argumente, x.async] };
+  };
+  return { gesendet, stand, alle, abs, klassen };
+}
+const WEGE = 11; // beacon, fetch, xhr, je src und setAttribute an img, script und iframe, submit, requestSubmit
+/* Werbe-Endpunkte und eigene Ziele (Seite, /api, Netlify Forms, Stripe, Magicline, Google Kalender und Maps, mywellness, Schriften) */
+const WERBUNG = ["https://www.facebook.com/tr/?ev=PageView&dl=https%3A%2F%2Fskill-studios.com%2Fkuendigung", "https://connect.facebook.net/signals/config/111122223333444",
+  "//www.facebook.com/tr/?ev=Lead", "https://WWW.FACEBOOK.COM./tr", "https://bzr.openai.com/v1/e?ev=page_viewed", "https://bzrcdn.openai.com/sdk/oaiq.min.js",
+  "https://www.google.com/pagead/1p-conversion/123/?url=x", "https://www.google.de/ccm/collect?en=page_view", "https://www.google.com/rmkt/collect/123/",
+  "https://www.google.de/ads/ga-audiences", "https://googleads.g.doubleclick.net/pagead/viewthroughconversion/123/", "https://td.doubleclick.net/td/rul/123",
+  "https://www.googleadservices.com/pagead/conversion/123/", "https://pagead2.googlesyndication.com/ccm/collect", "https://www.googletagmanager.com/gtag/js?id=AW-123456789",
+  "https://region1.google-analytics.com/g/collect", "https://analytics.google.com/g/collect"];
+const EIGEN = ["/api/kuendigung", "/", "https://skill-studios.com/kuendigung-bestaetigt", "https://js.stripe.com/v3/", "https://api.stripe.com/v1/payment_intents",
+  "https://m.stripe.network/inner.html", "https://hooks.stripe.com/redirect/x", "https://skillathletic.api.magicline.com/connect/v1/rate-bundle",
+  "https://calendar.google.com/calendar/embed?src=x", "https://calendar.google.com/calendar/appointments/schedules/x", "https://www.google.com/maps/place/SKILL+CGN",
+  "https://maps.google.com/?q=K%C3%B6ln", "https://widgets.mywellness.com/x", "https://fonts.googleapis.com/css2?family=Bebas+Neue", "https://fonts.gstatic.com/s/x.woff2",
+  "https://skill-studios.com/fonts/x.woff2", "https://notfacebook.com/tr", "https://facebook.com.example.org/tr", "https://googletagmanager.example.com/gtag/js"];
 
 test("Werbefreie Seiten: mit Zustimmung zum aktuellen Bannertext lädt nichts, kein Befehl und kein Ereignis, auch nicht nach Klick oder aus einem anderen Tab", async () => {
-  for (const p of [...FREI, "/weihnachten/", "/Kursplan", "/CHALLENGE/HUB/"]) {
+  for (const p of [...FREI, "/weihnachten/", "/Kursplan", "/CHALLENGE/HUB/", "/WIDERRUF/"]) {
     const b = browser("https://skill-studios.com" + p, { local: zustimmung() });
     const m = await app();
     assert.equal(m.pixel.adFreePath(), true, p);
@@ -239,13 +302,15 @@ test("Neuladen als reload behält den Wert aus dem persönlichen Link, ein neuer
 test("Schreibweisen wie im Router: dekodiert je Abschnitt, ohne Groß- und Kleinschreibung, ohne Schrägstriche am Ende", async () => {
   browser("https://skill-studios.com/");
   const m = await app();
-  for (const p of ["/kurspl%61n", "/KURSPLAN/", "/challenge/%68ub", "/%6Buendigung", "/KURSPL%41N", "/challenge/d%61nke", "/Challenge/Coach///", "/weihn%61chten", "/challenge/%48UB/"])
+  for (const p of ["/kurspl%61n", "/KURSPLAN/", "/challenge/%68ub", "/%6Buendigung", "/KURSPL%41N", "/challenge/d%61nke", "/Challenge/Coach///", "/weihn%61chten", "/challenge/%48UB/",
+    "/widerruf", "/Widerruf/", "/WIDERRUF", "/widerr%75f", "/WIDERR%55F//"])
     assert.equal(m.pixel.adFreePath(p), true, p);
   /* Wie React Router: %2F trennt keine Abschnitte, doppelte Schrägstriche und Zeichen dahinter sind eine andere Seite, kaputte Kodierung bleibt stehen */
-  for (const p of ["/challenge%2Fhub", "/challenge%2fhub", "/challenge//hub", "//kursplan", "/kursplan%20", "/kurspl%E0n", "/kursplan/x", "/weihnachten/danke", "/weihnachten%2Fdanke", "/kuendigung-bestaetigt", "/challenge", "/"])
+  for (const p of ["/challenge%2Fhub", "/challenge%2fhub", "/challenge//hub", "//kursplan", "/kursplan%20", "/kurspl%E0n", "/kursplan/x", "/weihnachten/danke", "/weihnachten%2Fdanke", "/kuendigung-bestaetigt", "/challenge", "/",
+    "/widerrufen", "/widerruf/x", "/widerruf%2F", "//widerruf", "/kuendigung/widerruf"])
     assert.equal(m.pixel.adFreePath(p), false, p);
   /* Direkter Aufruf in anderer Schreibweise: lädt nichts */
-  for (const p of ["/kurspl%61n", "/challenge/%68ub", "/KUENDIGUNG/"]) {
+  for (const p of ["/kurspl%61n", "/challenge/%68ub", "/KUENDIGUNG/", "/Widerr%75f/"]) {
     const b = browser("https://skill-studios.com" + p, { local: zustimmung() });
     const m2 = await app();
     start(m2);
@@ -258,6 +323,12 @@ test("Schreibweisen wie im Router: dekodiert je Abschnitt, ohne Groß- und Klein
   const e = linkKlick("/challenge/%68ub");
   assert.equal(m3.adFree.onAdFreeClick(e), true);
   assert.deepEqual(b.reloads, ["/challenge/%68ub"]);
+  /* Der Link "Vertrag widerrufen" im Footer jeder Seite ebenso */
+  const b4 = browser("https://skill-studios.com/probetraining", { local: zustimmung() });
+  const m4 = await app();
+  start(m4);
+  assert.equal(m4.adFree.onAdFreeClick(linkKlick("/widerruf")), true);
+  assert.deepEqual(b4.reloads, ["/widerruf"]);
 });
 
 test("Vor dem Neuladen verstummt das alte Dokument: Meta revoke und ohne wartende Ereignisse, OpenAI ohne measure und ohne consent false, Google ersetzt ohne consent update, Speicher und Cookies unberührt", async () => {
@@ -297,26 +368,52 @@ test("Vor dem Neuladen verstummt das alte Dokument: Meta revoke und ohne wartend
   assert.equal(b.skripte.length, 3, "nichts neu geladen");
 });
 
-test("Zurück oder Vor auf eine werbefreie Seite: vor dem Router und vor den Skripten neu geladen, ohne nach oben zu springen, und nur mit geladenem Skript", async () => {
-  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+test("Zurück oder Vor auf eine werbefreie Seite: sofort stumm und vor dem Router abgefangen, neu geladen erst einen Task später, ohne nach oben zu springen", async () => {
+  const session = new Speicher();
+  const b = browser("https://skill-studios.com/?utm_source=newsletter", { local: zustimmung(), session });
+  const n = netz(b.win);
   const m = await app();
-  start(m);
+  start(m); m.events.captureLandingSource();
   m.adFree.guardAdFreeLinks();
   let router = 0; b.win.addEventListener("popstate", () => { router++; });
+  const vorher = n.stand();
   b.win.history.pushState(null, "", "/challenge/hub");
   b.win.dispatchEvent(new Event("popstate"));
-  assert.deepEqual(b.reloads, ["/challenge/hub"]); assert.equal(router, 0, "Router und Skripte sehen popstate nicht mehr");
-  assert.equal(b.ops.some(o => o.startsWith("scroll")), false, "Zurück und Vor behalten ihre Position");
-  assert.deepEqual([...b.win.fbq.queue.at(-1)], ["consent", "revoke"], "verstummt vor dem Neuladen");
-  /* Normale Seite oder ohne geladenes Skript: popstate wie bisher */
+  /* Neu geladen erst im nächsten Task: Erst nach popstate stellt der Browser die Stelle des Eintrags her, die das Neuladen dann behält. Dafür
+     noch in popstate sofort statt weich (scroll-behavior smooth), sonst stünde die Stelle einen Task später noch nicht */
+  assert.equal(router, 0, "Router und Skripte sehen popstate nicht mehr");
+  assert.deepEqual(b.reloads, [], "noch nicht neu geladen");
+  assert.deepEqual(b.ops, ["push /challenge/hub", "stil auto"], "in popstate nur sofort statt weich, kein Scrollen, kein Neuladen");
+  assert.equal(b.doc.documentElement.style.scrollBehavior, "auto");
+  /* Aber schon im selben Augenblick: Quelle übergeben, stumm, Sperre an */
+  assert.deepEqual([...b.win.fbq.queue.at(-1)], ["consent", "revoke"], "Meta sofort stumm");
+  assert.equal(b.win.oaiq.q, undefined, "OpenAI sofort ohne Warteschlange"); assert.deepEqual(b.win.dataLayer, [], "Google sofort ersetzt");
+  assert.ok(session.getItem("skill-src-reload"), "Quelle sofort übergeben");
+  assert.notEqual(n.stand().beacon, vorher.beacon, "Netzwerk-Sperre sofort an");
+  await tick();
+  assert.deepEqual(b.reloads, ["/challenge/hub"]);
+  assert.deepEqual(b.ops, ["push /challenge/hub", "stil auto", "reload /challenge/hub"], "nicht nach oben, der Eintrag behält seine Stelle");
+  /* Normale Seite: popstate wie bisher */
   b.win.history.pushState(null, "", "/probetraining"); b.win.dispatchEvent(new Event("popstate"));
+  await tick();
   assert.equal(router, 1); assert.equal(b.reloads.length, 1);
-  const b2 = browser("https://skill-studios.com/");
-  const m2 = await app();
-  start(m2); m2.adFree.guardAdFreeLinks();
-  let router2 = 0; b2.win.addEventListener("popstate", () => { router2++; });
-  b2.win.history.pushState(null, "", "/kursplan"); b2.win.dispatchEvent(new Event("popstate"));
-  assert.equal(router2, 1); assert.deepEqual(b2.reloads, []);
+  /* Ohne geladenes Skript: popstate wie bisher, kein Neuladen und das Dokument bleibt, wie es ist. Mit gespeicherter Wahl Nur notwendige
+     ließe das Neuladen sogar alles übrig (reloadKeepsState), ohne Wahl nicht, beides prüft nur adScriptsLoaded */
+  for (const [local, wo] of [[{}, "ohne Wahl"], [{ [KEY]: "denied", [VERSION_KEY]: "3" }, "Nur notwendige gespeichert"]]) {
+    const b2 = browser("https://skill-studios.com/", { local });
+    const n2 = netz(b2.win);
+    const m2 = await app();
+    start(m2); m2.adFree.guardAdFreeLinks();
+    const vorher2 = n2.stand();
+    let router2 = 0; b2.win.addEventListener("popstate", () => { router2++; });
+    b2.win.history.pushState(null, "", "/kursplan"); b2.win.dispatchEvent(new Event("popstate"));
+    assert.equal(router2, 1, wo); await tick(); assert.deepEqual(b2.reloads, [], wo);
+    assert.deepEqual(n2.stand(), vorher2, `${wo}: keine Sperre`);
+    b2.win.history.pushState(null, "", "/");
+    assert.equal(m2.pixel.adFreePath(), false, `${wo}: nicht stumm`);
+    klick(m2, "accepted");
+    assert.deepEqual(b2.skripte.sort(), [GTAG_JS, META_JS, OAIQ_JS].sort(), `${wo}: eine Zustimmung danach lädt wie immer`);
+  }
 });
 
 test("Oben öffnen: nach pushState und vor dem Neuladen sofort nach oben, nicht mit Sprungmarke und nicht bei Zurück oder Vor", async () => {
@@ -399,6 +496,7 @@ test("Gesperrter Speicher: kein Neuladen, der Router wechselt, das Dokument blei
     /* Der Router wechselt selbst, das Sicherheitsnetz und Zurück laden ebenfalls nicht neu */
     b.win.history.pushState(null, "", "/kuendigung");
     assert.equal(m.adFree.leaveForAdFree(true), false); assert.equal(m.adFree.onAdFreePop({ stopImmediatePropagation() { throw new Error("darf nicht"); } }), false);
+    await tick();
     assert.deepEqual(b.reloads, []); assert.deepEqual(b.assigns, []);
     /* Zurück auf einer normalen Seite: nichts lädt, nichts geht raus, auch nicht nach einem neuen Klick im Banner */
     b.win.history.pushState(null, "", "/");
@@ -409,9 +507,182 @@ test("Gesperrter Speicher: kein Neuladen, der Router wechselt, das Dokument blei
   }
 });
 
+test("fbevents.js schon geladen, aber noch ohne Konfiguration: Verstummen nimmt wartende Ereignisse trotzdem aus fbq.queue und gibt consent revoke an das SDK", async () => {
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const n = netz(b.win);
+  const m = await app();
+  start(m);
+  const fbq = b.win.fbq;
+  assert.ok(fbq.queue.some(a => a[0] === "track" && a[1] === "PageView"), "PageView wartet in der Warteschlange");
+  /* Wie fbevents.js nach dem Laden: callMethod ist gesetzt, die Warteschlange arbeitet es erst nach seiner Konfiguration ab, neue Befehle hält es fest */
+  const imSdk = [];
+  fbq.callMethod = function () { imSdk.push([...arguments]); };
+  m.pixel.track("ViewContent", { content_name: "Test" });
+  assert.deepEqual(imSdk.map(a => a[1]), ["ViewContent"], "neue Ereignisse gehen jetzt an das SDK");
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/kuendigung")), true);
+  assert.equal(fbq.queue.some(a => /^track/.test(String(a[0]))), false, "kein Ereignis mehr in der Warteschlange, obwohl fbevents.js da ist");
+  assert.ok(fbq.queue.some(a => a[0] === "init"), "init bleibt");
+  assert.deepEqual(imSdk.at(-1), ["consent", "revoke"], "consent revoke erreicht das geladene SDK");
+  /* Was das SDK schon festhält (ViewContent), lässt sich nicht mehr zurückholen. Sendet es nach seiner Konfiguration, verwirft die Sperre es */
+  const ziel = `https://www.facebook.com/tr/?ev=ViewContent&dl=${encodeURIComponent(b.href)}`;
+  new b.win.HTMLImageElement().src = ziel; b.win.navigator.sendBeacon(ziel); await b.win.fetch(ziel);
+  assert.deepEqual(n.gesendet, [], "nichts geht an Meta");
+});
+
+test("Gesperrter Speicher, Sicherheitsnetz allein (navigate im Code ohne vorherigen Klick): leaveForAdFree lädt nicht neu und schaltet das Dokument selbst stumm", async () => {
+  for (const blocked of [true, "session"]) {
+    const b = browser("https://skill-studios.com/", { blocked, local: blocked === "session" ? zustimmung() : {} });
+    const n = netz(b.win);
+    const m = await app();
+    start(m);
+    if (blocked !== "session") klick(m, "accepted");
+    /* Ohne localStorage (true) fehlt der Bannertext-Stand: Dann läuft nur Meta, OpenAI und Google prüfen, wo sie geladen sind */
+    const fbq = b.win.fbq, q = b.win.oaiq?.q, dl = b.win.dataLayer, vorher = n.stand();
+    assert.equal(!!q && !!dl, blocked === "session", `${blocked}: OpenAI und Google nur mit gespeichertem Bannertext-Stand`);
+    m.pixel.track("ViewContent"); m.oaiq.oaiqMeasure("lead_created", { type: "customer_action" });
+    b.win.history.pushState(null, "", "/kuendigung");
+    assert.equal(m.adFree.leaveForAdFree(true), false, `${blocked}: kein Neuladen`);
+    await tick();
+    assert.deepEqual(b.reloads, [], `${blocked}`); assert.deepEqual(b.ops.filter(o => !o.startsWith("push")), [], `${blocked}: kein Scrollen, kein Neuladen`);
+    assert.deepEqual([...fbq.queue.at(-1)], ["consent", "revoke"], `${blocked}: Meta stumm`);
+    assert.equal(fbq.queue.some(a => /^track/.test(String(a[0]))), false, `${blocked}: Meta ohne wartende Ereignisse`);
+    if (q) { assert.equal(q.some(a => a[0] === "measure"), false, `${blocked}: OpenAI ohne measure`); assert.equal(b.win.oaiq.q, undefined); }
+    if (dl) { assert.notEqual(b.win.dataLayer, dl); assert.deepEqual(b.win.dataLayer, [], `${blocked}: Google ersetzt`); }
+    const nachher = n.stand();
+    for (const k of Object.keys(vorher)) assert.notEqual(nachher[k], vorher[k], `${blocked}: Sperre für ${k}`);
+    b.win.history.pushState(null, "", "/");
+    assert.equal(m.pixel.adFreePath(), true, `${blocked}: stumm auch auf normalen Seiten`);
+  }
+});
+
+test("Netzwerk-Sperre: vor dem Verstummen ist nichts ersetzt, auch nicht nach Zustimmung, Seitenwechsel und Widerruf", async () => {
+  const b = browser("https://skill-studios.com/", { local: zustimmung() });
+  const n = netz(b.win);
+  const vorher = n.stand();
+  const m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  m.pixel.track("ViewContent"); m.events.trackEvent("cta_test");
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/probetraining")), false);
+  b.win.history.pushState(null, "", "/probetraining"); m.adFree.resumeAds();
+  klick(m, "denied"); klick(m, "accepted");
+  assert.deepEqual(n.stand(), vorher, "nichts ersetzt");
+  for (const url of [...WERBUNG, ...EIGEN]) await n.alle(url);
+  assert.equal(n.gesendet.length, (WERBUNG.length + EIGEN.length) * WEGE, "jede Anfrage geht wie bisher raus, auch an Werbe-Endpunkte (mit Zustimmung)");
+});
+
+test("Netzwerk-Sperre nach dem Verstummen: jeder Weg verwirft Werbe-Endpunkte und lässt eigene Ziele unverändert durch, einmal eingerichtet", async () => {
+  for (const [wie, opts, weg] of [["vor dem Neuladen", { local: zustimmung() }, "klick"], ["ohne Speicher, ohne Neuladen", { blocked: "session", local: zustimmung() }, "klick"], ["Zurück und Vor", { local: zustimmung() }, "pop"]]) {
+    const b = browser("https://skill-studios.com/probetraining", opts);
+    const n = netz(b.win);
+    const m = await app();
+    start(m); m.adFree.guardAdFreeLinks();
+    const vorher = n.stand();
+    if (weg === "klick") m.adFree.onAdFreeClick(linkKlick("/kuendigung"));
+    else { b.win.history.pushState(null, "", "/kuendigung"); b.win.dispatchEvent(new Event("popstate")); }
+    const nachher = n.stand();
+    for (const k of Object.keys(vorher)) assert.notEqual(nachher[k], vorher[k], `${wie}: ${k} ersetzt`);
+    m.adFree.silenceForReload();
+    assert.deepEqual(n.stand(), nachher, `${wie}: ein zweites Verstummen ersetzt nichts doppelt`);
+    for (const url of WERBUNG) {
+      const r = await n.alle(url);
+      assert.equal(r.beacon, true, `${wie}: sendBeacon meldet angenommen ${url}`); assert.deepEqual(r.fetch, [204, ""], `${wie}: fetch leer mit 204 ${url}`);
+    }
+    await b.win.fetch(new Request("https://bzr.openai.com/v1/e")); b.win.navigator.sendBeacon(new URL("https://www.facebook.com/tr"));
+    assert.deepEqual(n.gesendet, [], `${wie}: keine Anfrage an Meta, Google oder OpenAI`);
+    for (const url of EIGEN) {
+      const r = await n.alle(url);
+      assert.deepEqual(r.fetch, [200, "echt"], `${wie}: eigene Antwort ${url}`); assert.deepEqual(r.open, [2, true], `${wie}: open mit denselben Argumenten (asynchron)`);
+    }
+    assert.equal(n.gesendet.length, EIGEN.length * WEGE, `${wie}: jedes eigene Ziel auf jedem Weg durch`);
+    for (const url of EIGEN) assert.equal(n.gesendet.filter(g => g.endsWith(" " + n.abs(url))).length, WEGE, `${wie}: ${url}`);
+    /* Kündigung wie src/pages/Kuendigung.tsx: /api/kuendigung, sonst Netlify Forms an die eigene Seite */
+    const vorKuendigung = n.gesendet.length;
+    await b.win.fetch("/api/kuendigung", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    await b.win.fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "form-name=kuendigung" });
+    assert.deepEqual(n.gesendet.slice(vorKuendigung), ["fetch https://skill-studios.com/api/kuendigung", "fetch https://skill-studios.com/"], `${wie}: Kündigung geht raus`);
+    /* Andere Attribute und andere Elemente bleiben, ebenso ein Formular mit verdecktem action-Feld oder mit eigenem Knopf */
+    const vorRest = n.gesendet.length;
+    const img = new b.win.HTMLImageElement(); img.setAttribute("alt", "https://www.facebook.com/tr"); assert.equal(img.attribute.alt, "https://www.facebook.com/tr");
+    const a = new b.win.Element("a"); a.setAttribute("src", "https://www.facebook.com/tr"); assert.equal(n.gesendet.length, vorRest + 1, `${wie}: nur img, script und iframe`);
+    const verdeckt = new b.win.HTMLFormElement("https://www.facebook.com/tr"); Object.defineProperty(verdeckt, "action", { value: { name: "action" } });
+    verdeckt.submit(); verdeckt.requestSubmit();
+    const knopf = { hasAttribute: (x) => x === "formaction", formAction: "https://www.facebook.com/tr" };
+    new b.win.HTMLFormElement("/api/kuendigung").requestSubmit(knopf);
+    assert.equal(n.gesendet.length, vorRest + 1, `${wie}: Ziel des Formulars über den Prototyp, formaction des Knopfs zählt`);
+    new b.win.HTMLFormElement("https://www.facebook.com/tr").requestSubmit({ hasAttribute: (x) => x === "formaction", formAction: "https://skill-studios.com/api/x" });
+    assert.equal(n.gesendet.at(-1), "requestSubmit https://skill-studios.com/api/x", `${wie}: eigener Knopf an fremdem Formular geht an das eigene Ziel`);
+  }
+});
+
+test("isAdUrl: Meta, Google Ads und OpenAI mit Subdomains, google.<tld> nur mit Pfaden der Messung, relative Adressen zur Seite, Unlesbares geht durch", async () => {
+  browser("https://skill-studios.com/kuendigung");
+  const m = await app();
+  const ist = m.adRequests.isAdUrl;
+  for (const u of WERBUNG) assert.equal(ist(u), true, u);
+  for (const u of [new URL("https://www.facebook.com/tr"), new Request("https://bzr.openai.com/v1/e"), "https://facebook.com/x", "https://openai.com/", "https://www.google.co.uk/pagead/x", "https://google.com.au/ccm/collect", "https://www.google.com/ADS/x", "http://www.googletagmanager.com/gtm.js"])
+    assert.equal(ist(u), true, String(u.url || u));
+  for (const u of [...EIGEN, "tr?ev=PageView", "pagead/1p-conversion/x", "/pagead/1p-conversion/x", "https://www.google.com/", "https://www.google.com/search?q=pagead", "https://www.google.de/adsense-nicht", "https://calendar.google.com/calendar/u/0/r", "https://googleapis.com/pagead/x", "https://www.gstatic.com/pagead/x"])
+    assert.equal(ist(u), false, u);
+  for (const u of ["http://[", "https://exa mple.com/", { toString() { throw new Error("kaputt"); } }, undefined, null, 42]) assert.equal(ist(u), false, String(typeof u));
+});
+
+test("CSP und Sperre passen zusammen: jeder Host von Meta, Google Ads und OpenAI in netlify.toml zählt als Werbe-Endpunkt, die eigenen nicht", async () => {
+  browser("https://skill-studios.com/");
+  const m = await app();
+  const ist = m.adRequests.isAdUrl;
+  const csp = (await read("netlify.toml")).match(/Content-Security-Policy = "([^"]+)"/)[1];
+  const hosts = new Set(), selbst = [];
+  for (const d of csp.split(";")) for (const v of d.trim().split(/\s+/).slice(1)) { if (/^https:\/\//.test(v)) hosts.add(v.slice(8)); else if (v === "'self'") selbst.push(d.trim().split(/\s+/)[0]); }
+  assert.ok(selbst.length >= 5, "'self' in den Richtlinien");
+  /* Eigene Hosts (Stripe, Magicline, Schriften, Google Kalender, mywellness) mit ihren üblichen Pfaden: nie gesperrt */
+  const EIGENE = { "js.stripe.com": "/v3/", "api.stripe.com": "/v1/x", "m.stripe.network": "/inner.html", "r.stripe.com": "/b", "*.stripe.com": "/x", "hooks.stripe.com": "/redirect/x",
+    "skillathletic.api.magicline.com": "/connect/v1/rate-bundle", "fonts.googleapis.com": "/css2?family=Bebas+Neue", "fonts.gstatic.com": "/s/x.woff2",
+    "calendar.google.com": "/calendar/embed?src=x", "widgets.mywellness.com": "/x" };
+  /* Werbe-Hosts: Meta, Google Ads, OpenAI. Google-Hosts mit einem typischen Pfad der Messung, die anderen auch ohne */
+  const WERBE = /(^|\.)(facebook\.(com|net)|google\.[a-z]{2,3}(\.[a-z]{2})?|doubleclick\.net|googleadservices\.com|googlesyndication\.com|googletagmanager\.com|google-analytics\.com|openai\.com)$/;
+  let werbung = 0;
+  for (const h of hosts) {
+    const host = h.replace(/^\*\./, "x.");
+    if (h in EIGENE) { assert.equal(ist(`https://${host}/`), false, h); assert.equal(ist(`https://${host}${EIGENE[h]}`), false, h); continue; }
+    assert.match(h, WERBE, `${h}: weder eigener Host noch Meta, Google Ads oder OpenAI, im Test einordnen und in src/lib/adRequests.ts prüfen`);
+    const google = /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
+    for (const pfad of google ? ["/pagead/1p-conversion/123/", "/ccm/collect", "/rmkt/collect/123/", "/ads/ga-audiences"] : ["/", "/tr/", "/pagead/conversion/123/", "/v1/e"])
+      assert.equal(ist(`https://${host}${pfad}`), true, `${h}${pfad}`);
+    if (google) assert.equal(ist(`https://${host}/maps/place/x`), false, `${h}: ohne Pfad der Messung frei`);
+    werbung++;
+  }
+  assert.ok(werbung >= 12, `Werbe-Hosts in der CSP: ${werbung}`);
+  for (const h of Object.keys(EIGENE)) assert.ok(hosts.has(h), `${h} steht in der CSP`);
+  assert.equal(ist("https://skill-studios.com/api/kuendigung"), false, "'self'");
+});
+
+test("Neuladen und Zurück oder Vor behalten ihre Stelle: sofort statt weich bis eine Sekunde nach dem Laden, beim ersten Anzeigen nicht nach oben", async () => {
+  for (const [nav, erwartet] of [["reload", true], ["back_forward", true], ["navigate", false], ["", false]]) {
+    browser("https://skill-studios.com/kuendigung", { nav });
+    const m = await app();
+    assert.equal(m.urlSecrets.restoresScroll(), erwartet, nav || "unbekannt");
+  }
+  /* index.html beginnt mit scroll-behavior auto, eine Sekunde nach dem Laden gilt wieder src/styles/index.css (weich) */
+  const b = browser("https://skill-studios.com/kuendigung", { nav: "reload" });
+  const m = await app();
+  b.doc.documentElement.style.scrollBehavior = "auto";
+  m.urlSecrets.smoothScrollAfterLoad();
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(b.doc.documentElement.style.scrollBehavior, "auto", "vor dem Laden sofort");
+  b.win.dispatchEvent(new Event("load"));
+  await new Promise(r => setTimeout(r, 900));
+  assert.equal(b.doc.documentElement.style.scrollBehavior, "auto", "kurz nach dem Laden noch sofort");
+  await new Promise(r => setTimeout(r, 250));
+  assert.equal(b.doc.documentElement.style.scrollBehavior, "", "danach wieder weich");
+  const html = await read("index.html"), main = await read("src/main.tsx"), appSrc = await read("src/App.tsx");
+  assert.match(html, /^<!doctype html>\n(<!--[\s\S]*?-->\n)?<html lang="de" style="scroll-behavior:auto">/);
+  assert.match(main, /\nsmoothScrollAfterLoad\(\);/);
+  assert.match(appSrc, /const restored = useRef\(restoresScroll\(\)\);\n  useEffect\(\(\) => \{\n    const keep = restored\.current; restored\.current = false;\n    if \(!hash\) \{ if \(!keep\) window\.scrollTo\(0, 0\); return; \}/);
+});
+
 test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-Funktion, Sicherheitsnetz in App.tsx, Klick-Wächter in main.tsx", async () => {
   const pixel = await read("src/lib/pixel.ts"), oaiq = await read("src/lib/oaiq.ts"), gads = await read("src/lib/gads.ts"), events = await read("src/lib/events.ts");
-  assert.match(pixel, /export const AD_FREE_PATHS = \["\/weihnachten", "\/kuendigung", "\/kursplan", "\/challenge\/hub", "\/challenge\/danke", "\/challenge\/coach"\] as const;/);
+  assert.match(pixel, /export const AD_FREE_PATHS = \["\/weihnachten", "\/kuendigung", "\/widerruf", "\/kursplan", "\/challenge\/hub", "\/challenge\/danke", "\/challenge\/coach"\] as const;/);
   assert.match(pixel, /export function loadPixel\(\) \{\n[^\n]*\n  if \(adFreePath\(\)\) return;/, "loadPixel prüft zuerst");
   assert.match(pixel, /const allowed = \(\) => marketingAllowed\(\) && !testModeSilent\(\) && !adFreePath\(\);/, "track, trackCustom, trackOnce, trackCustomOnce");
   assert.match(pixel, /if \(stopped \|\| !marketingAllowed\(\) \|\| adFreePath\(\)\) return;/, "afterConsent");
@@ -424,14 +695,22 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   assert.match(appSrc, /useBeforePaint\(\(\) => \{ if \(adFreePath\(pathname\) && adScriptsLoaded\(\)\) leaveForAdFree\(navType !== "POP" && !hash\); \}, \[pathname\]\);/);
   assert.match(adFree, /reloadForAdFree\(u\.pathname \+ u\.search \+ u\.hash, !u\.hash\);/, "Klick lädt das Ziel als reload, ohne Sprungmarke oben");
   assert.match(adFree, /window\.addEventListener\("popstate", \(e\) => \{ onAdFreePop\(e\); \}, true\);/, "Zurück und Vor vor dem Router");
-  /* Jedes Neuladen für eine werbefreie Seite geht über reloadForAdFree: Quelle übergeben, stumm schalten, dann reloadAt. Sonst ruft niemand reloadAt */
-  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  reloadAt\(to, top\);\n\}/);
+  /* Jedes Neuladen für eine werbefreie Seite geht über reloadForAdFree: Quelle übergeben, stumm schalten, dann reloadAt, bei Zurück und Vor
+     einen Task später. Sonst ruft niemand reloadAt */
+  assert.match(adFree, /function reloadForAdFree\(to\?: string, top\?: boolean, later = false\) \{\n  handOverLandingSource\(\);\n  silenceForReload\(\);\n  const go = \(\) => reloadAt\(to, top\);\n  if \(!later\) \{ go\(\); return; \}\n  instantScroll\(\);\n  window\.setTimeout\(go, 0\);\n\}/);
+  assert.match(adFree, /  if \(!leaveForAdFree\(false, true\)\) return false;\n  e\.stopImmediatePropagation\?\.\(\);/, "popstate: Neuladen einen Task später");
+  /* Die Netzwerk-Sperre nur im stummen Dokument: zuerst in silenceForReload, sonst nirgends */
+  assert.match(adFree, /export function silenceForReload\(\) \{\n  blockAdRequests\(\);\n  silenceAds\(\);\n  silenceOaiq\(\);\n  silenceGads\(\);\n\}/);
   const { readdir } = await import("node:fs/promises");
   const quellen = (await readdir(file("src"), { recursive: true })).filter(f => /\.(ts|tsx)$/.test(f));
   for (const f of quellen) {
-    const aufrufe = ((await read("src/" + f)).match(/\breloadAt\(/g) || []).length;
-    assert.equal(aufrufe, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, f);
+    const text = await read("src/" + f);
+    assert.equal((text.match(/\breloadAt\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/urlSecrets.ts" ? 1 : 0, f);
+    assert.equal((text.match(/\bblockAdRequests\(/g) || []).length, f === "lib/adFree.ts" || f === "lib/adRequests.ts" ? 1 : 0, `${f}: blockAdRequests`);
   }
+  /* /widerruf selbst ruft keine Messung auf (Name, E-Mail und Vertragsnummer im Formular) */
+  const widerruf = await read("src/pages/Widerruf.tsx");
+  assert.equal(/from "@\/lib\/(pixel|oaiq|gads|events)"|\b(track|trackCta|trackEvent|oaiqMeasure|gadsLead|gadsPurchase|afterConsent)\(|\b(fbq|gtag|oaiq|dataLayer)\b/.test(widerruf), false, "Widerruf.tsx ohne Messung");
   /* Keine Messung nach dem Verlassen einer werbefreien Seite: Kauf auf /challenge/danke gar nicht erst vorgemerkt, Zeitgeber enden mit dem Effekt, kein Schedule im Kursplan */
   const danke = await read("src/pages/ChallengeDanke.tsx"), kursplan = await read("src/pages/Kursplan.tsx");
   assert.match(danke, /if \(!sessionId \|\| adFreePath\(\)\) return;/);

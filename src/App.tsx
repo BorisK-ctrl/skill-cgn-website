@@ -4,6 +4,7 @@ import { track, CONSENT_EVENT, adFreePath } from "@/lib/pixel";
 import { adScriptsLoaded, leaveForAdFree, resumeAds } from "@/lib/adFree";
 import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
+import { restoresScroll } from "@/lib/urlSecrets";
 import { Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -13,7 +14,8 @@ import DateRedirect from "@/components/DateRedirect";
 /* Vor dem Anzeigen der Seite prüfen (useLayoutEffect), beim Vorrendern ohne window wie useEffect (sonst warnt React) */
 const useBeforePaint = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-/** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
+/** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. Nach Neuladen und Zurück oder Vor aus einem anderen Dokument beim ersten Anzeigen
+ *  nicht nach oben: Die alte Stelle stellt der Browser selbst her (restoresScroll und smoothScrollAfterLoad in src/lib/urlSecrets.ts). */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
   const navType = useNavigationType();
@@ -33,8 +35,9 @@ function ScrollManager() {
   }, []);
   /* Werbefreie Seite (adFreePath in src/lib/pixel.ts) mit schon geladenem Werbe-Skript, erreicht ohne Link (navigate im Code): ganz neu laden,
      bevor die Seite angezeigt wird, dann läuft dort kein Skript mit, ohne Sprungmarke oben wie jeder Seitenwechsel. Links und Zurück oder Vor
-     fängt src/lib/adFree.ts schon vor dem Router ab (guardAdFreeLinks in src/main.tsx), Zurück und Vor öffnen an ihrer alten Stelle. Ohne
-     beschreibbaren Speicher bleibt das Dokument und ist dann stumm (leaveForAdFree). */
+     fängt src/lib/adFree.ts schon vor dem Router ab (guardAdFreeLinks in src/main.tsx). Zurück und Vor öffnen dann an der Stelle, die der
+     Eintrag hatte, denn onAdFreePop lädt erst neu, wenn der Browser sie nach popstate hergestellt hat. Ohne beschreibbaren Speicher bleibt
+     das Dokument und ist dann stumm (leaveForAdFree). */
   useBeforePaint(() => { if (adFreePath(pathname) && adScriptsLoaded()) leaveForAdFree(navType !== "POP" && !hash); }, [pathname]);
   useEffect(() => {
     const from = prev.current; prev.current = pathname;
@@ -48,8 +51,10 @@ function ScrollManager() {
     if (metaBefore) track("PageView");
     oaiqPageView(pathname);
   }, [pathname]);
+  const restored = useRef(restoresScroll());
   useEffect(() => {
-    if (!hash) { window.scrollTo(0, 0); return; }
+    const keep = restored.current; restored.current = false;
+    if (!hash) { if (!keep) window.scrollTo(0, 0); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
     let tries = 0; let t = 0;
     const jump = () => { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView({ behavior: "instant" as ScrollBehavior }); return; } if (++tries < 40) t = window.setTimeout(jump, 50); };

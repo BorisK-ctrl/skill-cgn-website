@@ -174,22 +174,43 @@ export function handOver(pathname: string, v: Values): void {
  *  top: oben öffnen, für ein Ziel ohne Sprungmarke (das weiß der Aufrufer, src/lib/adFree.ts). Beim Neuladen stellt der Browser die
  *  Scroll-Position her, die das Dokument beim Verlassen hatte, nach pushState also die der alten Seite: /kuendigung öffnete sonst so weit
  *  unten, wie der Link im Footer stand. Deshalb nach pushState, damit nur der neue Eintrag oben beginnt, und vor dem Neuladen nach oben.
- *  Sofort statt weich (scroll-behavior smooth in src/styles/index.css): Den geänderten Stil erst anwenden lassen (getComputedStyle), sonst
- *  scrollt Chromium noch weich, und beim Neuladen steht die alte Position. Ohne top (Zurück und Vor, Sprungmarke) stellt der Browser die
- *  Position her wie sonst. */
+ *  Sofort statt weich (instantScroll unten), sonst steht beim Neuladen noch die alte Position. Ohne top behält das Neuladen die Position, die
+ *  das Dokument im Moment des Aufrufs hat. Mit Sprungmarke springt die Seite danach selbst zum Ziel. Bei Zurück und Vor ruft
+ *  src/lib/adFree.ts reloadAt erst einen Task nach popstate auf, wenn der Browser die Position des Eintrags hergestellt hat, sonst bliebe
+ *  die der verlassenen Seite. */
 export function reloadAt(to?: string, top = false): void {
   try {
     if (to !== undefined) window.history.pushState(null, "", to);
     if (top) {
-      try {
-        const root = document.documentElement;
-        root.style.scrollBehavior = "auto";
-        void getComputedStyle(root).scrollBehavior;
-        window.scrollTo(0, 0);
-      } catch { /* dann ohne nach oben zu scrollen */ }
+      instantScroll();
+      try { window.scrollTo(0, 0); } catch { /* dann ohne nach oben zu scrollen */ }
     }
     window.location.reload();
   } catch { if (to !== undefined) window.location.assign(to); }
+}
+
+/** Ab jetzt sofort statt weich scrollen (scroll-behavior smooth in src/styles/index.css), vor einem Neuladen. Den geänderten Stil gleich
+ *  anwenden lassen (getComputedStyle), sonst scrollt Chromium noch weich, auch beim Herstellen der Position nach Zurück und Vor, und das
+ *  Neuladen behielte eine Position mitten im Weg. */
+export function instantScroll(): void {
+  try {
+    const root = document.documentElement;
+    root.style.scrollBehavior = "auto";
+    void getComputedStyle(root).scrollBehavior;
+  } catch { /* dann weich */ }
+}
+
+/** Neuladen oder Zurück und Vor aus einem anderen Dokument: Dann stellt der Browser nach dem Laden die alte Scroll-Position her, und
+ *  src/App.tsx springt beim ersten Anzeigen nicht nach oben. */
+export function restoresScroll(): boolean { const t = navType(); return t === "reload" || t === "back_forward"; }
+
+/** Beim Start (src/main.tsx): index.html beginnt mit scroll-behavior auto am html-Element. So stellt der Browser die alte Position beim
+ *  Neuladen und bei Zurück oder Vor in einem Schritt her. Weich über mehrere Bilder brach das Nachladen der Schriften das oft ab, und die
+ *  Seite stand oben. Eine Sekunde nach dem Laden gilt wieder das weiche Scrollen aus src/styles/index.css. */
+export function smoothScrollAfterLoad(): void {
+  if (typeof window === "undefined") return;
+  const later = () => window.setTimeout(() => { try { document.documentElement.style.scrollBehavior = ""; } catch { /* bleibt sofort */ } }, 1000);
+  if (document.readyState === "complete") later(); else window.addEventListener("load", later, { once: true });
 }
 
 /** Kann dieser Tab etwas für das nächste Dokument ablegen (sessionStorage beschreibbar)? Nur dann übersteht ein Neuladen die Werte aus Links

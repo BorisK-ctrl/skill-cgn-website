@@ -5,7 +5,13 @@
    1. Klick auf einen Link zu einer werbefreien Seite, während schon ein Werbe-Skript geladen ist: abfangen, bevor der Router ihn übernimmt
       (Capture-Phase am window, guardAdFreeLinks aus src/main.tsx), und die Seite ganz neu laden (reloadAt in src/lib/urlSecrets.ts).
    2. Zurück und Vor im Verlauf auf eine werbefreie Seite: popstate ebenso in der Capture-Phase am window, also vor dem Router und vor den
-      Skripten, neu laden. Sicherheitsnetz für Wechsel ohne Link (navigate im Code): src/App.tsx lädt neu, bevor die Seite angezeigt wird.
+      Skripten, sofort verstummen und einen Task später neu laden. Erst nach popstate stellt der Browser die Scroll-Position des Eintrags her
+      (so im HTML-Standard, geprüft in Chromium), und das Neuladen behält die Position, die das Dokument in dem Moment hat. Sofort neu
+      geladen öffnete /kuendigung so weit unten, wie die verlassene Seite stand. Mit scroll-behavior smooth (src/styles/index.css) stellt
+      Chromium sie weich über mehrere Bilder her, einen Task später stünde sie noch nicht. Deshalb noch in popstate sofort statt weich
+      (instantScroll in src/lib/urlSecrets.ts). Das neue Dokument behält die Stelle (index.html und smoothScrollAfterLoad, ScrollManager in
+      src/App.tsx mit restoresScroll). Sicherheitsnetz für Wechsel ohne Link (navigate im Code): src/App.tsx lädt neu, bevor die Seite
+      angezeigt wird.
    3. Zurück von einer werbefreien auf eine normale Seite in der App: resumeAds lädt, was beim Laden dieser Seite geladen worden wäre, mit
       denselben Bedingungen (Zustimmung zum aktuellen Bannertext, geräumte Adresse, kein Studio-Gerät, kein Testmodus für Ereignisse). Ihr
       erster PageView und page_viewed kommen dann wie beim Laden von den Skripten selbst.
@@ -15,6 +21,11 @@
    Links, die schon beim ersten Laden aufgeräumt wurde, und falls doch etwas Geheimes drinsteht, nimmt cleanAddress es vor allem anderen heraus.
    Bis das neue Dokument da ist, läuft das alte weiter, und seine Skripte könnten noch Befehle aus ihrer Warteschlange senden, mit der Adresse
    der werbefreien Seite. Deshalb verstummt es vorher (silenceForReload), und die Quelle des Besuchs geht an das neue Dokument (events.ts).
+   Verstummen ersetzt nur die eigenen Einstiege. Was ein geladenes SDK schon übernommen hat (etwa ein Ereignis, das fbevents.js bis zu seiner
+   Konfiguration festhält), liegt im SDK. Deshalb verwirft ein stummes Dokument zusätzlich jede Anfrage an Meta, Google Ads und OpenAI, die über
+   sendBeacon, fetch, XMLHttpRequest, src und setAttribute("src") von img, script und iframe oder submit und requestSubmit eines Formulars
+   läuft (blockAdRequests in src/lib/adRequests.ts). Das gilt nur für Aufrufe über diese globalen Funktionen und Element-Eigenschaften ab dem
+   Verstummen. Eine Referenz, die sich ein SDK vorher genommen hat, erreicht die Sperre nicht, das Neuladen beendet das Dokument ohnehin.
    Ohne beschreibbaren Speicher (reloadKeepsState) wird nicht neu geladen: Werte aus Links, handOver und die Wahl im Banner stünden dann nur im
    Arbeitsspeicher und gingen verloren. Der Router wechselt wie bisher, und dieses Dokument bleibt stumm bis zum nächsten ganzen Laden, auch
    zurück auf normalen Seiten. Das ist so gewollt, ohne Speicher misst die Website danach eben erst wieder nach dem nächsten Laden.
@@ -22,8 +33,9 @@
 import { adFreePath, marketingAllowed, loadPixel, pixelLoaded, silenceAds, consentStored } from "./pixel";
 import { syncOaiq, oaiqLoaded, silenceOaiq } from "./oaiq";
 import { syncGads, gadsLoaded, silenceGads } from "./gads";
-import { reloadAt, sessionWritable } from "./urlSecrets";
+import { reloadAt, sessionWritable, instantScroll } from "./urlSecrets";
 import { handOverLandingSource } from "./events";
+import { blockAdRequests } from "./adRequests";
 
 /** Hat die Website in diesem Dokument schon ein Werbe-Skript eingefügt (Meta-Pixel, OpenAI-Pixel, Google-Tag)? Nach einem Widerruf bleiben
  *  sie stumm im Dokument, auch dann zählt es als geladen. Nur die eigenen Merker der Lader, nicht window.fbq oder window.dataLayer: Die
@@ -33,11 +45,13 @@ export function adScriptsLoaded(): boolean {
   return pixelLoaded() || oaiqLoaded() || gadsLoaded();
 }
 
-/** Dieses Dokument verstummt, ohne Browser-Speicher und Cookies anzufassen (niemand hat widerrufen): Meta consent revoke und wartende
- *  Ereignisse weg (silenceAds), OpenAI ohne Warteschlange und mit leerem window.oaiq, aber ohne consent false (silenceOaiq), Google mit
- *  ersetztem gtag und dataLayer, ohne consent update (silenceGads). Danach sendet bis zum nächsten Laden keine eigene Funktion mehr etwas
- *  (adFreePath() ist dann true). Vor jedem Neuladen für eine werbefreie Seite und ohne Neuladen bei gesperrtem Speicher. */
+/** Dieses Dokument verstummt, ohne Browser-Speicher und Cookies anzufassen (niemand hat widerrufen): Anfragen an Werbe-Endpunkte fallen ab
+ *  jetzt weg (blockAdRequests, zuerst, damit auch das Verstummen selbst nichts mehr sendet), Meta consent revoke und wartende Ereignisse
+ *  weg (silenceAds), OpenAI ohne Warteschlange und mit leerem window.oaiq, aber ohne consent false (silenceOaiq), Google mit ersetztem gtag
+ *  und dataLayer, ohne consent update (silenceGads). Danach sendet bis zum nächsten Laden keine eigene Funktion mehr etwas (adFreePath() ist
+ *  dann true). Vor jedem Neuladen für eine werbefreie Seite und ohne Neuladen bei gesperrtem Speicher. */
 export function silenceForReload() {
+  blockAdRequests();
   silenceAds();
   silenceOaiq();
   silenceGads();
@@ -47,18 +61,25 @@ export function silenceForReload() {
  *  Wahl im Banner gespeichert (sonst stünde sie nur im Arbeitsspeicher, und der Banner käme nach dem Neuladen wieder). */
 export function reloadKeepsState(): boolean { return sessionWritable() && consentStored(); }
 
-function reloadForAdFree(to?: string, top?: boolean) {
+/* Quelle übergeben und verstummen immer sofort. later (Zurück und Vor, onAdFreePop unten): noch in popstate sofort statt weich scrollen,
+   damit der Browser die Position des Eintrags gleich danach in einem Schritt herstellt und nicht weich über mehrere Bilder, dann erst im
+   nächsten Task neu laden. */
+function reloadForAdFree(to?: string, top?: boolean, later = false) {
   handOverLandingSource();
   silenceForReload();
-  reloadAt(to, top);
+  const go = () => reloadAt(to, top);
+  if (!later) { go(); return; }
+  instantScroll();
+  window.setTimeout(go, 0);
 }
 
 /** Wechsel auf eine werbefreie Seite ohne Link, die Adresse ist schon die neue (Sicherheitsnetz in src/App.tsx, popstate unten), und ein
- *  Werbe-Skript ist geladen. top: oben öffnen (neuer Eintrag im Verlauf ohne Sprungmarke, nicht bei Zurück und Vor). true: lädt neu.
- *  false: Speicher gesperrt, kein Neuladen, dieses Dokument ist jetzt stumm und zeigt die Seite selbst. */
-export function leaveForAdFree(top: boolean): boolean {
+ *  Werbe-Skript ist geladen. top: oben öffnen (neuer Eintrag im Verlauf ohne Sprungmarke, nicht bei Zurück und Vor). later: erst einen
+ *  Task später neu laden (onAdFreePop). true: lädt neu. false: Speicher gesperrt, kein Neuladen, dieses Dokument ist jetzt stumm und zeigt
+ *  die Seite selbst. */
+export function leaveForAdFree(top: boolean, later = false): boolean {
   if (!reloadKeepsState()) { silenceForReload(); return false; }
-  reloadForAdFree(undefined, top);
+  reloadForAdFree(undefined, top, later);
   return true;
 }
 
@@ -86,12 +107,13 @@ export function onAdFreeClick(e: ClickLike): boolean {
   return true;
 }
 
-/** Zurück oder Vor auf eine werbefreie Seite (eigene Funktion für den Test): Die Adresse ist schon die neue. Neu laden, bevor der Router sie
- *  zeigt und bevor ein Skript popstate sieht (stopImmediatePropagation). Ohne Speicher sehen beide popstate wie bisher, das Dokument ist dann
- *  schon stumm. true: lädt neu. */
+/** Zurück oder Vor auf eine werbefreie Seite (eigene Funktion für den Test): Die Adresse ist schon die neue. Sofort stumm, und weder der
+ *  Router noch ein Skript sieht popstate (stopImmediatePropagation). Neu geladen wird erst einen Task später, wenn der Browser die
+ *  Scroll-Position des Eintrags hergestellt hat, die das Neuladen dann behält (siehe oben). Ohne Speicher sehen Router und Skripte popstate
+ *  wie bisher, das Dokument ist dann schon stumm. true: lädt neu. */
 export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boolean {
   if (typeof window === "undefined" || !adFreePath(window.location.pathname) || !adScriptsLoaded()) return false;
-  if (!leaveForAdFree(false)) return false;
+  if (!leaveForAdFree(false, true)) return false;
   e.stopImmediatePropagation?.();
   return true;
 }
