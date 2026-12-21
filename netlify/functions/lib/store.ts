@@ -182,19 +182,25 @@ export async function allowHit(key: string, limit: number, windowMs: number): Pr
 }
 
 /* ---------- Kurze Sperren (Netlify Blobs, starke Konsistenz): immer nur eine Buchung je Kunde und je Rasterzelle gleichzeitig ----------
-   Erwerb mit onlyIfNew; eine Sperre älter als ttlMs gilt als verwaist (Funktion abgebrochen) und wird per onlyIfMatch übernommen. */
+   Erwerb mit onlyIfNew; eine Sperre gilt erst nach der Frist als verwaist (Funktion abgebrochen), die sich ihr Halter selbst gegeben hat
+   (until = Erwerb plus seine ttlMs), und wird dann per onlyIfMatch übernommen. Nicht nach der Frist des Fragenden (Prüfung 20.12.2026): sonst
+   übernähme ein kurzer Abgleich (8 Sekunden) die Sperre eines stündlichen Laufs (25 Sekunden), der noch arbeitet. Ältere Einträge ohne until:
+   Erwerb plus die eigene ttlMs wie bisher. Wer immer dieselbe ttlMs nimmt (Gutschein, Buchungen, Webhook), merkt keinen Unterschied. */
+/* Ohne Blobs: Sperre → until ihres Halters */
 const lockMem = new Map<string, number>();
 export async function acquireLock(key: string, ttlMs: number): Promise<string | null> {
   safeKey(key);
   const owner = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const rec = () => { const at = Date.now(); return { owner, at, until: at + ttlMs }; };
   const s = store("locks");
-  if (!s) { const t = lockMem.get(key); if (t && Date.now() - t < ttlMs) return null; lockMem.set(key, Date.now()); return owner; }
-  const r = await s.setJSON(key, { owner, at: Date.now() }, { onlyIfNew: true });
+  if (!s) { const until = lockMem.get(key); if (until !== undefined && Date.now() <= until) return null; lockMem.set(key, Date.now() + ttlMs); return owner; }
+  const r = await s.setJSON(key, rec(), { onlyIfNew: true });
   if (r.modified) return owner;
-  const cur = await s.getWithMetadata(key, { type: "json" }) as { data: { owner: string; at: number } | null; etag?: string } | null;
-  if (!cur?.data) { const again = await s.setJSON(key, { owner, at: Date.now() }, { onlyIfNew: true }); return again.modified ? owner : null; }
-  if (Date.now() - Number(cur.data.at || 0) < ttlMs || !cur.etag) return null;
-  const take = await s.setJSON(key, { owner, at: Date.now() }, { onlyIfMatch: cur.etag });
+  const cur = await s.getWithMetadata(key, { type: "json" }) as { data: { owner: string; at: number; until?: number } | null; etag?: string } | null;
+  if (!cur?.data) { const again = await s.setJSON(key, rec(), { onlyIfNew: true }); return again.modified ? owner : null; }
+  const until = typeof cur.data.until === "number" ? cur.data.until : Number(cur.data.at || 0) + ttlMs;
+  if (Date.now() <= until || !cur.etag) return null;
+  const take = await s.setJSON(key, rec(), { onlyIfMatch: cur.etag });
   return take.modified ? owner : null;
 }
 export async function releaseLock(key: string, owner: string) {
@@ -268,7 +274,10 @@ export async function deleteChallengeResults(email: string) { const key = result
 /* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen, ohne Stripe.
    sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über Stripe. */
 /* wave: Welle 1 (Start 02.01.) oder 2 (Start 16.01.), ohne Angabe Welle 1. */
-export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string } }
+/* mailPending: Platz eines Kaufs ist gespeichert, Bestätigung und Meldung ans Team sind noch nicht versucht (lib/challenge-purchase.ts speichert
+   den Platz vor den Mails). Bricht die Function dazwischen ab, holt die nächste Lieferung derselben Sitzung die Mails nach. Ohne Feld
+   (ältere Einträge, Verträge): Mails sind raus. */
+export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string }; mailPending?: boolean }
 const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
 export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
 export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
@@ -296,7 +305,8 @@ export async function patchChallengeBuyer(email: string, patch: (b: ChallengeBuy
 /* pruefung: Online-Vertrag (SEPA, im Browser angelegt) über der Bremse in lib/challenge-enrol.ts. Der Platz ist vorbehalten, das Team
    bestätigt ihn auf /challenge/coach nach dem Blick in Magicline. Nur dieser Eintrag trägt E-Mail, Telefon, Tarif und Vertragsnummer, damit
    die Bestätigung den Teilnehmer anlegen kann, die Liste auf /challenge/coach zeigt davon nur den Namen. */
-export interface ChallengeHold { sessionId: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: 1 | 2; email?: string; phone?: string; tariff?: string; contractId?: string }
+/* mailPending: wie am Teilnehmer, für einen neuen Doppelkauf (Mails nach dem Speichern, lib/challenge-purchase.ts) */
+export interface ChallengeHold { sessionId: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: 1 | 2; email?: string; phone?: string; tariff?: string; contractId?: string; mailPending?: boolean }
 const holdKey = (sessionId: string) => "vorbehalt/" + hashKey(sessionId);
 export async function saveChallengeHold(h: ChallengeHold) { await setJSON("challenge", holdKey(h.sessionId), h); }
 export async function getChallengeHold(sessionId: string) { return getJSON<ChallengeHold>("challenge", holdKey(sessionId)); }
@@ -316,12 +326,13 @@ export async function countChallengeSeats(): Promise<number> {
   return a.length + b.length;
 }
 /** Belegte Plätze je Welle (zwei Wellen, je 20 Plätze, src/config/challenge.ts WAVES): Teilnehmer und Vorbehalte nach ihrer Welle (ohne Angabe
- *  Welle 1). Liest die Einträge gleichzeitig. Ein Eintrag, der sich nicht lesen lässt, zählt in beiden Wellen, so verkauft Stripe eher zu wenig. */
-export async function countChallengeSeatsByWave(): Promise<{ 1: number; 2: number }> {
+ *  Welle 1). Liest die Einträge gleichzeitig. Ein Eintrag, der sich nicht lesen lässt, zählt in beiden Wellen, so verkauft Stripe eher zu wenig.
+ *  unknown: so viele Einträge ließen sich nicht lesen. Der Abgleich mit Stripe schreibt dann nichts (lib/challenge-seats.ts), er riete sonst. */
+export async function countChallengeSeatsByWave(): Promise<{ 1: number; 2: number; unknown: number }> {
   const keys = (await Promise.all([listKeys("challenge", "kauf/"), listKeys("challenge", "vorbehalt/")])).flat();
   const recs = await Promise.all(keys.map(k => getJSON<{ wave?: number }>("challenge", k).catch(() => undefined)));
-  const out = { 1: 0, 2: 0 };
-  for (const r of recs) { if (r === undefined) { out[1]++; out[2]++; } else if (r) out[r.wave === 2 ? 2 : 1]++; }
+  const out = { 1: 0, 2: 0, unknown: 0 };
+  for (const r of recs) { if (r === undefined) { out[1]++; out[2]++; out.unknown++; } else if (r) out[r.wave === 2 ? 2 : 1]++; }
   return out;
 }
 
@@ -329,6 +340,13 @@ export async function countChallengeSeatsByWave(): Promise<{ 1: number; 2: numbe
    für Hub, Angaben, Scanwerte, Plan, Startscan und den Zugang über die Dankeseite, sobald der Merker steht, also schon während des Löschens
    (Prüfung 20.12.2026), und solange die Person keinen neuen Platz hat. Ein neuer Kauf oder Vertrag hat eine andere Sitzung und gibt ihn frei. */
 export async function markChallengeRemoved(email: string, sessionId: string) { await setJSON("challenge", "entfernt/" + hashKey(personKey(email)), { at: new Date().toISOString(), sessionId }); }
+/** Sitzung des entfernten Platzes laut Merker, null ohne Merker. Kommt zu genau dieser Sitzung später noch ein Ereignis von Stripe (erneute
+ *  Lieferung, spätere Zahlung, stündlicher Lauf), legt lib/challenge-purchase.ts keinen Platz und keinen Vorbehalt neu an. */
+export async function challengeRemovedSession(email: string): Promise<string | null> {
+  if (!email) return null;
+  const m = await getJSON<{ at: string; sessionId?: string }>("challenge", "entfernt/" + hashKey(personKey(email)));
+  return m?.sessionId || null;
+}
 export async function challengeLocked(email: string): Promise<boolean> {
   if (!email) return false;
   const m = await getJSON<{ at: string; sessionId?: string }>("challenge", "entfernt/" + hashKey(personKey(email)));

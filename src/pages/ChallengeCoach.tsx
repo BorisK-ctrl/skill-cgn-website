@@ -7,10 +7,13 @@ import { ArrowLeft, Check, Copy, Loader2, Mail, Send, TriangleAlert } from "luci
 import { usePageMeta } from "@/lib/meta";
 import { linkValue } from "@/lib/urlSecrets";
 import { TEMPLATE_NAMES, templateFor, buildTemplate } from "@/config/challengePlanTemplates";
+import { WAVES } from "@/config/challenge";
 
 type Person = { who: string; name: string; wave?: number; via?: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
 type Hold = { hid: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: number };
 const HOLD = { doppelkauf: "Weiterer Kauf mit derselben E-Mail", offen: "Zahlung noch offen", pruefung: "Online-Vertrag zur Prüfung" } as const;
+/* Ende des Angebots über 12 Monate: Anmeldeschluss der letzten Welle ohne Wochentag (src/config/challenge.ts WAVES), nie ein festes Datum */
+const OFFER_UNTIL = WAVES[WAVES.length - 1].signupUntil.replace(/^\S+\s+/, "");
 const dayTime = (iso: string) => new Date(iso).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
 type Profile = { goal: string; diet: string; avoid: string[]; intolerances: string; dislikes: string; meals: string; cooking: string; work: string; tracking: string; medical: boolean; notes: string };
 type Targets = { kcal: number; proteinG: number; fatG: number; carbsG: number };
@@ -170,7 +173,9 @@ function RemovePerson({ token, who, name, onDone }: { token: string; who: string
 /* Vorbehaltene Plätze (weiterer Kauf mit derselben E-Mail, Zahlung noch offen, Online-Vertrag zur Prüfung): zählen zu den 20, bis das Team sie
    übernimmt oder freigibt (netlify/functions/challenge-coach.mts action confirm und release). Übernehmen: offene Zahlung nur, wenn Stripe sie
    bezahlt meldet, Prüfung nach dem Blick in Magicline. Gleiche Vorsicht wie beim Entfernen: erst die Frage, dann der Haken, dann bestätigen.
-   An der Stelle des Knopfs steht danach nur Text, ein Doppelklick setzt also keinen Haken. */
+   An der Stelle des Knopfs steht danach nur Text, ein Doppelklick setzt also keinen Haken. Der Hinweis danach folgt der Antwort: note vom
+   Server (etwa weiterer Kauf mit derselben E-Mail), mailed false, wenn die Bestätigung nicht rausging. Der Haken beim Freigeben einer Prüfung
+   zwingt zu keiner falschen Aussage, auch ein echter Vertrag nach dem letzten Start wird so freigegeben. */
 function HoldRow({ token, h, start, onDone }: { token: string; h: Hold; start: string; onDone: (note?: string) => void }) {
   const [mode, setMode] = useState<"" | "confirm" | "release">("");
   const [sure, setSure] = useState(false);
@@ -181,13 +186,13 @@ function HoldRow({ token, h, start, onDone }: { token: string; h: Hold; start: s
     setBusy(true); setNote("");
     try {
       const r = await api({ t: token, action: mode, hid: h.hid });
-      if (r.ok) { onDone(r.d.note || (mode === "confirm" ? `${h.name || "Die Person"} ist jetzt Teilnehmer, die Bestätigung ist unterwegs.` : `Vorbehaltener Platz von ${h.name || "ohne Namen"} ist freigegeben.`)); return; }
+      if (r.ok) { onDone(r.d.note || (mode === "confirm" ? (r.d.mailed === false ? "Eingetragen, aber die Mail ging nicht raus. Bitte den Link in den Hub selbst schicken." : `${h.name || "Die Person"} ist jetzt Teilnehmer, die Bestätigung ist unterwegs.`) : `Vorbehaltener Platz von ${h.name || "ohne Namen"} ist freigegeben.`)); return; }
       setNote(r.d?.error || "Das hat nicht geklappt.");
     } catch { setNote("Keine Verbindung. Bitte die Liste neu laden und prüfen."); }
     setBusy(false);
   };
   const question = mode === "confirm" ? (h.kind === "offen" ? `Zahlung von ${h.name || "ohne Namen"} übernehmen?` : `${h.name || "Ohne Namen"} als Teilnehmer eintragen?`) : `Platz von ${h.name || "ohne Namen"} freigeben?`;
-  const tick = mode === "confirm" ? (h.kind === "offen" ? "In Stripe geprüft, die Zahlung ist da." : "In Magicline geprüft, der Vertrag ist echt.") : h.kind === "offen" ? "In Stripe geprüft, die Zahlung kommt nicht." : h.kind === "pruefung" ? "In Magicline geprüft, der Vertrag ist nicht echt." : "In Stripe erstattet oder anders geklärt.";
+  const tick = mode === "confirm" ? (h.kind === "offen" ? "In Stripe geprüft, die Zahlung ist da." : "In Magicline geprüft, der Vertrag ist echt.") : h.kind === "offen" ? "In Stripe geprüft, die Zahlung kommt nicht." : h.kind === "pruefung" ? "In Magicline geprüft. Der Vertrag ist nicht echt oder kann nicht mehr eingetragen werden." : "In Stripe erstattet oder anders geklärt.";
   return (
     <li className="bg-[#2A3133] px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -241,7 +246,7 @@ function AddPerson({ token, tariffs, full, onDone }: { token: string; tariffs: s
             <label className="block"><span className={label}>Mobilnummer (optional)</span><input type="tel" value={f.phone} onChange={e => setF(x => ({ ...x, phone: e.target.value }))} className={`${field} mt-2`} autoComplete="off" /></label>
             <label className="block"><span className={label}>Tarif</span><select value={f.tariff} onChange={e => setF(x => ({ ...x, tariff: e.target.value }))} className={`${field} mt-2`}><option value="">Bitte wählen</option>{tariffs.map(t => <option key={t}>{t}</option>)}</select></label>
           </div>
-          <label className="mt-4 flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>Der Vertrag mit 12 Monaten ist bis 31.12. abgeschlossen, in Magicline angelegt und unterschrieben.</span></label>
+          <label className="mt-4 flex cursor-pointer items-start gap-3 text-base text-white/90"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#FBFF00]" /><span>Der Vertrag mit 12 Monaten ist bis {OFFER_UNTIL} abgeschlossen, in Magicline angelegt und unterschrieben.</span></label>
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" disabled={busy || !sure || !f.name || !f.email || !f.tariff} onClick={submit} className={btnY}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Eintragen und Bestätigung senden</button>
             <button type="button" onClick={() => setOpen(false)} className={btnO}>Schließen</button>

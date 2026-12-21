@@ -8,7 +8,7 @@
 import type { Config } from "@netlify/functions";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { json, normEmail, addDays, berlinDate } from "./lib/util";
-import { isChallengeSession } from "./lib/challenge";
+import { isChallengeSession, challengePaid } from "./lib/challenge";
 import { handleChallengePurchase, challengePaymentPending, challengePaymentFailed } from "./lib/challenge-purchase";
 import { getTicket, saveTicket, seenEvent, markEvent } from "./lib/store";
 import type { TicketAccount } from "./lib/types";
@@ -189,10 +189,11 @@ export default async (req: Request) => {
     return json({ received: true, membership: m });
   }
   const s = event.data.object; const md = s.metadata || {};
-  /* Six Week Challenge, spätere Zahlung: bezahlt wie ein Kauf (Bestätigung, Platz), fehlgeschlagen gibt den vorbehaltenen Platz frei */
+  /* Six Week Challenge, spätere Zahlung: bezahlt wie ein Kauf (Bestätigung, Platz), fehlgeschlagen gibt den vorbehaltenen Platz frei.
+     handleChallengePurchase wirft, wenn der Platz nicht gespeichert werden kann: dann kein markEvent, Netlify antwortet 500, Stripe liefert neu. */
   if (event.type === "checkout.session.async_payment_succeeded" || event.type === "checkout.session.async_payment_failed") {
     if (!isChallengeSession(s)) { await markEvent(event.id); return json({ received: true, ignored: "async payment outside the challenge" }); }
-    if (event.type === "checkout.session.async_payment_succeeded" && s.payment_status === "paid") {
+    if (event.type === "checkout.session.async_payment_succeeded" && challengePaid(s)) {
       const m = await handleChallengePurchase(s); await markEvent(event.id);
       return json({ received: true, challenge: m });
     }
@@ -210,9 +211,11 @@ export default async (req: Request) => {
     return json({ received: true, gift: m });
   }
   /* Six Week Challenge 2027 (Payment Link plink_1UnkciHMQZbugHGZNQU220fp, metadata.campaign six_week_2027): Bestätigung mit
-     Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta. */
+     Teilnahmebedingungen und Widerrufsbelehrung an den Käufer (dauerhafter Datenträger), Auftrag ans Team. Keine Meldung an Meta.
+     Ein Code über 100 % (no_payment_required) zählt hier wie bezahlt (challengePaid), nur bei der Challenge. Scheitert das Speichern des
+     Platzes, wirft handleChallengePurchase (kein markEvent, Stripe liefert neu). */
   if (isChallengeSession(s)) {
-    if (s.payment_status !== "paid") { const m = await challengePaymentPending(s); await markEvent(event.id); return json({ received: true, challengePending: m }); }
+    if (!challengePaid(s)) { const m = await challengePaymentPending(s); await markEvent(event.id); return json({ received: true, challengePending: m }); }
     const m = await handleChallengePurchase(s); await markEvent(event.id);
     return json({ received: true, challenge: m });
   }

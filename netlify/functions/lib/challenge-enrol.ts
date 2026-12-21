@@ -6,7 +6,7 @@
    SKILL mit 12 Monaten (checkout-lead.mts, nur beim ersten Abschluss-Aufruf). Der Platz entsteht ohne Stripe (via "vertrag"), der Teilnehmer
    bekommt die Bestätigung mit dem Link in den Hub, das Team eine Meldung mit den To-dos. Wer schon einen Platz hat, bekommt keinen zweiten.
    Garantie für diese Teilnehmer: ein beitragsfreier Monat statt Erstattung (Teilnahmebedingungen Ziffer 7). */
-import { listChallengeBuyers, saveChallengeBuyer, countChallengeSeatsByWave, allowHit, listChallengeHolds, saveChallengeHold, deleteChallengeHold, hashKey } from "./store";
+import { listChallengeBuyers, getChallengeBuyer, saveChallengeBuyer, countChallengeSeatsByWave, allowHit, listChallengeHolds, saveChallengeHold, deleteChallengeHold, hashKey } from "./store";
 import { challengeAccess } from "./challenge";
 import { send, wrap, sendStaffAlert } from "./notify";
 import { WAVES, openWaves, wave as waveOf, type Wave } from "../../../src/config/challenge";
@@ -84,7 +84,9 @@ export async function enrolByContract(p: EnrolInput, now = Date.now()): Promise<
   const email = p.email.trim().toLowerCase();
   const contract = String(p.contractId || "").replace(/[^\w.-]/g, "").slice(0, 40);
   const buyers = await listChallengeBuyers();
-  if (buyers.some(x => x.email.trim().toLowerCase() === email)) return { status: "exists", mailed: false, taken: buyers.length };
+  /* Gleiche Person nach personKey (lib/store.ts, ohne +Zusatz, Gmail ohne Punkte), nicht nach der rohen Adresse: der Platz liegt unter diesem
+     Schlüssel, eine andere Schreibweise überschriebe sonst den bestehenden Teilnehmer (Prüfung 20.12.2026) */
+  if (await getChallengeBuyer(email)) return { status: "exists", mailed: false, taken: buyers.length };
   if (p.source === "studio" ? now > COACH_ADD_END : !contractOfferOpen(now)) return { status: "closed", mailed: false, taken: buyers.length };
   const counts = await countChallengeSeatsByWave();
   const W = candidateWaves(p.source, now).find(w => counts[w.id] < SEATS);
@@ -126,7 +128,8 @@ export async function confirmReviewHold(hid: string, now = Date.now()): Promise<
   if (!h || !h.email || !h.tariff) return { status: "notfound" };
   const W = waveOf(h.wave || 1);
   if (now > waveStartEnd(W)) return { status: "closed", mailed: false, taken: 0, wave: W.id };
-  if ((await listChallengeBuyers()).some(x => x.email.trim().toLowerCase() === h.email)) { await deleteChallengeHold(hid); return { status: "exists", mailed: false, taken: 0 }; }
+  /* Gleiche Person nach personKey wie in enrolByContract, eine andere Schreibweise der Adresse überschreibt keinen Teilnehmer */
+  if (await getChallengeBuyer(h.email)) { await deleteChallengeHold(hid); return { status: "exists", mailed: false, taken: 0 }; }
   if (!challengeAccess.configured()) return { status: "unavailable", mailed: false, taken: 0 };
   return addParticipant({ name: h.name, email: h.email, phone: h.phone, tariff: h.tariff, source: "online", contract: h.contractId || "" }, W, (await countChallengeSeatsByWave())[W.id], now, hid);
 }

@@ -3,7 +3,8 @@
    { t, action: "list" }                    → Teilnehmer mit Stand: Angaben da, Startscan da, Plan offen, Entwurf oder freigegeben
    { t, action: "get", who }                → Angaben, Werte des Startscans, Vorschlag der Zielwerte, gespeicherter Plan
    { t, action: "save", who, plan, release, medicalCleared } → Entwurf speichern oder freigeben. Die erste Freigabe schickt dem Teilnehmer
-                                              eine Mail mit dem Link in seinen Hub. Im Betreff und in der Mail stehen keine Werte.
+                                              eine Mail mit dem Link in seinen Hub. Im Betreff und in der Mail stehen keine Werte. Wird die
+                                              Person gerade entfernt (challengeLocked), weder Plan noch mailedAt (409).
    { t, action: "add", name, email, phone, tariff } → Teilnehmer über eine Mitgliedschaft mit 12 Monaten eintragen (Boris 20.12.2026): legt den
                                               Platz ohne Stripe an und schickt die Bestätigung mit dem Link in den Hub. Höchstens 20 Plätze.
    { t, action: "remove", who }             → Teilnehmer entfernen (Widerruf, Storno, Testkauf, removePerson): erst der Merker mit der Sitzung
@@ -15,17 +16,20 @@
    { t, action: "confirm", hid }            → vorbehaltenen Platz übernehmen: offene Zahlung nur, wenn Stripe sie bezahlt meldet (dann wie ein
                                               Kauf mit Bestätigung, lib/challenge-purchase.ts), Online-Vertrag zur Prüfung nach dem Blick in
                                               Magicline (lib/challenge-enrol.ts confirmReviewHold). Ein weiterer Kauf mit derselben E-Mail lässt
-                                              sich nur freigeben.
+                                              sich nur freigeben. Die Antwort sagt, was wirklich geschah: mailed false, wenn die Bestätigung
+                                              nicht rausging, note, wenn die bezahlte Zahlung zu einer E-Mail mit Platz gehört (jetzt doppelkauf)
+                                              oder kein Platz entstand. Nach dem Start einer Welle schlägt sie das Eintragen nur vor, solange es
+                                              im Studio noch geht (COACH_ADD_END).
    who ist die gehashte Kennung aus der Liste, nie eine Adresse. Die Angaben sind Gesundheitsdaten: Zugang nur mit dem Coach-Link
    (lib/challenge-plan.ts coachAccess), Antworten ohne E-Mail-Adressen. */
 import type { Config } from "@netlify/functions";
 import { json, clientKey, STAFF_EMAIL } from "./lib/util";
-import { patchChallengeBuyer, allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, deleteChallengeBuyer, deleteChallengeProfile, deleteChallengeResults, deleteChallengePlan, markChallengeRemoved, listChallengeHolds, deleteChallengeHold, countChallengeSeatsByWave, getOnboarding, getChallengeBuyer, type ChallengePlan } from "./lib/store";
+import { patchChallengeBuyer, allowHit, listChallengeBuyers, getChallengeProfile, getChallengeResults, getChallengePlan, saveChallengePlan, challengePersonId, deleteChallengeBuyer, deleteChallengeProfile, deleteChallengeResults, deleteChallengePlan, markChallengeRemoved, listChallengeHolds, deleteChallengeHold, countChallengeSeatsByWave, getOnboarding, getChallengeBuyer, challengeLocked, type ChallengePlan } from "./lib/store";
 import { syncSeats } from "./lib/challenge-seats";
 import { coachAccess, cleanPlan, planHasMeals, suggestTargets, PLAN_DAYS, PLAN_SLOTS } from "./lib/challenge-plan";
 import { challengeAccess } from "./lib/challenge";
 import { send, wrap } from "./lib/notify";
-import { SEATS, CONTRACT_TARIFFS, enrolByContract, contractMail, confirmReviewHold } from "./lib/challenge-enrol";
+import { SEATS, CONTRACT_TARIFFS, COACH_ADD_END, enrolByContract, contractMail, confirmReviewHold } from "./lib/challenge-enrol";
 import { handleChallengePurchase, challengePaymentFailed, sessionPaymentState } from "./lib/challenge-purchase";
 import { WAVES, wave as waveOf, type Wave } from "../../src/config/challenge";
 import type { ChallengeBuyer } from "./lib/store";
@@ -122,14 +126,26 @@ export default async (req: Request) => {
     if (h.kind === "pruefung") {
       const r = await confirmReviewHold(hid);
       if (r.status === "notfound") return json({ error: "Vorbehaltener Platz nicht gefunden." }, 404);
-      if (r.status === "closed") return json({ error: `Die Runde mit Start ${waveOf(r.wave).short} läuft schon. Ist der Vertrag echt, die Person unten als Teilnehmer über Mitgliedschaft eintragen und diesen Vorbehalt freigeben.` }, 409);
+      /* Eintragen über "add" nur vorschlagen, solange es im Studio noch geht (bis zum letzten Start), danach bleibt nur Freigeben */
+      if (r.status === "closed") return json({ error: Date.now() <= COACH_ADD_END
+        ? `Die Runde mit Start ${waveOf(r.wave).short} läuft schon. Ist der Vertrag echt, die Person unten als Teilnehmer über Mitgliedschaft eintragen und diesen Vorbehalt freigeben.`
+        : `Eintragen ging bis zum letzten Start am ${WAVES[WAVES.length - 1].start}. Bitte die Person informieren und diesen Vorbehalt freigeben.` }, 409);
       if (r.status === "exists") return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS, note: "Diese Person hatte schon einen Platz, der Vorbehalt ist aufgeräumt." });
       if (r.status !== "added") return json({ error: "Der Zugang zum Hub ist gerade nicht eingerichtet. Bitte später noch einmal." }, 503);
       return json({ ok: true, mailed: r.mailed, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS });
     }
-    /* Offene Zahlung: nur übernehmen, was Stripe wirklich bezahlt meldet */
+    /* Offene Zahlung: nur übernehmen, was Stripe wirklich bezahlt meldet. Die Antwort sagt, was daraus wurde: Teilnehmer (mailed: ging die
+       Bestätigung raus), weiterer Kauf mit derselben E-Mail (die E-Mail hat schon einen Platz) oder kein Platz. Scheitert das Speichern,
+       bleibt der Vorbehalt stehen (lib/challenge-purchase.ts wirft). */
     const st = await sessionPaymentState(h.sessionId);
-    if (st.state === "paid") { await handleChallengePurchase(st.session); return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS }); }
+    if (st.state === "paid") {
+      const m = await handleChallengePurchase(st.session).catch(e => { console.log("challenge coach confirm", String(e).slice(0, 200)); return null; });
+      if (!m) return json({ error: "Speichern hat nicht geklappt. Bitte noch einmal versuchen, der Vorbehalt steht noch." }, 502);
+      const note = m.outcome === "doppelkauf" ? "Die Zahlung ist da, aber diese E-Mail hat schon einen Platz. Der Kauf zählt jetzt als weiterer Kauf mit derselben E-Mail, bitte in Stripe erstatten und hier freigeben."
+        : m.outcome === "removed" ? "Dieser Kauf gehört zu einem entfernten Platz und wird nicht neu eingetragen. Bitte in Stripe prüfen und diesen Vorbehalt freigeben."
+        : m.outcome === "noemail" ? "Stripe nennt zu dieser Zahlung keine E-Mail, eingetragen ist niemand. Bitte in Stripe nachsehen und diesen Vorbehalt danach freigeben." : "";
+      return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS, ...(note ? { note } : {}), ...(m.outcome === "participant" ? { mailed: m.customer } : {}) });
+    }
     if (st.state === "failed") { await challengePaymentFailed(st.session); return json({ ok: true, taken: await countChallengeSeatsByWave().catch(() => ({ 1: 0, 2: 0 })), seats: SEATS, note: "Die Zahlung ist laut Stripe fehlgeschlagen, der Platz ist wieder frei." }); }
     return json({ error: st.state === "open" ? "Die Zahlung ist bei Stripe noch nicht da. Bitte später noch einmal." : "Stripe ist gerade nicht erreichbar. Bitte später noch einmal." }, 409);
   }
@@ -175,14 +191,17 @@ export default async (req: Request) => {
   const now = new Date().toISOString();
   const next: ChallengePlan = { email: buyer.email, name: buyer.name, ...input, status: release || plan?.status === "released" ? "released" : "draft",
     medicalCleared: cleared || plan?.medicalCleared, updatedAt: now, releasedAt: plan?.releasedAt || (release ? now : undefined), mailedAt: plan?.mailedAt };
-  /* Wurde die Person inzwischen entfernt, schreibt der Plan sie nicht zurück */
-  if (!(await getChallengeBuyer(buyer.email))) return json({ error: "Dieser Teilnehmer ist nicht mehr in der Liste." }, 409);
+  /* Wurde die Person inzwischen entfernt oder wird sie gerade entfernt, schreibt der Plan sie nicht zurück. removePerson setzt zuerst den
+     Merker (challengeLocked) und löscht danach den Plan, der Platz verschwindet zuletzt: nur die Prüfung des Platzes legte sonst einen schon
+     gelöschten Plan neu an. */
+  const gone = async () => !(await getChallengeBuyer(buyer.email)) || await challengeLocked(buyer.email);
+  if (await gone()) return json({ error: "Dieser Teilnehmer ist nicht mehr in der Liste." }, 409);
   await saveChallengePlan(next);
   let mailed = false;
   if (next.status === "released" && !next.mailedAt && challengeAccess.configured()) {
     const hub = challengeAccess.hubLink(challengeAccess.token({ name: buyer.name, email: buyer.email, phone: buyer.phone, wave: buyer.wave }));
     mailed = !!(await send(buyer.email, "Dein Ernährungsplan ist fertig", planMail(buyer.name, hub), "info@skill-studios.com").catch(e => { console.log("challenge plan mail error", String(e)); return false; }));
-    if (mailed && await getChallengeBuyer(buyer.email)) { next.mailedAt = now; await saveChallengePlan(next).catch(() => {}); }
+    if (mailed && !(await gone())) { next.mailedAt = now; await saveChallengePlan(next).catch(() => {}); }
   }
   console.log(`challenge-coach plan status=${next.status} mail=${mailed}`);
   return json({ ...detail(next), mailed });
