@@ -10,16 +10,20 @@
    einen entfernten Platz neu an oder ließe den offenen Vorbehalt derselben Sitzung stehen (Prüfung 21.12.2026). Angelegt wird nur, wo noch
    nichts steht (lib/store.ts createChallengeBuyer und createDoppelkaufHold, onlyIfNew, ein offener Vorbehalt derselben Sitzung wird mit
    onlyIfMatch zum Doppelkauf). Das geschieht unter der Sperre des Abgleichs, hängt aber nicht an ihr, denn sie wartet höchstens 3 Sekunden
-   und läuft dann ohne (zweite Prüfung 21.12.2026). Kamen zwei Aufrufe gleichzeitig, legt einer an, der andere entscheidet neu, ein Kauf
-   überschreibt nie einen Platz oder Doppelkauf.
+   und läuft dann ohne (zweite Prüfung 21.12.2026). Kamen zwei Aufrufe gleichzeitig, legt einer an, der andere entscheidet neu (höchstens
+   drei Durchläufe, erst ein dritter Fehlschlag wirft). Ein Kauf überschreibt nie einen Platz oder Doppelkauf. Der Vertragsweg legt seinen
+   Platz ebenso nur mit createChallengeBuyer an (lib/challenge-enrol.ts): kommen Kauf und Vertrag derselben Person zugleich, legt nur einer
+   den Teilnehmer an, verliert der Kauf, wird er Doppelkauf, verliert der Vertrag, entsteht nichts. Auch der offene Vorbehalt entsteht nur,
+   wo für die Sitzung noch keiner steht (challengePaymentPending).
    Mails (Prüfung 21.12.2026): Der neue Platz (oder Doppelkauf) trägt mailPending und mailClaimAt, der anlegende Lauf hält damit den Anspruch
    auf die Mails. Wer später kommt (erneute Lieferung, stündlicher Lauf), schickt nur, wenn er den Anspruch gewinnt: mailPending steht und
    mailClaimAt fehlt oder ist älter als MAIL_CLAIM_MS (lib/store.ts patchChallengeBuyer und patchChallengeHold, etag). So gehen die Mails
-   einmal raus. Danach fallen beide Felder weg, scheitert das, folgt nach DONE_RETRY_MS ein zweiter Versuch, ein inzwischen freigegebener
-   Vorbehalt bleibt frei. Bricht die Function nach dem Speichern ab (auch beim Übernehmen auf /challenge/coach), holen die nächste Lieferung
-   derselben Sitzung oder der stündliche Lauf (resendPendingMails) die Mails nach. Ein zweites Mal gehen sie nur raus, wenn die Felder nach
-   dem Verschicken stehen bleiben (die Function bricht vor dem Löschen ab oder es scheitert auch beim zweiten Versuch): dann schickt der
-   stündliche Lauf sie nach MAIL_CLAIM_MS noch einmal. Einträge ohne die Felder (ältere) gelten als verschickt.
+   einmal raus. Danach fallen beide Felder weg, scheitert das oder schreibt es nichts (etag ändert sich laufend), folgt nach DONE_RETRY_MS
+   ein zweiter Versuch, ein inzwischen freigegebener Vorbehalt bleibt frei. Bricht die Function nach dem Speichern ab (auch beim Übernehmen
+   auf /challenge/coach), holen die nächste Lieferung derselben Sitzung oder der stündliche Lauf (resendPendingMails) die Mails nach. Ein
+   zweites Mal gehen sie nur raus, wenn die Felder nach dem Verschicken stehen bleiben (die Function bricht vor dem Löschen ab oder auch der
+   zweite Versuch löscht sie nicht): dann schickt der stündliche Lauf sie nach MAIL_CLAIM_MS noch einmal. Einträge ohne die Felder (ältere)
+   gelten als verschickt.
    Dieselbe Sitzung zweimal (Stripe liefert erneut, oder Webhook und stündlicher Lauf treffen sich) wird nur einmal verarbeitet: Gehört der
    Platz dieser E-Mail schon zu dieser Sitzung oder gibt es schon den Doppelkauf dieser Sitzung, gehen ohne Anspruch keine Mails und es
    entsteht kein Vorbehalt. Ein weiterer Kauf mit einer E-Mail, die schon einen Platz hat, belegt einen vorbehaltenen Platz (doppelkauf), eine
@@ -32,7 +36,7 @@ import { normEmail, berlinDate } from "./util";
 import { challengeAccess, challengePaid, isChallengeSession, sessionWave } from "./challenge";
 import { wave as waveOf } from "../../../src/config/challenge";
 import { TECHNOGYM_APP } from "./onboarding-mail";
-import { getChallengeBuyer, createChallengeBuyer, patchChallengeBuyer, saveChallengeHold, getChallengeHold, patchChallengeHold, createDoppelkaufHold, deleteChallengeHoldOf, listChallengeHolds, listChallengeBuyers, isRemovedSession } from "./store";
+import { getChallengeBuyer, createChallengeBuyer, patchChallengeBuyer, createChallengeHold, getChallengeHold, patchChallengeHold, createDoppelkaufHold, deleteChallengeHoldOf, listChallengeHolds, listChallengeBuyers, isRemovedSession } from "./store";
 import { syncSeats, withSeatLock } from "./challenge-seats";
 import { stripe, stripeConfigured } from "./stripe";
 import { sendStaffAlert, send, wrap } from "./notify";
@@ -57,8 +61,8 @@ const nowIso = () => new Date(Date.now()).toISOString();
 
 /** Bezahlter Kauf (auch eine später bezahlte Lastschrift). already true und outcome "already", wenn diese Sitzung schon verarbeitet war.
  *  Wirft, wenn Platz, Vorbehalt oder Merker nicht gelesen oder Platz und Doppelkauf nicht gespeichert werden können, damit Stripe neu liefert.
- *  again: nur intern, zweiter Durchlauf, nachdem ein gleichzeitiger Aufruf den Eintrag schon angelegt hatte. */
-export async function handleChallengePurchase(s: any, again = false): Promise<PurchaseResult> {
+ *  pass: nur intern, Nummer des Durchlaufs, ein weiterer folgt, wenn ein gleichzeitiger Aufruf den Eintrag schon angelegt hatte. */
+export async function handleChallengePurchase(s: any, pass = 1): Promise<PurchaseResult> {
   const sid = String(s.id);
   const email = normEmail(s.customer_details?.email || s.customer_email || "");
   const name = String(s.customer_details?.name || "").trim(); const first = name.split(/\s+/)[0] || "";
@@ -140,15 +144,17 @@ export async function handleChallengePurchase(s: any, again = false): Promise<Pu
   };
   /* Anspruch auf die Mails: nur wenn sie ausstehen und kein anderer Lauf sie gerade schickt (etag, lib/store.ts patchJSON). Danach die Felder
      löschen, beim Teilnehmer nur, solange der Platz noch zu dieser Sitzung gehört, beim Doppelkauf nur, solange er steht. Scheitert das
-     Löschen, nach DONE_RETRY_MS ein zweiter Versuch, sonst schickte der stündliche Lauf die Mails noch einmal. Scheitert auch der, nur ins
-     Log, die Mails sind raus. */
+     Löschen oder schreibt es nichts (patchJSON gibt nach 5 Konflikten false), nach DONE_RETRY_MS ein zweiter Versuch, sonst schickte der
+     stündliche Lauf die Mails noch einmal. Lehnt der patch ab (Platz gehört einer anderen Sitzung, Vorbehalt freigegeben), lehnt er auch
+     dann ab, das kostet nur die Pause. Klappt auch der zweite nicht, nur ins Log, die Mails sind raus. */
   const claimBuyer = () => patchChallengeBuyer(email, b => {
     if (b.sessionId !== sid || !b.mailPending || !claimFree(b.mailClaimAt, Date.now())) return false;
     b.mailClaimAt = nowIso();
   });
   const settle = async (what: string, f: () => Promise<boolean>) => {
-    try { return await f(); } catch { await new Promise(r => setTimeout(r, DONE_RETRY_MS)); }
-    return f().catch(e => { console.log(what, String(e)); return false; });
+    try { if (await f()) return true; } catch { /* zweiter Versuch nach der Pause */ }
+    await new Promise(r => setTimeout(r, DONE_RETRY_MS));
+    return f().then(ok => { if (!ok) console.log(what, "nichts geschrieben"); return ok; }, e => { console.log(what, String(e)); return false; });
   };
   const doneBuyer = () => settle("challenge buyer mail mark", () => patchChallengeBuyer(email, b => { if (b.sessionId !== sid) return false; delete b.mailPending; delete b.mailClaimAt; }));
   const claimHold = () => patchChallengeHold(sid, h => {
@@ -198,10 +204,13 @@ export async function handleChallengePurchase(s: any, again = false): Promise<Pu
        Doppelkauf (gleicher Schlüssel), der Platz zählt weiter einmal. Ein bestehender Doppelkauf bleibt, wie er ist (createDoppelkaufHold). */
     return createDoppelkaufHold({ sessionId: sid, kind: "doppelkauf", name, at, ...(W.id === 2 ? { wave: 2 as const } : {}), mailPending: true, mailClaimAt: at });
   });
+  /* Jeder Fehlschlag heißt, ein gleichzeitiger Aufruf hat den Platz dieser E-Mail oder den Doppelkauf dieser Sitzung angelegt. Mehr als zwei
+     sind nicht zu erwarten (erst verliert der Platz, dann der Doppelkauf, etwa bei einer doppelt gelieferten Sitzung neben einer anderen
+     derselben E-Mail), der dritte Durchlauf findet dann "schon verarbeitet". Erst ein dritter Fehlschlag wirft. */
   if (!created) {
-    if (again) throw new Error(`challenge purchase ${sid}: Eintrag ändert sich laufend, bitte neu liefern`);
+    if (pass >= 3) throw new Error(`challenge purchase ${sid}: Eintrag ändert sich laufend, bitte neu liefern`);
     console.log(`challenge purchase ${sid}: gleichzeitig schon angelegt, neu entschieden`);
-    return handleChallengePurchase(s, true);
+    return handleChallengePurchase(s, pass + 1);
   }
   const m = await sendMails(outcome, at);
   if (outcome === "participant") await doneBuyer();
@@ -217,7 +226,9 @@ export async function handleChallengePurchase(s: any, again = false): Promise<Pu
    den 20), das Team bekommt Bescheid. Bestätigung und Zugang erst, wenn die Zahlung da ist: sofort über async_payment_succeeded, sofern am
    Webhook eingeschaltet, sonst spätestens mit dem stündlichen Lauf (reconcileOpenHolds), oder das Team übernimmt auf /challenge/coach.
    Lese- und Speicherfehler werfen bis zum Webhook (500 ohne markEvent, Stripe liefert neu). Meldung und Abgleich erst nach dem Speichern,
-   sonst hieße es "vorbehalten", während Stripe den Platz wieder verkauft (Prüfung 21.12.2026). */
+   sonst hieße es "vorbehalten", während Stripe den Platz wieder verkauft (Prüfung 21.12.2026). Angelegt wird nur, wo für die Sitzung noch
+   kein Vorbehalt steht (createChallengeHold, onlyIfNew): eine späte oder gleichzeitige Meldung überschreibt keinen Doppelkauf derselben
+   Sitzung, und von zwei gleichzeitigen Meldungen meldet nur eine (dritte Prüfung 21.12.2026). */
 export async function challengePaymentPending(s: any) {
   const sid = String(s.id), email = normEmail(s.customer_details?.email || s.customer_email || ""), name = String(s.customer_details?.name || "").trim();
   /* Platz dieser Sitzung wurde entfernt: eine verspätete Meldung legt keinen Vorbehalt neu an (wie handleChallengePurchase) */
@@ -229,7 +240,19 @@ export async function challengePaymentPending(s: any) {
   if (existing && existing.sessionId === sid) return { sessionId: s.id, hold: "participant" };
   if (await getChallengeHold(sid)) return { sessionId: s.id, hold: "exists" };
   const W = waveOf(sessionWave(s));
-  await saveChallengeHold({ sessionId: sid, kind: "offen", name, at: new Date().toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}) });
+  if (!(await createChallengeHold({ sessionId: sid, kind: "offen", name, at: new Date().toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}) }))) {
+    console.log(`challenge purchase offen ${s.id}: Vorbehalt steht schon`);
+    return { sessionId: s.id, hold: "exists" };
+  }
+  /* Lief die bezahlte Verarbeitung derselben Sitzung gleichzeitig und gehört der Platz jetzt dieser Sitzung, ist der Vorbehalt überflüssig. Ein
+     Lesefehler lässt ihn stehen (zählt eher zu viel). Entsteht der Teilnehmer erst nach diesem Lesen, bleibt der Vorbehalt neben ihm stehen,
+     bis der stündliche Lauf ihn wegräumt (reconcileOpenHolds, der Weg "schon verarbeitet" löscht ihn). */
+  const mine = email ? await getChallengeBuyer(email).catch(() => null) : null;
+  if (mine && mine.sessionId === sid) {
+    await deleteChallengeHoldOf(sid);
+    console.log(`challenge purchase offen ${s.id}: inzwischen Teilnehmer, Vorbehalt wieder gelöscht`);
+    return { sessionId: s.id, hold: "participant" };
+  }
   await sendStaffAlert("Six Week Challenge: Zahlung noch offen, Platz vorbehalten", [
     `Name: ${escHtml(name) || "-"}`, `E-Mail: ${escHtml(email) || "-"}`, `Stripe: ${escHtml(s.id)}`, `Welle ${W.id}: ${W.range}`, `Zahlungsstatus: ${escHtml(String(s.payment_status || "-"))}`,
     "Die Zahlung läuft noch, etwa per SEPA-Lastschrift. Der Platz ist vorbehalten und zählt zu den 20.",

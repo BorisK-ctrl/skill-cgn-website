@@ -22,8 +22,10 @@
    nichts mehr, der Kauf oder Abschluss wartet nicht länger, der nächste Abgleich holt es nach. Gezählt wird vor der Sperre.
    Meldung an das Team je Welle, sobald alle Plätze belegt sind (der Server schließt, oder Stripe hat am Limit geschlossen und gerade kam ein
    Platz dazu), und wenn mehr als 20 belegt sind (überbucht), auch wenn Stripe dabei nicht antwortet, je Abgleich und Welle höchstens eine.
-   Voll meldet sie nur mit einer vollständig gelesenen Liste, bei einem Fehler mit der zuletzt vollständig gelesenen (vor der Sperre oder
-   aus einer früheren Runde), auch wenn nur die Zählung in der Runde unlesbar war. Sie nennt den Grund der Runde, die geschlossen hat, und
+   Voll meldet sie nur mit einer vollständig gelesenen Liste. War die Zählung in der Runde unlesbar, nimmt sie beim Schließen (durch eine
+   frühere Runde oder zum Anmeldeschluss) und bei einem Fehler die zuletzt vollständig gelesene Zahl dieses Abgleichs (vor der Sperre oder
+   aus einer früheren Runde) und sagt, dass es diese ist, geschrieben wird damit nichts. Hat der Abgleich die Welle so schon gemeldet und
+   endet dann mit dem Fehler, kommt auch die allgemeine Fehlermeldung (außer quiet). Sie nennt den Grund der Runde, die geschlossen hat, und
    rät nach dem Anmeldeschluss der Welle nicht, den Link wieder zu öffnen. "Der Link bleibt geschlossen" sagt sie dann nur, wenn dieser
    Abgleich den Link geschlossen oder geschlossen gesehen hat, sonst bittet sie, ihn nicht wieder zu öffnen.
    Ein Fehler hält nie einen Kauf oder Abschluss auf, er geht als Meldung an das Team, im stündlichen Lauf nur einmal am Tag. Braucht
@@ -60,8 +62,8 @@ export const fullMessage = (W: Wave) => W.id === WAVES[WAVES.length - 1].id ? ""
 const LOCK = "challenge-seats", LOCK_SLACK_MS = 5000;
 
 /** fn unter der Sperre des Abgleichs ausführen (lib/challenge-purchase.ts und lib/challenge-enrol.ts: Vorbehalt wird Teilnehmer, ohne dass
- *  ein Abgleich dazwischen einen Platz doppelt zählt). Bekommt sie die Sperre nicht binnen waitMs, läuft fn trotzdem, ein Kauf scheitert nie
- *  an der Sperre. */
+ *  ein Abgleich dazwischen einen Platz doppelt zählt, der Vertragsweg zählt darunter neu und wählt die Welle). Bekommt sie die Sperre nicht
+ *  binnen waitMs, läuft fn trotzdem, ein Kauf scheitert nie an der Sperre. */
 export async function withSeatLock<T>(fn: () => Promise<T>, waitMs = 3000): Promise<T> {
   const until = Date.now() + waitMs;
   let owner: string | null = null;
@@ -94,20 +96,23 @@ type SyncOpt = { quiet?: boolean; added?: boolean; wave?: WaveId; budgetMs?: num
  *  geschlossen gesehen hat */
 type Seen = { taken: Counts | null; alerted: Set<WaveId>; shut: Set<WaveId> };
 const UNREADABLE = "Teilnehmerliste nicht vollständig lesbar";
+/** Hinweis in der Meldung, wenn die Zahl aus einer früheren Zählung dieses Abgleichs stammt */
+const LAST_READ = "so zuletzt vollständig gelesen, danach ließ sich die Teilnehmerliste nicht mehr ganz lesen";
 const late = (signal: AbortSignal, deadline: number) => signal.aborted || Date.now() > deadline - 150;
 const total = (c: Counts | null, w?: WaveId) => !c ? -1 : w ? c[w] : c[1] + c[2];
 
 /** Meldung bei voll oder überbucht, je Abgleich und Welle höchstens eine. line: was mit dem Link geschah oder warum er nicht geprüft werden konnte.
- *  taken null: Teilnehmerliste nicht vollständig lesbar (nur beim Schließen zum Anmeldeschluss). Nach dem Anmeldeschluss der Welle (now) kein
- *  Rat, das Limit zu erhöhen und den Link zu aktivieren: der nächste Abgleich oder der Lauf zum Anmeldeschluss schlösse ihn sofort wieder.
- *  "Der Link bleibt geschlossen" nur, wenn dieser Abgleich ihn geschlossen oder geschlossen gesehen hat (seen.shut). */
-async function alertFull(seen: Seen, W: Wave, taken: number | null, reason: string, line: string, closedNow: boolean, now: number) {
+ *  taken null: Teilnehmerliste nicht vollständig lesbar, auch keine frühere Zählung dieses Abgleichs (nur beim Schließen zum Anmeldeschluss).
+ *  last: taken ist die zuletzt vollständig gelesene Zahl dieses Abgleichs, nicht die aktuelle, die Meldung sagt das. Nach dem Anmeldeschluss
+ *  der Welle (now) kein Rat, das Limit zu erhöhen und den Link zu aktivieren: der nächste Abgleich oder der Lauf zum Anmeldeschluss schlösse
+ *  ihn sofort wieder. "Der Link bleibt geschlossen" nur, wenn dieser Abgleich ihn geschlossen oder geschlossen gesehen hat (seen.shut). */
+async function alertFull(seen: Seen, W: Wave, taken: number | null, reason: string, line: string, closedNow: boolean, now: number, last = false) {
   if (seen.alerted.has(W.id)) return;
   seen.alerted.add(W.id);
   const over = taken !== null && taken > SEATS, tag = `Six Week Challenge, Start ${W.short}`;
   await sendStaffAlert(over ? `${tag}: überbucht, ${taken} von ${SEATS} Plätzen` : closedNow ? `${tag}: Stripe-Link geschlossen` : `${tag}: alle ${SEATS} Plätze vergeben`, [
     line, taken === null ? `Welle ${W.id} (${W.range}): Belegte Plätze unbekannt, die Teilnehmerliste ließ sich nicht vollständig lesen. Anlass: ${esc(reason)}.`
-      : `Welle ${W.id} (${W.range}): ${taken} von ${SEATS} Plätzen belegt laut /challenge/coach (Teilnehmer und vorbehaltene Plätze). Anlass: ${esc(reason)}.`,
+      : `Welle ${W.id} (${W.range}): ${taken} von ${SEATS} Plätzen belegt laut /challenge/coach (Teilnehmer und vorbehaltene Plätze)${last ? `, ${LAST_READ}` : ""}. Anlass: ${esc(reason)}.`,
     over ? "Mehr Teilnehmer als Plätze. Bitte klären, ob ihr einen Zusatzplatz gebt, in die andere Welle verschiebt oder erstattet. Bei Erstattung den Platz auf /challenge/coach entfernen." : "",
     now > W.signupEnd ? (seen.shut.has(W.id) ? `Die Anmeldung für den Start am ${W.short} ist vorbei, der Link bleibt geschlossen.` : `Die Anmeldung für den Start am ${W.short} ist vorbei. Den Link bitte nicht wieder öffnen.`)
       : "Wird ein Platz frei (Widerruf, Storno), öffnet der Server den Link nicht von selbst. Bei Bedarf in Stripe das Limit erhöhen und den Link aktivieren, der nächste Abgleich setzt das Limit wieder passend.",
@@ -200,10 +205,15 @@ async function runSync(reason: string, now: number, opt: SyncOpt, addedWave: Wav
     }
     console.log(`challenge-seats ${reason}: ${results.map(x => `Welle ${x.wave} ${x.action} (${x.why}), ${x.taken ?? "?"} von ${SEATS}`).join("; ")}`);
     if (lock) { await releaseLock(LOCK, lock).catch(() => null); lock = null; }
-    /* Nach dem Abbruch meldet syncSeats selbst (Zeitgrenze), hier dann keine zweite Mail */
+    /* Nach dem Abbruch meldet syncSeats selbst (Zeitgrenze), hier dann keine zweite Mail. War die Liste in der letzten Runde nicht lesbar
+       (geschlossen hat eine frühere Runde oder diese zum Anmeldeschluss), nennt die Meldung die zuletzt vollständig gelesene Zahl dieses
+       Abgleichs mit Hinweis, sonst ginge überbucht verloren (dritte Prüfung 21.12.2026). Nur für die Meldung, geschrieben wird damit nichts. */
     if (!signal.aborted) for (const x of results) {
       const W = waveOfId(x.wave);
-      if (closed.has(x.wave)) await alertFull(seen, W, x.taken, reason, `Der Server hat den Stripe-Link dieser Welle geschlossen. Grund: ${x.why}.`, true, now);
+      if (closed.has(x.wave)) {
+        const t = x.taken ?? seen.taken?.[x.wave] ?? null;
+        await alertFull(seen, W, t, reason, `Der Server hat den Stripe-Link dieser Welle geschlossen. Grund: ${x.why}.`, true, now, x.taken === null && t !== null);
+      }
       else if (addedWave === x.wave && x.taken !== null && x.taken >= SEATS) await alertFull(seen, W, x.taken, reason, "Der Stripe-Link dieser Welle ist geschlossen.", false, now);
     }
     /* Liste nicht lesbar: nach dem Schließen zum Anmeldeschluss und seiner Meldung als Fehler enden, die Meldung dazu folgt den Regeln für quiet */
@@ -218,9 +228,10 @@ async function runSync(reason: string, now: number, opt: SyncOpt, addedWave: Wav
     console.log(`challenge-seats ${reason}: Fehler ${msg}`);
     /* Voll und überbucht nach der zuletzt vollständig gelesenen Zahl: war nur die Zählung in der Runde unlesbar, kennt seen.taken sie noch
        (vor der Sperre oder aus einer früheren Runde), sonst ginge die Meldung überbucht verloren (zweite Prüfung 21.12.2026). Nur für die
-       Meldung, geschrieben wird damit nichts. */
+       Meldung, geschrieben wird damit nichts. Hat dieser Abgleich die Welle schon gemeldet (geschlossen, danach Liste unlesbar), kommt der
+       Fehler wie sonst als allgemeine Meldung, außer quiet (dritte Prüfung 21.12.2026). */
     const known = counts ?? seen.taken;
-    if (addedWave && known && known[addedWave] >= SEATS) await alertFull(seen, waveOfId(addedWave), known[addedWave], reason, `Der Abgleich mit Stripe ist fehlgeschlagen (${esc(msg)}). Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist.`, false, now);
+    if (addedWave && known && known[addedWave] >= SEATS && !seen.alerted.has(addedWave)) await alertFull(seen, waveOfId(addedWave), known[addedWave], reason, `Der Abgleich mit Stripe ist fehlgeschlagen (${esc(msg)}). Bitte in Stripe prüfen, dass der Link dieser Welle geschlossen ist.`, false, now, !counts);
     else if (!opt.quiet) await sendStaffAlert("Six Week Challenge: Plätze im Stripe-Link nicht abgeglichen", [
       `Anlass: ${esc(reason)}. Fehler: ${esc(msg)}.`,
       counts ? WAVES.map(W => `Welle ${W.id} (Start ${W.short}): ${counts![W.id]} von ${SEATS} Plätzen belegt`).join(". ") + "." : "Belegte Plätze unbekannt.",

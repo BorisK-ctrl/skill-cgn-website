@@ -279,21 +279,24 @@ export async function deleteChallengeResults(email: string) { const key = result
 
 /* Six Week Challenge: Käufer für die automatischen Erinnerungen (challenge-erinnerung.mts). Schlüssel gehasht aus der E-Mail, je Person ein
    Eintrag. remind: wann welche Erinnerung rausging (jede höchstens einmal). */
-/* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen, ohne Stripe.
-   sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über Stripe. */
+/* via "vertrag": Platz über eine Mitgliedschaft mit 12 Monaten (Boris 20.12.2026), vom Team auf /challenge/coach eingetragen oder online
+   abgeschlossen (lib/challenge-enrol.ts), ohne Stripe. sessionId ist dann "vertrag-<Zeit>", tariff nennt GYM oder SKILL. Ohne via: Kauf über
+   Stripe. Beide Wege legen nur mit createChallengeBuyer an. */
 /* wave: Welle 1 (Start 02.01.) oder 2 (Start 16.01.), ohne Angabe Welle 1. */
 /* mailPending: Platz eines Kaufs ist gespeichert, Bestätigung und Meldung ans Team sind noch nicht raus (lib/challenge-purchase.ts speichert
    den Platz vor den Mails). mailClaimAt: seit wann ein Lauf die Mails dieses Eintrags schickt (Anspruch). Nur wer den Anspruch gewinnt
    (mailPending gesetzt, mailClaimAt fehlt oder älter als MAIL_CLAIM_MS), schickt, so gehen sie auch bei gleichzeitigen Läufen nur einmal
-   raus. Nach den Mails fallen beide Felder weg. Bricht die Function davor ab (auch mitten in den Mails) oder scheitert das Löschen auch beim
-   zweiten Versuch, holen die nächste Lieferung derselben Sitzung oder der stündliche Lauf (resendPendingMails) die Mails nach, schon
-   verschickte gehen dann ein zweites Mal raus. Ohne Feld (ältere Einträge, Verträge): Mails sind raus. */
+   raus. Nach den Mails fallen beide Felder weg. Bricht die Function davor ab (auch mitten in den Mails) oder löscht auch der zweite Versuch
+   sie nicht (Fehler, oder patchJSON schreibt nach 5 Konflikten nichts), holen die nächste Lieferung derselben Sitzung oder der stündliche
+   Lauf (resendPendingMails) die Mails nach, schon verschickte gehen dann ein zweites Mal raus. Ohne Feld (ältere Einträge, Verträge): Mails
+   sind raus. */
 export interface ChallengeBuyer { email: string; name: string; phone?: string; sessionId: string; paidAt: string; wave?: 1 | 2; via?: "vertrag"; tariff?: string; remind?: { book?: string; dayBefore?: string }; mailPending?: boolean; mailClaimAt?: string }
 const buyerKey = (email: string) => "kauf/" + hashKey(personKey(email));
 export async function getChallengeBuyer(email: string) { return getJSON<ChallengeBuyer>("challenge", buyerKey(email)); }
 export async function saveChallengeBuyer(b: ChallengeBuyer) { await setJSON("challenge", buyerKey(b.email), b); }
 /** Neuen Platz anlegen, nur wenn die Person noch keinen hat (createJSON, onlyIfNew): ein gleichzeitiger Aufruf überschreibt ihn nie, auch
- *  wenn die Sperre des Abgleichs nicht greift (lib/challenge-purchase.ts). false: es steht schon ein Platz, nichts geschrieben. */
+ *  wenn die Sperre des Abgleichs nicht greift (Kauf in lib/challenge-purchase.ts, Vertrag in lib/challenge-enrol.ts). false: es steht schon
+ *  ein Platz, nichts geschrieben. */
 export async function createChallengeBuyer(b: ChallengeBuyer): Promise<boolean> { return createJSON("challenge", buyerKey(b.email), b); }
 /** Platz entfernen (Widerruf, Storno, Testkauf, /challenge/coach "remove"). Danach gleicht lib/challenge-seats.ts den Stripe-Link ab. */
 export async function deleteChallengeBuyer(email: string) { const key = buyerKey(email); const st = store("challenge"); if (!st) { mem["challenge"]?.delete(key); return; } await st.delete(key); }
@@ -334,6 +337,9 @@ export async function patchChallengeBuyer(email: string, patch: (b: ChallengeBuy
 export interface ChallengeHold { sessionId: string; kind: "doppelkauf" | "offen" | "pruefung"; name: string; at: string; wave?: 1 | 2; email?: string; phone?: string; tariff?: string; contractId?: string; mailPending?: boolean; mailClaimAt?: string }
 const holdKey = (sessionId: string) => "vorbehalt/" + hashKey(sessionId);
 export async function saveChallengeHold(h: ChallengeHold) { await setJSON("challenge", holdKey(h.sessionId), h); }
+/** Offenen Vorbehalt anlegen (lib/challenge-purchase.ts challengePaymentPending), nur wenn für die Sitzung noch keiner steht (createJSON,
+ *  onlyIfNew): eine späte oder gleichzeitige Meldung überschreibt nie einen Doppelkauf derselben Sitzung. false: es steht schon einer. */
+export async function createChallengeHold(h: ChallengeHold): Promise<boolean> { return createJSON("challenge", holdKey(h.sessionId), h); }
 export async function getChallengeHold(sessionId: string) { return getJSON<ChallengeHold>("challenge", holdKey(sessionId)); }
 /** Vorbehalt ändern (Anspruch und Ende der Mails eines Doppelkaufs), wie patchChallengeBuyer: ein inzwischen freigegebener Vorbehalt entsteht
  *  nie neu. false: Vorbehalt weg, patch lehnt ab oder dauernd geändert. */

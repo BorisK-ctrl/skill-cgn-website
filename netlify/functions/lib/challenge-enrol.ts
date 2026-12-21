@@ -6,7 +6,7 @@
    SKILL mit 12 Monaten (checkout-lead.mts, nur beim ersten Abschluss-Aufruf). Der Platz entsteht ohne Stripe (via "vertrag"), der Teilnehmer
    bekommt die Bestätigung mit dem Link in den Hub, das Team eine Meldung mit den To-dos. Wer schon einen Platz hat, bekommt keinen zweiten.
    Garantie für diese Teilnehmer: ein beitragsfreier Monat statt Erstattung (Teilnahmebedingungen Ziffer 7). */
-import { listChallengeBuyers, getChallengeBuyer, saveChallengeBuyer, countChallengeSeatsByWave, allowHit, listChallengeHolds, saveChallengeHold, deleteChallengeHold, hashKey } from "./store";
+import { listChallengeBuyers, getChallengeBuyer, createChallengeBuyer, countChallengeSeatsByWave, allowHit, listChallengeHolds, saveChallengeHold, deleteChallengeHold, hashKey } from "./store";
 import { challengeAccess } from "./challenge";
 import { send, wrap, sendStaffAlert } from "./notify";
 import { WAVES, openWaves, wave as waveOf, type Wave } from "../../../src/config/challenge";
@@ -53,16 +53,38 @@ const candidateWaves = (source: EnrolInput["source"], now: number): Wave[] => {
   return open.length ? open : source === "studio" && now <= COACH_ADD_END ? [WAVES[WAVES.length - 1]] : [];
 };
 
-/** Teilnehmer in Welle W anlegen, Bestätigung an ihn, Meldung ans Team. taken: belegte Plätze der Welle vorher. fromHold: der Platz war schon
- *  als Prüfung vorbehalten, dann wird der Vorbehalt unter der Sperre des Abgleichs zum Teilnehmer (zählt nie doppelt, keine zweite Meldung voll). */
-async function addParticipant(p: EnrolInput & { contract: string }, W: Wave, taken: number, now: number, fromHold?: string): Promise<EnrolResult> {
+/** Teilnehmer anlegen, Bestätigung an ihn, Meldung ans Team. Unter der Sperre des Abgleichs wird ohne Vorbehalt neu gezählt und die Welle neu
+ *  gewählt wie in enrolByContract (erste passende Welle mit freiem Platz, sonst "full", nichts geschrieben), W0 und taken0 sind nur der
+ *  Stand davor. Angelegt wird nur, wo die Person noch keinen Platz hat (createChallengeBuyer, onlyIfNew, wie beim Kauf): ein gleichzeitiger
+ *  Kauf oder Vertrag derselben Person wird nie überschrieben, auch ohne die Sperre, dieser Aufruf endet dann mit "exists", ohne Mail und
+ *  Meldung. fromHold: der Platz war schon als Prüfung in Welle W0 vorbehalten, er bleibt dort und der Vorbehalt wird zum Teilnehmer (keine
+ *  zweite Meldung voll). Hat die Person inzwischen einen Platz, fällt der Vorbehalt weg und der Abgleich gibt ihn in Stripe frei. Nur die
+ *  Sperre sichert, dass zwei Verträge verschiedener Personen nicht beide den letzten Platz einer Welle bekommen und ein gleichzeitiger
+ *  Abgleich Vorbehalt und neuen Teilnehmer nicht doppelt zählt, und withSeatLock wartet höchstens 3 Sekunden, dann läuft es ohne sie. */
+async function addParticipant(p: EnrolInput & { contract: string }, W0: Wave, taken0: number, now: number, fromHold?: string): Promise<EnrolResult> {
   const email = p.email.trim().toLowerCase(), name = p.name.trim(), phone = (p.phone || "").trim();
-  await withSeatLock(async () => {
-    await saveChallengeBuyer({ email, name, ...(phone ? { phone } : {}), sessionId: "vertrag-" + now, paidAt: new Date(now).toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}), via: "vertrag", tariff: p.tariff });
+  const reason = p.source === "online" ? "Platz über Mitgliedschaft online" : "Platz über Mitgliedschaft im Studio";
+  const got = await withSeatLock(async () => {
+    let W = W0, taken = taken0;
+    if (!fromHold) {
+      const counts = await countChallengeSeatsByWave();
+      const free = candidateWaves(p.source, now).find(w => counts[w.id] < SEATS);
+      if (!free) return { full: true, W, taken: counts[1] + counts[2], created: false };
+      W = free; taken = counts[free.id];
+    }
+    const created = await createChallengeBuyer({ email, name, ...(phone ? { phone } : {}), sessionId: "vertrag-" + now, paidAt: new Date(now).toISOString(), ...(W.id === 2 ? { wave: 2 as const } : {}), via: "vertrag", tariff: p.tariff });
     if (fromHold) await deleteChallengeHold(fromHold);
+    return { full: false, W, taken, created };
   });
+  const { W, taken } = got;
+  if (got.full) { console.log(`challenge enrol via=vertrag source=${p.source} voll unter der Sperre`); return { status: "full", mailed: false, taken }; }
+  if (!got.created) {
+    if (fromHold) await syncSeats(reason, now).catch(() => null);
+    console.log(`challenge enrol via=vertrag source=${p.source} schon ein Platz, nichts angelegt${fromHold ? ", Prüfung aufgeräumt" : ""}`);
+    return { status: "exists", mailed: false, taken };
+  }
   /* Stripe kennt diesen Platz nicht: Limit des Links dieser Welle nachziehen, bei 20 schließen (lib/challenge-seats.ts) */
-  await syncSeats(p.source === "online" ? "Platz über Mitgliedschaft online" : "Platz über Mitgliedschaft im Studio", now, { added: !fromHold, wave: W.id }).catch(() => null);
+  await syncSeats(reason, now, { added: !fromHold, wave: W.id }).catch(() => null);
   const seat = fromHold ? taken : taken + 1;
   const hub = challengeAccess.hubLink(challengeAccess.token({ name, email, phone, wave: W.id }));
   const mailed = !!(await send(email, "Du bist dabei: Six Week Challenge bei SKILL CGN", contractMail(name, p.tariff, hub, W), "info@skill-studios.com").catch(e => { console.log("challenge contract mail error", String(e)); return false; }));
@@ -85,9 +107,10 @@ export async function enrolByContract(p: EnrolInput, now = Date.now()): Promise<
   const contract = String(p.contractId || "").replace(/[^\w.-]/g, "").slice(0, 40);
   const buyers = await listChallengeBuyers();
   /* Gleiche Person nach personKey (lib/store.ts, ohne +Zusatz, Gmail ohne Punkte), nicht nach der rohen Adresse: der Platz liegt unter diesem
-     Schlüssel, eine andere Schreibweise überschriebe sonst den bestehenden Teilnehmer (Prüfung 20.12.2026) */
+     Schlüssel (Prüfung 20.12.2026). Nur der schnelle Weg, addParticipant legt ohnehin nur an, wo noch kein Platz steht. */
   if (await getChallengeBuyer(email)) return { status: "exists", mailed: false, taken: buyers.length };
   if (p.source === "studio" ? now > COACH_ADD_END : !contractOfferOpen(now)) return { status: "closed", mailed: false, taken: buyers.length };
+  /* Welle vorläufig, addParticipant zählt unter der Sperre neu und wählt nach derselben Regel */
   const counts = await countChallengeSeatsByWave();
   const W = candidateWaves(p.source, now).find(w => counts[w.id] < SEATS);
   if (!W) return { status: "full", mailed: false, taken: counts[1] + counts[2] };
@@ -128,7 +151,8 @@ export async function confirmReviewHold(hid: string, now = Date.now()): Promise<
   if (!h || !h.email || !h.tariff) return { status: "notfound" };
   const W = waveOf(h.wave || 1);
   if (now > waveStartEnd(W)) return { status: "closed", mailed: false, taken: 0, wave: W.id };
-  /* Gleiche Person nach personKey wie in enrolByContract, eine andere Schreibweise der Adresse überschreibt keinen Teilnehmer */
+  /* Gleiche Person nach personKey wie in enrolByContract. Bekommt sie erst danach einen Platz (gleichzeitiger Kauf), legt addParticipant
+     nichts an und räumt den Vorbehalt ebenso weg. */
   if (await getChallengeBuyer(h.email)) { await deleteChallengeHold(hid); return { status: "exists", mailed: false, taken: 0 }; }
   if (!challengeAccess.configured()) return { status: "unavailable", mailed: false, taken: 0 };
   return addParticipant({ name: h.name, email: h.email, phone: h.phone, tariff: h.tariff, source: "online", contract: h.contractId || "" }, W, (await countChallengeSeatsByWave())[W.id], now, hid);
