@@ -15,7 +15,8 @@ import { guardAdFreeLinks } from "./lib/adFree";
    sie stehen (Adresse nicht änderbar), lädt er in diesem Dokument nicht, auch nicht nach einer Zustimmung (loadGads prüft das ebenso). */
 if (addressClean()) initGads();
 
-/* Werbefreie Seiten (src/lib/adFree.ts): Klicks auf Links dorthin vor dem Router prüfen, bei schon geladenem Werbe-Skript ganz neu laden */
+/* Werbefreie Seiten (src/lib/adFree.ts): Klicks auf Links dorthin und Zurück oder Vor dorthin vor dem Router prüfen, bei schon geladenem
+   Werbe-Skript ganz neu laden. Vor dem Rendern, damit sich der Router für popstate erst danach anmeldet. */
 guardAdFreeLinks();
 
 const root = document.getElementById("root")!;

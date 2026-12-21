@@ -96,9 +96,21 @@ function call(...args: unknown[]) { window.oaiq?.(...args); }
 /* Widerruf an das Pixel. Ist das SDK noch nicht geladen, stehen die Befehle noch in der Warteschlange des Snippets (window.oaiq.q), und das SDK
    arbeitet sie beim Laden der Reihe nach ab: page_viewed und andere Ereignisse gingen dann noch vor consent false raus. Deshalb die Ereignisse
    (measure) vorher aus der Warteschlange nehmen. consent und init bleiben, eine erneute Zustimmung gibt consent true. */
-function revokeOaiq() {
+function dropQueuedMeasures() {
   try { const q = window.oaiq?.q; if (Array.isArray(q)) { const keep = q.filter(a => (a as ArrayLike<unknown>)[0] !== "measure"); q.splice(0, q.length, ...keep); } } catch {}
+}
+function revokeOaiq() {
+  dropQueuedMeasures();
   call("consent", false); granted = false;
+}
+/** Vor dem Neuladen für eine werbefreie Seite und bei gesperrtem Speicher ohne Neuladen (silenceForReload in src/lib/adFree.ts): Wartende
+ *  Ereignisse aus der Warteschlange nehmen und window.oaiq durch eine leere Funktion ersetzen. Lädt das SDK erst danach, findet es keine
+ *  Warteschlange mehr vor, und kein Befehl dieses Dokuments erreicht es noch. Bewusst kein consent false: Damit löschte das SDK __oppref und
+ *  __obref, die Zuordnung einer Anzeige ginge verloren, obwohl niemand widerrufen hat. */
+export function silenceOaiq() {
+  if (typeof window === "undefined" || !loaded) return;
+  dropQueuedMeasures();
+  window.oaiq = (() => {}) as OaiqFn;
 }
 
 /** Pixel an die gespeicherte Wahl anpassen. Zustimmung zum aktuellen Bannertext: laden (beim ersten Mal mit page_viewed) oder nach einem

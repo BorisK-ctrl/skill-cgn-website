@@ -117,8 +117,9 @@ function forget(path: string) {
   dropLegacy(path);
   try { const all = stored(); if (path in all) { delete all[path]; sessionStorage.setItem(KEY, JSON.stringify(all)); } } catch { /* gesperrt */ }
 }
-/* Art des Ladens: "navigate" (Link oder Adresse neu), "reload", "back_forward". Unbekannt: wie Neuladen, also nichts vergessen. */
-function navType(): string {
+/* Art des Ladens: "navigate" (Link oder Adresse neu), "reload", "back_forward". Unbekannt: wie Neuladen, also nichts vergessen. Auch für die
+   Übergabe der Quelle beim Neuladen für eine werbefreie Seite (src/lib/events.ts). */
+export function navType(): string {
   try { const e = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined; return e?.type || ""; } catch { return ""; }
 }
 
@@ -169,12 +170,32 @@ export function handOver(pathname: string, v: Values): void {
 /** Seite ganz neu laden, als "reload" (werbefreie Seiten, src/lib/adFree.ts): mit to erst einen Eintrag im Verlauf anlegen, ohne to die
  *  aktuelle Adresse. Beim Neuladen vergisst takeSecretsFromUrl die Werte der Seite nicht, das tut nur ein neuer Aufruf. Werte aus handOver
  *  und aus einem früheren Link dieser Seite bleiben so wie beim Wechsel in der App. Steht im Ziel doch etwas Geheimes, nimmt die Räumung beim
- *  Laden es heraus, bevor ein Pixel startet. */
-export function reloadAt(to?: string): void {
+ *  Laden es heraus, bevor ein Pixel startet.
+ *  top: oben öffnen, für ein Ziel ohne Sprungmarke (das weiß der Aufrufer, src/lib/adFree.ts). Beim Neuladen stellt der Browser die
+ *  Scroll-Position her, die das Dokument beim Verlassen hatte, nach pushState also die der alten Seite: /kuendigung öffnete sonst so weit
+ *  unten, wie der Link im Footer stand. Deshalb nach pushState, damit nur der neue Eintrag oben beginnt, und vor dem Neuladen nach oben.
+ *  Sofort statt weich (scroll-behavior smooth in src/styles/index.css): Den geänderten Stil erst anwenden lassen (getComputedStyle), sonst
+ *  scrollt Chromium noch weich, und beim Neuladen steht die alte Position. Ohne top (Zurück und Vor, Sprungmarke) stellt der Browser die
+ *  Position her wie sonst. */
+export function reloadAt(to?: string, top = false): void {
   try {
     if (to !== undefined) window.history.pushState(null, "", to);
+    if (top) {
+      try {
+        const root = document.documentElement;
+        root.style.scrollBehavior = "auto";
+        void getComputedStyle(root).scrollBehavior;
+        window.scrollTo(0, 0);
+      } catch { /* dann ohne nach oben zu scrollen */ }
+    }
     window.location.reload();
   } catch { if (to !== undefined) window.location.assign(to); }
+}
+
+/** Kann dieser Tab etwas für das nächste Dokument ablegen (sessionStorage beschreibbar)? Nur dann übersteht ein Neuladen die Werte aus Links
+ *  und handOver, sonst stehen sie nur im Arbeitsspeicher (remember). src/lib/adFree.ts lädt für eine werbefreie Seite nur dann neu. */
+export function sessionWritable(): boolean {
+  try { const k = "skill-link-probe"; sessionStorage.setItem(k, "1"); sessionStorage.removeItem(k); return true; } catch { return false; }
 }
 
 /** Geheimer Wert, der noch in der Adresse steht, weil sie beim Laden nicht änderbar war, sonst "". */

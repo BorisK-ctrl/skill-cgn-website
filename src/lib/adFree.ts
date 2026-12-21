@@ -4,7 +4,8 @@
    App im Dokument und liefe auf der werbefreien Seite weiter (das OpenAI-Pixel kann Formulare lesen). Deshalb:
    1. Klick auf einen Link zu einer werbefreien Seite, während schon ein Werbe-Skript geladen ist: abfangen, bevor der Router ihn übernimmt
       (Capture-Phase am window, guardAdFreeLinks aus src/main.tsx), und die Seite ganz neu laden (reloadAt in src/lib/urlSecrets.ts).
-   2. Sicherheitsnetz für Wechsel ohne Link (navigate im Code, Zurück und Vor im Verlauf): src/App.tsx lädt neu, bevor die Seite angezeigt wird.
+   2. Zurück und Vor im Verlauf auf eine werbefreie Seite: popstate ebenso in der Capture-Phase am window, also vor dem Router und vor den
+      Skripten, neu laden. Sicherheitsnetz für Wechsel ohne Link (navigate im Code): src/App.tsx lädt neu, bevor die Seite angezeigt wird.
    3. Zurück von einer werbefreien auf eine normale Seite in der App: resumeAds lädt, was beim Laden dieser Seite geladen worden wäre, mit
       denselben Bedingungen (Zustimmung zum aktuellen Bannertext, geräumte Adresse, kein Studio-Gerät, kein Testmodus für Ereignisse). Ihr
       erster PageView und page_viewed kommen dann wie beim Laden von den Skripten selbst.
@@ -12,11 +13,17 @@
    einem neuen Aufruf, nicht beim Neuladen. Werte aus handOver und aus einem früheren Link dieser Seite (etwa der persönliche Link in den
    Challenge-Hub) bleiben so wie beim Wechsel in der App. Geheime Werte kommen dabei nicht zurück in die Adresse: Ziel ist die Adresse des
    Links, die schon beim ersten Laden aufgeräumt wurde, und falls doch etwas Geheimes drinsteht, nimmt cleanAddress es vor allem anderen heraus.
+   Bis das neue Dokument da ist, läuft das alte weiter, und seine Skripte könnten noch Befehle aus ihrer Warteschlange senden, mit der Adresse
+   der werbefreien Seite. Deshalb verstummt es vorher (silenceForReload), und die Quelle des Besuchs geht an das neue Dokument (events.ts).
+   Ohne beschreibbaren Speicher (reloadKeepsState) wird nicht neu geladen: Werte aus Links, handOver und die Wahl im Banner stünden dann nur im
+   Arbeitsspeicher und gingen verloren. Der Router wechselt wie bisher, und dieses Dokument bleibt stumm bis zum nächsten ganzen Laden, auch
+   zurück auf normalen Seiten. Das ist so gewollt, ohne Speicher misst die Website danach eben erst wieder nach dem nächsten Laden.
    Test: npm run test:werbefrei. */
-import { adFreePath, marketingAllowed, loadPixel, pixelLoaded } from "./pixel";
-import { syncOaiq, oaiqLoaded } from "./oaiq";
-import { syncGads, gadsLoaded } from "./gads";
-import { reloadAt } from "./urlSecrets";
+import { adFreePath, marketingAllowed, loadPixel, pixelLoaded, silenceAds, consentStored } from "./pixel";
+import { syncOaiq, oaiqLoaded, silenceOaiq } from "./oaiq";
+import { syncGads, gadsLoaded, silenceGads } from "./gads";
+import { reloadAt, sessionWritable } from "./urlSecrets";
+import { handOverLandingSource } from "./events";
 
 /** Hat die Website in diesem Dokument schon ein Werbe-Skript eingefügt (Meta-Pixel, OpenAI-Pixel, Google-Tag)? Nach einem Widerruf bleiben
  *  sie stumm im Dokument, auch dann zählt es als geladen. Nur die eigenen Merker der Lader, nicht window.fbq oder window.dataLayer: Die
@@ -26,12 +33,41 @@ export function adScriptsLoaded(): boolean {
   return pixelLoaded() || oaiqLoaded() || gadsLoaded();
 }
 
+/** Dieses Dokument verstummt, ohne Browser-Speicher und Cookies anzufassen (niemand hat widerrufen): Meta consent revoke und wartende
+ *  Ereignisse weg (silenceAds), OpenAI ohne Warteschlange und mit leerem window.oaiq, aber ohne consent false (silenceOaiq), Google mit
+ *  ersetztem gtag und dataLayer, ohne consent update (silenceGads). Danach sendet bis zum nächsten Laden keine eigene Funktion mehr etwas
+ *  (adFreePath() ist dann true). Vor jedem Neuladen für eine werbefreie Seite und ohne Neuladen bei gesperrtem Speicher. */
+export function silenceForReload() {
+  silenceAds();
+  silenceOaiq();
+  silenceGads();
+}
+
+/** Übersteht ein Neuladen, was dieser Tab sich merkt? sessionStorage beschreibbar (Werte aus Links und handOver, Übergabe der Quelle) und die
+ *  Wahl im Banner gespeichert (sonst stünde sie nur im Arbeitsspeicher, und der Banner käme nach dem Neuladen wieder). */
+export function reloadKeepsState(): boolean { return sessionWritable() && consentStored(); }
+
+function reloadForAdFree(to?: string, top?: boolean) {
+  handOverLandingSource();
+  silenceForReload();
+  reloadAt(to, top);
+}
+
+/** Wechsel auf eine werbefreie Seite ohne Link, die Adresse ist schon die neue (Sicherheitsnetz in src/App.tsx, popstate unten), und ein
+ *  Werbe-Skript ist geladen. top: oben öffnen (neuer Eintrag im Verlauf ohne Sprungmarke, nicht bei Zurück und Vor). true: lädt neu.
+ *  false: Speicher gesperrt, kein Neuladen, dieses Dokument ist jetzt stumm und zeigt die Seite selbst. */
+export function leaveForAdFree(top: boolean): boolean {
+  if (!reloadKeepsState()) { silenceForReload(); return false; }
+  reloadForAdFree(undefined, top);
+  return true;
+}
 
 type ClickLike = { defaultPrevented?: boolean; button?: number; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean;
   target?: unknown; preventDefault: () => void; stopImmediatePropagation?: () => void; stopPropagation?: () => void };
 /** Klick-Prüfung (eigene Funktion für den Test). Nur ein normaler Klick (linke Taste, ohne Zusatztaste) auf einen Link in diesem Fenster
  *  zu einer werbefreien Seite der eigenen Domain, und nur, wenn schon ein Werbe-Skript geladen ist. Ohne Skript wechselt der Router wie
- *  bisher, auf der werbefreien Seite lädt dann nichts. true: abgefangen und neu geladen. */
+ *  bisher, auf der werbefreien Seite lädt dann nichts. Mit Skript, aber ohne Speicher (reloadKeepsState) wechselt der Router ebenso, und
+ *  dieses Dokument verstummt. true: abgefangen und neu geladen. */
 export function onAdFreeClick(e: ClickLike): boolean {
   if (typeof window === "undefined" || e.defaultPrevented || (e.button ?? 0) !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
   const t = e.target as { closest?: (s: string) => unknown } | null | undefined;
@@ -42,23 +78,37 @@ export function onAdFreeClick(e: ClickLike): boolean {
   let u: URL;
   try { u = new URL(a.href, window.location.href); } catch { return false; }
   if (u.origin !== window.location.origin || !adFreePath(u.pathname) || !adScriptsLoaded()) return false;
+  if (!reloadKeepsState()) { silenceForReload(); return false; }
   e.preventDefault();
   if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else e.stopPropagation?.();
-  reloadAt(u.pathname + u.search + u.hash);
+  /* Oben öffnen, außer das Ziel hat eine Sprungmarke, dann springt die Seite selbst dorthin (ScrollManager in src/App.tsx) */
+  reloadForAdFree(u.pathname + u.search + u.hash, !u.hash);
+  return true;
+}
+
+/** Zurück oder Vor auf eine werbefreie Seite (eigene Funktion für den Test): Die Adresse ist schon die neue. Neu laden, bevor der Router sie
+ *  zeigt und bevor ein Skript popstate sieht (stopImmediatePropagation). Ohne Speicher sehen beide popstate wie bisher, das Dokument ist dann
+ *  schon stumm. true: lädt neu. */
+export function onAdFreePop(e: { stopImmediatePropagation?: () => void }): boolean {
+  if (typeof window === "undefined" || !adFreePath(window.location.pathname) || !adScriptsLoaded()) return false;
+  if (!leaveForAdFree(false)) return false;
+  e.stopImmediatePropagation?.();
   return true;
 }
 
 let guarded = false;
-/** Einmal beim Start (src/main.tsx): Klicks am window in der Capture-Phase prüfen, also vor dem Router (React hört erst am Wurzelelement). */
+/** Einmal beim Start (src/main.tsx): Klicks und popstate am window in der Capture-Phase prüfen, also vor dem Router (React hört Klicks erst
+ *  am Wurzelelement, React Router popstate ohne Capture) und vor den Werbe-Skripten, die sich erst nach der Zustimmung anmelden. */
 export function guardAdFreeLinks() {
   if (guarded || typeof window === "undefined") return;
   guarded = true;
   window.addEventListener("click", (e) => { onAdFreeClick(e as unknown as ClickLike); }, true);
+  window.addEventListener("popstate", (e) => { onAdFreePop(e); }, true);
 }
 
 /** Zurück von einer werbefreien Seite auf eine normale (src/App.tsx): Meta-Pixel, OpenAI-Pixel und Google-Tag laden wie beim Laden einer
  *  normalen Seite (src/components/CookieConsent.tsx und src/main.tsx). Die Bedingungen prüfen die Lader selbst. Auf einer werbefreien Seite
- *  tut es nichts. */
+ *  und in einem stummen Dokument (silenceForReload) tut es nichts. */
 export function resumeAds() {
   if (typeof window === "undefined" || adFreePath()) return;
   if (marketingAllowed()) loadPixel();

@@ -1,11 +1,10 @@
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { page } from "@/pages/registry";
 import { track, CONSENT_EVENT, adFreePath } from "@/lib/pixel";
-import { adScriptsLoaded, resumeAds } from "@/lib/adFree";
-import { reloadAt } from "@/lib/urlSecrets";
+import { adScriptsLoaded, leaveForAdFree, resumeAds } from "@/lib/adFree";
 import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import PreviewDate from "@/components/PreviewDate";
@@ -17,6 +16,7 @@ const useBeforePaint = typeof window !== "undefined" ? useLayoutEffect : useEffe
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
+  const navType = useNavigationType();
   /* PageView (Meta) und page_viewed (OpenAI, src/lib/oaiq.ts) je Seitenwechsel innerhalb der App. Den ersten sendet jeweils das Pixel
      beim Laden, deshalb hier nicht beim ersten Aufruf. Ohne Zustimmung verwerfen beide Helfer das Ereignis. */
   const first = useRef(true);
@@ -31,10 +31,11 @@ function ScrollManager() {
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
   }, []);
-  /* Werbefreie Seite (adFreePath in src/lib/pixel.ts) mit schon geladenem Werbe-Skript, erreicht ohne Link (navigate im Code, Zurück oder
-     Vor im Verlauf): ganz neu laden, bevor die Seite angezeigt wird, dann läuft dort kein Skript mit. Links fängt src/lib/adFree.ts schon vor
-     dem Router ab (guardAdFreeLinks in src/main.tsx). */
-  useBeforePaint(() => { if (adFreePath(pathname) && adScriptsLoaded()) reloadAt(); }, [pathname]);
+  /* Werbefreie Seite (adFreePath in src/lib/pixel.ts) mit schon geladenem Werbe-Skript, erreicht ohne Link (navigate im Code): ganz neu laden,
+     bevor die Seite angezeigt wird, dann läuft dort kein Skript mit, ohne Sprungmarke oben wie jeder Seitenwechsel. Links und Zurück oder Vor
+     fängt src/lib/adFree.ts schon vor dem Router ab (guardAdFreeLinks in src/main.tsx), Zurück und Vor öffnen an ihrer alten Stelle. Ohne
+     beschreibbaren Speicher bleibt das Dokument und ist dann stumm (leaveForAdFree). */
+  useBeforePaint(() => { if (adFreePath(pathname) && adScriptsLoaded()) leaveForAdFree(navType !== "POP" && !hash); }, [pathname]);
   useEffect(() => {
     const from = prev.current; prev.current = pathname;
     if (first.current) { first.current = false; return; }

@@ -1,7 +1,9 @@
 /* /challenge/danke: Ziel nach der Zahlung bei Stripe (Payment Link, /challenge/danke?session_id={CHECKOUT_SESSION_ID}). Kaufmessung im
    Browser für Meta und Google nur mit Zustimmung, einmal je Stripe-Sitzung und nur mit Sitzung (ohne Sitzung zählt ein bloßer Aufruf nie als
    Kauf). Die Sitzung nimmt src/lib/cleanAddress.ts aus der Adresse (linkValue), an die Pixel geht nur trackerId("challenge_" + Sitzung).
-   Der Server meldet nichts (Payment Link ohne Cookie-Wahl, wie Black Month). Wert ist der Listenpreis, der Mitgliedercode ist hier unbekannt. */
+   Der Server meldet nichts (Payment Link ohne Cookie-Wahl, wie Black Month). Wert ist der Listenpreis, der Mitgliedercode ist hier unbekannt.
+   Seit 20.12.2026 ist die Seite werbefrei (AD_FREE_PATHS in src/lib/pixel.ts, wegen der Angaben für den Ernährungsplan): Der Kauf geht dann
+   weder an Meta noch an Google, der Effekt unten kehrt sofort zurück. */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, MessageCircle } from "lucide-react";
@@ -10,7 +12,7 @@ import { CHALLENGE as C } from "@/config/challenge";
 import { useChallengeWave } from "@/lib/challengeWave";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import ChallengeSteps from "@/components/ChallengeSteps";
-import { CONSENT_EVENT, marketingAllowed, track } from "@/lib/pixel";
+import { CONSENT_EVENT, adFreePath, marketingAllowed, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { linkValue } from "@/lib/urlSecrets";
 import { trackerId } from "@/lib/trackerId";
@@ -46,27 +48,33 @@ export default function ChallengeDanke() {
   }, [sessionId]);
 
   useEffect(() => {
-    if (!sessionId) return;
+    /* Werbefreie Seite (AD_FREE_PATHS in src/lib/pixel.ts): Der Kauf wird gar nicht erst vorgemerkt. Sonst liefe die Wiederholung unten nach
+       dem Verlassen der Seite weiter, und auf der nächsten normalen Seite (resumeAds lädt dort Meta) ginge der Kauf doch noch raus. */
+    if (!sessionId || adFreePath()) return;
     const value = 290; /* Listenpreis in EUR, wie InitiateCheckout in src/pages/Challenge.tsx */
     const eid = trackerId("challenge_" + sessionId);
     const stopGads = gadsPurchase({ value, currency: "EUR", transactionId: eid });
-    let fired = false;
+    /* Alles, was dieser Effekt plant, endet mit ihm: Zeitgeber merken und beim Aufräumen löschen, stopped hält auch einen schon laufenden an */
+    let fired = false, stopped = false;
+    const timers = new Set<number>();
+    const later = (fn: () => void, ms: number) => { const id = window.setTimeout(() => { timers.delete(id); if (!stopped) fn(); }, ms); timers.add(id); };
     const fire = () => {
-      if (fired || !marketingAllowed()) return; fired = true;
+      if (stopped || fired || !marketingAllowed()) return; fired = true;
       const key = "skill-challenge-purchase-" + eid;
       try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1"); } catch {}
       let tries = 0;
       const send = () => {
+        if (stopped) return;
         if (window.fbq) track("Purchase", { value, currency: "EUR", content_name: "Six Week Challenge", content_type: "product" }, { eventID: eid });
-        else if (++tries < 20) setTimeout(send, 300);
+        else if (++tries < 20) later(send, 300);
       };
       send();
     };
     /* Nur mit Zustimmung, auf dem Studio-Gerät nie, auch nicht die Sperre im Browser (marketingAllowed in src/lib/pixel.ts) */
-    if (marketingAllowed()) setTimeout(fire, 300);
-    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") setTimeout(fire, 500); };
+    if (marketingAllowed()) later(fire, 300);
+    const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") later(fire, 500); };
     window.addEventListener(CONSENT_EVENT, onConsent);
-    return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
+    return () => { stopped = true; for (const id of timers) window.clearTimeout(id); timers.clear(); stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [sessionId]);
 
   return (

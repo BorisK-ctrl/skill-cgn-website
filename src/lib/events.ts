@@ -5,6 +5,7 @@
 import { marketingAllowed, trackCustomOnce, REVOKE_EVENT, adFreePath } from "./pixel";
 import { testModeSilent } from "./testmode";
 import { gadsLive } from "./gads";
+import { navType } from "./urlSecrets";
 
 /** UTM-Parameter und Klick-IDs beim ersten Aufruf merken, damit spätere Klicks die Quelle behalten.
  *  Ohne Cookie-Zustimmung nur im Arbeitsspeicher (übersteht den Seitenwechsel im selben Tab, nicht das Neuladen), der Browser-Speicher wird
@@ -60,7 +61,8 @@ function collectParams(): Record<string, string> {
    · Google-Anzeige · Einstieg /". Ohne UTM: Kanal aus der Klick-ID (gclid, wbraid, gbraid = Google-Anzeige; fbclid = Instagram/Facebook,
    bezahlt oder nicht) oder aus dem Referrer, sonst "direkt".
    Datenschutz: beim Laden nur im Arbeitsspeicher (übersteht den Wechsel Startseite → /blackweek). In den sessionStorage erst beim Absenden
-   eines Formulars (persist) und nur mit Cookie-Zustimmung, gelesen wird er auch nur dann (§ 25 TDDDG), im Kassen-Tab und auf dem
+   eines Formulars (persist) oder für ein Neuladen für eine werbefreie Seite (handOverLandingSource), beides nur mit Cookie-Zustimmung,
+   gelesen wird er auch nur dann (§ 25 TDDDG), im Kassen-Tab und auf dem
    Studio-Gerät nie (marketingAllowed). Ohne Zustimmung gilt nach dem Neuladen die Quelle der neuen Adresse. Eine neue Anzeige oder Kampagne
    im selben Tab ersetzt die alte Quelle, ein späterer direkter Aufruf nicht. Ein Widerruf vergisst sie auch im Arbeitsspeicher, danach gilt
    die Quelle der aktuellen Adresse wie nach einem Neuladen. */
@@ -105,9 +107,32 @@ function computeSource(withContent: boolean): string {
 }
 const storedSource = (key: string) => { if (!marketingAllowed()) return ""; try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };
 const weakSource = (v: string) => /^(direkt|intern|unbekannt)( · |$)/.test(v);
+/* Übergabe an das nächste Dokument, wenn eine werbefreie Seite die Seite ganz neu lädt (src/lib/adFree.ts): Danach wäre der Referrer die
+   eigene Seite und die Adresse ohne UTM, die Quelle hieße "intern", und Anzeige und Kampagne der Landung fehlten in späteren Anfragen. Neu
+   geladen wird nur mit schon geladenem Skript, übergeben wird nur mit Zustimmung (marketingAllowed). Gilt für genau dieses eine Neuladen:
+   captureLandingSource nimmt die Übergabe einmal und löscht sie, und sie zählt nur, wenn das Dokument wirklich als reload geladen wurde.
+   Ein Widerruf und das Studio-Gerät löschen sie mit (SESSION_KEYS in src/lib/pixel.ts). */
+const RELOAD_KEY = "skill-src-reload";
+/** Vor dem Neuladen für eine werbefreie Seite (src/lib/adFree.ts): Quelle dieses Dokuments für das nächste ablegen. */
+export function handOverLandingSource() {
+  if (!marketingAllowed()) return;
+  const v: Record<string, string> = {};
+  for (const k of SRC_KEYS) if (srcMemo[k]) v[k] = srcMemo[k];
+  if (!Object.keys(v).length) return;
+  try { sessionStorage.setItem(RELOAD_KEY, JSON.stringify(v)); } catch {}
+}
+function takeHandedSource() {
+  if (!marketingAllowed()) return;
+  let raw: string | null = null;
+  try { raw = sessionStorage.getItem(RELOAD_KEY); if (raw !== null) sessionStorage.removeItem(RELOAD_KEY); } catch { return; }
+  if (!raw || navType() !== "reload") return;
+  try { const v = JSON.parse(raw); for (const k of SRC_KEYS) if (typeof v?.[k] === "string" && v[k]) srcMemo[k] = v[k]; } catch {}
+}
 /** App-Start, bei jedem Laden: Quelle im Arbeitsspeicher festhalten, bevor ein Link der Startseite die URL ändert. Schreibt nichts in den Browser.
-    Gespeichert ist eine Quelle nur, wenn in diesem Tab schon ein Formular abgeschickt wurde (mit Zustimmung); eine neue Kampagne ersetzt sie. */
+    Gespeichert ist eine Quelle nur, wenn in diesem Tab schon ein Formular abgeschickt wurde (mit Zustimmung); eine neue Kampagne ersetzt sie.
+    Nach dem Neuladen für eine werbefreie Seite gilt die übergebene Quelle wie die eines früheren Seitenwechsels (handOverLandingSource). */
 export function captureLandingSource() {
+  takeHandedSource();
   let campaign = false;
   try { const p = new URLSearchParams(window.location.search); campaign = CAMPAIGN_KEYS.some(k => p.get(k)); } catch {}
   for (const key of SRC_KEYS) {

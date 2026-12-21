@@ -133,6 +133,16 @@ function stopGads() {
   window.gtag = () => {};
   window.dataLayer = [];
 }
+/** Vor dem Neuladen für eine werbefreie Seite und bei gesperrtem Speicher ohne Neuladen (silenceForReload in src/lib/adFree.ts): wie stopGads
+ *  gtag und dataLayer ersetzen und wartende Käufe verwerfen, aber ohne consent update. Das Update wäre selbst ein Befehl, den gtag.js mit der
+ *  Adresse des Augenblicks weitergeben kann, und die ist dann oft schon die der werbefreien Seite. Bis zum nächsten Laden kommt nichts mehr. */
+export function silenceGads() {
+  if (!loaded || stopped) return;
+  stopped = true;
+  pending.clear();
+  window.gtag = () => {};
+  window.dataLayer = [];
+}
 
 type Purchase = { value?: number; currency?: string; transactionId?: string };
 /* Gemeldete Käufe dieses Dokuments. Mit Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät) steht die Sperre zusätzlich im
