@@ -13,7 +13,7 @@
       Eintrags, kürzt der Browser die Stelle auf das Ende dieser Seite. Und Chromium stellt sie nach dem Neuladen über ein Anker-Element her,
       das es sich im alten Dokument gemerkt hat, also auf der verlassenen Seite. Deshalb bekommt das alte Dokument noch in popstate eine große Mindesthöhe und
       overflow-anchor none (roomForRestore in src/lib/urlSecrets.ts). Das neue Dokument behält die Stelle (index.html und
-      smoothScrollAfterLoad, ScrollManager in src/App.tsx mit restoresScroll). Lädt es oberhalb der Stelle danach noch Inhalt nach (der Plan
+      smoothScrollAfterLoad, ScrollManager in src/App.tsx mit keepRestoredView). Lädt es oberhalb der Stelle danach noch Inhalt nach (der Plan
       auf /kursplan am Handy), rückt der Browser die Ansicht um dessen Höhe weiter. Sicherheitsnetz für Wechsel ohne Link (navigate im Code):
       src/App.tsx lädt neu, bevor die Seite angezeigt wird.
    3. Zurück von einer werbefreien auf eine normale Seite in der App: resumeAds lädt, was beim Laden dieser Seite geladen worden wäre, mit
@@ -32,7 +32,9 @@
    Verstummen. Eine Referenz, die sich ein SDK vorher genommen hat, erreicht die Sperre nicht, das Neuladen beendet das Dokument ohnehin.
    Ohne beschreibbaren Speicher (reloadKeepsState) wird nicht neu geladen: Werte aus Links, handOver und die Wahl im Banner stünden dann nur im
    Arbeitsspeicher und gingen verloren. Der Router wechselt wie bisher, und dieses Dokument bleibt stumm bis zum nächsten ganzen Laden, auch
-   zurück auf normalen Seiten. Das ist so gewollt, ohne Speicher misst die Website danach eben erst wieder nach dem nächsten Laden.
+   zurück auf normalen Seiten. Das ist so gewollt, ohne Speicher misst die Website danach eben erst wieder nach dem nächsten Laden. Weil eine
+   vorher genommene Referenz die Sperre nicht erreicht, zeigen /challenge/hub und /challenge/coach in so einem Dokument keinen Zugang
+   (adScriptsLoaded unten, src/pages/ChallengeHub.tsx und ChallengeCoach.tsx), Gesundheitsdaten nur frisch geladen.
    Test: npm run test:werbefrei. */
 import { adFreePath, marketingAllowed, loadPixel, pixelLoaded, silenceAds, consentStored } from "./pixel";
 import { syncOaiq, oaiqLoaded, silenceOaiq } from "./oaiq";

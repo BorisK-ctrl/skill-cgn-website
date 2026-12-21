@@ -4,7 +4,7 @@ import { track, CONSENT_EVENT, adFreePath } from "@/lib/pixel";
 import { adScriptsLoaded, leaveForAdFree, resumeAds } from "@/lib/adFree";
 import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
-import { restoresScroll } from "@/lib/urlSecrets";
+import { keepRestoredView, leftFirstView } from "@/lib/urlSecrets";
 import { Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -15,7 +15,9 @@ import DateRedirect from "@/components/DateRedirect";
 const useBeforePaint = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. Nach Neuladen und Zurück oder Vor aus einem anderen Dokument beim ersten Anzeigen
- *  nicht nach oben: Die alte Stelle stellt der Browser selbst her (restoresScroll und smoothScrollAfterLoad in src/lib/urlSecrets.ts). */
+ *  weder nach oben noch zur Sprungmarke: Die alte Stelle stellt der Browser selbst her (keepRestoredView und smoothScrollAfterLoad in
+ *  src/lib/urlSecrets.ts). Ausnahme: das Neuladen, das src/lib/adFree.ts für einen Link mit Sprungmarke startet (etwa Schritt 3 der
+ *  Challenge-Dankeseite in den Hub), springt einmal zur Sprungmarke. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
   const navType = useNavigationType();
@@ -53,10 +55,13 @@ function ScrollManager() {
     if (metaBefore) track("PageView");
     oaiqPageView(pathname);
   }, [pathname]);
-  const restored = useRef(restoresScroll());
+  const restored = useRef(keepRestoredView());
   useEffect(() => {
     const keep = restored.current; restored.current = false;
-    if (!hash) { if (!keep) window.scrollTo(0, 0); return; }
+    /* Ab dem ersten Seitenwechsel in der App (oder gleich, wenn der Browser nichts herstellt) gilt keepRestoredView nicht mehr */
+    if (!keep) leftFirstView();
+    if (keep) return;
+    if (!hash) { window.scrollTo(0, 0); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
     let tries = 0; let t = 0;
     const jump = () => { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView({ behavior: "instant" as ScrollBehavior }); return; } if (++tries < 40) t = window.setTimeout(jump, 50); };

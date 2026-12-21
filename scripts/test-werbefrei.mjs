@@ -31,7 +31,7 @@ async function bundle() {
       resolveId: (id) => (id === "werbefrei-einstieg" ? "\0werbefrei-einstieg" : null),
       load(id) {
         if (id !== "\0werbefrei-einstieg") return null;
-        return ["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree", "adRequests"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`).join("\n");
+        return ["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree", "adRequests", "holdView"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`).join("\n");
       },
       transform(c, id) { return id.startsWith(file("src/")) ? { code: c.split("import.meta.env").join(`(${JSON.stringify(ENV)})`) } : null; },
     }],
@@ -52,7 +52,7 @@ class Speicher {
    der Reihenfolge), Speicher, Cookies, eingefügte Skripte, Art des Ladens (navigate, reload) für src/lib/urlSecrets.ts. blocked: "local",
    "session" oder true (beide) wirft beim Zugriff wie ein Browser mit gesperrten Website-Daten. reloadThrows: location.reload wirft. */
 const zeitgeber = new Set();
-function browser(href, { local = {}, session = {}, nav = "navigate", referrer = "", blocked = false, reloadThrows = false } = {}) {
+function browser(href, { local = {}, session = {}, nav = "navigate", referrer = "", blocked = false, reloadThrows = false, state = null } = {}) {
   let url = new URL(href);
   const skripte = [], pushes = [], reloads = [], assigns = [], ops = [];
   const win = new EventTarget();
@@ -63,7 +63,8 @@ function browser(href, { local = {}, session = {}, nav = "navigate", referrer = 
     assign: (to) => { assigns.push(String(to)); ops.push("assign " + to); },
   };
   Object.defineProperty(win, "location", { get: () => loc });
-  win.history = { state: null, replaceState: (_s, _t, to) => { url = new URL(to, url.href); }, pushState: (_s, _t, to) => { url = new URL(to, url.href); pushes.push(url.pathname + url.search + url.hash); ops.push("push " + url.pathname + url.search + url.hash); } };
+  /* Wie im Browser: Der Eintrag behält seinen Zustand (state), replaceState ohne Adresse lässt die Adresse stehen */
+  win.history = { state, replaceState(s, _t, to) { this.state = s ?? null; if (to !== undefined && to !== null) url = new URL(to, url.href); }, pushState(s, _t, to) { this.state = s ?? null; url = new URL(to, url.href); pushes.push(url.pathname + url.search + url.hash); ops.push("push " + url.pathname + url.search + url.hash); } };
   const lokal = local instanceof Speicher ? local : new Speicher(local), sitzung = session instanceof Speicher ? session : new Speicher(session);
   const gesperrt = () => { throw new Error("SecurityError: The operation is insecure."); };
   Object.defineProperty(win, "localStorage", { get: () => (blocked === true || blocked === "local" ? gesperrt() : lokal) });
@@ -767,7 +768,10 @@ test("Neuladen und Zurück oder Vor behalten ihre Stelle: sofort statt weich bis
   const html = await read("index.html"), main = await read("src/main.tsx"), appSrc = await read("src/App.tsx");
   assert.match(html, /^<!doctype html>\n(<!--[\s\S]*?-->\n)?<html lang="de" style="scroll-behavior:auto">/);
   assert.match(main, /\nsmoothScrollAfterLoad\(\);/);
-  assert.match(appSrc, /const restored = useRef\(restoresScroll\(\)\);\n  useEffect\(\(\) => \{\n    const keep = restored\.current; restored\.current = false;\n    if \(!hash\) \{ if \(!keep\) window\.scrollTo\(0, 0\); return; \}/);
+  /* Beim ersten Anzeigen nach Neuladen oder Zurück und Vor weder nach oben noch zur Sprungmarke (keepRestoredView), danach wie gewohnt */
+  assert.match(appSrc, /const restored = useRef\(keepRestoredView\(\)\);\n  useEffect\(\(\) => \{\n    const keep = restored\.current; restored\.current = false;\n(    \/\*[^\n]*\*\/\n)?    if \(!keep\) leftFirstView\(\);\n    if \(keep\) return;\n    if \(!hash\) \{ window\.scrollTo\(0, 0\); return; \}/);
+  assert.equal((appSrc.match(/keepRestoredView\(\)/g) || []).length, 1, "ScrollManager fragt einmal, beim ersten Anzeigen");
+  assert.equal(/restoresScroll/.test(appSrc), false, "App.tsx entscheidet nur über keepRestoredView");
 });
 
 test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-Funktion, Sicherheitsnetz in App.tsx, Klick-Wächter in main.tsx", async () => {
@@ -1302,11 +1306,12 @@ test("Schritt 3 auf der Dankeseite: kein Formular für den Ernährungsplan, nur 
   assert.match(hubSeite, /<ChallengeSteps token=\{token\} W=\{W\} \/>/);
   /* Link der App (Router, ohne neuen Aufruf), damit ohne geladenes Skript der Zugang aus dem Arbeitsspeicher reicht */
   assert.match(schritte, /<Link to="\/challenge\/hub#angaben" /);
-  /* Im Hub bleibt die Ansicht bei Schritt 3, während Schritt 2 die Termine nachlädt, nur bis jemand selbst scrollt und höchstens 4 Sekunden */
-  assert.match(schritte, /if \(formInHub \|\| !token \|\| typeof ResizeObserver === "undefined" \|\| window\.location\.hash !== "#angaben"\) return;/);
-  assert.match(schritte, /const evs = \["wheel", "touchstart", "keydown", "pointerdown"\];/);
-  assert.match(schritte, /window\.setTimeout\(\(\) => \{ off\(\); ro\.disconnect\(\); \}, 4000\)/);
+  /* Im Hub bleibt die Ansicht bei Schritt 3, während Schritt 2 die Termine nachlädt, bis jemand scrollt, höchstens HOLD_MS (holdInView, Test
+     unten). Nie nach Neuladen oder Zurück und Vor auf diesen Eintrag (keepRestoredView) */
+  assert.match(schritte, /\n    if \(formInHub \|\| !token \|\| window\.location\.hash !== "#angaben" \|\| keepRestoredView\(\)\) return;\n    const li = stepTwo\.current, target = document\.getElementById\("angaben"\);\n    if \(!li \|\| !target\) return;\n    return holdInView\(target, li, HOLD_MS\);\n  \}, \[formInHub, token\]\);/);
+  assert.match(schritte, /\nexport const HOLD_MS = 8000;\n/);
   assert.match(schritte, /<li ref=\{stepTwo\}>/);
+  assert.equal((schritte.match(/ResizeObserver|scrollIntoView/g) || []).length, 0, "Halten nur in src/lib/holdView.ts");
 });
 
 /* Kaufmeldung der Dankeseite (startChallengePurchase in src/pages/ChallengeDanke.tsx) im selben Bündel wie die Module, damit Pixel, Google und
@@ -1322,7 +1327,7 @@ async function bundleDanke() {
       resolveId: (id) => (id === "danke-einstieg" ? "\0danke-einstieg" : null),
       load(id) {
         if (id !== "\0danke-einstieg") return null;
-        return [...["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree", "adRequests"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`),
+        return [...["gads", "pixel", "oaiq", "events", "urlSecrets", "adFree", "adRequests", "testmode"].map(m => `export * as ${m} from ${JSON.stringify(file(`src/lib/${m}.ts`))};`),
           `export { startChallengePurchase, PURCHASE_HOLD_MS } from ${JSON.stringify(file("src/pages/ChallengeDanke.tsx"))};`].join("\n");
       },
       transform(c, id) { return id.startsWith(file("src/")) ? { code: c.split("import.meta.env").join(`(${JSON.stringify(ENV)})`) } : null; },
@@ -1421,7 +1426,7 @@ test("Kaufmeldung der Dankeseite: Wer vor dem Senden in den werbefreien Hub wech
   stop();
 });
 
-test("Kaufmeldung der Dankeseite: Hält Meta den Kauf noch, gibt ein Wechsel in den Hub binnen PURCHASE_HOLD_MS die Sperre zurück, danach nicht mehr", async () => {
+test("Kaufmeldung der Dankeseite: Hält Meta den Kauf noch, gibt ein Wechsel in den Hub binnen PURCHASE_HOLD_MS die Sperre im Moment des Verstummens zurück, danach nicht mehr, pagehide ändert nichts", async () => {
   for (const [nachMs, zurueck] of [[1000, true], [6000, false]]) {
     const session = new Speicher();
     const { b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_HALT" + nachMs, { local: zustimmung(), session });
@@ -1437,10 +1442,14 @@ test("Kaufmeldung der Dankeseite: Hält Meta den Kauf noch, gibt ein Wechsel in 
     Date.now = () => echt() + nachMs;
     try {
       assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), true);
-      b.win.dispatchEvent(new Event("pagehide"));
     } finally { Date.now = echt; }
-    assert.equal(session.getItem(key), zurueck ? null : "1", `${nachMs} ms nach dem Senden: Sperre ${zurueck ? "zurück" : "bleibt"}`);
+    assert.equal(session.getItem(key), zurueck ? null : "1", `${nachMs} ms nach dem Senden: Sperre ${zurueck ? "gleich beim Verstummen zurück" : "bleibt"}`);
+    /* Kommt das neue Dokument erst viel später (pagehide nach mehr als PURCHASE_HOLD_MS), bleibt es dabei */
+    Date.now = () => echt() + 60000;
+    try { b.win.dispatchEvent(new Event("pagehide")); } finally { Date.now = echt; }
+    assert.equal(session.getItem(key), zurueck ? null : "1", `${nachMs} ms: pagehide später ändert nichts`);
     stop();
+    assert.equal(session.getItem(key), zurueck ? null : "1", `${nachMs} ms: Aufräumen ändert nichts`);
   }
   /* Ohne Wechsel auf eine werbefreie Seite (Tab zu, normaler Link) bleibt die Sperre */
   const session = new Speicher();
@@ -1472,4 +1481,204 @@ test("undoRoom mit keepAnchor: nur die Mindesthöhe zurück, ein neuer Platz dan
   assert.deepEqual(stil(b), ["5px", alt[1]], "Höhe von vor dem neuen Platz, Anker von vor dem ersten, nie none");
   m.urlSecrets.undoRoom();
   assert.deepEqual(stil(b), ["5px", alt[1]], "ohne Platz ändert undoRoom nichts");
+});
+
+test("Sprungmarke nach dem Neuladen für einen Link: nur dieses eine Mal, ein späteres Neuladen, Zurück und Vor öffnen dort, wo man war (keepRestoredView)", async () => {
+  /* Link mit Sprungmarke: Merker im neuen Eintrag. Ohne Sprungmarke und bei Zurück oder Vor (reloadAt ohne Ziel) kein Merker */
+  let b = browser("https://skill-studios.com/challenge/danke", { local: zustimmung() });
+  let m = await app();
+  start(m);
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), true);
+  assert.deepEqual(b.win.history.state, { skillHashJump: 1 }, "Merker im Eintrag des Links");
+  b = browser("https://skill-studios.com/", { local: zustimmung() });
+  m = await app();
+  start(m);
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/kuendigung")), true);
+  assert.equal(b.win.history.state, null, "Link ohne Sprungmarke: kein Merker");
+  b = browser("https://skill-studios.com/", { local: zustimmung() });
+  m = await app();
+  start(m); m.adFree.guardAdFreeLinks();
+  zurueckAuf(b, "/challenge/hub"); await tick();
+  assert.deepEqual(b.reloads, ["/challenge/hub"]);
+  assert.equal(b.win.history.state, null, "Zurück und Vor: kein Merker");
+  /* Das neue Dokument nach dem Link: springt einmal, nimmt den Merker heraus und lässt die übrigen Werte (React Router) stehen */
+  b = browser("https://skill-studios.com/challenge/hub#angaben", { local: zustimmung(), nav: "reload", state: { skillHashJump: 1, idx: 0, key: "k1" } });
+  m = await app();
+  start(m);
+  assert.deepEqual(b.win.history.state, { skillHashJump: 1, idx: 0, key: "k1" }, "das Räumen der Adresse lässt den Merker stehen");
+  assert.equal(m.urlSecrets.keepRestoredView(), false, "Neuladen für den Link: zur Sprungmarke");
+  assert.deepEqual(b.win.history.state, { idx: 0, key: "k1" }, "Merker heraus, der Rest bleibt");
+  assert.equal(b.href, "https://skill-studios.com/challenge/hub#angaben", "Adresse unverändert");
+  assert.equal(m.urlSecrets.keepRestoredView(), false, "gilt für das ganze Dokument, auch für ChallengeSteps danach");
+  /* F5 auf diesem Eintrag, Zurück oder Vor aus einem anderen Dokument: dort, wo man war, bis zum ersten Seitenwechsel in der App */
+  for (const nav of ["reload", "back_forward"]) {
+    b = browser("https://skill-studios.com/challenge/hub#angaben", { local: zustimmung(), nav, state: { idx: 0, key: "k1" } });
+    m = await app();
+    start(m);
+    assert.equal(m.urlSecrets.keepRestoredView(), true, `${nav}: Stelle des Browsers, weder Sprung noch Halten`);
+    assert.equal(m.urlSecrets.keepRestoredView(), true, `${nav}: auch für ChallengeSteps danach`);
+    assert.deepEqual(b.win.history.state, { idx: 0, key: "k1" }, `${nav}: Zustand unberührt`);
+    m.urlSecrets.leftFirstView();
+    assert.equal(m.urlSecrets.keepRestoredView(), false, `${nav}: nach dem ersten Seitenwechsel in der App wie gewohnt`);
+  }
+  /* Neuer Aufruf (Link aus der Mail, Adresse getippt) und unbekannte Art: wie gewohnt */
+  for (const nav of ["navigate", ""]) {
+    browser("https://skill-studios.com/challenge/hub#angaben", { nav });
+    m = await app();
+    assert.equal(m.urlSecrets.keepRestoredView(), false, nav || "unbekannt");
+  }
+});
+
+test("Hub bleibt bei Schritt 3, solange niemand scrollt: holdInView rückt das Ziel nach jeder Größenänderung von Schritt 2 sofort nach oben, Schluss nach fremdem Scrollen, nach der Zeit und beim Aufräumen, Tippen beendet es nicht", async () => {
+  const b = browser("https://skill-studios.com/challenge/hub#angaben");
+  const m = await app();
+  const beobachter = [];
+  globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.ziele = []; this.aus = false; beobachter.push(this); } observe(el) { this.ziele.push(el); } disconnect() { this.aus = true; this.ziele = []; } };
+  let y = 0;
+  Object.defineProperty(b.win, "scrollY", { get: () => y, configurable: true });
+  try {
+    const spruenge = [];
+    const ziel = { scrollIntoView: (o) => { spruenge.push(o); y = 500; } }, schritt2 = { name: "Schritt 2" };
+    const stop = m.holdView.holdInView(ziel, schritt2, 5000);
+    assert.deepEqual(spruenge, [{ behavior: "instant" }], "gleich zu Beginn, sofort statt weich");
+    assert.equal(beobachter.length, 1);
+    assert.deepEqual(beobachter[0].ziele, [schritt2], "beobachtet Schritt 2, nicht das Ziel");
+    b.win.dispatchEvent(new Event("scroll"));
+    beobachter[0].cb();
+    assert.equal(spruenge.length, 2, "eigenes Scrollen beendet nichts, nach der Größenänderung wieder an den Anfang");
+    for (const ev of ["pointerdown", "touchstart", "keydown", "click"]) b.win.dispatchEvent(new Event(ev));
+    beobachter[0].cb();
+    assert.equal(spruenge.length, 3, "Tippen ohne Scrollen beendet nichts, das Formular bleibt unter dem Finger");
+    y = 501; b.win.dispatchEvent(new Event("scroll"));
+    beobachter[0].cb();
+    assert.equal(spruenge.length, 4, "1 Pixel Rundung ist kein fremdes Scrollen");
+    y = 640; b.win.dispatchEvent(new Event("scroll"));
+    assert.equal(beobachter[0].aus, true, "fremdes Scrollen: Schluss");
+    beobachter[0].cb();
+    assert.equal(spruenge.length, 4, "danach kein Sprung mehr");
+    stop(); stop();
+    /* Nach der Zeit: Schluss, auch ohne Scrollen */
+    const s2 = [];
+    m.holdView.holdInView({ scrollIntoView: (o) => { s2.push(o); y = 700; } }, schritt2, 60);
+    await warte(90);
+    assert.equal(beobachter[1].aus, true, "nach ms: Schluss");
+    beobachter[1].cb();
+    assert.equal(s2.length, 1, "danach kein Sprung mehr");
+    /* Aufräumen: Schluss, kein Zuhörer und kein Zeitgeber bleibt */
+    const s3 = [];
+    const weg = m.holdView.holdInView({ scrollIntoView: (o) => { s3.push(o); y = 800; } }, schritt2, 60);
+    weg();
+    assert.equal(beobachter[2].aus, true, "Aufräumen trennt den Beobachter");
+    beobachter[2].cb(); y = 1; b.win.dispatchEvent(new Event("scroll"));
+    await warte(90);
+    assert.equal(s3.length, 1, "nach dem Aufräumen nichts mehr");
+    /* Ohne ResizeObserver: nichts */
+    delete globalThis.ResizeObserver;
+    const s4 = [];
+    m.holdView.holdInView({ scrollIntoView: (o) => s4.push(o) }, schritt2, 60)();
+    assert.deepEqual(s4, [], "ohne ResizeObserver kein Sprung");
+  } finally { delete globalThis.ResizeObserver; }
+});
+
+test("Kaufmeldung der Dankeseite: Zustimmung erst im Banner der Seite meldet den Kauf, Widerruf während des Wartens auf das Pixel nicht, höchstens 40 Versuche, Aufräumen nimmt den wartenden Google-Kauf mit, ein Widerruf gibt keine Sperre zurück", async () => {
+  /* Zustimmung im Banner auf der Dankeseite: Kauf an Meta und Google, einmal */
+  let session = new Speicher();
+  let { b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_BANNER", { session });
+  let stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(400);
+  assert.equal(b.win.fbq, undefined, "ohne Wahl kein Pixel");
+  assert.equal(conversions(b).length, 0);
+  klick(m, "accepted");
+  const calls = pixelDa(b);
+  await warte(900);
+  assert.equal(kaeufe(calls).length, 1, "Zustimmung im Banner: Purchase");
+  assert.equal(conversions(b).length, 1, "und Conversion");
+  stop();
+  /* Widerruf, während der Kauf auf fbevents.js wartet: kein Purchase, keine Sperre */
+  session = new Speicher();
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_WIDERRUF", { local: zustimmung(), session }));
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(450);
+  b.local.setItem(KEY, "denied");
+  const calls2 = pixelDa(b);
+  await warte(450);
+  assert.equal(kaeufe(calls2).length, 0, "nach dem Widerruf kein Purchase");
+  assert.equal([...session.m.keys()].some(k => k.startsWith("skill-challenge-purchase-")), false, "und keine Sperre");
+  stop();
+  /* fbevents.js kommt nie: höchstens 40 Versuche, danach nichts mehr, auch wenn es später doch noch kommt */
+  session = new Speicher();
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_NIE", { local: zustimmung(), session }));
+  const versuche = [];
+  const echt = b.win.setTimeout;
+  b.win.setTimeout = (fn, ms, ...a) => { if (ms === 300) versuche.push(ms); return echt(fn, ms === 300 ? 0 : ms, ...a); };
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  for (let i = 0; i < 100; i++) await tick();
+  assert.equal(versuche.length, 41, "der erste Versuch nach 300 ms und 40 weitere");
+  const calls3 = pixelDa(b);
+  for (let i = 0; i < 20; i++) await tick();
+  assert.equal(kaeufe(calls3).length, 0, "nach den Versuchen kein Purchase mehr");
+  assert.equal(versuche.length, 41, "und kein weiterer Versuch");
+  stop();
+  /* Aufräumen ohne Zustimmung: Der wartende Google-Kauf fällt weg, eine spätere Zustimmung auf der nächsten Seite meldet ihn nicht */
+  session = new Speicher();
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_WEG", { session }));
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  stop();
+  b.win.history.pushState(null, "", "/probetraining");
+  klick(m, "accepted");
+  await warte(900);
+  assert.equal(conversions(b).length, 0, "nach dem Aufräumen keine Conversion");
+  assert.equal(kaeufe(b.win.fbq.callMethod ? [] : Array.from(b.win.fbq.queue)).length, 0, "und kein Purchase");
+  /* Widerruf nach gesendeter, noch nicht bestätigter Conversion und gesendetem Purchase: beide Sperren bleiben */
+  session = new Speicher();
+  ({ b, m } = await dankeSeite("https://skill-studios.com/challenge/danke?session_id=cs_test_REVOKE", { local: zustimmung(), session }));
+  const calls4 = pixelDa(b);
+  stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+  await warte(400);
+  const eid = kaeufe(calls4)[0][3].eventID;
+  assert.equal(session.getItem("skill-gads-conv-" + eid), "1");
+  assert.equal(session.getItem("skill-challenge-purchase-" + eid), "1");
+  klick(m, "denied");
+  assert.equal(session.getItem("skill-gads-conv-" + eid), "1", "Widerruf: Google-Sperre bleibt, kein späteres erneutes Melden");
+  assert.equal(session.getItem("skill-challenge-purchase-" + eid), "1", "Widerruf: Meta-Sperre bleibt");
+  stop();
+});
+
+test("Testmodus liest seinen Merker nur lokal: auf skill-studios.com und in Vorschauen nichts aus dem Speicher, auch nicht vor der Zustimmung auf der Dankeseite", async () => {
+  for (const [href, local, aktiv, liest] of [
+    ["https://skill-studios.com/challenge/danke?session_id=cs_test_T1", {}, false, false],
+    ["https://skill-studios.com/challenge/danke?session_id=cs_test_T2", { "skill-testmodus": "1" }, false, false],
+    ["https://deploy-preview-30--stellular-lokum-05d42f.netlify.app/challenge/danke?session_id=cs_test_T3", {}, true, false],
+    ["http://localhost:5173/challenge/danke?session_id=cs_test_T4", { "skill-testmodus": "1" }, true, true],
+    ["http://127.0.0.1:8888/challenge/danke?session_id=cs_test_T5", {}, false, true]]) {
+    const { b, m } = await dankeSeite(href, { local });
+    const gelesen = [];
+    const get = b.local.getItem.bind(b.local);
+    b.local.getItem = (k) => { gelesen.push(k); return get(k); };
+    assert.equal(m.testmode.testModeActive(), aktiv, href);
+    const stop = m.startChallengePurchase(m.urlSecrets.linkValue("session_id"));
+    stop();
+    assert.equal(gelesen.includes("skill-testmodus"), liest, `${href}: Merker ${liest ? "gelesen" : "nie gelesen"}`);
+  }
+});
+
+test("Ohne beschreibbaren Speicher bleibt das Dokument der Dankeseite: Hub und Coach-Seite zeigen dort nichts Persönliches (adScriptsLoaded), frisch geladen wie bisher", async () => {
+  const b = browser("https://skill-studios.com/challenge/danke?session_id=cs_test_OHNE_SPEICHER", { local: zustimmung(), blocked: "session" });
+  const m = await app();
+  start(m);
+  assert.equal(m.adFree.adScriptsLoaded(), true, "die Dankeseite lädt die Werbe-Skripte");
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), false, "ohne Speicher kein Neuladen, der Router wechselt");
+  b.win.history.pushState(null, "", "/challenge/hub#angaben");
+  assert.equal(m.pixel.adFreePath(), true, "das Dokument ist stumm");
+  assert.equal(m.adFree.adScriptsLoaded(), true, "der Hub sieht: hier waren Werbe-Skripte, also ohne Zugang");
+  browser("https://skill-studios.com/challenge/hub", { local: zustimmung(), blocked: "session" });
+  const frisch = await app();
+  start(frisch);
+  assert.equal(frisch.adFree.adScriptsLoaded(), false, "frisch geladen: kein Werbe-Skript, der Hub zeigt den Zugang");
+  for (const f of ["src/pages/ChallengeHub.tsx", "src/pages/ChallengeCoach.tsx"]) {
+    const src = await read(f);
+    assert.match(src, /\n  useEffect\(\(\) => \{ setToken\(adScriptsLoaded\(\) \? "" : linkValue\("t"\)\); \}, \[\]\);\n/, `${f}: Zugang nur ohne Werbe-Skripte im Dokument`);
+    assert.equal((src.match(/linkValue\(/g) || []).length, 1, `${f}: der Zugang wird nur dort gelesen`);
+    assert.match(src, /\nimport \{ adScriptsLoaded \} from "@\/lib\/adFree";\n/);
+  }
 });

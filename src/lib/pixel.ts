@@ -17,6 +17,9 @@ export const OPEN_COOKIE_SETTINGS_EVENT = "skill:open-cookie-settings";
 /** Mit gespeicherter Zustimmung ist dieser Browser eben Studio-Gerät geworden oder kommt als solches aus dem Zurück-Speicher (studioStop
  *  unten): src/lib/gads.ts stoppt ein geladenes Google-Tag, src/lib/oaiq.ts gleicht OpenAI ab. */
 export const TRACKING_OFF_EVENT = "skill:tracking-off";
+/** Dieses Dokument ist eben verstummt (silenceAds unten, für eine werbefreie Seite, src/lib/adFree.ts), einmal je Dokument:
+ *  src/pages/ChallengeDanke.tsx gibt dann die Sperre eines Kaufs zurück, den Meta vielleicht noch festhielt. */
+export const SILENCE_EVENT = "skill:ads-silenced";
 
 /** Keine Messung im Kassen-Tab /vor-ort und auf Studio-Geräten (src/lib/studio.ts), auch nicht mit gespeicherter Zustimmung: Dort kaufen und
  *  buchen nacheinander verschiedene Kunden, eine gespeicherte Zustimmung stammt also nicht vom jeweiligen Kunden. Gilt für Meta, Google (das
@@ -241,14 +244,17 @@ export function pixelLoaded() { return pixelInDoc; }
 /** Dieses Dokument verstummt bis zum nächsten Laden (silenceForReload in src/lib/adFree.ts: vor dem Neuladen für eine werbefreie Seite, bei
  *  gesperrtem Speicher ohne Neuladen). adFreePath() ist ab jetzt immer true, kein Lader und keine Ereignis-Funktion sendet mehr, auch nicht
  *  zurück auf einer normalen Seite. Das eigene Meta-Pixel bekommt consent revoke, wartende Ereignisse fallen aus der Warteschlange. Anders
- *  als beim Widerruf bleiben Wahl, Browser-Speicher und Cookies unberührt: Niemand hat widerrufen, nur die Seite wechselt. */
+ *  als beim Widerruf bleiben Wahl, Browser-Speicher und Cookies unberührt: Niemand hat widerrufen, nur die Seite wechselt. Danach einmal
+ *  SILENCE_EVENT (oben). */
 export function silenceAds() {
   /* Einmal genügt: Danach lädt und grantet loadPixel in diesem Dokument nichts mehr */
   if (silenced) return;
   silenced = true;
-  if (!pixelInDoc || !window.fbq) return;
-  dropQueuedEvents(true);
-  try { window.fbq("consent", "revoke"); } catch {}
+  if (pixelInDoc && window.fbq) {
+    dropQueuedEvents(true);
+    try { window.fbq("consent", "revoke"); } catch {}
+  }
+  try { window.dispatchEvent(new Event(SILENCE_EVENT)); } catch { /* ohne Ereignis */ }
 }
 export function loadPixel() {
   /* Werbefreie Seite (adFreePath oben): nie, auch nicht mit Zustimmung. Zurück auf einer normalen Seite lädt src/lib/adFree.ts nach. */

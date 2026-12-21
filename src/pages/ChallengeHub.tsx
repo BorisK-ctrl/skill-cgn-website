@@ -14,6 +14,7 @@ import ClickFrame from "@/components/ClickFrame";
 import ChallengeApp from "@/components/ChallengeApp";
 import ChallengeSteps from "@/components/ChallengeSteps";
 import { linkValue } from "@/lib/urlSecrets";
+import { adScriptsLoaded } from "@/lib/adFree";
 import ChallengeResults from "@/components/ChallengeResults";
 import ChallengePlan from "@/components/ChallengePlan";
 import ChallengeLinkRequest from "@/components/ChallengeLinkRequest";
@@ -35,9 +36,12 @@ const tile = "flex min-h-[64px] items-center justify-between bg-[#2A3133] px-5 t
 
 export default function ChallengeHub() {
   usePageMeta("Challenge Hub, Six Week Challenge — SKILL CGN", "Kurse buchen, Rangliste und Regeln der Six Week Challenge bei SKILL CGN.", "noindex,nofollow");
-  /* undefined = noch nicht gelesen (Vorrendern), "" = kein Zugang */
+  /* undefined = noch nicht gelesen (Vorrendern), "" = kein Zugang. In einem Dokument, in dem schon Werbe-Skripte geladen waren
+     (adScriptsLoaded in src/lib/adFree.ts), nie mit Zugang: Ohne beschreibbaren Speicher lädt der Wechsel hierher nicht neu, das Dokument
+     ist dann nur stumm, und ein SDK, das sich vorher eigene Referenzen genommen hat, könnte mitlesen. Angaben, Plan und Ergebnis
+     (Gesundheitsdaten) gibt es deshalb nur in einem frisch geladenen Hub, der Hinweis zeigt den Weg über die Mail. */
   const [token, setToken] = useState<string | undefined>(undefined);
-  useEffect(() => { setToken(linkValue("t")); }, []);
+  useEffect(() => { setToken(adScriptsLoaded() ? "" : linkValue("t")); }, []);
   const W = useChallengeWave(token);
   const ph = useChallengePhase(W);
   const rules = rulesFor(W);

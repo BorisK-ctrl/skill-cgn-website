@@ -13,6 +13,8 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Check, Loader2, MessageCircle, Smartphone } from "lucide-react";
 import OnboardingBooking from "@/components/OnboardingBooking";
 import { TECHNOGYM_APP, WHATSAPP } from "@/lib/magicline";
+import { keepRestoredView } from "@/lib/urlSecrets";
+import { holdInView } from "@/lib/holdView";
 import type { Wave } from "@/config/challenge";
 
 interface Options { goal: string[]; diet: string[]; avoid: string[]; meals: string[]; cooking: string[]; work: string[]; tracking: string[] }
@@ -24,6 +26,8 @@ const done = "campaign-display flex h-12 w-12 shrink-0 items-center justify-cent
 const field = "mt-2 w-full border border-white/25 bg-black px-3 py-3 text-base text-white placeholder:text-white/40 focus:border-[#FBFF00] focus:outline-none";
 const chip = (on: boolean) => `min-h-[44px] border px-3 py-2 text-sm font-bold transition-colors ${on ? "border-[#FBFF00] bg-[#FBFF00] text-black" : "border-white/30 text-white hover:border-[#FBFF00]"}`;
 const legend = "campaign-mono text-[11px] uppercase tracking-[0.16em] text-[#FBFF00]";
+/* Wie lange der Hub nach dem Sprung zu Schritt 3 dort bleibt, während Schritt 2 die Termine lädt (holdInView in src/lib/holdView.ts) */
+export const HOLD_MS = 8000;
 
 function Choice({ name, label, options, value, onChange, required }: { name: string; label: string; options: string[]; value: string; onChange: (v: string) => void; required?: boolean }) {
   return (
@@ -127,20 +131,14 @@ export default function ChallengeSteps({ token, W, formInHub = false }: { token:
   const [saved, setSaved] = useState(false);
   const stepTwo = useRef<HTMLLIElement>(null);
   /* Ankunft im Hub über "Angaben im Hub eintragen" (#angaben, src/pages/ChallengeDanke.tsx): Der Sprung zu Schritt 3 (ScrollManager in
-     src/App.tsx) kommt, bevor Schritt 2 die freien Termine zeigt, und die schieben Schritt 3 danach nach unten. Solange niemand selbst
-     scrollt, tippt oder eine Taste drückt, bleibt die Ansicht deshalb bei Schritt 3, höchstens 4 Sekunden lang. */
+     src/App.tsx) kommt, bevor Schritt 2 die freien Termine zeigt, und die schieben Schritt 3 danach nach unten. Bis jemand scrollt, bleibt
+     die Ansicht deshalb bei Schritt 3, höchstens HOLD_MS lang (holdInView). Nicht nach Neuladen oder Zurück und Vor auf diesen Eintrag
+     (keepRestoredView in src/lib/urlSecrets.ts): Dann öffnet der Hub dort, wo man war, wie ScrollManager auch. */
   useEffect(() => {
-    if (formInHub || !token || typeof ResizeObserver === "undefined" || window.location.hash !== "#angaben") return;
+    if (formInHub || !token || window.location.hash !== "#angaben" || keepRestoredView()) return;
     const li = stepTwo.current, target = document.getElementById("angaben");
     if (!li || !target) return;
-    let on = true;
-    const off = () => { on = false; };
-    const ro = new ResizeObserver(() => { if (on) target.scrollIntoView({ behavior: "instant" as ScrollBehavior }); });
-    const evs = ["wheel", "touchstart", "keydown", "pointerdown"];
-    for (const ev of evs) window.addEventListener(ev, off, { passive: true });
-    ro.observe(li);
-    const t = window.setTimeout(() => { off(); ro.disconnect(); }, 4000);
-    return () => { ro.disconnect(); window.clearTimeout(t); for (const ev of evs) window.removeEventListener(ev, off); };
+    return holdInView(target, li, HOLD_MS);
   }, [formInHub, token]);
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const fallback = (

@@ -177,10 +177,12 @@ export function handOver(pathname: string, v: Values): void {
  *  Sofort statt weich (instantScroll unten), sonst steht beim Neuladen noch die alte Position. Ohne top behält das Neuladen die Position, die
  *  das Dokument im Moment des Aufrufs hat. Mit Sprungmarke springt die Seite danach selbst zum Ziel. Bei Zurück und Vor ruft
  *  src/lib/adFree.ts reloadAt erst einen Task nach popstate auf, wenn der Browser die Position des Eintrags hergestellt hat, sonst bliebe
- *  die der verlassenen Seite. false: Ohne to warf das Neuladen, das Dokument bleibt (src/lib/adFree.ts nimmt dann roomForRestore zurück). */
+ *  die der verlassenen Seite. Hat to eine Sprungmarke, steht im neuen Eintrag ein Merker (JUMP_MARK unten): Nur dieses eine Neuladen springt
+ *  zur Sprungmarke, ein späteres Neuladen dieses Eintrags oder Zurück und Vor dorthin öffnen an der Stelle, an der man war (keepRestoredView).
+ *  false: Ohne to warf das Neuladen, das Dokument bleibt (src/lib/adFree.ts nimmt dann roomForRestore zurück). */
 export function reloadAt(to?: string, top = false): boolean {
   try {
-    if (to !== undefined) window.history.pushState(null, "", to);
+    if (to !== undefined) window.history.pushState(to.includes("#") ? { [JUMP_MARK]: 1 } : null, "", to);
     if (top) {
       instantScroll();
       try { window.scrollTo(0, 0); } catch { /* dann ohne nach oben zu scrollen */ }
@@ -236,7 +238,10 @@ export function roomForRestore(): () => void {
 /** Platz von roomForRestore zurücknehmen, mit genau den Werten von vorher. Ohne Platz tut es nichts. keepAnchor (navigateerror, etwa nach
  *  einem Stopp, src/lib/adFree.ts): nur die Mindesthöhe, overflow-anchor none bleibt bis zum nächsten undoRoom ohne keepAnchor (popstate)
  *  oder bis zum nächsten ganzen Laden. Das Dokument zeigt dann weiter die verlassene Seite unter der Adresse des werbefreien Eintrags. Mit
- *  Anker merkte sich Chromium wieder ein Element von ihr, und ein späteres Neuladen dieses Eintrags öffnete über dieses an falscher Stelle. */
+ *  Anker merkte sich Chromium wieder ein Element von ihr, und ein späteres Neuladen dieses Eintrags öffnete über dieses an falscher Stelle.
+ *  Grenze: Ist die verlassene Seite kürzer als die Stelle des Eintrags, kürzt der Browser die Stelle ohne Mindesthöhe auf ihr Ende, und ein
+ *  späteres Neuladen öffnet den Eintrag dort (am Rechner, 272 statt 1337 auf /kuendigung). Die Mindesthöhe zu behalten hieße nach dem Stopp
+ *  eine leere Fläche statt der Seite, das wiegt schwerer. */
 export function undoRoom(keepAnchor = false): void {
   if (!beforeRoom) return;
   try {
@@ -250,6 +255,40 @@ export function undoRoom(keepAnchor = false): void {
 /** Neuladen oder Zurück und Vor aus einem anderen Dokument: Dann stellt der Browser nach dem Laden die alte Scroll-Position her, und
  *  src/App.tsx springt beim ersten Anzeigen nicht nach oben. */
 export function restoresScroll(): boolean { const t = navType(); return t === "reload" || t === "back_forward"; }
+
+/* Merker im Eintrag (history.state), den reloadAt für einen Link mit Sprungmarke setzt (oben). Das neue Dokument liest ihn einmal und nimmt
+   ihn gleich wieder heraus, die übrigen Werte des Eintrags (etwa die von React Router) bleiben. */
+const JUMP_MARK = "skillHashJump";
+let jumpMarked: boolean | null = null;
+function takeJumpMark(): boolean {
+  if (jumpMarked !== null) return jumpMarked;
+  jumpMarked = false;
+  try {
+    const st = window.history.state as Record<string, unknown> | null;
+    if (st && typeof st === "object" && st[JUMP_MARK]) {
+      jumpMarked = true;
+      const rest: Record<string, unknown> = { ...st };
+      delete rest[JUMP_MARK];
+      window.history.replaceState(rest, "");
+    }
+  } catch { /* ohne Merker */ }
+  return jumpMarked;
+}
+/* Zeigt das Dokument noch die Seite, mit der es geladen wurde? Bis zum ersten Seitenwechsel in der App (leftFirstView) */
+let firstView = true;
+/** Soll die Ansicht beim Anzeigen dort bleiben, wo der Browser sie hergestellt hat? Ja, solange das Dokument die Seite zeigt, mit der es nach
+ *  einem Neuladen oder Zurück und Vor aus einem anderen Dokument geladen wurde (restoresScroll): Dann springt src/App.tsx weder nach oben
+ *  noch zur Sprungmarke, und src/components/ChallengeSteps.tsx hält sie nicht bei Schritt 3. Sonst öffnete etwa der Hub nach Neuladen oder
+ *  Zurück immer bei Schritt 3, denn die Sprungmarke angaben entsteht erst nach dem Lesen des Zugangs, also nach dem Herstellen der Stelle.
+ *  Ausnahme: das eine Neuladen, das reloadAt für einen Link mit Sprungmarke startet (Merker JUMP_MARK), dort soll die Seite zur Sprungmarke.
+ *  Beim Vorrendern (ohne window) nie. */
+export function keepRestoredView(): boolean {
+  if (typeof window === "undefined" || !firstView || !restoresScroll()) return false;
+  return !takeJumpMark();
+}
+/** Erster Seitenwechsel in der App (ScrollManager in src/App.tsx): Ab jetzt zeigt das Dokument eine andere Seite, keepRestoredView gilt nicht
+ *  mehr, Sprungmarken springen wie gewohnt. */
+export function leftFirstView(): void { firstView = false; }
 
 /** Beim Start (src/main.tsx): index.html beginnt mit scroll-behavior auto am html-Element. So stellt der Browser die alte Position beim
  *  Neuladen und bei Zurück oder Vor in einem Schritt her. Weich über mehrere Bilder brach das Nachladen der Schriften das oft ab, und die

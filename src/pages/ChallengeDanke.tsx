@@ -1,7 +1,7 @@
 /* /challenge/danke: Ziel nach der Zahlung bei Stripe (Payment Link, /challenge/danke?session_id={CHECKOUT_SESSION_ID}). Kaufmessung im
-   Browser für Meta und Google nur mit Zustimmung, einmal je Stripe-Sitzung und nur mit Sitzung (ohne Sitzung zählt ein bloßer Aufruf nie als
-   Kauf, startChallengePurchase unten). Die Sitzung nimmt src/lib/cleanAddress.ts aus der Adresse (linkValue), an die Pixel geht nur
-   trackerId("challenge_" + Sitzung).
+   Browser für Meta und Google nur mit Zustimmung und nur mit Sitzung (ohne Sitzung zählt ein bloßer Aufruf nie als Kauf), je Stripe-Sitzung
+   immer mit derselben eventID und transaction_id (startChallengePurchase unten). Die Sitzung nimmt src/lib/cleanAddress.ts aus der Adresse
+   (linkValue), an die Pixel geht nur trackerId("challenge_" + Sitzung).
    Der Server meldet nichts (Payment Link ohne Cookie-Wahl, wie Black Month). Wert ist der Listenpreis, der Mitgliedercode ist hier unbekannt.
    Die Seite misst den Kauf (Boris 21.12.2026), die Angaben für den Ernährungsplan (Gesundheitsdaten) gibt es deshalb nur im werbefreien Hub:
    Schritt 3 führt dorthin (ChallengeSteps mit formInHub), den Zugang gibt die Seite mit handOver an /challenge/hub weiter, nie in der Adresse.
@@ -14,7 +14,7 @@ import { CHALLENGE as C } from "@/config/challenge";
 import { useChallengeWave } from "@/lib/challengeWave";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import ChallengeSteps from "@/components/ChallengeSteps";
-import { CONSENT_EVENT, adFreePath, marketingAllowed, track } from "@/lib/pixel";
+import { CONSENT_EVENT, SILENCE_EVENT, adFreePath, marketingAllowed, track } from "@/lib/pixel";
 import { gadsPurchase } from "@/lib/gads";
 import { linkValue, handOver } from "@/lib/urlSecrets";
 import { trackerId } from "@/lib/trackerId";
@@ -26,12 +26,14 @@ export const PURCHASE_HOLD_MS = 5000;
 
 /** Kauf der Challenge melden: Meta Purchase und Google-Conversion "Kauf", Wert ist der Listenpreis 290 EUR (wie InitiateCheckout in
  *  src/pages/Challenge.tsx). Nur mit Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät), nie im Testmodus (Netlify-Vorschau, sonst
- *  ginge jeder Probeaufruf als echter Kauf an Meta und Google), nie auf einer werbefreien Seite und nie in einem stummen Dokument (adFreePath).
- *  Einmal je Stripe-Sitzung: Die Sperre im sessionStorage entsteht erst, wenn das Meta-Pixel geladen ist und den Kauf gleich nimmt, nie für
- *  einen Kauf, der nur in der Warteschlange stünde (die verwirft das Verstummen). Verlässt die Seite den Kauf binnen PURCHASE_HOLD_MS für eine
- *  werbefreie Seite (pagehide im stummen Dokument, Wechsel in der App), fällt die Sperre wieder weg: Ein späterer Besuch der Dankeseite in
- *  diesem Tab meldet ihn dann erneut, mit derselben eventID, die Meta nur einmal zählt. Die Sperre der Google-Conversion regelt gadsPurchase
- *  (src/lib/gads.ts) ebenso. Rückgabe: aufräumen, alles, was die Funktion plant, endet damit. */
+ *  ginge jeder Probeaufruf als echter Kauf an Meta und Google, testModeActive liest dafür auf skill-studios.com nichts aus dem Speicher), nie
+ *  auf einer werbefreien Seite und nie in einem stummen Dokument (adFreePath). Sperre gegen das Doppelzählen im sessionStorage: Sie entsteht
+ *  erst, wenn das Meta-Pixel geladen ist und den Kauf gleich nimmt, nie für einen Kauf, der nur in der Warteschlange stünde (die verwirft das
+ *  Verstummen). Verstummt das Dokument binnen PURCHASE_HOLD_MS nach dem Senden für eine werbefreie Seite (SILENCE_EVENT, etwa Schritt 3 in
+ *  den Hub), fällt die Sperre in dem Moment wieder weg, denn Meta hielt den Kauf vielleicht noch fest: Ein späterer Besuch der Dankeseite in
+ *  diesem Tab meldet ihn dann erneut. War er schon draußen, kommt er so ein zweites Mal, mit derselben eventID, über die Meta ihn einmal
+ *  zählt. Kommt kein späterer Besuch, fehlt ein Kauf, den Meta noch festhielt. Die Sperre der Google-Conversion regelt gadsPurchase
+ *  (src/lib/gads.ts) ebenso, mit derselben transaction_id. Rückgabe: aufräumen, alles, was die Funktion plant, endet damit. */
 export function startChallengePurchase(sessionId: string): () => void {
   if (typeof window === "undefined" || !sessionId || adFreePath() || testModeActive()) return () => {};
   const value = 290;
@@ -54,12 +56,12 @@ export function startChallengePurchase(sessionId: string): () => void {
   if (marketingAllowed()) later(fire, 300);
   const onConsent = (e: Event) => { if ((e as CustomEvent).detail === "accepted") later(fire, 500); };
   window.addEventListener(CONSENT_EVENT, onConsent);
-  window.addEventListener("pagehide", giveBack);
+  window.addEventListener(SILENCE_EVENT, giveBack);
   return () => {
-    giveBack(); stopped = true;
+    stopped = true;
     for (const id of timers) window.clearTimeout(id);
     timers.clear(); stopGads();
-    window.removeEventListener(CONSENT_EVENT, onConsent); window.removeEventListener("pagehide", giveBack);
+    window.removeEventListener(CONSENT_EVENT, onConsent); window.removeEventListener(SILENCE_EVENT, giveBack);
   };
 }
 
