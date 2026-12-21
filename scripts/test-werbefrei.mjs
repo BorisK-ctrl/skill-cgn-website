@@ -1,6 +1,7 @@
 /* Test werbefreie Seiten (AD_FREE_PATHS und adFreePath in src/lib/pixel.ts, Seitenwechsel in src/lib/adFree.ts, Boris 20.12.2026): Auf
-   /weihnachten, /kuendigung, /widerruf, /kursplan, /challenge/hub, /challenge/danke und /challenge/coach laden Meta-Pixel, Google-Tag und
-   OpenAI-Pixel nicht, auch mit Zustimmung, und kein Befehl und kein Ereignis geht raus. Ein Klick in der App dorthin mit schon geladenem
+   /weihnachten, /kuendigung, /widerruf, /kursplan, /challenge/hub und /challenge/coach laden Meta-Pixel, Google-Tag und OpenAI-Pixel nicht,
+   auch mit Zustimmung, und kein Befehl und kein Ereignis geht raus. /challenge/danke misst den Kauf (Boris 21.12.2026) und zeigt das
+   Formular für den Ernährungsplan nicht, Schritt 3 führt mit dem Zugang in den Hub. Ein Klick in der App dorthin mit schon geladenem
    Skript lädt die Seite ganz neu (als reload, Werte aus Links und handOver bleiben), Zurück und Vor erst einen Task nach popstate, zurück auf
    einer normalen Seite laden die Skripte wie beim Laden. Ein stummes Dokument verwirft Anfragen an Werbe-Endpunkte (src/lib/adRequests.ts).
    Alle anderen Seiten wie bisher. Ohne Browser und ohne Netz: Die Module bündelt rolldown wie beim Build, import.meta.env mit erfundenen
@@ -17,8 +18,8 @@ const read = (f) => readFile(new URL(f, ROOT), "utf8");
 const ENV = { VITE_GADS_ID: "AW-123456789", VITE_GADS_LABEL: "TESTLABEL", VITE_GADS_LABEL_PROBETRAINING: "TESTLABELPT", VITE_OPENAI_PIXEL_ID: "TESTPIXEL", VITE_META_PIXEL_ID: "111122223333444" };
 const META_JS = "https://connect.facebook.net/en_US/fbevents.js", OAIQ_JS = "https://bzrcdn.openai.com/sdk/oaiq.min.js", GTAG_JS = "https://www.googletagmanager.com/gtag/js?id=AW-123456789";
 const KEY = "skill-cgn-cookie-consent", VERSION_KEY = "skill-cgn-consent-version";
-const FREI = ["/weihnachten", "/kuendigung", "/widerruf", "/kursplan", "/challenge/hub", "/challenge/danke", "/challenge/coach"];
-const NORMAL = ["/", "/probetraining", "/weihnachten/danke", "/kuendigung-bestaetigt", "/challenge", "/challenge/teilnahmebedingungen", "/mitgliedschaft"];
+const FREI = ["/weihnachten", "/kuendigung", "/widerruf", "/kursplan", "/challenge/hub", "/challenge/coach"];
+const NORMAL = ["/", "/probetraining", "/weihnachten/danke", "/kuendigung-bestaetigt", "/challenge", "/challenge/teilnahmebedingungen", "/mitgliedschaft", "/challenge/danke"];
 
 let code = null;
 async function bundle() {
@@ -321,12 +322,12 @@ test("Neuladen als reload behält den Wert aus dem persönlichen Link, ein neuer
 test("Schreibweisen wie im Router: dekodiert je Abschnitt, ohne Groß- und Kleinschreibung, ohne Schrägstriche am Ende", async () => {
   browser("https://skill-studios.com/");
   const m = await app();
-  for (const p of ["/kurspl%61n", "/KURSPLAN/", "/challenge/%68ub", "/%6Buendigung", "/KURSPL%41N", "/challenge/d%61nke", "/Challenge/Coach///", "/weihn%61chten", "/challenge/%48UB/",
+  for (const p of ["/kurspl%61n", "/KURSPLAN/", "/challenge/%68ub", "/%6Buendigung", "/KURSPL%41N", "/Challenge/Coach///", "/weihn%61chten", "/challenge/%48UB/",
     "/widerruf", "/Widerruf/", "/WIDERRUF", "/widerr%75f", "/WIDERR%55F//"])
     assert.equal(m.pixel.adFreePath(p), true, p);
   /* Wie React Router: %2F trennt keine Abschnitte, doppelte Schrägstriche und Zeichen dahinter sind eine andere Seite, kaputte Kodierung bleibt stehen */
   for (const p of ["/challenge%2Fhub", "/challenge%2fhub", "/challenge//hub", "//kursplan", "/kursplan%20", "/kurspl%E0n", "/kursplan/x", "/weihnachten/danke", "/weihnachten%2Fdanke", "/kuendigung-bestaetigt", "/challenge", "/",
-    "/widerrufen", "/widerruf/x", "/widerruf%2F", "//widerruf", "/kuendigung/widerruf"])
+    "/widerrufen", "/widerruf/x", "/widerruf%2F", "//widerruf", "/kuendigung/widerruf", "/challenge/danke", "/challenge/d%61nke", "/CHALLENGE/DANKE/"])
     assert.equal(m.pixel.adFreePath(p), false, p);
   /* Direkter Aufruf in anderer Schreibweise: lädt nichts */
   for (const p of ["/kurspl%61n", "/challenge/%68ub", "/KUENDIGUNG/", "/Widerr%75f/"]) {
@@ -771,7 +772,7 @@ test("Neuladen und Zurück oder Vor behalten ihre Stelle: sofort statt weich bis
 
 test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-Funktion, Sicherheitsnetz in App.tsx, Klick-Wächter in main.tsx", async () => {
   const pixel = await read("src/lib/pixel.ts"), oaiq = await read("src/lib/oaiq.ts"), gads = await read("src/lib/gads.ts"), events = await read("src/lib/events.ts");
-  assert.match(pixel, /export const AD_FREE_PATHS = \["\/weihnachten", "\/kuendigung", "\/widerruf", "\/kursplan", "\/challenge\/hub", "\/challenge\/danke", "\/challenge\/coach"\] as const;/);
+  assert.match(pixel, /export const AD_FREE_PATHS = \["\/weihnachten", "\/kuendigung", "\/widerruf", "\/kursplan", "\/challenge\/hub", "\/challenge\/coach"\] as const;/);
   assert.match(pixel, /export function loadPixel\(\) \{\n[^\n]*\n  if \(adFreePath\(\)\) return;/, "loadPixel prüft zuerst");
   assert.match(pixel, /const allowed = \(\) => marketingAllowed\(\) && !testModeSilent\(\) && !adFreePath\(\);/, "track, trackCustom, trackOnce, trackCustomOnce");
   assert.match(pixel, /if \(stopped \|\| !marketingAllowed\(\) \|\| adFreePath\(\)\) return;/, "afterConsent");
@@ -807,7 +808,7 @@ test("Einbau: Liste an einer Stelle, Prüfung in jedem Lader und jeder Ereignis-
   /* /widerruf selbst ruft keine Messung auf (Name, E-Mail und Vertragsnummer im Formular) */
   const widerruf = await read("src/pages/Widerruf.tsx");
   assert.equal(/from "@\/lib\/(pixel|oaiq|gads|events)"|\b(track|trackCta|trackEvent|oaiqMeasure|gadsLead|gadsPurchase|afterConsent)\(|\b(fbq|gtag|oaiq|dataLayer)\b/.test(widerruf), false, "Widerruf.tsx ohne Messung");
-  /* Keine Messung nach dem Verlassen einer werbefreien Seite: Kauf auf /challenge/danke gar nicht erst vorgemerkt, Zeitgeber enden mit dem Effekt, kein Schedule im Kursplan */
+  /* Kauf auf /challenge/danke im stummen Dokument gar nicht erst vorgemerkt, Zeitgeber enden mit dem Effekt, kein Schedule im Kursplan */
   const danke = await read("src/pages/ChallengeDanke.tsx"), kursplan = await read("src/pages/Kursplan.tsx");
   assert.match(danke, /if \(!sessionId \|\| adFreePath\(\)\) return;/);
   assert.match(danke, /return \(\) => \{ stopped = true; for \(const id of timers\) window\.clearTimeout\(id\); timers\.clear\(\); stopGads\(\); window\.removeEventListener\(CONSENT_EVENT, onConsent\); \};/);
@@ -1203,4 +1204,74 @@ test("Nur das OpenAI-Pixel oder nur das Google-Tag geladen (window.fbq etwa von 
       if (wer === "OpenAI") assert.equal(b.win.oaiq.q, undefined, `${wer} ${weg}: stumm`); else assert.deepEqual(b.win.dataLayer, [], `${wer} ${weg}: stumm`);
     }
   }
+});
+
+test("Dankeseite der Challenge (Boris 21.12.2026): misst wie eine normale Seite, der Link in Schritt 3 lädt den werbefreien Hub ganz neu, mit dem Zugang, der nie in eine Adresse kommt", async () => {
+  const session = new Speicher();
+  let b = browser("https://skill-studios.com/challenge/danke?session_id=cs_test_DANKE", { local: zustimmung(), session });
+  let m = await app();
+  start(m);
+  assert.equal(b.href, "https://skill-studios.com/challenge/danke", "Sitzung beim Laden aus der Adresse");
+  assert.equal(m.pixel.adFreePath(), false);
+  assert.deepEqual(b.skripte.sort(), [GTAG_JS, META_JS, OAIQ_JS].sort(), "Dankeseite lädt Meta, OpenAI und Google wie bisher");
+  /* Wie src/pages/ChallengeDanke.tsx, sobald /api/challenge/zugang den Zugang liefert, noch bevor Schritt 3 erscheint */
+  m.urlSecrets.handOver("/challenge/hub", { t: "ZUGANG-AUS-DANKE" });
+  const e = linkKlick("/challenge/hub#angaben");
+  assert.equal(m.adFree.onAdFreeClick(e), true, "Link in Schritt 3 mit geladenem Skript: abgefangen");
+  assert.deepEqual([e.prevented, e.stopped], [true, true], "Router bekommt den Klick nicht");
+  assert.deepEqual(b.pushes, ["/challenge/hub#angaben"]);
+  assert.deepEqual(b.reloads, ["/challenge/hub#angaben"], "ganz neu als reload, mit Sprungmarke zu den Angaben");
+  assert.equal(b.ops.some(o => o.startsWith("scroll")), false, "mit Sprungmarke nicht nach oben, der Hub springt selbst zu den Angaben");
+  for (const u of [b.href, ...b.pushes, ...b.reloads]) assert.equal(u.includes("ZUGANG"), false, `kein Zugang in ${u}`);
+  /* Das neue Dokument: werbefrei und mit dem Zugang */
+  b = browser("https://skill-studios.com/challenge/hub#angaben", { local: zustimmung(), session, nav: "reload" });
+  m = await app();
+  start(m);
+  nichtsGeladen(b, "Hub nach dem Wechsel von der Dankeseite");
+  assert.equal(m.urlSecrets.linkValue("t"), "ZUGANG-AUS-DANKE", "der Hub öffnet mit dem Zugang");
+  /* Ohne Zustimmung: kein Skript, der Router wechselt in der App, der Hub kennt den Zugang ebenso */
+  b = browser("https://skill-studios.com/challenge/danke?session_id=cs_test_OHNE", { session: new Speicher() });
+  m = await app();
+  start(m);
+  nichtsGeladen(b, "Dankeseite ohne Wahl");
+  m.urlSecrets.handOver("/challenge/hub", { t: "ZUGANG-OHNE-WAHL" });
+  assert.equal(m.adFree.onAdFreeClick(linkKlick("/challenge/hub#angaben")), false, "ohne Skript übernimmt der Router");
+  b.win.history.pushState(null, "", "/challenge/hub#angaben");
+  assert.equal(m.urlSecrets.linkValue("t"), "ZUGANG-OHNE-WAHL");
+});
+
+test("Schritt 3 auf der Dankeseite: kein Formular für den Ernährungsplan, nur der Link in den Hub, ohne Zugang im HTML, im Hub das Formular", async () => {
+  browser("https://skill-studios.com/challenge/danke");
+  const out = await build({
+    input: "schritte-einstieg", platform: "browser", write: false, logLevel: "silent", output: { format: "esm" },
+    resolve: { alias: { "@": file("src") } },
+    plugins: [{
+      name: "schritte",
+      resolveId: (id) => (id === "schritte-einstieg" ? "\0schritte-einstieg" : null),
+      load(id) {
+        if (id !== "\0schritte-einstieg") return null;
+        return [`import { createElement as h } from "react";`, `import { renderToStaticMarkup } from "react-dom/server";`, `import { MemoryRouter } from "react-router-dom";`,
+          `import ChallengeSteps from ${JSON.stringify(file("src/components/ChallengeSteps.tsx"))};`,
+          `export const render = (props) => renderToStaticMarkup(h(MemoryRouter, null, h(ChallengeSteps, props)));`].join("\n");
+      },
+      transform(c, id) { return id.startsWith(file("src/")) ? { code: c.split("import.meta.env").join(`(${JSON.stringify(ENV)})`) } : null; },
+    }],
+  });
+  const { render } = await import("data:text/javascript;base64," + Buffer.from(out.output[0].code).toString("base64"));
+  const danke = render({ token: "ZUGANG-IM-SPEICHER", W: null, formInHub: true });
+  assert.match(danke, /<a [^>]*href="\/challenge\/hub#angaben"[^>]*>Angaben im Hub eintragen/, "Link in den Hub zu den Angaben");
+  assert.equal(/<form|<input|<textarea|Angaben speichern|Einwilligung|Unverträglichkeiten|Allergien|schwanger|Medikamente|Lädt/.test(danke), false, "kein Formular und keine Gesundheitsfrage auf der Dankeseite");
+  assert.equal(danke.includes("ZUGANG-IM-SPEICHER"), false, "der Zugang steht nirgends im HTML");
+  const hub = render({ token: "ZUGANG-IM-SPEICHER", W: null });
+  assert.match(hub, /<li id="angaben"/, "Sprungmarke für den Link");
+  assert.match(hub, /Lädt/, "im Hub lädt das Formular");
+  assert.equal(hub.includes("/challenge/hub#angaben"), false, "im Hub kein Link auf sich selbst");
+  const ohne = render({ token: "", W: null, formInHub: true });
+  assert.match(ohne, /Das Formular öffnest du über den Knopf in deiner Bestätigungsmail/);
+  assert.equal(ohne.includes("/challenge/hub#angaben"), false, "ohne Zugang kein Link, der Hub zeigte nur den Weg über die Mail");
+  /* Die Dankeseite nutzt formInHub und legt den Zugang ab, bevor Schritt 3 erscheint. Der Hub zeigt das Formular. */
+  const seite = await read("src/pages/ChallengeDanke.tsx"), hubSeite = await read("src/pages/ChallengeHub.tsx");
+  assert.match(seite, /<ChallengeSteps token=\{access\} W=\{W\} formInHub \/>/);
+  assert.match(seite, /if \(j\.available && j\.t\) \{ handOver\("\/challenge\/hub", \{ t: j\.t \}\); setAccess\(j\.t\); return; \}/);
+  assert.match(hubSeite, /<ChallengeSteps token=\{token\} W=\{W\} \/>/);
 });
