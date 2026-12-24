@@ -10,7 +10,8 @@
  * Datei mitbündeln. Die Netlify-Variablen VITE_BUNDLE_* liest nur der Browser (src/lib/useTariffs.ts) und reicht sie an tariffRefs weiter.
  */
 
-export type TariffKey = "gym" | "skill";
+/** parken = SKILL PARKEN (Boris 24.12.2026): alles aus SKILL plus 4 Mal im Monat parken (src/config/parken.ts), nur monatlich kündbar. */
+export type TariffKey = "gym" | "skill" | "parken";
 /** m1 = monatlich kündbar (Laufzeit 1 Monat), m12 = 12 Monate. */
 export type TermSlot = "m1" | "m12";
 
@@ -40,6 +41,8 @@ export interface TermConfig extends MagiclineRef { /** Netlify-Variable, die bun
 const IDS: { readonly [K in TariffKey]: Partial<Record<TermSlot, MagiclineRef>> } = {
   gym: { m1: { bundleId: 1215946530, termId: 1215946540 } },
   skill: { m1: { bundleId: 1215946560, termId: 1215946570 }, m12: { bundleId: 1215946560, termId: 1215946580 } },
+  /* Angelegt und über GET rate-bundle geprüft am 24.12.2026 */
+  parken: { m1: { bundleId: 1216325380, termId: 1216325390 } },
 };
 
 /** Mitgliederpreise (Entscheidung Boris 15.12.2026): Extra-Kurs und Freund mitbringen. Personal Training hat eine eigene Seite. */
@@ -74,7 +77,7 @@ const refs = (key: TariffKey, env: Partial<Record<TermSlot, string>>): Partial<R
   return out;
 };
 
-/** Reihenfolge am Rechner: GYM links, SKILL rechts (größer). Mobil gilt MOBILE_ORDER. */
+/** Reihenfolge am Rechner: GYM links, SKILL in der Mitte (hervorgehoben), SKILL PARKEN rechts. Mobil gilt MOBILE_ORDER. */
 export const TARIFFS: readonly Tariff[] = [
   { key: "gym", name: "GYM", claim: "Du trainierst allein.", highlight: false,
     items: ["Gym, Dusche, Getränke, Handtuch.", "Körperscan und Trainingsplan zum Start."],
@@ -86,10 +89,15 @@ export const TARIFFS: readonly Tariff[] = [
     memberPrices: { extraKurs: "12 €", freund: "10 €" },
     terms: ["m1", "m12"],
     bundleIds: refs("skill", { m1: "VITE_BUNDLE_SKILL_1M", m12: "VITE_BUNDLE_SKILL_12M" }) },
+  { key: "parken", name: "SKILL PARKEN", claim: "Fahr vor. Trainier los.", highlight: false,
+    items: ["Alles aus SKILL.", "4 Kurse im Monat.", "Check-up alle 8 Wochen.", "4 Mal im Monat parken, je bis zu 2 Stunden. Parkhaus Brückenstraße, 2 Minuten zu Fuß."],
+    memberPrices: { extraKurs: "12 €", freund: "10 €" },
+    terms: ["m1"],
+    bundleIds: refs("parken", { m1: "VITE_BUNDLE_PARKEN_1M" }) },
 ];
 export const TARIFF_KEYS: readonly TariffKey[] = TARIFFS.map(t => t.key);
-/** Handy: SKILL zuerst, darunter GYM. */
-export const MOBILE_ORDER: readonly TariffKey[] = ["skill", "gym"];
+/** Handy: SKILL zuerst, darunter SKILL PARKEN, dann GYM. */
+export const MOBILE_ORDER: readonly TariffKey[] = ["skill", "parken", "gym"];
 
 /*
  * Tarife, die nicht mehr verkauft werden (Entscheidung Boris 14. und 15.12.2026): PERFORMANCE. Bestandsverträge bleiben unberührt.
@@ -142,12 +150,13 @@ export const MEMBER_PRICE_ROWS: readonly { key: keyof MemberPrices; label: strin
  *  rate-bundle berechnet (src/components/TariffCards.tsx), damit dort nie eine Laufzeit steht, die Magicline nicht bestätigt. */
 export type CompareValue = boolean | string;
 export interface CompareRow { label: string; values: Record<TariffKey, CompareValue> | "laufzeit" }
-/** Vergleichstabelle, Zeilen wie im Auftrag vom 15.12.2026, ohne Parken. Check-up: GYM hat ihn nicht (der Körperscan zum Start ist kein Check-up). */
+/** Vergleichstabelle, Zeilen wie im Auftrag vom 15.12.2026, seit 24.12.2026 mit Parken. Check-up: GYM hat ihn nicht (der Körperscan zum Start ist kein Check-up). */
 export const COMPARE_ROWS: readonly CompareRow[] = [
-  { label: "Gym und Dusche", values: { gym: true, skill: true } },
-  { label: "Getränke und Handtuch", values: { gym: true, skill: true } },
-  { label: "Kurse im Monat", values: { gym: "Keine", skill: "4" } },
-  { label: "Check-up", values: { gym: false, skill: "Alle 8 Wochen" } },
+  { label: "Gym und Dusche", values: { gym: true, skill: true, parken: true } },
+  { label: "Getränke und Handtuch", values: { gym: true, skill: true, parken: true } },
+  { label: "Kurse im Monat", values: { gym: "Keine", skill: "4", parken: "4" } },
+  { label: "Check-up", values: { gym: false, skill: "Alle 8 Wochen", parken: "Alle 8 Wochen" } },
+  { label: "Parken", values: { gym: false, skill: false, parken: "4 Mal im Monat, je 2 Stunden" } },
   { label: "Laufzeit", values: "laufzeit" },
 ];
 

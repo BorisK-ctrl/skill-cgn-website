@@ -13,16 +13,17 @@
 import { challengeOfferTexts, useChallengeOffer } from "@/config/challengeOffer";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, Dumbbell, ScanLine, X } from "lucide-react";
+import { ArrowRight, Car, Check, Dumbbell, ScanLine, X } from "lucide-react";
 import { COMPARE_ROWS, MEMBER_PRICE_ROWS, MOBILE_ORDER, RECOMMENDED_LABEL, TARIFFS, TARIFF_TEXT, tariffPath, type CompareValue, type TariffKey, type TermSlot } from "@/config/offers";
 import { priceText, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs";
 import { termName, feeLine } from "@/lib/tariffText";
 import type { TariffsState } from "@/lib/useTariffs";
 import { trackCta } from "@/lib/events";
+import { Sign } from "@/components/ParkingGuide";
 
-const ICONS: Record<TariffKey, typeof Dumbbell> = { gym: Dumbbell, skill: ScanLine };
+const ICONS: Record<TariffKey, typeof Dumbbell> = { gym: Dumbbell, skill: ScanLine, parken: Car };
 /* Handy in MOBILE_ORDER (so steht es auch im Code), am Rechner per order GYM links, SKILL rechts */
-const ORDER_CLASS: Record<TariffKey, string> = { gym: "order-2 md:order-1", skill: "order-1 md:order-2" };
+const ORDER_CLASS: Record<TariffKey, string> = { gym: "order-3 lg:order-1", skill: "order-1 lg:order-2", parken: "order-2 lg:order-3" };
 
 /* Texte zu Laufzeit und Gebühr aus src/lib/tariffText.ts, gleich auf Formularseite und iPad */
 const termLabel = termName;
@@ -51,10 +52,13 @@ export const tariffColumns = (s: TariffsState): ResolvedTariff[] => (s.status ==
  *  Ziel." (Auftrag 15.12.2026), auf der Startseite und auf /mitgliedschaft. */
 export function tariffHeadline(s: TariffsState): [string, string] {
   const n = s.status === "loading" ? TARIFFS.length : s.tariffs.length;
-  return n === 2 ? ["Zwei Tarife.", "Ein Ziel."] : n === 1 ? ["Ein Tarif.", "Dein Start."] : ["Mitgliedschaft.", "Bei SKILL CGN."];
+  return n === 3 ? ["Drei Tarife.", "Ein Ziel."] : n === 2 ? ["Zwei Tarife.", "Ein Ziel."] : n === 1 ? ["Ein Tarif.", "Dein Start."] : ["Mitgliedschaft.", "Bei SKILL CGN."];
 }
 /** Karten zeigen? Nein bei Fehler oder ohne buchbaren Tarif, dann TariffFallback. */
 export const showCards = (s: TariffsState) => s.status === "loading" || (s.status === "ready" && s.tariffs.length > 0);
+
+/** Der Parkplatz in SKILL PARKEN steht als gelbes Feld in der Karte, nicht als Haken (Inhalt wie in src/config/offers.ts) */
+const isParkItem = (i: string) => /parken/i.test(i) && !/SKILL PARKEN/.test(i);
 
 function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitgliedschaft" | "home"; promoCta: boolean }) {
   const [want, setWant] = useState<TermSlot>("m1");
@@ -92,7 +96,8 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
       </div>
 
       <ul className="flex-1 space-y-3">
-        {t.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80">{i}</span></li>)}
+        {t.items.filter(i => !isParkItem(i)).map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80">{i}</span></li>)}
+        {t.items.filter(isParkItem).map(i => <li key={i} className="!mt-6 flex items-center gap-4 bg-primary p-4 text-primary-foreground"><Sign dark className="h-14 w-14 text-4xl" /><span><span className="block font-display text-2xl uppercase leading-none">4 Mal parken</span><span className="mt-1.5 block font-sans text-xs font-bold leading-snug">im Monat, je bis zu 2 Stunden. Parkhaus Brückenstraße, 2 Minuten zu Fuß.</span></span></li>)}
       </ul>
 
       <Link to={tariffPath(t.key, rt?.slot)} data-promo-cta={promoCta && hi ? true : undefined} onClick={() => trackCta(`cta_${t.key}_${place === "home" ? "startseite" : "karte"}`)}
@@ -124,7 +129,7 @@ export default function TariffCards({ state, place, promoCta = false }: { state:
   const shown = (state.status === "loading" ? state.all : state.tariffs);
   const cards = MOBILE_ORDER.map(k => shown.find(t => t.key === k)).filter((t): t is ResolvedTariff => !!t);
   /* Zwei Karten: GYM links schmaler, SKILL rechts breiter. Vor dem Laden dieselben zwei Karten mit Platzhaltern, also kein Sprung danach. */
-  const cols = cards.length === 2 ? "md:mx-auto md:max-w-5xl md:grid-cols-[1fr_1.25fr]" : "md:mx-auto md:max-w-md";
+  const cols = cards.length === 3 ? "md:mx-auto md:max-w-xl lg:max-w-none lg:grid-cols-[1fr_1.15fr_1fr]" : cards.length === 2 ? "md:mx-auto md:max-w-5xl md:grid-cols-[1fr_1.25fr]" : "md:mx-auto md:max-w-md";
   return (
     <div className={`grid gap-10 pt-4 md:items-stretch md:gap-6 md:pt-8 ${cols}`}>
       {cards.map(t => <div key={t.key} className={`relative ${ORDER_CLASS[t.key]} ${t.highlight ? "md:-my-4" : ""}`}><TariffCard t={t} place={place} promoCta={promoCta} /></div>)}

@@ -18,6 +18,8 @@ import { priceText, type ResolvedTariff } from "@/lib/tariffs";
 import { TARIFFS } from "@/config/offers";
 import TariffCards, { TariffNotes, TariffCompare, MemberPricesTable, tariffColumns, tariffHeadline } from "@/components/TariffCards";
 import { Start39Hint } from "@/components/Start39Notice";
+import ParkingGuide from "@/components/ParkingGuide";
+import { PARK_FAQ } from "@/config/parken";
 import { FaqJsonLd } from "@/lib/jsonld";
 import { OPENING_HOURS } from "@/components/Footer";
 import { usePromo } from "@/lib/blackweek";
@@ -26,7 +28,7 @@ import { afterConsent, track } from "@/lib/pixel";
 
 /* Gleich wie in src/routes.ts (Prerender) */
 const MITGLIEDSCHAFT_TITLE = "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN";
-const MITGLIEDSCHAFT_DESCRIPTION = "Zwei Tarife im Fitnessstudio Köln Neumarkt. GYM und SKILL mit Gym, Kursen, 3D Körperscan und Check-up. Preise live, Abschluss online.";
+const MITGLIEDSCHAFT_DESCRIPTION = "Drei Tarife im Fitnessstudio Köln Neumarkt. GYM, SKILL und SKILL PARKEN mit Gym, Kursen, 3D Körperscan, Check-up und Parken. Preise live, Abschluss online.";
 
 const badge = "block font-mono text-[10px] uppercase tracking-[0.22em] text-primary mb-4";
 
@@ -67,7 +69,8 @@ function faqFor(s: TariffsState): { q: string; a: string }[] {
   return [
     ...(data ? [{ q: "Wie lange läuft der Vertrag und wie kündige ich?", a: laufzeitAnswer(list) }, { q: "Gibt es eine Aufnahmegebühr?", a: feeAnswer(list) }] : []),
     /* Antwort wörtlich aus dem Auftrag vom 15.12.2026. Die Frage zum Parken in PERFORMANCE gibt es nicht mehr. */
-    { q: "Kann ich den Tarif wechseln?", a: "Von GYM auf SKILL jederzeit zum nächsten Abrechnungstermin. Von SKILL auf GYM zum Laufzeitende." },
+    { q: "Kann ich den Tarif wechseln?", a: "In einen größeren Tarif jederzeit zum nächsten Abrechnungstermin. In einen kleineren zum Laufzeitende." },
+    PARK_FAQ,
     { q: "Ich bin bei Urban Sports Club. Brauche ich eine Mitgliedschaft?", a: "Classes über die USC App buchbar, eine Mitgliedschaft lohnt sich ab etwa 4 Classes im Monat." },
     ...(with12.length && with12.every(t => t.m12?.freeFirstMonth) ? [{ q: "Was bringen mir 12 Monate?", a: "Der erste Monat ist beitragsfrei. Danach läuft der Vertrag monatlich kündbar weiter." }] : []),
     { q: "Wann habt ihr geöffnet?", a: hoursAnswer() },
@@ -110,7 +113,7 @@ export default function Mitgliedschaft() {
           <div className="max-w-3xl">
             <p className={badge}>Mitgliedschaft</p>
             <h1 className="font-display text-6xl uppercase leading-[0.86] tracking-tight md:text-8xl lg:text-[112px]">{head[0]}<br /><span className="text-primary">{head[1]}</span><span className="mt-4 block font-mono text-xs font-bold normal-case tracking-[0.22em] text-foreground/50 md:text-sm">Mitgliedschaft im Fitnessstudio Köln</span></h1>
-            <p className="mt-6 max-w-xl font-sans text-lg leading-relaxed text-foreground/70 md:text-xl">GYM, wenn du allein trainierst. SKILL, wenn dein Coach dranbleiben soll. Such dir aus, was zu dir passt.</p>
+            <p className="mt-6 max-w-xl font-sans text-lg leading-relaxed text-foreground/70 md:text-xl">GYM, wenn du allein trainierst. SKILL, wenn dein Coach dranbleiben soll. SKILL PARKEN, wenn du mit dem Auto kommst.</p>
             <a href="#tarife" className="campaign-button mt-8 inline-flex items-center gap-2 border-2 border-primary px-6 py-4 font-sans text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Zu den Tarifen <ArrowDown className="h-4 w-4" /></a>
           </div>
         </div>
@@ -125,6 +128,9 @@ export default function Mitgliedschaft() {
           <Start39Hint />
         </div>
       </section>
+
+      {/* ── PARKEN ── */}
+      <ParkingGuide place="mitgliedschaft" />
 
       {/* ── VERGLEICH UND MITGLIEDERPREISE ── */}
       {hasTable && (

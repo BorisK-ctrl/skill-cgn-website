@@ -22,6 +22,8 @@ import { WHATSAPP, PHONE, PHONE_HREF } from "@/lib/magicline";
 import { useRateBundles, offerPrice, fmtPrice } from "@/lib/useRateBundles";
 import { TARIFE, PARKING, START39_RULE_SHORT } from "@/lib/tarife";
 import { ParkingLine, ParkingSection } from "@/components/Parking";
+import ParkingGuide from "@/components/ParkingGuide";
+import { PARK_FAQ } from "@/config/parken";
 import { FaqJsonLd, faqLd, useStaleJsonLd } from "@/lib/jsonld";
 import { OPENING_HOURS } from "@/components/Footer";
 import GymGallery from "@/components/GymGallery";
@@ -88,10 +90,10 @@ const formatsLine = [["SKILL I", "format-skill-i"], ["SKILL II", "format-skill-i
    Die Frage zum Parken fällt ab 1.12.2026 ganz weg: die bisherige Antwort (PARKING.faqA in src/lib/tarife.ts) nennt die alten Tarife, und
    PERFORMANCE mit Parken wird nicht mehr verkauft. */
 const FAQ_TARIFE: Record<string, { q: string; a: string }> = {
-  "Welcher Tarif passt zu mir?": { q: "Welcher Tarif passt zu mir?", a: "Du trainierst lieber allein? Dann GYM. Du willst Kurse und einen Coach, der dranbleibt? Dann SKILL." },
+  "Welcher Tarif passt zu mir?": { q: "Welcher Tarif passt zu mir?", a: "Du trainierst lieber allein? Dann GYM. Du willst Kurse und einen Coach, der dranbleibt? Dann SKILL. Du kommst mit dem Auto? Dann SKILL PARKEN." },
   "Kann ich monatlich kündigen?": { q: "Kann ich monatlich kündigen?", a: "Ja. Jeder Tarif ist monatlich kündbar. Preise und Laufzeiten siehst du bei den Tarifen." },
 };
-const faqFor = (start39: boolean, neu = false) => neu ? faqBase(false).filter(f => f.q !== PARKING.faqQ).map(f => FAQ_TARIFE[f.q] ?? f) : faqBase(start39);
+const faqFor = (start39: boolean, neu = false) => neu ? faqBase(false).map(f => (f.q === PARKING.faqQ ? PARK_FAQ : FAQ_TARIFE[f.q] ?? f)) : faqBase(start39);
 const faqBase = (start39: boolean) => [
   { q: "Was passiert beim Probetraining?", a: "Du wählst online einen Termin, kommst ins Gym und trainierst 30 Minuten mit einem Coach. Der 3D Körperscan ist inklusive, du siehst deinen Startpunkt in Zahlen. Kostenlos und unverbindlich." },
   { q: "Ist SKILL CGN für Anfänger geeignet?", a: "Ja. Du musst nicht fit sein, um anzufangen. Der Coach passt jede Class an dein Level an. Wichtig ist nur, dass du anfängst." },
@@ -300,6 +302,8 @@ export default function Home() {
       {/* ── 3a. PARKEN INKLUSIVE ── (nicht während Black Week: Gym Only 29 hat kein Parken, der Block würde irritieren;
           nicht ab 1.12.2026: der Block nennt die alten Tarife, und seit 15.12.2026 enthält kein Tarif im Verkauf Parken) */}
       {!bwHero && !neu && <ParkingSection />}
+      {/* Seit 24.12.2026 (Boris): Tarif SKILL PARKEN und Wegbeschreibung zum Parkhaus Brückenstraße */}
+      {!bwHero && neu && <ParkingGuide place="home" />}
   
     </>,
     inklusive: <>
@@ -408,7 +412,7 @@ export default function Home() {
           <div>
             <div className={badge}>Standort</div>
             <div className="border border-foreground/10 p-6 space-y-5">
-              <div className="flex items-start gap-4"><MapPin className="w-5 h-5 text-primary shrink-0 mt-0.5" /><div><p className="font-black uppercase tracking-wide text-sm">Herzogstraße 16–20, 50667 Köln</p><p className="text-sm text-foreground/65">Zwei Minuten vom Neumarkt. Bahn Neumarkt oder Rudolfplatz, Parkhaus am Ort.</p></div></div>
+              <div className="flex items-start gap-4"><MapPin className="w-5 h-5 text-primary shrink-0 mt-0.5" /><div><p className="font-black uppercase tracking-wide text-sm">Herzogstraße 16–20, 50667 Köln</p><p className="text-sm text-foreground/65">Zwei Minuten vom Neumarkt. Bahn Neumarkt oder Rudolfplatz. Mit dem Auto ins Parkhaus Brückenstraße, Ludwigstraße 1.</p></div></div>
               <div className="flex items-start gap-4"><Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" /><p className="text-sm text-foreground/65">Täglich geöffnet, Classes morgens, mittags und abends.</p></div>
               <div className="flex items-start gap-4"><Phone className="w-5 h-5 text-primary shrink-0 mt-0.5" /><p className="text-sm"><a href={PHONE_HREF} onClick={() => trackCta("cta_anrufen")} className="font-bold text-primary hover:underline">{PHONE}</a> · <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("cta_whatsapp")} className="font-bold text-primary hover:underline">WhatsApp</a></p></div>
               <a href="https://maps.google.com/?q=Herzogstra%C3%9Fe+16-20,+50667+K%C3%B6ln" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 border-2 border-foreground/20 px-5 py-3 text-xs font-black uppercase tracking-widest hover:border-primary hover:text-primary transition-colors">Route öffnen <ArrowRight className="w-3.5 h-3.5" /></a>

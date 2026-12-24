@@ -17,6 +17,7 @@ export const BUNDLE_ENV: Record<string, string | undefined> = {
   VITE_BUNDLE_GYM_1M: import.meta.env.VITE_BUNDLE_GYM_1M,
   VITE_BUNDLE_SKILL_1M: import.meta.env.VITE_BUNDLE_SKILL_1M,
   VITE_BUNDLE_SKILL_12M: import.meta.env.VITE_BUNDLE_SKILL_12M,
+  VITE_BUNDLE_PARKEN_1M: import.meta.env.VITE_BUNDLE_PARKEN_1M,
 };
 
 export interface TariffsState {

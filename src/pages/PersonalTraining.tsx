@@ -8,7 +8,7 @@
  */
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, ClipboardCheck, FileText, ListChecks, MessageCircle, ShieldCheck, Target } from "lucide-react";
+import { ArrowRight, Car, Check, ClipboardCheck, FileText, ListChecks, MessageCircle, ShieldCheck, Target } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track, trackOnce } from "@/lib/pixel";
 import { oaiqMeasure, oaiqProduct } from "@/lib/oaiq";
@@ -16,6 +16,8 @@ import { trackCta, utmParams } from "@/lib/events";
 import { WHATSAPP } from "@/lib/magicline";
 import { SHOP_PRODUCTS, shopPrice, type ShopProduct } from "@/lib/shop";
 import { useTarifeActive } from "@/lib/useCampaigns";
+import { ParkingBandPT, Sign } from "@/components/ParkingGuide";
+import { PARKHAUS } from "@/config/parken";
 
 const WA_TEXT = "Hallo Boris, ich interessiere mich für Personal Training. Wann passt ein Termin für das Assessment?";
 const WA = `${WHATSAPP}?text=${encodeURIComponent(WA_TEXT)}`;
@@ -28,6 +30,7 @@ const INCLUDED = [
   { Icon: ListChecks, title: "Dein Trainingsprogramm", text: "Geschrieben für dich, mit deinem Namen. Für die Einheiten mit mir und die Tage dazwischen." },
   { Icon: Target, title: "Erfolgsversprechen", text: "Wir legen dein Ziel im Assessment fest, messbar und mit Datum. Dafür arbeiten wir." },
   { Icon: ShieldCheck, title: "Geld-zurück-Garantie", text: "Ziel nicht erreicht, obwohl du deine Einheiten gemacht hast? Dann bekommst du dein Geld zurück." },
+  { Icon: Car, title: "Parken", text: `Du parkst kostenlos, bis zu 2 Stunden je Termin. ${PARKHAUS.name}, ${PARKHAUS.walk}.` },
 ] as const;
 const FOR = [
   ["Hybrid Athleten", "HYROX, Laufen plus Kraft. Du willst in beidem besser werden, nicht nur in einem."],
@@ -46,6 +49,7 @@ const FAQ = [
   ["Wie lange dauert eine Einheit?", "Die Einzelstunde dauert 60 Minuten. Die Einheiten der 5er- und 10er-Karte dauern 45 Minuten, fokussiert und ohne Leerlauf."],
   ["Was ist im Preis enthalten?", "Immer: Kennenlernen mit komplettem Assessment, Anamnese, dein Trainingsprogramm und das Erfolgsversprechen mit Geld-zurück-Garantie. Keine Extras, keine versteckten Kosten."],
   ["Wie funktioniert die Geld-zurück-Garantie?", "Im Assessment legen wir dein Ziel messbar fest. Hast du alle Einheiten deiner Karte absolviert und das Ziel ist nicht erreicht, bekommst du den Kartenpreis zurück."],
+  ["Wo kann ich parken?", `Im ${PARKHAUS.name}, ${PARKHAUS.street}, ${PARKHAUS.walk} vom Gym. Parken ist bei jedem Termin inklusive, bis zu 2 Stunden. Zieh ein Ticket und zeig es an der Rezeption. Einfahrtshöhe ${PARKHAUS.height}.`],
   ["Brauche ich eine Mitgliedschaft?", "Nein. Personal Training funktioniert ohne Mitgliedschaft. Wenn du zusätzlich im Gym trainieren willst, passt die SKILL Mitgliedschaft dazu."],
 ] as const;
 
@@ -79,7 +83,8 @@ export default function PersonalTraining() {
               <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => contact("hero")} className="campaign-button inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary-foreground hover:bg-white"><MessageCircle className="h-4 w-4" /> Termin anfragen</a>
               <a href="#preise" className="campaign-button inline-flex items-center justify-center gap-2 border-2 border-primary px-6 py-4 text-xs font-black uppercase tracking-widest text-primary hover:bg-primary hover:text-primary-foreground">Preise <ArrowRight className="h-4 w-4" /></a>
             </div>
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten · Herzogstraße 16–20, Köln</p>
+            <a href="#parken" className="mt-7 inline-flex items-center gap-4 border-2 border-primary/60 p-3 pr-5 transition-colors duration-200 hover:border-primary"><Sign className="h-12 w-12 text-3xl" /><span><span className="block font-display text-2xl uppercase leading-none text-primary">Parken inklusive</span><span className="mt-1 block text-sm font-bold text-foreground/75">Kostenlos, 2 Minuten zu Fuß</span></span></a>
+            <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/50">Termin auf Anfrage · 45 oder 60 Minuten</p>
           </div>
           <div className="md:col-span-5">
             <div className="campaign-hero-creative relative">
@@ -90,12 +95,14 @@ export default function PersonalTraining() {
         </div>
       </section>
 
+      <ParkingBandPT />
+
       {/* Immer inklusive */}
       <section className="border-b border-foreground/10 py-16 md:py-24" id="inklusive">
         <div className="container">
           <p className={kicker}>In jeder Karte</p>
           <h2 className={`mt-4 ${h2}`}>Immer<br /><span className="text-primary">inklusive.</span></h2>
-          <ul className="mt-10 grid gap-px bg-foreground/10 sm:grid-cols-2 lg:grid-cols-5">
+          <ul className="mt-10 grid gap-px bg-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
             {INCLUDED.map(({ Icon, title, text }, i) => (
               <li key={title} className="bg-card p-6 md:p-7">
                 <div className="flex items-center justify-between"><span className="font-mono text-xs text-foreground/40">0{i + 1}</span><span className="flex h-10 w-10 items-center justify-center bg-primary text-primary-foreground"><Icon className="h-5 w-5" strokeWidth={2.2} /></span></div>
@@ -134,7 +141,7 @@ export default function PersonalTraining() {
         <div className="container">
           <p className={kicker}>Preise</p>
           <h2 className={`mt-4 ${h2}`}>Drei Karten.<br /><span className="text-primary">Ein Versprechen.</span></h2>
-          <p className="mt-4 max-w-xl text-sm text-foreground/60">Assessment, Anamnese, Programm und Garantie sind in jeder Karte drin. Online kaufen oder erst reden, beides geht.</p>
+          <p className="mt-4 max-w-xl text-sm text-foreground/60">Assessment, Anamnese, Programm, Garantie und Parken sind in jeder Karte drin. Online kaufen oder erst reden, beides geht.</p>
           <div className="mt-10 grid gap-px bg-foreground/10 md:grid-cols-3">
             {pt.map(p => {
               const hi = !!p.popular;

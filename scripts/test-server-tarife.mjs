@@ -56,8 +56,10 @@ test("Tarif nur über die Seite, Name und Laufzeit aus src/config/offers.ts, Pre
   assert.equal(tarife.termText(undefined), "");
   assert.equal(tarife.tariffFormPath(tarife.tariffOfPath("/mitgliedschaft/skill"), 12), "/mitgliedschaft/skill?laufzeit=12");
   assert.equal(tarife.tariffFormPath(tarife.tariffOfPath("/mitgliedschaft/gym"), 12), "/mitgliedschaft/gym", "GYM nur monatlich, nie ?laufzeit=12");
-  assert.deepEqual(tarife.TARIFFS.map(t => t.key), ["gym", "skill"]);
-  assert.deepEqual(tarife.TARIFFS.filter(tarife.hasCourses).map(t => t.key), ["skill"]);
+  assert.deepEqual(tarife.TARIFFS.map(t => t.key), ["gym", "skill", "parken"]);
+  assert.equal(tarife.tariffOfPath("/mitgliedschaft/parken")?.name, "SKILL PARKEN");
+  assert.equal(tarife.tariffFormPath(tarife.tariffOfPath("/mitgliedschaft/parken"), 12), "/mitgliedschaft/parken", "SKILL PARKEN nur monatlich");
+  assert.deepEqual(tarife.TARIFFS.filter(tarife.hasCourses).map(t => t.key), ["skill", "parken"]);
 });
 
 test("Altfall PERFORMANCE (seit 15.12.2026 nicht mehr im Verkauf): Name aus LEGACY_TARIFFS, kein Formular, nicht unter den Tarifen", () => {
@@ -306,7 +308,7 @@ test("Bericht über den 30.11.: wie bisher mit Black Week und START 39, keine le
 test("Bericht über den 2.12.: GYM und SKILL in fester Reihenfolge auch mit 0, kein Block PERFORMANCE, START 39 und Black Week nur in Seit Start", () => {
   const r = report.buildSalesReport([...bw, ...s39, ...tariffs], new Date("2026-12-03T07:00:00.000Z"));
   assert.equal(r.day, "2026-12-02");
-  assert.deepEqual(blocksOf(r), ["GYM", "SKILL"], "START 39 endet am " + START39.end);
+  assert.deepEqual(blocksOf(r), ["GYM", "SKILL", "SKILL PARKEN"], "START 39 endet am " + START39.end);
   assert.equal(r.summary.campaigns.find(c => c.campaign === "PERFORMANCE") ?? null, null);
   assert.doesNotMatch(r.html + r.text, /PERFORMANCE/, "ohne Altfälle kein Wort von PERFORMANCE");
   const order = ["GYM", "SKILL"].map(n => r.html.indexOf(`>${n}</h2>`));
@@ -325,7 +327,7 @@ test("Bericht mit Altfall PERFORMANCE: kein eigener Block und keine eigene Zeile
   ];
   const r = report.buildSalesReport([...tariffs, ...perf], new Date("2026-12-16T07:00:00.000Z"));
   assert.equal(r.day, "2026-12-15");
-  assert.deepEqual(blocksOf(r), ["GYM", "SKILL"]);
+  assert.deepEqual(blocksOf(r), ["GYM", "SKILL", "SKILL PARKEN"]);
   assert.doesNotMatch(r.html, />PERFORMANCE<\/h2>|<td[^>]*>PERFORMANCE<\/td>/, "weder Block noch Zeile in der Summe seit Start");
   assert.equal(total(r, "PERFORMANCE").contracts, 1, "in der Zählung bleibt der Altfall");
   assert.deepEqual([r.summary.sinceStart.starts, r.summary.sinceStart.contracts], [4, 2], "Summe mit SKILL, GYM und PERFORMANCE");
@@ -476,7 +478,7 @@ test("GYM 29: Erinnerung endet nie, Preis aus dem Datensatz, immer alle 4 Wochen
 test("GYM 29 im Tagesbericht: eigener Block direkt nach GYM, nur mit Daten", () => {
   const g = L(50, { campaign: "GYM 29", path: "/gym29", page: "/gym29", offer: "GYM 29", price: 29, months: 1, createdAt: "2026-12-18T09:00:00.000Z", done: true, contractId: "G-50", doneAt: "2026-12-18T09:20:00.000Z" });
   const r = report.buildSalesReport([...tariffs, g], new Date("2026-12-19T07:00:00.000Z"));
-  assert.deepEqual(blocksOf(r), ["GYM", "GYM 29", "SKILL"]);
+  assert.deepEqual(blocksOf(r), ["GYM", "GYM 29", "SKILL", "SKILL PARKEN"]);
   assert.equal(total(r, "GYM 29").contracts, 1);
-  assert.deepEqual(blocksOf(report.buildSalesReport(tariffs, new Date("2026-12-19T07:00:00.000Z"))), ["GYM", "SKILL"], "ohne Daten kein Block");
+  assert.deepEqual(blocksOf(report.buildSalesReport(tariffs, new Date("2026-12-19T07:00:00.000Z"))), ["GYM", "SKILL", "SKILL PARKEN"], "ohne Daten kein Block");
 });

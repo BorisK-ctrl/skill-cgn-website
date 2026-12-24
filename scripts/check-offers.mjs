@@ -18,7 +18,7 @@ else console.log("Magicline-IDs vollständig.");
    Laufzeiten, PERFORMANCE liest die Website nicht mehr. */
 const cfg = fs.readFileSync(path.resolve(import.meta.dirname, "../src/config/offers.ts"), "utf8");
 const idsBlock = cfg.slice(cfg.indexOf("const IDS"), cfg.indexOf("};", cfg.indexOf("const IDS")));
-const envNames = ["VITE_BUNDLE_GYM_1M", "VITE_BUNDLE_SKILL_1M", "VITE_BUNDLE_SKILL_12M"];
+const envNames = ["VITE_BUNDLE_GYM_1M", "VITE_BUNDLE_SKILL_1M", "VITE_BUNDLE_SKILL_12M", "VITE_BUNDLE_PARKEN_1M"];
 const envSet = envNames.filter(n => String(process.env[n] || "").trim());
 if (/\d{6,}/.test(idsBlock) || envSet.length) console.log(`Tarife GYM und SKILL: IDs ${envSet.length ? "aus " + envSet.join(", ") : "aus src/config/offers.ts"}.`);
 else console.warn("HINWEIS Tarife GYM und SKILL: keine Magicline-IDs (src/config/offers.ts oder VITE_BUNDLE_*), Suche über den Namen im rate-bundle.");

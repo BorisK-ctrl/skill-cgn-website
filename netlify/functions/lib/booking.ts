@@ -145,7 +145,7 @@ const COPY: Record<Kind, { title: string; details: string; location: string }> =
   probetraining: { title: "Probetraining bei SKILL CGN", details: DETAILS, location: ADDRESS },
   personaltraining: {
     title: "Personal Training mit Boris – SKILL CGN",
-    details: "45 Minuten Personal Training mit Boris bei SKILL CGN. Adresse: Herzogstraße 16–20, 50667 Köln. Mitbringen: Sportkleidung und saubere Sportschuhe. Fragen: WhatsApp 0176 10877603.",
+    details: "45 Minuten Personal Training mit Boris bei SKILL CGN. Adresse: Herzogstraße 16–20, 50667 Köln. Parken ist inklusive, bis zu 2 Stunden, Parkhaus Brückenstraße, Ludwigstraße 1, Ticket an der Rezeption zeigen. Mitbringen: Sportkleidung und saubere Sportschuhe. Fragen: WhatsApp 0176 10877603.",
     location: "SKILL CGN, Herzogstraße 16–20, 50667 Köln",
   },
   startscan: { title: "Startscan Six Week Challenge bei SKILL CGN", details: "30 Minuten: 3D Körperscan, erste Beratung, App und Sensor einrichten. Bring dein Handy mit der Technogym App mit. Fragen: WhatsApp 0176 10877603.", location: ADDRESS },

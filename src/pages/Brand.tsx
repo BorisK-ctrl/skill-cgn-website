@@ -17,7 +17,7 @@ export default function Brand() {
   usePageMeta("Brand Book — SKILL CGN", "Das Markensystem von SKILL CGN. Farben, Schriften, Logo, Tonalität, Fotografie, Angebote, Anzeigen.", "noindex,nofollow");
   const neu = useTarifeActive();
   const start39 = useStart39Active() && !neu, back39 = useBack39Active();
-  const offerIntro = neu ? "Zwei Tarife." : start39 ? (back39 ? "Ein Einstieg, zwei Tarife, eine Rückholung." : "Ein Einstieg, zwei Tarife.") : (back39 ? "Zwei Tarife, eine Rückholung." : "Zwei Tarife.");
+  const offerIntro = neu ? "Drei Tarife." : start39 ? (back39 ? "Ein Einstieg, zwei Tarife, eine Rückholung." : "Ein Einstieg, zwei Tarife.") : (back39 ? "Zwei Tarife, eine Rückholung." : "Zwei Tarife.");
   return (
     <>
       <Hero kick="Brand Book · Version 4 · September 2026" title={<>This is<br /><span className="text-yellow">the system.</span></>} className="!pb-12"
@@ -125,7 +125,7 @@ export default function Brand() {
         <p>{offerIntro} Mehr nicht. Jedes weitere Angebot verwässert.</p>
         <ul>
           {start39 && <li><b>START 39.</b> Der einzige Einstieg für Neukunden. 39 € je 4 Wochen, 4 Classes im Monat, monatlich kündbar, keine Gebühr. Nur online, nur Neukunden. Jede Anzeige führt hierhin.</li>}
-          {neu ? <li><b>GYM, SKILL.</b> Zwei Tarife. GYM ist monatlich kündbar, SKILL monatlich kündbar oder 12 Monate. SKILL ist der Haupttarif. Der Unterschied sind die Kurse und der Check-up, nie die Ausstattung.</li>
+          {neu ? <li><b>GYM, SKILL, SKILL PARKEN.</b> Drei Tarife. GYM und SKILL PARKEN sind monatlich kündbar, SKILL monatlich kündbar oder 12 Monate. SKILL ist der Haupttarif. Der Unterschied sind die Kurse und der Check-up, nie die Ausstattung.</li>
             : <li><b>SKILL Mitgliedschaft, SKILL Unlimited.</b> Zwei Tarife, zwei Laufzeiten (12 Monate oder monatlich). Der Unterschied ist die Anzahl der Classes, Scan-Rhythmus, Coach Gespräch und Parken, nie die Ausstattung.</li>}
           {back39 && <li><b>BACK 39.</b> Rückholung ehemaliger Mitglieder. Gleiche Mechanik wie START 39, plus kostenloser Scan.</li>}
           <li><b>Urban Sports.</b> Zugang zu den Kursen, nicht zum Gym. Wird nie beworben, nie schlecht gemacht, immer als Weg zur Mitgliedschaft behandelt.</li>

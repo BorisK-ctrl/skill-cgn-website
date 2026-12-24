@@ -26,6 +26,7 @@ import { TariffFallback, TermSwitch } from "@/components/TariffCards";
 import StartCheckout from "@/components/StartCheckout";
 import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
+import { PARKHAUS, PARK_SMALL } from "@/config/parken";
 import { afterConsent, track } from "@/lib/pixel";
 
 const badge = "mb-4 block font-mono text-[10px] uppercase tracking-[0.22em] text-primary";
@@ -94,6 +95,7 @@ function TarifForm({ tkey, laufzeit }: { tkey: TariffKey; laufzeit: string | nul
           <ul className="mt-6 space-y-3">
             {base.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80 md:text-base">{i}</span></li>)}
           </ul>
+          {tkey === "parken" && <p className="mt-6 border-l-4 border-primary pl-4 font-sans text-sm leading-relaxed text-foreground/75">{PARK_SMALL} <a href={PARKHAUS.maps} target="_blank" rel="noopener noreferrer" className="font-bold text-primary hover:underline">Route öffnen</a></p>}
           <p className="mt-6 font-sans text-xs leading-relaxed text-foreground/45">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. Du startest sofort oder bis zu 8 Wochen später. 14 Tage Widerruf beim Onlineabschluss.</p>
         </div>
 

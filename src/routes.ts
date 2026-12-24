@@ -39,7 +39,7 @@ export const ROUTES: RouteMeta[] = [
     : "Mitgliedschaft im Fitnessstudio Köln Neumarkt. SKILL Mitgliedschaft und SKILL Unlimited, 12 Monate oder monatlich kündbar, keine Gebühr, Parken inklusive. Online abschließen.", priority: 0.9 },
   /* Tarifleiter ab 1.12.2026: Übersicht indexierbar (public/sitemap.xml), Formulare und Dankeseite noindex. Texte wie in den Seiten
      (src/pages/Mitgliedschaft.tsx). Formulare nur für die Tarife im Verkauf (TARIFFS), also GYM und SKILL. */
-  { path: "/mitgliedschaft", title: "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN", description: "Zwei Tarife im Fitnessstudio Köln Neumarkt. GYM und SKILL mit Gym, Kursen, 3D Körperscan und Check-up. Preise live, Abschluss online.", priority: 0.9 },
+  { path: "/mitgliedschaft", title: "Mitgliedschaft in Köln, GYM und SKILL, SKILL CGN", description: "Drei Tarife im Fitnessstudio Köln Neumarkt. GYM, SKILL und SKILL PARKEN mit Gym, Kursen, 3D Körperscan, Check-up und Parken. Preise live, Abschluss online.", priority: 0.9 },
   ...TARIFFS.map(t => ({ path: `/mitgliedschaft/${t.key}`, title: `${t.name} abschließen, SKILL CGN`, description: `Mitgliedschaft ${t.name} online abschließen. Drei Schritte, alle Bedingungen vorher sichtbar.`, robots: "noindex,nofollow" })),
   { path: "/mitgliedschaft/danke", title: "Willkommen bei SKILL CGN", description: "Dein Vertrag ist angelegt.", robots: "noindex,nofollow" },
   { path: "/probetraining", title: "Kostenloses Probetraining in Köln mit 3D Scan — SKILL CGN", description: "Probetraining im Fitnessstudio Köln Neumarkt: 30 Minuten mit Coach, 3D Körperscan inklusive. Kostenlos, unverbindlich. Jetzt Termin wählen.", priority: 0.8 },

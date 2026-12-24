@@ -2,6 +2,7 @@
  * Bestätigung nach der Buchung über die Website (Onboarding 90 Min, Probetraining 30 Min): eine Mail an den Kunden im CI
  * (wie die Willkommensmail, lib/welcome.ts) und eine Info ans Team. Absender info@, Antworten landen im Team-Postfach.
  */
+import { PARK_PT_MAIL } from "../../../src/config/parken";
 import { wrap, sendFrom, CHECKOUT_FROM, F_DISPLAY, F_MONO, F_TEXT } from "./notify";
 import { ONBOARDING_EXPECT } from "./welcome";
 import { SITE, STAFF_EMAIL } from "./util";
@@ -18,6 +19,7 @@ export const PROBE_EXPECT = [
 export const PT_EXPECT = [
   ["Mit Boris", "45 Minuten Personal Training, 1:1 im Gym. Technik, Plan und das, was diese Woche dran ist."],
   ["Adresse", "Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt."],
+  ["Parken", PARK_PT_MAIL],
 ] as const;
 /* Six Week Challenge: Startscan mit erster Beratung (Boris 18.12.2026) */
 export const STARTSCAN_EXPECT = [

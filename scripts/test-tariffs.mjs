@@ -22,7 +22,7 @@ test("Namenssuche: genau ein Angebot je Tarif, GYM nur monatlich, SKILL 1 und 12
     bundle(4, "SKILL Mitgliedschaft", [term(41, { price: 89, paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" })]),
   ];
   const r = resolve(bundles);
-  assert.deepEqual(r.map(t => t.key), ["gym", "skill"]);
+  assert.deepEqual(r.map(t => t.key), ["gym", "skill", "parken"]);
   assert.equal(byKey(r, "gym").m1.price, 33);
   assert.equal(byKey(r, "gym").m12, null, "GYM ohne 12 Monate, auch wenn das Angebot einen 12-Monats-Term hat");
   assert.equal(byKey(r, "gym").main.slot, "m1");
@@ -106,20 +106,21 @@ test("Geschenkter Monat nur mit eindeutiger Angabe", () => {
   assert.equal(hasFreeFirstMonth(term(1, { price: 0, rateStartPrice: 0 })), false);
 });
 
-test("Konfiguration: zwei Tarife, PERFORMANCE nur als Altfall", () => {
+test("Konfiguration: drei Tarife, PERFORMANCE nur als Altfall", () => {
   assert.deepEqual(parseMagiclineRef("1215083700"), { bundleId: 1215083700 });
   assert.deepEqual(parseMagiclineRef(" 1215083700:1215083710 "), { bundleId: 1215083700, termId: 1215083710 });
   assert.deepEqual(parseMagiclineRef("abc"), {});
   assert.equal(tariffByName(" skill ")?.key, "skill");
   assert.equal(tariffByName("SKILL Mitgliedschaft"), null);
-  assert.deepEqual(TARIFFS.map(t => t.name), ["GYM", "SKILL"]);
-  assert.deepEqual(TARIFF_KEYS, ["gym", "skill"]);
-  assert.deepEqual(MOBILE_ORDER, ["skill", "gym"]);
+  assert.deepEqual(TARIFFS.map(t => t.name), ["GYM", "SKILL", "SKILL PARKEN"]);
+  assert.deepEqual(TARIFF_KEYS, ["gym", "skill", "parken"]);
+  assert.deepEqual(MOBILE_ORDER, ["skill", "parken", "gym"]);
   assert.deepEqual(TARIFFS.filter(t => t.highlight).map(t => t.key), ["skill"]);
   /* Inhalt genau wie im Auftrag vom 15.12.2026 */
   assert.deepEqual(TARIFFS.map(t => [t.claim, t.items]), [
     ["Du trainierst allein.", ["Gym, Dusche, Getränke, Handtuch.", "Körperscan und Trainingsplan zum Start."]],
     ["Dein Coach bleibt dran.", ["Alles aus GYM.", "4 Kurse im Monat.", "Check-up alle 8 Wochen. 30 Minuten 1:1 mit deinem Coach. Körperscan, Auswertung, neuer Trainingsplan."]],
+    ["Fahr vor. Trainier los.", ["Alles aus SKILL.", "4 Kurse im Monat.", "Check-up alle 8 Wochen.", "4 Mal im Monat parken, je bis zu 2 Stunden. Parkhaus Brückenstraße, 2 Minuten zu Fuß."]],
   ]);
   /* PERFORMANCE: kein Tarif der Website, aber als Altfall mit Namen bekannt */
   assert.equal(tariffByName("PERFORMANCE"), null);
@@ -129,11 +130,11 @@ test("Konfiguration: zwei Tarife, PERFORMANCE nur als Altfall", () => {
   assert.equal(tariffOrLegacyByName("skill")?.key, "skill");
   assert.equal(tariffOrLegacyByName("SKILL Unlimited"), null);
   assert.deepEqual(LEGACY_TARIFFS.map(t => [t.key, t.bundleId]), [["performance", 1215946600]]);
-  /* Vergleich und Mitgliederpreise ohne Parken, ohne Personal Training, ohne dritte Spalte */
-  assert.deepEqual(COMPARE_ROWS.map(r => r.label), ["Gym und Dusche", "Getränke und Handtuch", "Kurse im Monat", "Check-up", "Laufzeit"]);
-  for (const r of COMPARE_ROWS) if (r.values !== "laufzeit") assert.deepEqual(Object.keys(r.values), ["gym", "skill"], r.label);
+  /* Vergleich seit 24.12.2026 mit Parken (SKILL PARKEN), Mitgliederpreise ohne Personal Training, ohne dritte Spalte */
+  assert.deepEqual(COMPARE_ROWS.map(r => r.label), ["Gym und Dusche", "Getränke und Handtuch", "Kurse im Monat", "Check-up", "Parken", "Laufzeit"]);
+  for (const r of COMPARE_ROWS) if (r.values !== "laufzeit") assert.deepEqual(Object.keys(r.values), ["gym", "skill", "parken"], r.label);
   assert.deepEqual(MEMBER_PRICE_ROWS.map(r => r.label), ["Extra-Kurs, normal 20 €", "Freund mitbringen, 1 Mal im Monat"]);
-  assert.deepEqual(TARIFFS.map(t => t.memberPrices), [{ extraKurs: "15 €", freund: "10 €" }, { extraKurs: "12 €", freund: "10 €" }]);
+  assert.deepEqual(TARIFFS.map(t => t.memberPrices), [{ extraKurs: "15 €", freund: "10 €" }, { extraKurs: "12 €", freund: "10 €" }, { extraKurs: "12 €", freund: "10 €" }]);
   assert.equal(slotFromParam("12"), "m12");
   assert.equal(slotFromParam(null), "m1");
   const r = resolve([bundle(1, "SKILL", [term(11, { termValue: 12 })])]);
@@ -152,11 +153,12 @@ const LIVE = [
   live(1215946530, "GYM", 1215946540, 1215946550, 30),
   live(1215946560, "SKILL", 1215946570, 1215946580, 60),
   live(1215946600, "PERFORMANCE", 1215946571, 1215946572, 150),
+  bundle(1216325380, "SKILL PARKEN", [term(1216325390, { price: 80, rateBonusPeriods: [], rateStartPrice: 80 })]),
 ];
 
 test("Echte IDs aus src/config/offers.ts: GYM monatlich, SKILL beide Laufzeiten mit Gratismonat, PERFORMANCE nicht geladen", () => {
   const r = resolveTariffs(LIVE);
-  assert.deepEqual(r.map(t => [t.key, t.m1?.term.id, t.m12?.term.id ?? null]), [["gym", 1215946540, null], ["skill", 1215946570, 1215946580]]);
+  assert.deepEqual(r.map(t => [t.key, t.m1?.term.id, t.m12?.term.id ?? null]), [["gym", 1215946540, null], ["skill", 1215946570, 1215946580], ["parken", 1216325390, null]]);
   for (const t of r) { assert.equal(t.available, true, t.key); assert.equal(t.m1.freeFirstMonth, false, t.key); assert.deepEqual(t.problems, [], t.key); }
   assert.equal(byKey(r, "skill").m12.freeFirstMonth, true);
   assert.equal(byKey(r, "gym").m12, null, "der 12-Monats-Term 1215946550 im Angebot GYM wird nicht verkauft");
@@ -185,7 +187,7 @@ test("Geschenkter Monat: Lage der Bonuszeit aus termStrategy, Startpreis über 0
 
 test("Angebote der Tarifleiter für das iPad: aufgelöst, eingetragen oder mit genauem Namen, PERFORMANCE nie", () => {
   const ids = ladderBundleIds([...LIVE, bundle(1215471120, "ONLY GYM", [term(1, { paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" })])]);
-  assert.deepEqual([...ids].sort(), [1215946530, 1215946560, 1215946600]);
+  assert.deepEqual([...ids].sort(), [1215946530, 1215946560, 1215946600, 1216325380]);
   /* Nicht buchbar (Preis 0), aber genau der Tarifname: trotzdem nicht in die bisherige Liste */
   const named = ladderBundleIds([bundle(9, " gym ", [term(91, { price: 0 })]), bundle(8, "SKILL Unlimited", [term(81)])], {}, undefined, NO_IDS);
   assert.deepEqual([...named], [9]);
