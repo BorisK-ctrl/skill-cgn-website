@@ -14,6 +14,12 @@ export default function PromoVideo({ src, poster, label, className = "", width =
   const [on, setOn] = useState<string | undefined>(undefined);
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
+  /* Ohne Ton lösen sich zwei Knöpfe ab (Abspielen, Pause). Hatte der gedrückte den Fokus, bekommt ihn der nächste, sonst müsste man mit der
+     Tastatur nach jedem Druck neu anfangen. */
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const keepFocus = () => { refocus.current = !sound && !!toggleRef.current && document.activeElement === toggleRef.current; };
+  useEffect(() => { if (refocus.current) { refocus.current = false; toggleRef.current?.focus({ preventScroll: true }); } }, [playing]);
   useEffect(() => {
     const el = ref.current; if (!el) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -34,12 +40,12 @@ export default function PromoVideo({ src, poster, label, className = "", width =
       {pending ? <div className="w-full" style={ratio} aria-hidden="true" /> : <>
         <video ref={ref} data-steuerbar="" src={on} poster={poster} muted={muted} loop playsInline preload="none" aria-label={label} width={width} height={height} style={ratio}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} className="block w-full object-cover" />
-        {!playing && <button type="button" onClick={start} aria-label="Video abspielen" className="absolute inset-0 flex items-center justify-center"><span className="flex h-16 w-16 items-center justify-center bg-primary text-black"><Play className="h-7 w-7" /></span></button>}
+        {!playing && <button ref={toggleRef} type="button" onClick={() => { keepFocus(); start(); }} aria-label="Video abspielen" className="absolute inset-0 flex items-center justify-center"><span className="flex h-16 w-16 items-center justify-center bg-primary text-black"><Play className="h-7 w-7" /></span></button>}
         {playing && !sound && onCta && <button type="button" onClick={onCta} aria-label={ctaLabel || "Zum Formular"} className="absolute inset-0" />}
         {playing && (sound
           ? <button type="button" onClick={toggleSound} aria-label={muted ? "Ton an" : "Ton aus"} className={corner}>
               {muted ? <><VolumeX className="h-4 w-4" /> Ton an</> : <><Volume2 className="h-4 w-4" /> Ton aus</>}</button>
-          : <button type="button" onClick={() => ref.current?.pause()} aria-label="Video anhalten" className={corner}><Pause className="h-4 w-4" /> Pause</button>)}
+          : <button ref={toggleRef} type="button" onClick={() => { keepFocus(); ref.current?.pause(); }} aria-label="Pause, Video anhalten" className={corner}><Pause className="h-4 w-4" /> Pause</button>)}
       </>}
     </div>
   );

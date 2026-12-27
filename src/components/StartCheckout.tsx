@@ -174,8 +174,14 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiErrorCustomer, setApiErrorCustomer] = useState("");
   /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. Im Testmodus nichts.
-     "contract-error" löst eine Warnmail ans Team aus (netlify/functions/lib/vertragsfehler.ts), mit pos (iPad) nicht. */
-  const log = (stage: string, data: Record<string, unknown>) => { if (dry()) return; fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, campaign: offerName, stage, ...data }), keepalive: true }).catch(() => {}); };
+     "contract-error" löst eine Warnmail ans Team aus (netlify/functions/lib/vertragsfehler.ts), mit pos (iPad) nicht. Ist gerade das Netz des
+     Geräts weg, versucht es die offene Seite dafür noch viermal, nur aus dem Arbeitsspeicher. */
+  const log = (stage: string, data: Record<string, unknown>) => {
+    if (dry()) return;
+    const body = JSON.stringify({ token, campaign: offerName, stage, ...data });
+    const send = (waits: number[]) => { fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => { if (waits.length) setTimeout(() => send(waits.slice(1)), waits[0]); }); };
+    send(stage === "contract-error" ? [15000, 30000, 60000, 120000] : []);
+  };
   const [pending, setPending] = useState(false);
   const [sigError, setSigError] = useState("");
   const [submitHint, setSubmitHint] = useState("");
@@ -185,13 +191,14 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const cardAvailable = false as boolean;
   const [payMethod, setPayMethod] = useState<"sepa" | "card">("sepa");
   const [restored, setRestored] = useState(false);
-  /* Mandatstext aus Magicline, schon ab Schritt 2 geladen, damit er in Schritt 3 steht. for = Angebot, zu dem er gehört (Wechsel am iPad). */
+  /* Mandatstext aus Magicline, schon ab Schritt 2 geladen, damit er in Schritt 3 steht. for = Angebot, zu dem er gehört (Wechsel am iPad).
+     Kommt er erst, wenn jemand schon unterschreibt, bleibt er weg: Der Kasten schöbe das Feld unter dem Finger nach unten. */
   const bundleId = term?.rateBundleId;
   const [sepa, setSepa] = useState<{ for: number; text: string } | null>(null);
   useEffect(() => {
     if (step < 2 || payMethod !== "sepa" || !bundleId) return;
     let on = true;
-    getSepaAgreement(bundleId).then(text => { if (on && text) setSepa({ for: bundleId, text }); });
+    getSepaAgreement(bundleId).then(text => { if (on && text && !drawing.current && !strokes.current.length) setSepa({ for: bundleId, text }); });
     return () => { on = false; };
   }, [step, payMethod, bundleId]);
   const sepaText = sepa && sepa.for === bundleId ? sepa.text : "";

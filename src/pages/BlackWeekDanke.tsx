@@ -7,8 +7,8 @@
  * Conversions API aus checkout-lead. Ohne Schlüssel (Vertragsnummer nur aus dem Link) keine Kennung: Meta ohne eventID, Google ohne Conversion.
  * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
  * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
- * Testmodus (/gym29/danke in einer Netlify-Vorschau oder Vertragsnummer TEST, src/lib/testmode.ts): Hinweis oben, kein Kauf-Ereignis, statt der
- * Terminbuchung nur ein Platzhalter.
+ * Testmodus (/gym29/danke in einer Netlify-Vorschau, auch direkt aufgerufen, oder Vertragsnummer TEST, src/lib/testmode.ts): Hinweis oben, kein
+ * Kauf-Ereignis, statt der Terminbuchung nur ein Platzhalter.
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -41,7 +41,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
     const cid = String(s?.cid || linkValue("vertrag") || "").slice(0, 40);
     const test = testModeSilent() || cid === TEST_CONTRACT || s?.test === true;
-    setC(prev => !cid ? prev ?? null : { cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined, test });
+    setC(prev => !cid && !test ? prev ?? null : { cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined, test });
   }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
