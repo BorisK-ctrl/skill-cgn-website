@@ -5,6 +5,7 @@
  * Der Zähler "Noch X von 500 Plätzen" fehlt bewusst, bis eine echte Zahl dahinter steht (Auftrag B2: ohne Wert kein Zähler).
  * Pflicht: immer "29 € alle 4 Wochen", nie "im Monat". Das Wort kommt aus dem Bundle (everyText).
  * Kündigungsfrist (gym29Cancel): Wortlaut nach der Regel in Magicline, vor der Unterschrift in der Zusammenfassung. Ohne Angabe keine Zeile.
+ * Testmodus in Netlify-Vorschauen (src/lib/testmode.ts): Das Formular läuft bis zur Dankeseite, gesendet und gemessen wird nichts.
  * Kampagnenvideo (GYM29_VIDEO): Der Preis steht fest im Bild. Es läuft nur, solange Magicline genau diesen Preis und Rhythmus liefert, sonst
  * steht am Rechner ein Foto da. Bis das rate-bundle geladen ist, bleibt der Rahmen leer.
  */
@@ -18,6 +19,7 @@ import { afterConsent, track } from "@/lib/pixel";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { GYM29, GYM29_DEFAULT_REF, GYM29_VIDEO, gym29Cancel, gym29Configured, gym29VideoFits, resolveGym29 } from "@/lib/gym29";
 import { WHATSAPP } from "@/lib/magicline";
+import { testModeActive } from "@/lib/testmode";
 import { useResume } from "@/lib/useResume";
 
 const ENV_ID = ((import.meta.env.VITE_BUNDLE_GYM29_1M as string | undefined) || "").trim() || GYM29_DEFAULT_REF;
@@ -32,10 +34,10 @@ export default function Gym29() {
   usePageMeta("GYM bei SKILL CGN in Köln, monatlich kündbar", "GYM bei SKILL CGN in der Kölner Innenstadt. Monatlich kündbar, keine Aufnahmegebühr, Körperscan, Trainingseinweisung und Trainingsplan zum Start.", "noindex,nofollow");
   const { bundles, error } = useRateBundles();
   const offer = resolveGym29(bundles, ENV_ID);
-  const resume = useResume();
+  const resume = useResume(testModeActive);
   const value = offer?.price;
   useEffect(() => {
-    if (!value) return;
+    if (!value || testModeActive()) return;
     return afterConsent(() => track("ViewContent", { content_name: GYM29.offer, content_category: "Membership", value, currency: "EUR" }));
   }, [value]);
 
@@ -104,7 +106,7 @@ export default function Gym29() {
         : (
           <>
             <StartCheckout term={offer.term} offerName={GYM29.offer} path={GYM29.path} priceLine={`${p} € ${every}, monatlich kündbar${noFee ? ", keine Aufnahmegebühr" : ""}`} resume={resume}
-              successPath={GYM29.successPath} utmContent billing={per4 ? "alle vier Wochen" : "jeden Monat"} trustNote={noFee ? "Sicher bezahlen per SEPA-Lastschrift, keine Aufnahmegebühr" : "Sicher bezahlen per SEPA-Lastschrift"}
+              successPath={GYM29.successPath} testMode utmContent billing={per4 ? "alle vier Wochen" : "jeden Monat"} trustNote={noFee ? "Sicher bezahlen per SEPA-Lastschrift, keine Aufnahmegebühr" : "Sicher bezahlen per SEPA-Lastschrift"}
               notes={{ lead: "GYM 29 Website, Schritt 1 abgeschickt", contract: "GYM 29 Website, Vertrag abgeschlossen" }}
               summary={[{ label: "Tarif", value: "GYM" }, { label: "Laufzeit", value: "1 Monat, verlängert sich um je 1 Monat" }, ...(cancel ? [{ label: "Kündigungsfrist", value: cancel }] : []), { label: "Preis", value: `${p} € ${every}, dauerhaft` }, { label: "Aufnahmegebühr", value: noFee ? "Keine" : `${fmtPrice(offer.fee)} €` }, { label: "Kurse", value: "Nicht enthalten" }]}
               cancelNote={`Nur für Neukunden ohne laufenden SKILL Vertrag. Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat zu ${p} € ${every}, monatlich kündbar${cancel ? `, Kündigungsfrist ${cancel}` : ""}. Erste Abbuchung zum Vertragsstart.`} />

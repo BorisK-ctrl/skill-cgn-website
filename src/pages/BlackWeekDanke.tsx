@@ -7,6 +7,8 @@
  * Conversions API aus checkout-lead. Ohne Schlüssel (Vertragsnummer nur aus dem Link) keine Kennung: Meta ohne eventID, Google ohne Conversion.
  * Dieselbe Seite dient als /cyberweek/danke (src/pages/CyberWeekDanke.tsx): nur Kampagnenname und content_name "Cyber Week" sind anders.
  * value ist der Preis aus dem rate-bundle beim Abschluss (sessionStorage skill-contract), der Kampagnenpreis nur als Ersatz.
+ * Testmodus (/gym29/danke in einer Netlify-Vorschau oder Vertragsnummer TEST, src/lib/testmode.ts): Hinweis oben, kein Kauf-Ereignis, statt der
+ * Terminbuchung nur ein Platzhalter.
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -20,6 +22,7 @@ import { WHATSAPP } from "@/lib/magicline";
 import { BLACK_WEEK } from "@/lib/blackweek";
 import { linkValue } from "@/lib/urlSecrets";
 import { purchaseId } from "@/lib/trackerId";
+import { testModeSilent, TEST_CONTRACT, TEST_LABEL } from "@/lib/testmode";
 
 const kicker = "campaign-mono text-[10px] uppercase tracking-[0.22em] text-[#FBFF00]";
 
@@ -31,16 +34,18 @@ export default function BlackWeekDanke() {
 export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDankeProps) {
   usePageMeta(`Du bist drin, ${campaign} bei SKILL CGN`, "Dein Vertrag ist angelegt.", "noindex,nofollow");
   const { key: entry } = useLocation();
-  /* Vertrag aus dem Abschluss (sessionStorage), sonst aus dem Link (linkValue) */
-  const [c, setC] = useState<{ cid: string; name: string; price: number; t?: string } | null>(null);
+  /* Vertrag aus dem Abschluss (sessionStorage), sonst aus dem Link (linkValue). undefined = noch nicht gelesen (Prerendering, erster Render),
+     null = kein Abschluss bekannt */
+  const [c, setC] = useState<{ cid: string; name: string; price: number; t?: string; test: boolean } | null | undefined>(undefined);
   useEffect(() => {
     let s: any = null; try { s = JSON.parse(sessionStorage.getItem("skill-contract") || "null"); } catch {}
     const cid = String(s?.cid || linkValue("vertrag") || "").slice(0, 40);
-    if (cid) setC({ cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined });
+    const test = testModeSilent() || cid === TEST_CONTRACT || s?.test === true;
+    setC(prev => !cid ? prev ?? null : { cid, name: s?.name || "", price: typeof s?.price === "number" && s.price > 0 ? s.price : fallbackPrice, t: typeof s?.t === "string" ? s.t : undefined, test });
   }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!c) return;
+    if (!c || c.test) return;
     const eid = purchaseId(c.t);
     const stopGads = eid ? gadsPurchase({ value: c.price, currency: "EUR", transactionId: eid }) : () => {};
     let fired = false;
@@ -62,6 +67,10 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
     return () => { stopGads(); window.removeEventListener(CONSENT_EVENT, onConsent); };
   }, [c, pixelName]);
 
+  /* Terminbuchung erst, wenn klar ist, ob es ein Test ist (wie src/pages/MitgliedschaftDanke.tsx). Im Test wird nichts geladen oder gebucht. */
+  const booking = c === undefined ? () => <div className="mt-6 min-h-[120px]" aria-hidden="true" />
+    : c?.test ? () => <div className="mt-6 border-2 border-dashed border-[#FBFF00] bg-[#1a2224] p-5"><p className="text-sm leading-relaxed text-white/80">{TEST_LABEL}. Hier steht sonst die Terminbuchung.</p></div> : undefined;
+
   return (
     <main className="campaign-page min-h-screen overflow-x-clip bg-black text-white">
       <header className="border-b border-white/10">
@@ -71,6 +80,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
         </div>
       </header>
       <div className="mx-auto w-full max-w-2xl min-w-0 px-5 pb-20 pt-10 md:pt-16">
+        {c?.test && <p role="status" className="campaign-mono mb-6 inline-block border border-[#FBFF00] px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[#FBFF00]">{TEST_LABEL}</p>}
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#FBFF00]"><Check className="h-6 w-6 text-black" strokeWidth={3} /></span>
           <p className={kicker}>{campaign} · Gym Only</p>
@@ -79,7 +89,7 @@ export function GymOnlyDanke({ campaign, pixelName, fallbackPrice }: GymOnlyDank
         <p className="mt-5 text-lg leading-relaxed text-white/80">Dein Vertrag ist angelegt. Eine Mail mit Vertrag und SEPA-Mandat ist unterwegs.</p>
         {c?.cid && <p className="campaign-mono mt-2 text-[10px] uppercase tracking-[0.16em] text-white/40">Vertragsnummer {c.cid}</p>}
 
-        <OnboardingNext checkoutToken={c?.t} contractId={c?.cid} waText={`Hallo SKILL Team, ich habe gerade Gym Only 29 gebucht${c?.name ? `, ${c.name}` : ""}. Wann passt mein Onboarding?`} />
+        <OnboardingNext checkoutToken={c?.t} contractId={c?.cid} waText={`Hallo SKILL Team, ich habe gerade Gym Only 29 gebucht${c?.name ? `, ${c.name}` : ""}. Wann passt mein Onboarding?`} booking={booking} noTrack={c === undefined || !!c?.test} />
 
         <div className="mt-12 space-y-2 border-t border-white/10 pt-6 text-sm text-white/60">
           <p><strong className="text-white">Adresse:</strong> SKILL CGN, Herzogstraße 16–20, 50667 Köln, zwei Minuten vom Neumarkt.</p>
