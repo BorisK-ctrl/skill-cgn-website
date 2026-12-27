@@ -23,24 +23,27 @@ const core = [
   { big: "1", title: "Ernährungsplan", text: "Du sagst uns vorab, wie du isst und was du nicht verträgst. Jede Woche kommt eine Gewohnheit dazu. Keine Diät, keine Verbote." },
 ];
 const included = ["3 × 3D Körperscan, Start, Halbzeit, Schluss", "Trainingsplan für 6 Wochen", "Ernährungsplan für 6 Wochen", "12 Kurse, 2 pro Woche", "Training an den Geräten im Studio", "Herzfrequenzsensor leihweise"];
-const faq = [
+/* Fragen zur Wahl zwischen zwei Runden nur, solange zwei Runden buchbar sind. */
+const faqFor = (two: boolean) => [
   ["Muss ich Mitglied sein?", `Nein. Die Challenge ist für alle. Mitglieder zahlen ${C.memberPrice} mit dem Code ${C.memberCode}.`],
   ["Bin ich fit genug?", "Ja. Dein Plan startet da, wo du stehst. MOVEs rechnen Größe und Gewicht mit ein."],
   ["Brauche ich einen eigenen Sensor?", "Nein. Du bekommst bei jedem Training einen Sensor an der Theke."],
-  ["Welchen Starttermin soll ich nehmen?", "Beide Runden sind gleich: 6 Wochen, eigene Rangliste, eigene Preise, je 20 Plätze. Nimm den Termin, an dem du in den ersten Wochen sicher da bist."],
-  ["Was, wenn zu wenige mitmachen?", "Dann bieten wir dir die andere Runde an. Passt dir der neue Zeitraum nicht oder kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
+  ...(two ? [["Welchen Starttermin soll ich nehmen?", "Beide Runden sind gleich: 6 Wochen, eigene Rangliste, eigene Preise, je 20 Plätze. Nimm den Termin, an dem du in den ersten Wochen sicher da bist."]] : []),
+  ["Was, wenn zu wenige mitmachen?", two ? "Dann bieten wir dir die andere Runde an. Passt dir der neue Zeitraum nicht oder kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück." : "Kommt die Challenge nicht zustande, bekommst du dein Geld komplett zurück."],
   ["Was passiert nach 6 Wochen?", "Nichts läuft automatisch weiter. Keine Laufzeit, keine Verlängerung. Du entscheidest selbst."],
   ["Gibt es einen Ernährungsplan?", "Ja. Du bekommst einen Plan für 6 Wochen. Jede Woche kommt eine Gewohnheit dazu. Keine Diät, keine Verbote."],
 ];
 const Eyebrow = ({ children }: { children: string }) => <p className="campaign-mono text-xs uppercase tracking-[0.18em] text-[#FBFF00]">{children}</p>;
 
+const SALE = WAVES.filter(w => !w.stopped);
+
 export default function Challenge() {
   usePageMeta(`Six Week Challenge Köln: ${C.prizes[0]} für den Besten, Ergebnis oder Geld zurück — SKILL CGN`, `6 Wochen Training mit Plan bei SKILL CGN in Köln. Wer im Studio die meisten MOVEs sammelt, gewinnt ${C.prizes[0]}. Mit Geld-zurück-Garantie. ${C.price} einmalig, ${C.seats} Plätze.`);
   useEffect(() => afterConsent(() => track("ViewContent", { content_name: "Six Week Challenge", content_category: "Challenge" })), []);
   const showCounter = C.taken !== null && C.taken >= C.showCounterFrom;
-  /* Offene Wellen und die Wahl des Besuchers. Vorgerendert: alle Wellen, erste gewählt. Der Browser nimmt geschlossene Wellen heraus. */
-  const [waves, setWaves] = useState<Wave[]>(WAVES);
-  const [sel, setSel] = useState<WaveId>(WAVES[0].id);
+  /* Offene Wellen und die Wahl des Besuchers. Vorgerendert: alle nicht gestoppten Wellen, erste gewählt. Der Browser nimmt geschlossene Wellen heraus. */
+  const [waves, setWaves] = useState<Wave[]>(SALE);
+  const [sel, setSel] = useState<WaveId>((SALE[0] || WAVES[WAVES.length - 1]).id);
   useEffect(() => { const o = openWaves(); setWaves(o); if (o.length) setSel(s => (o.some(w => w.id === s) ? s : o[0].id)); }, []);
   const W = waves.find(w => w.id === sel) || waves[0] || wave(WAVES[WAVES.length - 1].id);
   const open = waves.length > 0;
@@ -86,7 +89,7 @@ export default function Challenge() {
           {picker}
           {buy}
           {showCounter && <p className="campaign-mono mt-4 text-sm text-white">{C.taken} von {C.seats} Plätzen vergeben, noch {C.seats - (C.taken ?? 0)} frei.</p>}
-          <p className="campaign-mono mt-3 text-xs text-white/60">{open ? `Nur ${C.seats} Plätze je Starttermin. Anmeldung bis ${W.signupUntil}.` : `${C.seats} Plätze je Starttermin.`}</p>
+          <p className="campaign-mono mt-3 text-xs text-white/60">{open ? `Nur ${C.seats} Plätze${waves.length > 1 ? " je Starttermin" : ""}. Anmeldung bis ${W.signupUntil}.` : `${C.seats} Plätze je Starttermin.`}</p>
           {open && <p className="campaign-mono mt-2 text-xs text-white/80">Zahlung auch mit Klarna.</p>}
         </div>
       </section>
@@ -202,7 +205,7 @@ export default function Challenge() {
       <section className="mx-auto max-w-[1100px] px-5 pb-14 md:px-10 md:pb-24">
         <h2 className="campaign-display text-5xl uppercase md:text-6xl">Fragen.</h2>
         <dl className="mt-2">
-          {faq.map(([q, a]) => <div key={q} className="border-b border-white/15 py-5"><dt className="text-base font-bold">{q}</dt><dd className="mt-1 text-base leading-relaxed text-white/80">{a}</dd></div>)}
+          {faqFor(waves.length > 1).map(([q, a]) => <div key={q} className="border-b border-white/15 py-5"><dt className="text-base font-bold">{q}</dt><dd className="mt-1 text-base leading-relaxed text-white/80">{a}</dd></div>)}
         </dl>
         <p className="mt-8 text-xs leading-relaxed text-white/50">Preis inkl. MwSt. Einmalzahlung, keine automatische Verlängerung. Bei Einzelbuchung erhältst du aus der Garantie deine Teilnahmegebühr zurück, bei Teilnahme über eine Mitgliedschaft einen beitragsfreien Monat. Es gelten die <Link to="/challenge/teilnahmebedingungen" className="underline">Teilnahmebedingungen</Link>. Kommt die Challenge nicht zustande, bekommst du den vollen Betrag zurück. Der Gewinner des Geldpreises erhält keine Erstattung aus der Garantie. Teilnahme ab 18.</p>
       </section>

@@ -112,7 +112,9 @@ test("Zwei Wellen: Termine, Buchungsfenster je Welle, Scan-Art je Welle, Erinner
   /* Halbzeit-Scan der Welle 2 vor Weiberfastnacht (04.02.2027), Schlussscan nach Aschermittwoch (10.02.2027) */
   assert.match(w2.scanMid, /^01\.02\. bis 03\.02\.$/); assert.match(w2.scan2, /^22\.02\. bis 26\.02\.$/);
   /* Offene Wellen nach Datum */
-  assert.deepEqual(cfg.openWaves(Date.parse("2026-12-21T10:00:00Z")).map(w => w.id), [1, 2]);
+  /* Start 02.01. ist seit 27.12.2026 gestoppt (Boris). Ohne den Stopp entscheidet nur das Datum. */
+  assert.equal(w1.stopped, true); assert.deepEqual(cfg.openWaves(Date.parse("2026-12-28T10:00:00Z")).map(w => w.id), [2]);
+  w1.stopped = false; assert.deepEqual(cfg.openWaves(Date.parse("2026-12-21T10:00:00Z")).map(w => w.id), [1, 2]); w1.stopped = true;
   assert.deepEqual(cfg.openWaves(Date.parse("2027-01-02T10:00:00Z")).map(w => w.id), [2]);
   assert.deepEqual(cfg.openWaves(Date.parse("2027-01-15T10:00:00Z")).map(w => w.id), []);
   assert.equal(cfg.currentWave(Date.parse("2027-01-20T10:00:00Z")).id, 2);
@@ -321,6 +323,12 @@ test("Platz über Mitgliedschaft: nur mit Coach-Zugang, legt Platz und Hub-Zugan
   assert.equal((await post(neu)).status, 401, "ohne Coach-Zugang kein Platz");
   assert.equal((await post({ t, ...neu, tariff: "GYM 29" })).status, 400, "nur Tarife mit 12 Monaten");
   assert.equal((await post({ t, ...neu, email: "kaputt" })).status, 400);
+  /* Gestoppte Welle 1: ein Vertrag heute bekommt den Platz in Welle 2 */
+  const wellen = (await import("../src/config/challenge.ts")).WAVES;
+  const en = await (await import("../netlify/functions/lib/challenge-enrol.ts")).enrolByContract({ name: "Stella Stopp", email: "stella@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2026-12-28T10:00:00Z"));
+  assert.equal(en.status, "added"); assert.equal(en.wave, 2);
+  await store.saveChallengeBuyer({ ...(await store.getChallengeBuyer("stella@example.com")), wave: undefined });
+  wellen[0].stopped = false; // ab hier die Regeln für zwei offene Wellen
   const before = (await store.listChallengeBuyers()).length;
   const r = await post({ t, ...neu });
   assert.equal(r.status, 200); assert.equal(r.j.ok, true); assert.equal(r.j.taken, before + 1); assert.equal(r.j.seats, 20);

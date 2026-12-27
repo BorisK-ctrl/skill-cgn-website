@@ -8,12 +8,16 @@
 export type WaveId = 1 | 2;
 export interface Wave { id: WaveId; label: string; short: string; start: string; end: string; range: string; startIso: string; endIso: string;
   signupUntil: string; signupEnd: number; scan1: string; scan1From: string; scan1To: string; scan1Closed: string[]; scanMid: string; scan2: string;
-  finale: string; finaleDate: string; claimUntil: string; refundUntil: string; buy: string; group: string; pdf: string }
+  finale: string; finaleDate: string; claimUntil: string; refundUntil: string; buy: string; group: string; pdf: string;
+  /** Anmeldung vorzeitig gestoppt: nicht mehr buchbar, auch kein Platz über einen Vertrag. Termine bleiben für Bedingungen und Altfälle. */
+  stopped?: boolean }
 export const WAVES: Wave[] = [
   { id: 1, label: "Start Sa 02.01.", short: "02.01.", start: "02.01.2027", end: "12.02.2027", range: "02.01. bis 12.02.2027", startIso: "2027-01-02", endIso: "2027-02-12",
     signupUntil: "Do 31.12.2026", signupEnd: Date.parse("2026-12-31T22:59:59Z"), scan1: "28.12. bis 02.01.", scan1From: "2026-12-28", scan1To: "2027-01-02", scan1Closed: ["2027-01-01"],
     scanMid: "21.01. bis 23.01.", scan2: "08.02. bis 12.02.", finale: "Sa 13.02.", finaleDate: "13.02.2027", claimUntil: "14.03.2027", refundUntil: "",
-    buy: "https://buy.stripe.com/14A00jawjd2TdYc2qX5EY0a", group: "SKILL SIX WEEK CHALLENGE 2027", pdf: "/docs/six-week-challenge-ablauf.pdf" },
+    buy: "https://buy.stripe.com/14A00jawjd2TdYc2qX5EY0a", group: "SKILL SIX WEEK CHALLENGE 2027", pdf: "/docs/six-week-challenge-ablauf.pdf",
+    /* Boris 27.12.2026: Start 02.01. aus dem Verkauf, 0 Käufer. */
+    stopped: true },
   /* Zahlungslink plink_1UopANHMQZbugHGZ538P3Qas (angelegt 20.12.2026), schließt nach 20 bezahlten Plätzen. */
   { id: 2, label: "Start Sa 16.01.", short: "16.01.", start: "16.01.2027", end: "26.02.2027", range: "16.01. bis 26.02.2027", startIso: "2027-01-16", endIso: "2027-02-26",
     signupUntil: "Do 14.01.2027", signupEnd: Date.parse("2027-01-14T22:59:59Z"), scan1: "11.01. bis 16.01.", scan1From: "2027-01-11", scan1To: "2027-01-16", scan1Closed: [],
@@ -24,7 +28,7 @@ export const WAVES: Wave[] = [
 ];
 export const wave = (id: unknown): Wave => WAVES.find(w => w.id === Number(id)) || WAVES[0];
 /** Wellen, für die man sich noch anmelden kann. */
-export const openWaves = (now = Date.now()) => WAVES.filter(w => now <= w.signupEnd);
+export const openWaves = (now = Date.now()) => WAVES.filter(w => !w.stopped && now <= w.signupEnd);
 /** Die nächste offene Welle, nach dem letzten Anmeldeschluss die letzte. */
 export const currentWave = (now = Date.now()) => openWaves(now)[0] || WAVES[WAVES.length - 1];
 export const CHALLENGE = {

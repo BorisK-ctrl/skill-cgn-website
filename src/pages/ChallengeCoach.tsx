@@ -145,7 +145,7 @@ function AddPerson({ token, tariffs, full, onDone }: { token: string; tariffs: s
   return (
     <div className="mt-8 bg-[#2A3133] p-5">
       <h2 className="campaign-display text-3xl uppercase">Platz über Mitgliedschaft</h2>
-      <p className="mt-2 text-sm leading-relaxed text-white/70">Nur für neue Verträge mit 12 Monaten Laufzeit, GYM oder SKILL, abgeschlossen bis 14.01. Bis 31.12. liegt der Platz in der Runde mit Start 02.01., danach in der Runde mit Start 16.01. Wer online SKILL mit 12 Monaten abschließt, wird automatisch eingetragen. Erst den Vertrag in Magicline anlegen, dann hier eintragen.</p>
+      <p className="mt-2 text-sm leading-relaxed text-white/70">Nur für neue Verträge mit 12 Monaten Laufzeit, GYM oder SKILL, abgeschlossen bis 14.01. Der Platz liegt in der Runde mit Start 16.01. Wer online SKILL mit 12 Monaten abschließt, wird automatisch eingetragen. Erst den Vertrag in Magicline anlegen, dann hier eintragen.</p>
       {full ? <p className="mt-4 text-base font-bold text-[#FBFF00]">Alle Plätze sind vergeben.</p> : (
         <>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
