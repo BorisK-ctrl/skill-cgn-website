@@ -8,6 +8,7 @@ import { summaryRows, closingNote, priceLine, cancelText, periodText, termName, 
 import { resolveTariffs } from "../src/lib/tariffs.ts";
 import { TARIFFS } from "../src/config/offers.ts";
 import { readTariffContract } from "../src/lib/tariffContract.ts";
+import { parseSepaAgreement } from "../src/lib/sepaText.ts";
 
 test("Testmodus nie in Produktion, immer in Netlify-Vorschauen, lokal nur mit Schalter", () => {
   for (const h of ["skill-studios.com", "www.skill-studios.com", "stellular-lokum-05d42f.netlify.app", "SKILL-STUDIOS.COM"]) {
@@ -156,4 +157,14 @@ test("Dankeseite: im Testmodus nie gemessen (Vorschau, Vertragsnummer TEST, Absc
   assert.equal(readTariffContract(null, "TEST", "SKILL", false).test, true, "Nummer TEST nur aus der Adresse");
   assert.equal(readTariffContract(stored({ test: true }), "C-1001", null, false).measure, false, "Abschluss im Testmodus");
   assert.equal(readTariffContract(stored({ test: "true" }), "C-1001", null, false).measure, true, "nur true zählt");
+});
+
+test("SEPA-Mandatstext aus Magicline: JSON-String wie heute, Objekt wie früher, Fehlerseiten nie", () => {
+  const text = "Ich ermächtige Muster Abrechnung GmbH, Zahlungen von meinem Konto unter Angabe der Gläubiger ID-Nr DE00ZZZ00000000000 mittels Lastschrift einzuziehen.";
+  assert.equal(parseSepaAgreement(JSON.stringify(text)), text, "einfacher JSON-String");
+  assert.equal(parseSepaAgreement(JSON.stringify(text.replace(", ", ",\n   "))), text, "Umbrüche zu Leerzeichen");
+  for (const k of ["text", "content", "agreement"]) assert.equal(parseSepaAgreement(JSON.stringify({ [k]: text })), text, "Objekt mit " + k);
+  assert.equal(parseSepaAgreement(text), text, "reiner Text");
+  for (const raw of ["", "null", "{}", "[]", "42", "true", JSON.stringify(""), JSON.stringify("Fehler"), JSON.stringify({ text: 5 }), "<!doctype html><html><body>" + text + "</body></html>", JSON.stringify("<p>" + text + "</p>"), JSON.stringify(text.repeat(40))])
+    assert.equal(parseSepaAgreement(raw), null, raw.slice(0, 40));
 });

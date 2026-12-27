@@ -1,4 +1,5 @@
 /** Magicline Connect API client. Public, no key. Docs: developer.sportalliance.com/apis/magicline/connectapi */
+import { parseSepaAgreement } from "./sepaText";
 export const API = "https://skillathletic.api.magicline.com/connect/v1";
 export const STUDIO_ID = 1210006110;
 
@@ -29,6 +30,8 @@ export interface RateBundleTerm {
   /** Vertragsbeginn laut Magicline, beim Laden aus dem Angebot (rate-bundle) übernommen (lib/useRateBundles.ts). CONTRACT_CONCLUSION =
    *  Beginn am Tag des Abschlusses. */
   contractStartType?: string;
+  /** Nummer des Angebots, beim Laden übernommen (lib/useRateBundles.ts), für den SEPA-Mandatstext im Formular (getSepaAgreement). */
+  rateBundleId?: number;
 }
 export interface RateBundle { id: number; name: string; terms: RateBundleTerm[]; contractStartType?: string }
 
@@ -38,14 +41,16 @@ export async function getRateBundles(): Promise<RateBundle[]> {
   return r.json();
 }
 
-/** SEPA-Mandatstext aus Magicline, fällt bei Fehler auf null zurück. */
-export async function getSepaAgreement(rateBundleId: number): Promise<string | null> {
-  try {
-    const r = await fetch(`${API}/studio/${STUDIO_ID}/rate/${rateBundleId}/sepa/agreement?language=de-DE`, { headers: { Accept: "application/json" } });
-    if (!r.ok) return null;
-    const j: any = await r.json();
-    return j.text || j.content || j.agreement || null;
-  } catch { return null; }
+/** SEPA-Mandatstext des Angebots aus Magicline (nennt den Gläubiger, der wirklich abbucht), null bei Fehler. Je Angebot einmal geladen,
+ *  nach einem Fehler beim nächsten Aufruf neu. */
+const sepaTexts = new Map<number, Promise<string | null>>();
+export function getSepaAgreement(rateBundleId: number): Promise<string | null> {
+  const known = sepaTexts.get(rateBundleId); if (known) return known;
+  const p = fetch(`${API}/studio/${STUDIO_ID}/rate/${rateBundleId}/sepa/agreement?language=de-DE`, { headers: { Accept: "application/json" } })
+    .then(async r => (r.ok ? parseSepaAgreement(await r.text()) : null)).catch(() => null)
+    .then(t => { if (!t) sepaTexts.delete(rateBundleId); return t; });
+  sepaTexts.set(rateBundleId, p);
+  return p;
 }
 
 /** Interessent anlegen. Antwort: { id, customerNumber, uuid }. Die uuid ist der identityToken für den späteren Vertrag,

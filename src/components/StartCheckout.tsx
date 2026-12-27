@@ -9,13 +9,15 @@
  * Tracking-Sperren je Tarif, InitiateCheckout schon beim Absenden von Schritt 1 (alle anderen Seiten wie bisher in Schritt 2), Abrechnung
  * jeden Monat im SEPA-Satz (billing). Testmodus (testMode, src/lib/testmode.ts): in Netlify-Vorschauen wird nichts gesendet, weder
  * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
+ * SEPA-Mandat: Über der Unterschrift steht der Text, den Magicline für das Angebot hinterlegt hat (getSepaAgreement in src/lib/magicline.ts). Er
+ * nennt das Unternehmen, das wirklich abbucht. Lädt er nicht, nennt das Formular keinen Gläubiger, statt einen falschen zu nennen.
  * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
  * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
-import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
+import { createContract, createLead, getSepaAgreement, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
@@ -182,6 +184,16 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const cardAvailable = false as boolean;
   const [payMethod, setPayMethod] = useState<"sepa" | "card">("sepa");
   const [restored, setRestored] = useState(false);
+  /* Mandatstext aus Magicline, schon ab Schritt 2 geladen, damit er in Schritt 3 steht. for = Angebot, zu dem er gehört (Wechsel am iPad). */
+  const bundleId = term?.rateBundleId;
+  const [sepa, setSepa] = useState<{ for: number; text: string } | null>(null);
+  useEffect(() => {
+    if (step < 2 || payMethod !== "sepa" || !bundleId) return;
+    let on = true;
+    getSepaAgreement(bundleId).then(text => { if (on && text) setSepa({ for: bundleId, text }); });
+    return () => { on = false; };
+  }, [step, payMethod, bundleId]);
+  const sepaText = sepa && sepa.for === bundleId ? sepa.text : "";
   const userNav = useRef(false);
   const stepRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -468,7 +480,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       } catch (ex: any) { setApiError(String(ex?.message || ex)); setPending(false); }
       return;
     }
-    const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban) };
+    const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban), sepaText: !!sepaText };
     try {
       const r: ContractResult = await createContract({
         rateBundleTermId: term.id, startDate, signatureSvgBase64: sig,
@@ -598,7 +610,14 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
               </div>
             )}
             {payMethod === "card" && <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] p-4 text-xs leading-relaxed text-white/70">Nach der Unterschrift geht es zu Stripe. Dort zahlst du das Abo per Karte, Apple Pay oder Google Pay, {priceLine}. Danach kommst du automatisch zurück.</p>}
-            <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? `erteilst du SKILL CGN das SEPA-Lastschriftmandat für den Beitrag ${billing} von diesem Konto, akzeptierst` : `schließt du den Vertrag ab, zahlst den Beitrag ${billing} per Karte über Stripe, akzeptierst`} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
+            {payMethod === "sepa" && sepaText && (
+              <div className="border border-white/15 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">SEPA-Lastschriftmandat</p>
+                <p className="mt-2 text-xs leading-relaxed text-white/80">{sepaText}</p>
+                <p className="mt-2 text-xs leading-relaxed text-white/55">Das hier genannte Unternehmen bucht deinen Beitrag ab.</p>
+              </div>
+            )}
+            <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? `erteilst du das SEPA-Lastschriftmandat für den Beitrag ${billing} von diesem Konto, akzeptierst` : `schließt du den Vertrag ab, zahlst den Beitrag ${billing} per Karte über Stripe, akzeptierst`} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
             <div>
               <div className="mb-1.5 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Unterschrift</p><button type="button" onClick={clearSig} className="flex items-center gap-1 text-[11px] text-white/45 hover:text-white"><Eraser className="h-3 w-3" /> Löschen</button></div>
               <div className={`relative border bg-black ${sigError ? "border-[#FBFF00]" : "border-white/45"}`}>
