@@ -32,7 +32,7 @@ export default function PromoVideo({ src, poster, label, className = "", width =
   return (
     <div className={`relative border-2 border-primary bg-black ${className}`}>
       {pending ? <div className="w-full" style={ratio} aria-hidden="true" /> : <>
-        <video ref={ref} src={on} poster={poster} muted={muted} loop playsInline preload="none" aria-label={label} width={width} height={height} style={ratio}
+        <video ref={ref} data-steuerbar="" src={on} poster={poster} muted={muted} loop playsInline preload="none" aria-label={label} width={width} height={height} style={ratio}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} className="block w-full object-cover" />
         {!playing && <button type="button" onClick={start} aria-label="Video abspielen" className="absolute inset-0 flex items-center justify-center"><span className="flex h-16 w-16 items-center justify-center bg-primary text-black"><Play className="h-7 w-7" /></span></button>}
         {playing && !sound && onCta && <button type="button" onClick={onCta} aria-label={ctaLabel || "Zum Formular"} className="absolute inset-0" />}

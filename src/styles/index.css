@@ -63,7 +63,8 @@ iframe { -webkit-overflow-scrolling: touch; overflow: auto; }
   .campaign-hero-creative::before { inset: 1rem -0.65rem -0.65rem 1rem; }
   .campaign-outline-word { right: -0.02em; font-size: 5.8rem; }
 }
-@media (prefers-reduced-motion: reduce) { .campaign-page video { display: none; } .campaign-button { transition: none; } }
+/* data-steuerbar: PromoVideo startet bei reduzierter Bewegung nicht von selbst und zeigt Standbild und Abspielknopf, darf also stehen bleiben */
+@media (prefers-reduced-motion: reduce) { .campaign-page video:not([data-steuerbar]) { display: none; } .campaign-button { transition: none; } }
 
 @layer components {
   .wrap { @apply mx-auto w-[min(1180px,100%-2.5rem)]; }
