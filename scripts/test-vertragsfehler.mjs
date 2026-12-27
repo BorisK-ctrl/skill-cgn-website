@@ -87,6 +87,8 @@ test("Erst abgelehnt, dann unklar: zweite Mail, die auf einen möglichen zweiten
   mails = []; later(DAY + 1); const other = tok();
   await post({ ...unclear, token: other }); await post({ token: other });
   assert.deepEqual(mails.map(m => m.subject.split(",")[0]), ["Vertrag unklar"], "danach nie Es gibt keinen Vertrag");
+  /* Neuladen während der Anlage schickt zwei Einträge zugleich (pagehide und die abgebrochene Anfrage) */
+  mails = []; later(DAY + 1); const both = tok(); await Promise.all([post({ ...unclear, token: both }), post({ ...unclear, token: both })]); assert.equal(mails.length, 1);
 });
 
 test("IBAN in der Fehlermeldung: weder in der Mail noch im Protokoll, der Eintrag geht nicht verloren", async () => {

@@ -301,11 +301,15 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /* Abbruch in Schritt 2 oder 3 merken (Seite verlassen, Tab zu). Der Interessent aus Schritt 1 bleibt bestehen. */
   const stepRef2 = useRef(step); stepRef2.current = step;
   const tokenRef = useRef(token); tokenRef.current = token;
+  /* Gesetzt, solange Magicline den Vertrag anlegt (submit). Verlässt jemand dann die Seite, weiß niemand, ob es ihn gibt: Das geht als Abschluss
+     ohne Antwort ans Protokoll und damit als "Vertrag unklar" ans Team. Nicht beim Wechsel in eine andere App, da läuft die Anlage weiter. */
+  const unanswered = useRef<(() => void) | null>(null);
   useEffect(() => {
     const mark = () => { if (!isPos && !dry() && stepRef2.current >= 2 && tokenRef.current) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tokenRef.current, abandonedStep: stepRef2.current }), keepalive: true }).catch(() => {}); };
     const onHide = () => { if (document.visibilityState === "hidden") mark(); };
-    window.addEventListener("pagehide", mark); document.addEventListener("visibilitychange", onHide);
-    return () => { window.removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", onHide); };
+    const onLeave = () => { mark(); unanswered.current?.(); };
+    window.addEventListener("pagehide", onLeave); document.addEventListener("visibilitychange", onHide);
+    return () => { window.removeEventListener("pagehide", onLeave); document.removeEventListener("visibilitychange", onHide); };
   }, []);
   useEffect(() => { onStepChange?.(step); }, [step, onStepChange]);
   useEffect(() => { if (pos?.startDate) { setForm(f => ({ ...f, startDate: pos.startDate })); setStartLater(pos.startDate > today()); if (pos.startDate > today()) lastLater.current = pos.startDate; } }, [pos?.startDate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -489,6 +493,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       return;
     }
     const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban), sepaText: !!sepaText, ...(isPos ? { pos: true } : {}) };
+    unanswered.current = () => log("contract-error", { request, response: null, error: "Seite verlassen, bevor Magicline geantwortet hat" });
     try {
       const r: ContractResult = await createContract({
         rateBundleTermId: term.id, startDate, signatureSvgBase64: sig,
@@ -498,6 +503,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate,
         street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), iban: form.iban,
       });
+      unanswered.current = null;
       /* Nur mit Vertrags-ID von Magicline geht es weiter. createContract wirft sonst. */
       log("contract-ok", { request: { ...request, prospect: prospectMatch(r), consent: consentForServer(), fbp: !!metaIds().fbp, fbc: !!metaIds().fbc }, response: { status: r.status, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, paymentUrl: r.paymentUrl, followUpActionToken: r.followUpActionToken, raw: r.raw } });
       if (isPos) { const info = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }; try { sessionStorage.removeItem(KEY); } catch {} setForm(emptyForm()); setStepRaw(1); setToken(""); clearSig(); onSuccess?.(r, info); return; }
@@ -513,6 +519,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       handOver(successPath, { vertrag: String(r.contractId) });
       navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
     } catch (ex: any) {
+      unanswered.current = null;
       const res: ContractResult | undefined = ex?.result;
       const msg = String(ex?.message || ex);
       log("contract-error", { request, response: res ? { status: res.status, contractId: res.contractId, customerId: res.customerId, customerNumber: res.customerNumber, raw: res.raw } : null, error: msg });

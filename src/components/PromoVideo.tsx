@@ -27,7 +27,8 @@ export default function PromoVideo({ src, poster, label, className = "", width =
     io.observe(el); return () => io.disconnect();
   }, [src, pending]);
   useEffect(() => { const v = ref.current; if (!on || !v) return; v.load(); v.play().catch(() => {}); }, [on]);
-  const start = () => { const v = ref.current; if (!v) return; if (!on) setOn(src); else v.play().catch(() => {}); };
+  /* Nach einem Ladefehler (Funkloch) braucht das Video erst load(), play() allein bliebe für immer stehen */
+  const start = () => { const v = ref.current; if (!v) return; if (!on) { setOn(src); return; } if (v.error) v.load(); v.play().catch(() => {}); };
   const toggleSound = () => {
     const v = ref.current; if (!v) return;
     const next = !muted; v.muted = next; setMuted(next);
