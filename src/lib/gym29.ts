@@ -18,6 +18,12 @@ export const GYM29 = { offer: "GYM 29", path: "/gym29", successPath: "/gym29/dan
 
 export interface Gym29Offer { bundle: RateBundle; term: RateBundleTerm; price: number; /** "alle 4 Wochen" oder "im Monat" */ every: string; fee: number }
 
+/** Kampagnenvideo (Boris 27.12.2026), ohne Ton, 14 Sekunden. Preis und Rhythmus stehen fest im Bild ("START FOR 29€.", "Abrechnung: 29 € je 4 Wochen.").
+ *  Darum zeigt die Seite es nur, solange Magicline genau diesen Preis und Rhythmus liefert (gym29VideoFits), sonst ein Foto. */
+export const GYM29_VIDEO = { price: 29, every: "alle 4 Wochen", src: "/video/gym29-start.mp4", poster: "/video/gym29-start-poster.webp", width: 886, height: 1600,
+  label: "Kampagnenvideo ohne Ton: Start für 29 € alle 4 Wochen, monatlich kündbar, mit 3D Körperscan und Trainingsplan zum Start" } as const;
+export const gym29VideoFits = (o: Pick<Gym29Offer, "price" | "every"> | null | undefined) => !!o && o.price === GYM29_VIDEO.price && o.every === GYM29_VIDEO.every;
+
 /** Rhythmus der Abbuchung als Wort, nur für 4 Wochen und 1 Monat. Alles andere ergibt leer (dann kein Angebot). */
 export function everyText(t: Pick<RateBundleTerm, "paymentFrequencyValue" | "paymentFrequencyUnit">): string {
   const v = Number(t.paymentFrequencyValue), u = String(t.paymentFrequencyUnit ?? "").trim().toUpperCase();

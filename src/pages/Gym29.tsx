@@ -4,6 +4,8 @@
  * nie aus dem Code. Ohne ID (VITE_BUNDLE_GYM29_1M) oder ohne gültiges Angebot leitet die Seite auf /mitgliedschaft.
  * Der Zähler "Noch X von 500 Plätzen" fehlt bewusst, bis eine echte Zahl dahinter steht (Auftrag B2: ohne Wert kein Zähler).
  * Pflicht: immer "29 € alle 4 Wochen", nie "im Monat". Das Wort kommt aus dem Bundle (everyText).
+ * Kampagnenvideo (GYM29_VIDEO): Der Preis steht fest im Bild. Es läuft nur, solange Magicline genau diesen Preis und Rhythmus liefert, sonst
+ * steht am Rechner ein Foto da. Bis das rate-bundle geladen ist, bleibt der Rahmen leer.
  */
 import { useEffect } from "react";
 import { Navigate } from "react-router-dom";
@@ -13,7 +15,7 @@ import StartCheckout from "@/components/StartCheckout";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
-import { GYM29, GYM29_DEFAULT_REF, gym29Configured, resolveGym29 } from "@/lib/gym29";
+import { GYM29, GYM29_DEFAULT_REF, GYM29_VIDEO, gym29Configured, gym29VideoFits, resolveGym29 } from "@/lib/gym29";
 import { WHATSAPP } from "@/lib/magicline";
 import { useResume } from "@/lib/useResume";
 
@@ -44,6 +46,7 @@ export default function Gym29() {
   const priceText = offer ? `${p}\u00a0€ ${every}` : "";
   const noFee = offer?.fee === 0;
   const per4 = every === "alle 4 Wochen";
+  const photo = error || (!!offer && !gym29VideoFits(offer));
 
   const faqs = offer ? [
     ["Was kostet es?", `${p} € ${every}, dauerhaft. Kein Preissprung.${per4 ? " Abgebucht wird alle 4 Wochen, das sind 13 Abbuchungen im Jahr." : ""}`],
@@ -89,6 +92,8 @@ export default function Gym29() {
         { t: "TERMIN WÄHLEN.", c: "Du wählst deinen Termin für Körperscan, Trainingseinweisung und Trainingsplan selbst." },
         { t: "LOSLEGEN.", c: "Bändchen abholen und trainieren, wann es dir passt." },
       ]}
+      video={photo ? undefined : { src: GYM29_VIDEO.src, poster: GYM29_VIDEO.poster, label: GYM29_VIDEO.label, width: GYM29_VIDEO.width, height: GYM29_VIDEO.height, sound: false, pending: !offer, kicker: "Real people. Real coaching.", title: ["SHOW UP.", "EARN IT."] }}
+      image={photo ? { src: "/img/gym/05-kurzhanteln.webp", alt: "Kurzhanteln und Freihantelbereich bei SKILL CGN" } : undefined}
       urbanText="Dann kennst du unsere Kurse schon. GYM gibt dir, was Urban Sports nicht hat: das Gym mit allen Geräten, so oft du willst, dazu Körperscan und Trainingsplan zum Start."
       coachQuote="Progression vor Perfektion. Mit effektivem und effizientem Programming bringe ich jeden Kunden zum Ziel."
       faqs={faqs}
