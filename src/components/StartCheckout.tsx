@@ -173,7 +173,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const [errors, setErrors] = useState<Errors>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiErrorCustomer, setApiErrorCustomer] = useState("");
-  /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. Im Testmodus nichts. */
+  /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. Im Testmodus nichts.
+     "contract-error" löst eine Warnmail ans Team aus (netlify/functions/lib/vertragsfehler.ts), mit pos (iPad) nicht. */
   const log = (stage: string, data: Record<string, unknown>) => { if (dry()) return; fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, campaign: offerName, stage, ...data }), keepalive: true }).catch(() => {}); };
   const [pending, setPending] = useState(false);
   const [sigError, setSigError] = useState("");
@@ -480,7 +481,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       } catch (ex: any) { setApiError(String(ex?.message || ex)); setPending(false); }
       return;
     }
-    const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban), sepaText: !!sepaText };
+    const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban), sepaText: !!sepaText, ...(isPos ? { pos: true } : {}) };
     try {
       const r: ContractResult = await createContract({
         rateBundleTermId: term.id, startDate, signatureSvgBase64: sig,

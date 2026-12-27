@@ -248,6 +248,32 @@ export async function sendContractFailedMails(c: Omit<ContractMail, "contractId"
   return { staff, customer };
 }
 
+/* ---------- Onlineabschluss gescheitert, Magicline hat keinen Vertrag bestätigt: Hinweis ans Team (lib/vertragsfehler.ts) ---------- */
+/** refused: Magicline hat klar abgelehnt (4xx). Sonst ist offen, ob der Vertrag angelegt wurde. Alle Texte kommen aus dem Browser, darum esc. */
+export interface ContractErrorMail { at: string; offer: string; name: string; email: string; phone: string; price?: unknown; startDate?: string; status: number; message: string; customerNumber?: string; refused: boolean }
+export async function sendContractErrorMail(m: ContractErrorMail) {
+  const row = (k: string, v: string) => (v ? `<tr><td style="padding:4px 12px 4px 0;color:#888;vertical-align:top">${k}</td><td>${esc(v)}</td></tr>` : "");
+  const price = cleanPrice(m.price), at = new Date(m.at), offer = m.offer || "Onlineabschluss";
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(m.startDate || "") ? new Date(m.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
+  const what = m.refused
+    ? "Online wollte gerade jemand abschließen, Magicline hat den Vertrag abgelehnt. Es gibt keinen Vertrag und es wird nichts abgebucht. Bitte melde dich heute noch."
+    : "Online wollte gerade jemand abschließen, von Magicline kam keine klare Antwort. <strong>Der Vertrag kann trotzdem angelegt sein.</strong> Schau zuerst in Magicline nach, bevor du einen zweiten anlegst.";
+  const html = wrap(`<h1 style="font-size:24px;margin:0 0 12px">${m.refused ? "Vertrag nicht angelegt" : "Vertrag unklar"}</h1>
+<p>${what}</p>
+<table style="border-collapse:collapse;color:#fff;font-size:14px">
+${row("Angebot", offer)}${row("Preis", price ? euro(price) : "")}${row("Start", start)}${row("Name", m.name)}${row("E-Mail", m.email)}${row("Telefon", m.phone)}${row("Magicline", m.customerNumber ? `Kunde ${m.customerNumber}` : "")}${row("Meldung", `${m.message || "keine"}${m.status ? ` (${m.status})` : ""}`)}${row("Zeitpunkt", `${fmtDate(at)}, ${berlinTime(at)} Uhr`)}
+</table>
+<p style="margin-top:16px">Mit Antworten schreibst du direkt an die Person. Im Formular steht ein Hinweis mit WhatsApp Knopf, ein neuer Versuch ist möglich. Kommt gleich danach die Mail Neuer Vertrag, hat es geklappt.</p>`);
+  /* Eine ungültige Antwortadresse ließe die ganze Mail scheitern (Resend lehnt sie ab), dann lieber ohne */
+  const replyTo = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/.test(m.email) ? m.email : undefined;
+  return sendFrom(FROM, STAFF_EMAIL, `${m.refused ? "Vertrag nicht angelegt" : "Vertrag unklar"}, ${offer}${m.name ? `, ${m.name}` : ""}`, html, { replyTo, logLabel: "vertragsfehler" });
+}
+/** Einmal am Tag, wenn die Grenze erreicht ist (lib/vertragsfehler.ts) */
+export async function sendContractErrorFlood(limit: number) {
+  return sendFrom(FROM, STAFF_EMAIL, "Viele gescheiterte Abschlüsse", wrap(`<h1 style="font-size:24px;margin:0 0 12px">Viele gescheiterte Abschlüsse</h1>
+<p>In den letzten 24 Stunden sind mehr als ${limit} Onlineabschlüsse gescheitert. Bis morgen kommen dazu keine einzelnen Mails mehr. Bitte prüfe Magicline und mach einen Testlauf im Formular. Alle Fälle stehen im Protokoll bei Netlify unter checkout-log.</p>`), { logLabel: "vertragsfehler-viele" });
+}
+
 /* ---------- Black Month (Aktion 2. bis 30.11.2026): drei Kundenmails von info@, Info je Kauf an Boris ---------- */
 export interface BlackMonthBuyer { name: string; email: string; phone: string; amount: number; sessionId: string; magicline?: string | null; appointmentAt?: string | null }
 const BM_FROM = CHECKOUT_FROM; // SKILL CGN <info@skill-studios.com>
