@@ -23,6 +23,8 @@ export interface RateBundleTerm {
   termValue: number; termUnit: "MONTH" | "WEEK" | "DAY" | "YEAR" | string;
   paymentFrequencyValue: number; paymentFrequencyUnit: "MONTH" | "WEEK" | "DAY" | "YEAR" | string;
   cancellationPeriod?: number; cancellationPeriodUnit?: string;
+  /** Regel zur Kündigungsfrist (Schreibweise von Magicline mit einem L): TERM = zum Ende der Laufzeit, RECEIPT_DATE = ab Eingang der Kündigung. */
+  cancelationStrategy?: string;
   defaultContractStartDate?: string; flatFees?: FlatFee[];
   /** Vertragsbeginn laut Magicline, beim Laden aus dem Angebot (rate-bundle) übernommen (lib/useRateBundles.ts). CONTRACT_CONCLUSION =
    *  Beginn am Tag des Abschlusses. */

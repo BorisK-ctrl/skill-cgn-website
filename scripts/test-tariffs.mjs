@@ -3,6 +3,7 @@
    mehr verkauft und steht nur noch in LEGACY_TARIFFS (Server, Dankeseite, iPad), nie als Tarif der Website. Preise in den Daten erfunden. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { resolveTariffs, hasFreeFirstMonth, termFor, slotFromParam, ladderBundleIds } from "../src/lib/tariffs.ts";
 import { parseMagiclineRef, tariffByName, tariffOrLegacyByName, tariffRefs, isTariffKey, TARIFFS, TARIFF_KEYS, MOBILE_ORDER, LEGACY_TARIFFS, COMPARE_ROWS, MEMBER_PRICE_ROWS } from "../src/config/offers.ts";
 
@@ -198,7 +199,7 @@ test("Angebote der Tarifleiter für das iPad: aufgelöst, eingetragen oder mit g
   assert.deepEqual([...ladderBundleIds([bundle(77, " performance ", [term(1)])], {}, undefined, NO_IDS)], [77]);
 });
 /* GYM 29 (src/lib/gym29.ts): nur über die Netlify-Variable, Preis und Rhythmus aus dem rate-bundle */
-const { resolveGym29, gym29Configured, everyText } = await import("../src/lib/gym29.ts");
+const { resolveGym29, gym29Configured, everyText, gym29Cancel, gym29VideoFits, GYM29_VIDEO } = await import("../src/lib/gym29.ts");
 test("GYM 29: ohne ID kein Angebot, Rhythmus aus dem Bundle, nie ein Ersatzpreis", () => {
   const four = term(901, { price: 29, paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" });
   const bundles = [bundle(900, "GYM 29", [four, term(902, { price: 29, termValue: 12, paymentFrequencyValue: 4, paymentFrequencyUnit: "WEEK" })]), ...LIVE];
@@ -215,4 +216,21 @@ test("GYM 29: ohne ID kein Angebot, Rhythmus aus dem Bundle, nie ein Ersatzpreis
   assert.equal(resolveGym29([bundle(900, "GYM 29", [{ ...four, paymentFrequencyValue: 2 }])], "900"), null, "unbekannter Rhythmus, kein geratenes Wort");
   assert.equal(everyText({ paymentFrequencyValue: 1, paymentFrequencyUnit: "MONTH" }), "im Monat");
   assert.equal(resolveGym29([bundle(900, "GYM 29", [{ ...four, flatFees: [{ price: 89 }] }])], "900").fee, 89);
+});
+test("GYM 29: Kündigungsfrist nur aus Magicline, Wortlaut nach der Regel", () => {
+  const frist = { cancellationPeriod: 1, cancellationPeriodUnit: "MONTH" };
+  assert.equal(gym29Cancel({ ...frist, cancelationStrategy: "TERM" }), "1 Monat zum Ende der Laufzeit");
+  assert.equal(gym29Cancel({ ...frist, cancelationStrategy: "RECEIPT_DATE" }), "1 Monat ab Eingang der Kündigung");
+  assert.equal(gym29Cancel({ ...frist, cancelationStrategy: "SONSTIGE" }), "1 Monat", "unbekannte Regel: nur die Frist, nichts dazu erfunden");
+  assert.equal(gym29Cancel(frist), "1 Monat", "Regel fehlt");
+  assert.equal(gym29Cancel({ cancellationPeriod: 14, cancellationPeriodUnit: "DAY", cancelationStrategy: "RECEIPT_DATE" }), "14 Tage ab Eingang der Kündigung");
+  for (const t of [null, undefined, {}, { cancelationStrategy: "TERM" }, { cancellationPeriod: 0, cancellationPeriodUnit: "MONTH", cancelationStrategy: "TERM" }])
+    assert.equal(gym29Cancel(t), "", "ohne Frist kein Text");
+});
+test("GYM 29: Video nur, wenn Preis und Rhythmus im Bild zum Angebot in Magicline passen", () => {
+  assert.equal(gym29VideoFits({ price: 29, every: "alle 4 Wochen" }), true);
+  assert.equal(gym29VideoFits({ price: 29, every: "im Monat" }), false, "anderer Rhythmus");
+  assert.equal(gym29VideoFits({ price: 39, every: "alle 4 Wochen" }), false, "anderer Preis");
+  assert.equal(gym29VideoFits(null), false, "Angebot noch nicht geladen");
+  for (const f of [GYM29_VIDEO.src, GYM29_VIDEO.poster]) assert.ok(existsSync(new URL("../public" + f, import.meta.url)), "Datei fehlt: " + f);
 });
