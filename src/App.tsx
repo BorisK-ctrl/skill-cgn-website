@@ -1,20 +1,34 @@
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import { page } from "@/pages/registry";
-import { track, CONSENT_EVENT } from "@/lib/pixel";
+import { track, CONSENT_EVENT, adFreePath } from "@/lib/pixel";
+import { adScriptsLoaded, leaveForAdFree, resumeAds } from "@/lib/adFree";
 import { oaiqPageView } from "@/lib/oaiq";
 import { utmParams, captureLandingSource, persistLandingSource } from "@/lib/events";
-import { Routes, Route, useLocation } from "react-router-dom";
+import { keepRestoredView, leftFirstView } from "@/lib/urlSecrets";
+import { toTopNow } from "@/lib/holdView";
+import { Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import Layout from "@/components/Layout";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import PreviewDate from "@/components/PreviewDate";
 import DateRedirect from "@/components/DateRedirect";
 
-/** Bei Seitenwechsel nach oben, bei Ankerlinks zum Ziel. */
+/* Vor dem Anzeigen der Seite prüfen (useLayoutEffect), beim Vorrendern ohne window wie useEffect (sonst warnt React) */
+const useBeforePaint = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+/** Bei Seitenwechsel über Links nach oben, sofort und nie weich (scroll-behavior smooth in src/styles/index.css): Weich lief der Weg nach
+ *  oben noch, wenn jemand gleich wieder Zurück drückte, und überschrieb die Stelle, die der Browser für den Eintrag herstellte. Zurück und
+ *  Vor in der App wie bisher weich nach oben. Bei Ankerlinks sofort zum Ziel.
+ *  Nach Neuladen und Zurück oder Vor aus einem anderen Dokument beim ersten Anzeigen weder nach oben noch zur Sprungmarke: Die alte Stelle
+ *  stellt der Browser selbst her (keepRestoredView und smoothScrollAfterLoad in src/lib/urlSecrets.ts), im Challenge-Hub die Seite selbst
+ *  (keepView in src/lib/holdView.ts). Ausnahme: das Neuladen, das src/lib/adFree.ts für einen Link mit Sprungmarke startet (etwa Schritt 3
+ *  der Challenge-Dankeseite in den Hub), springt einmal zur Sprungmarke. */
 function ScrollManager() {
   const { pathname, hash } = useLocation();
+  const navType = useNavigationType();
   /* PageView (Meta) und page_viewed (OpenAI, src/lib/oaiq.ts) je Seitenwechsel innerhalb der App. Den ersten sendet jeweils das Pixel
      beim Laden, deshalb hier nicht beim ersten Aufruf. Ohne Zustimmung verwerfen beide Helfer das Ereignis. */
   const first = useRef(true);
+  const prev = useRef(pathname);
   /* Klick-IDs, UTM und Quelle fürs Team beim ersten Aufruf sichern (Punkt 9), bevor ein Link der Startseite die URL ändert. Ohne Zustimmung
      nur im Arbeitsspeicher (src/lib/events.ts). Kommt die Zustimmung später (Banner nach dem Landen), sofort in den Browser-Speicher, damit
      ein Abschluss nach Neuladen oder an einem anderen Tag der Anzeige zugeordnet bleibt. Die Quelle fürs Team nur, wenn in diesem Tab schon
@@ -25,9 +39,36 @@ function ScrollManager() {
     window.addEventListener(CONSENT_EVENT, onConsent);
     return () => window.removeEventListener(CONSENT_EVENT, onConsent);
   }, []);
-  useEffect(() => { if (first.current) { first.current = false; return; } track("PageView"); oaiqPageView(pathname); }, [pathname]);
+  /* Werbefreie Seite (adFreePath in src/lib/pixel.ts) mit schon geladenem Werbe-Skript, erreicht ohne Link (navigate im Code): ganz neu laden,
+     bevor die Seite angezeigt wird, dann läuft dort kein Skript mit, ohne Sprungmarke oben wie jeder Seitenwechsel. Links und Zurück oder Vor
+     fängt src/lib/adFree.ts schon vor dem Router ab (guardAdFreeLinks in src/main.tsx). Zurück und Vor öffnen dann an der Stelle, die der
+     Eintrag hatte, auch von einer kürzeren Seite aus, denn onAdFreePop lädt erst neu, wenn der Browser sie nach popstate hergestellt hat, und
+     gibt dem alten Dokument vorher Platz dafür, ohne Anker auf der verlassenen Seite (roomForRestore). Lädt die Seite oberhalb der Stelle
+     danach noch Inhalt nach (der Plan auf /kursplan am Handy), rückt die Ansicht um dessen Höhe weiter. Ohne beschreibbaren Speicher bleibt
+     das Dokument und ist dann stumm (leaveForAdFree). */
+  useBeforePaint(() => { if (adFreePath(pathname) && adScriptsLoaded()) leaveForAdFree(navType !== "POP" && !hash); }, [pathname]);
   useEffect(() => {
-    if (!hash) { window.scrollTo(0, 0); return; }
+    const from = prev.current; prev.current = pathname;
+    if (first.current) { first.current = false; return; }
+    /* Werbefreie Seite: kein PageView, kein page_viewed (die Helfer prüfen es ohnehin selbst) */
+    if (adFreePath(pathname)) return;
+    /* Zurück von einer werbefreien Seite: Skripte laden wie beim Laden einer normalen Seite (resumeAds). Ein eben geladenes Meta-Pixel sendet
+       seinen ersten PageView selbst, das OpenAI-Pixel ebenso (page_viewed zählt derselbe Pfad nur einmal). */
+    const metaBefore = typeof window !== "undefined" && !!window.fbq;
+    if (adFreePath(from)) resumeAds();
+    if (metaBefore) track("PageView");
+    oaiqPageView(pathname);
+  }, [pathname]);
+  const restored = useRef(keepRestoredView());
+  useEffect(() => {
+    const keep = restored.current; restored.current = false;
+    /* Ab dem ersten Seitenwechsel in der App (oder gleich, wenn der Browser nichts herstellt) gilt keepRestoredView nicht mehr */
+    if (!keep) leftFirstView();
+    if (keep) return;
+    /* Zurück und Vor in der App wie bisher: weich nach oben, der Browser stellt dabei oft noch die Stelle des Eintrags her, und viele kommen
+       so dorthin zurück, wo sie waren. Links und navigate sofort (toTopNow in src/lib/holdView.ts), damit bei einem schnellen Zurück kein Weg
+       nach oben mehr läuft, der die Stelle des Eintrags überschreibt. */
+    if (!hash) { if (navType === "POP") window.scrollTo(0, 0); else toTopNow(); return; }
     /* Seiten laden nachträglich (Code-Splitting): bis zu zwei Sekunden auf das Ankerziel warten. */
     let tries = 0; let t = 0;
     const jump = () => { const el = document.getElementById(hash.slice(1)); if (el) { el.scrollIntoView({ behavior: "instant" as ScrollBehavior }); return; } if (++tries < 40) t = window.setTimeout(jump, 50); };

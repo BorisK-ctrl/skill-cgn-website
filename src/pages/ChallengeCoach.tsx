@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Copy, Loader2, Mail, Send, TriangleAlert } from "lucide-react";
 import { usePageMeta } from "@/lib/meta";
 import { linkValue } from "@/lib/urlSecrets";
+import { adScriptsLoaded } from "@/lib/adFree";
 import { TEMPLATE_NAMES, templateFor, buildTemplate } from "@/config/challengePlanTemplates";
 
 type Person = { who: string; name: string; wave?: number; via?: string; profile: boolean; medical: boolean; scan: boolean; plan: "none" | "draft" | "released" };
@@ -176,7 +177,9 @@ export default function ChallengeCoach() {
   const move = (who: string, wave: number) => api({ t: token, action: "move", who, wave }).then(r => { setMoving(""); setMoveNote(r.ok ? (r.d.mailed ? "Verschoben. Der Teilnehmer hat eine Mail mit den neuen Terminen. Bitte in Mywellness in die andere Gruppe setzen." : "Verschoben, aber die Mail ging nicht raus. Bitte den Teilnehmer selbst informieren und in Mywellness umsetzen.") : r.d?.error || "Das hat nicht geklappt."); list(); });
   const [who, setWho] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "sent" | "error" | "denied">("idle");
-  useEffect(() => { setToken(linkValue("t")); }, []);
+  /* Wie im Hub (src/pages/ChallengeHub.tsx): In einem Dokument, in dem schon Werbe-Skripte geladen waren (ohne beschreibbaren Speicher
+     ohne Neuladen hierher, adScriptsLoaded in src/lib/adFree.ts), keine Angaben der Teilnehmer, nur der Weg über den Link aus der Mail */
+  useEffect(() => { setToken(adScriptsLoaded() ? "" : linkValue("t")); }, []);
   const list = () => { if (token) api({ t: token, action: "list" }).then(r => { if (r.ok) { setPeople(r.d.people); setMeta({ seats: r.d.seats || 20, tariffs: r.d.tariffs || [], waves: r.d.waves || [] }); } else setState(r.status === 401 ? "denied" : "error"); }); };
   useEffect(list, [token]);
   const ask = async () => { setState("busy"); const r = await api({ action: "link" }); setState(r.ok ? "sent" : "error"); };

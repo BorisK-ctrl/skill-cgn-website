@@ -31,7 +31,7 @@
    Kassen-Tab /vor-ort und Studio-Geräte (trackingOff in src/lib/pixel.ts): Das Tag lädt dort nie, auch nicht mit gespeicherter Zustimmung, und
    es gibt keine Conversion. Wird ein Tab mit geladenem Tag zum Studio-Gerät (TRACKING_OFF_EVENT), stoppt es wie beim Widerruf. Ohne
    Zustimmung wird das Studio-Kennzeichen dafür nicht gelesen, das Tag lädt dann ohnehin nicht. */
-import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff } from "./pixel";
+import { consent, CONSENT_EVENT, REVOKE_EVENT, TRACKING_OFF_EVENT, marketingAllowed, trackingOff, adFreePath } from "./pixel";
 import { consentVersion } from "./oaiq";
 import { testModeActive, testModeSilent } from "./testmode";
 import { addressClean } from "./urlSecrets";
@@ -76,8 +76,9 @@ export const GADS_BANNERSTAND: string = "3";
 
 export function gadsConfigured() { return /^AW-\d+$/.test(GADS_ID) && !PLACEHOLDER.test(GADS_ID); }
 /** Zustimmung, die für Google gilt: "Marketing akzeptieren" zum Bannertext GADS_BANNERSTAND, und sie gilt hier (marketingAllowed: nicht im
- *  Kassen-Tab, nicht auf dem Studio-Gerät). Solange GADS_BANNERSTAND leer ist, nie. */
-function gadsConsent() { return GADS_BANNERSTAND !== "" && consentVersion() === GADS_BANNERSTAND && marketingAllowed(); }
+ *  Kassen-Tab, nicht auf dem Studio-Gerät, und keine werbefreie Seite, adFreePath in src/lib/pixel.ts). Solange GADS_BANNERSTAND leer ist, nie.
+ *  Damit lädt das Tag auf werbefreien Seiten nicht, und weder Ereignis noch Conversion geht dort an Google. */
+function gadsConsent() { return GADS_BANNERSTAND !== "" && consentVersion() === GADS_BANNERSTAND && marketingAllowed() && !adFreePath(); }
 /** Gespeicherte Zustimmung zu einem älteren Bannertext, Google eingeschaltet und eingerichtet: Banner noch einmal zeigen (CookieConsent). */
 export function gadsNeedsConsent() { return typeof window !== "undefined" && GADS_BANNERSTAND !== "" && gadsConfigured() && consent() === "accepted" && consentVersion() !== GADS_BANNERSTAND; }
 function labelConfigured() { return GADS_LABEL.length > 0 && !PLACEHOLDER.test(GADS_LABEL); }
@@ -88,6 +89,8 @@ let stopped = false;
 const GRANTED = { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted", analytics_storage: "denied" } as const;
 const DENIED = { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" } as const;
 
+/** Google-Tag in diesem Dokument eingefügt (src/lib/adFree.ts), auch nach einem Widerruf. */
+export function gadsLoaded() { return loaded; }
 /** Tag geladen, nicht gestoppt und die Zustimmung gilt hier (gadsConsent: zum Bannertext GADS_BANNERSTAND, nicht im Kassen-Tab, nicht auf
  *  dem Studio-Gerät). Nur dann bekommt Google eigene Befehle, auch Klick-Ereignisse (src/lib/events.ts) und den WhatsApp-Knopf. */
 export function gadsLive() { return typeof window !== "undefined" && loaded && !stopped && !!window.gtag && gadsConsent(); }
@@ -130,6 +133,20 @@ function stopGads() {
   window.gtag = () => {};
   window.dataLayer = [];
 }
+/** Vor dem Neuladen für eine werbefreie Seite und bei gesperrtem Speicher ohne Neuladen (silenceForReload in src/lib/adFree.ts): wie stopGads
+ *  gtag und dataLayer ersetzen und wartende Käufe verwerfen, aber ohne consent update. Das Update wäre selbst ein Befehl, den gtag.js mit der
+ *  Adresse des Augenblicks weitergeben kann, und die ist dann oft schon die der werbefreien Seite. Bis zum nächsten Laden kommt nichts mehr.
+ *  Käufe, die gtag.js noch nicht bestätigt hat (unconfirmed unten), verwirft das mit dem dataLayer, ihre Sperre im sessionStorage fällt
+ *  deshalb wieder weg: Ein späterer Besuch ihrer Dankeseite in diesem Tab meldet sie erneut, Google zählt dieselbe transaction_id einmal. */
+export function silenceGads() {
+  if (!loaded || stopped) return;
+  stopped = true;
+  pending.clear();
+  for (const k of unconfirmed) { try { sessionStorage.removeItem(k); } catch { /* gesperrt */ } }
+  unconfirmed.clear();
+  window.gtag = () => {};
+  window.dataLayer = [];
+}
 
 type Purchase = { value?: number; currency?: string; transactionId?: string };
 /* Gemeldete Käufe dieses Dokuments. Mit Zustimmung (marketingAllowed, also nie auf dem Studio-Gerät) steht die Sperre zusätzlich im
@@ -137,6 +154,9 @@ type Purchase = { value?: number; currency?: string; transactionId?: string };
 const convMemo = new Set<string>();
 /* Käufe, die auf die Zustimmung warten, solange ihre Dankeseite offen ist */
 const pending = new Map<number, { key: string; p: Purchase }>();
+/* Gemeldete Käufe, deren Treffer gtag.js noch nicht bestätigt hat (event_callback): Lädt gtag.js langsam, stehen sie bis dahin nur im
+   dataLayer (silenceGads oben) */
+const unconfirmed = new Set<string>();
 let pendingSeq = 0;
 /* Zustimmung auf einem Studio-Gerät oder im Kassen-Tab: keine Conversion (siehe oben) */
 const studioWithConsent = () => consent() === "accepted" && trackingOff();
@@ -144,13 +164,15 @@ const studioWithConsent = () => consent() === "accepted" && trackingOff();
 /* "sent": eben gemeldet. "never": nie mehr in diesem Dokument (schon gemeldet, Sperre, Testmodus, Studio-Gerät, gestoppt). "later": wartet auf
    die Zustimmung. Ohne Zustimmung wird weder das Studio-Kennzeichen (trackingOff) noch der sessionStorage gelesen. */
 function sendPurchase(key: string, p: Purchase): "sent" | "never" | "later" {
-  if (stopped || convMemo.has(key) || testModeSilent()) return "never";
+  /* Werbefreie Seite (adFreePath): keine Conversion, auch nicht später auf der nächsten Seite */
+  if (stopped || convMemo.has(key) || testModeSilent() || adFreePath()) return "never";
   if (consent() !== "accepted") return "later";
   if (studioWithConsent()) return "never";
   if (!gadsLive()) return "later";
   try { if (sessionStorage.getItem(key)) { convMemo.add(key); return "never"; } sessionStorage.setItem(key, "1"); } catch {}
   convMemo.add(key);
-  window.gtag!("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId });
+  unconfirmed.add(key);
+  window.gtag!("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}`, value: p.value, currency: p.currency || "EUR", transaction_id: p.transactionId, event_callback: () => { unconfirmed.delete(key); } });
   return "sent";
 }
 

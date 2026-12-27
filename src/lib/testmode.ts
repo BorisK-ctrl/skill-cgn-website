@@ -28,12 +28,16 @@ export function testModeFor(hostname: string, flag: string | null | undefined): 
   return previewAllowed(h);
 }
 
-/** Testmodus jetzt aktiv? Im Browser bei jedem Aufruf neu, ohne window immer false. */
+/** Testmodus jetzt aktiv? Im Browser bei jedem Aufruf neu, ohne window immer false. Den Merker im localStorage liest es nur auf localhost und
+ *  127.0.0.1, nur dort zählt er. Auf allen anderen Adressen entscheidet der Hostname allein, die Website liest dafür also nichts aus dem
+ *  Browser-Speicher, auch nicht vor einer Zustimmung (etwa src/pages/ChallengeDanke.tsx beim Laden). */
 export function testModeActive(): boolean {
   if (typeof window === "undefined") return false;
+  let host = "";
+  try { host = String(window.location.hostname || "").toLowerCase(); } catch { return false; }
   let flag: string | null = null;
-  try { flag = window.localStorage.getItem(TEST_FLAG); } catch { /* Speicher gesperrt: lokal kein Testmodus */ }
-  try { return testModeFor(window.location.hostname, flag); } catch { return false; }
+  if (LOCAL_HOSTS.includes(host)) { try { flag = window.localStorage.getItem(TEST_FLAG); } catch { /* Speicher gesperrt: lokal kein Testmodus */ } }
+  try { return testModeFor(host, flag); } catch { return false; }
 }
 
 /** Seiten des Testmodus: die Formulare /mitgliedschaft/gym und /skill (TARIFF_KEYS) und die Dankeseite /mitgliedschaft/danke. */

@@ -1,15 +1,20 @@
 /*
- * Six Week Challenge: die drei Schritte bis zum Start (Boris 18.12.2026), gleich auf Dankeseite, in der Mail und im Hub.
+ * Six Week Challenge: die drei Schritte bis zum Start (Boris 18.12.2026), gleich auf Dankeseite, in der Mail und im Hub. Nur das Formular
+ * für den Ernährungsplan steht nie auf der Dankeseite, denn die misst den Kauf (Boris 21.12.2026): formInHub zeigt in Schritt 3 statt des
+ * Formulars einen Link in den werbefreien Hub (Sprungmarke angaben), den Zugang gibt src/pages/ChallengeDanke.tsx mit handOver mit.
  * 1. App laden und Profil ausfüllen (Größe, Gewicht, Ziel stehen dann in Mywellness, wir fragen sie nicht doppelt ab).
  * 2. Startscan selbst buchen: 30 Minuten, im Fenster der eigenen Welle (28.12. bis 02.01. oder 11.01. bis 16.01.), live aus den Google-Kalendern (OnboardingBooking, Art startscan).
- * 3. Angaben für den Ernährungsplan (/api/challenge/profil): Gesundheitsdaten, nur mit ausdrücklicher Einwilligung.
+ * 3. Angaben für den Ernährungsplan (/api/challenge/profil): Gesundheitsdaten, nur mit ausdrücklicher Einwilligung, nur im werbefreien Hub.
  * token = persönlicher Zugang aus der Bestätigungsmail oder von /api/challenge/zugang. Ohne Zugang zeigt die Komponente die Schritte mit dem
  * Hinweis auf die Mail und den Weg über WhatsApp.
  */
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, Loader2, MessageCircle, Smartphone } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Check, Loader2, MessageCircle, Smartphone } from "lucide-react";
 import OnboardingBooking from "@/components/OnboardingBooking";
 import { TECHNOGYM_APP, WHATSAPP } from "@/lib/magicline";
+import { keepRestoredView } from "@/lib/urlSecrets";
+import { holdInView, HOLD_MS } from "@/lib/holdView";
 import type { Wave } from "@/config/challenge";
 
 interface Options { goal: string[]; diet: string[]; avoid: string[]; meals: string[]; cooking: string[]; work: string[]; tracking: string[] }
@@ -118,10 +123,20 @@ function NutritionForm({ token, onSaved }: { token: string; onSaved: (saved: boo
   );
 }
 
-export default function ChallengeSteps({ token, W }: { token: string; W: Wave | null }) {
+export default function ChallengeSteps({ token, W, formInHub = false }: { token: string; W: Wave | null; formInHub?: boolean }) {
   const scan1 = W ? `im Zeitraum ${W.scan1}` : "in der Woche vor deinem Start.";
   const [booked, setBooked] = useState(false);
   const [saved, setSaved] = useState(false);
+  /* Ankunft im Hub über "Angaben im Hub eintragen" (#angaben, src/pages/ChallengeDanke.tsx): Der Sprung zu Schritt 3 (ScrollManager in
+     src/App.tsx) kommt, bevor Welle und freie Termine da sind, und die schieben Schritt 3 danach nach unten. Bis jemand scrollt, bleibt
+     die Ansicht deshalb bei Schritt 3, höchstens HOLD_MS lang (holdInView in src/lib/holdView.ts). Nicht nach Neuladen oder Zurück und Vor
+     auf diesen Eintrag (keepRestoredView in src/lib/urlSecrets.ts): Dann stellt src/pages/ChallengeHub.tsx die Stelle her, an der man war. */
+  useEffect(() => {
+    if (formInHub || !token || window.location.hash !== "#angaben" || keepRestoredView()) return;
+    const target = document.getElementById("angaben");
+    if (!target) return;
+    return holdInView(target, HOLD_MS);
+  }, [formInHub, token]);
   const wa = `${WHATSAPP}?text=${encodeURIComponent(waText)}`;
   const fallback = (
     <div className="mt-4 border-l-4 border-[#FBFF00] bg-black p-5 text-sm leading-relaxed text-white/85">
@@ -142,10 +157,12 @@ export default function ChallengeSteps({ token, W }: { token: string; W: Wave | 
         <p className="mt-3 text-base leading-relaxed text-white/85">30 Minuten mit 3D Körperscan und erster Beratung, {scan1} Wir koppeln deinen Sensor mit der App. Such dir deine Zeit selbst aus.</p>
         {token ? <div className="mt-4"><OnboardingBooking token={token} kind="startscan" waText={waText} fallback={fallback} onBooked={setBooked} /></div> : fallback}
       </li>
-      <li>
+      <li id="angaben" className="scroll-mt-24">
         <div className="flex items-center gap-4"><span className={saved ? done : num}>{saved ? <Check className="h-6 w-6" /> : "3"}</span><h3 className="campaign-display text-3xl uppercase md:text-4xl">Ernährungsplan vorbereiten</h3></div>
-        <p className="mt-3 text-base leading-relaxed text-white/85">Sag uns, wie du isst und was du nicht verträgst. Zwei Minuten. Dein Coach bringt den Plan mit deinen Zielwerten zum Startscan mit.</p>
-        {token ? <NutritionForm token={token} onSaved={setSaved} /> : <p className="mt-3 text-sm text-white/70">Das Formular öffnest du über den Knopf in deiner Bestätigungsmail.</p>}
+        <p className="mt-3 text-base leading-relaxed text-white/85">{formInHub ? "Sag uns in deinem Hub, wie du isst und was du nicht verträgst." : "Sag uns, wie du isst und was du nicht verträgst."} Zwei Minuten. Dein Coach bringt den Plan mit deinen Zielwerten zum Startscan mit.</p>
+        {!token ? <p className="mt-3 text-sm text-white/70">Das Formular öffnest du über den Knopf in deiner Bestätigungsmail.</p>
+          : formInHub ? <Link to="/challenge/hub#angaben" className="mt-4 inline-flex min-h-[56px] items-center gap-2 border-2 border-[#FBFF00] px-6 text-base font-bold uppercase tracking-wide text-[#FBFF00] transition-colors hover:bg-[#FBFF00] hover:text-black">Angaben im Hub eintragen <ArrowRight className="h-5 w-5" /></Link>
+          : <NutritionForm token={token} onSaved={setSaved} />}
       </li>
     </ol>
   );
