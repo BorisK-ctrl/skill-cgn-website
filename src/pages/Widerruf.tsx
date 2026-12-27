@@ -1,12 +1,13 @@
 /* /widerruf: elektronische Widerrufsfunktion (§ 356a BGB, Boris 20.12.2026). Zwei Schritte: Angaben, dann Bestätigen. Die Erklärung geht an
    /api/widerruf (netlify/functions/widerruf.mts), der Kunde bekommt sofort eine Eingangsbestätigung per E-Mail mit Inhalt, Datum und Uhrzeit.
    Im Fußbereich jeder Seite verlinkt ("Vertrag widerrufen"). */
+import { CHALLENGE_STATUS } from "@/config/challenge";
 import { useState, type FormEvent } from "react";
 import Hero from "@/components/Hero";
 import Section from "@/components/Section";
 import { usePageMeta } from "@/lib/meta";
 
-const VERTRAEGE = ["Mitgliedschaft", "Six Week Challenge", "Kauf im Shop (Trial Pass, Kurskarte, Personal Training)", "Gutschein", "Anderer Vertrag"];
+const VERTRAEGE = ["Mitgliedschaft", ...(CHALLENGE_STATUS.live ? ["Six Week Challenge"] : []), "Kauf im Shop (Trial Pass, Kurskarte, Personal Training)", "Gutschein", "Anderer Vertrag"];
 
 export default function Widerruf() {
   usePageMeta("Vertrag widerrufen — SKILL CGN", "Widerrufe einen online abgeschlossenen Vertrag. Bestätigung sofort per E-Mail.", "noindex,nofollow");

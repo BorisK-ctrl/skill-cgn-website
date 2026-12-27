@@ -9,13 +9,13 @@
 import { listChallengeBuyers, saveChallengeBuyer } from "./store";
 import { challengeAccess } from "./challenge";
 import { send, wrap, sendStaffAlert } from "./notify";
-import { WAVES, openWaves, wave as waveOf, type Wave } from "../../../src/config/challenge";
+import { WAVES, CHALLENGE_STATUS, openWaves, wave as waveOf, type Wave } from "../../../src/config/challenge";
 
 export const SEATS = 20;
 export const CONTRACT_TARIFFS = ["SKILL 12 Monate", "GYM 12 Monate"] as const;
 /** Angebot gilt für Abschlüsse bis zum Anmeldeschluss der letzten Welle (14.01.2027, 24 Uhr Berliner Zeit). */
 export const CONTRACT_OFFER_END = WAVES[WAVES.length - 1].signupEnd;
-export const contractOfferOpen = (now = Date.now()) => now <= CONTRACT_OFFER_END;
+export const contractOfferOpen = (now = Date.now()) => CHALLENGE_STATUS.live && now <= CONTRACT_OFFER_END;
 
 const escHtml = (t: string) => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const para = (t: string) => `<p style="margin:0 0 12px;line-height:1.6">${t}</p>`;

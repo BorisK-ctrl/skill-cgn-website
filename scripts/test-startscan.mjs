@@ -113,6 +113,7 @@ test("Zwei Wellen: Termine, Buchungsfenster je Welle, Scan-Art je Welle, Erinner
   assert.match(w2.scanMid, /^01\.02\. bis 03\.02\.$/); assert.match(w2.scan2, /^22\.02\. bis 26\.02\.$/);
   /* Offene Wellen nach Datum */
   /* Start 02.01. ist seit 27.12.2026 gestoppt (Boris). Ohne den Stopp entscheidet nur das Datum. */
+  assert.equal(cfg.CHALLENGE_STATUS.live, false); assert.deepEqual(cfg.openWaves(Date.parse("2026-12-28T10:00:00Z")), [], "pausiert: nichts buchbar"); cfg.CHALLENGE_STATUS.live = true;
   assert.equal(w1.stopped, true); assert.deepEqual(cfg.openWaves(Date.parse("2026-12-28T10:00:00Z")).map(w => w.id), [2]);
   w1.stopped = false; assert.deepEqual(cfg.openWaves(Date.parse("2026-12-21T10:00:00Z")).map(w => w.id), [1, 2]); w1.stopped = true;
   assert.deepEqual(cfg.openWaves(Date.parse("2027-01-02T10:00:00Z")).map(w => w.id), [2]);
@@ -324,7 +325,12 @@ test("Platz über Mitgliedschaft: nur mit Coach-Zugang, legt Platz und Hub-Zugan
   assert.equal((await post({ t, ...neu, tariff: "GYM 29" })).status, 400, "nur Tarife mit 12 Monaten");
   assert.equal((await post({ t, ...neu, email: "kaputt" })).status, 400);
   /* Gestoppte Welle 1: ein Vertrag heute bekommt den Platz in Welle 2 */
-  const wellen = (await import("../src/config/challenge.ts")).WAVES;
+  const chCfg = await import("../src/config/challenge.ts"), wellen = chCfg.WAVES;
+  /* Pausiert: kein Platz über einen Vertrag, netlify.toml leitet die Seiten weiter. Danach die Regeln mit eingeschalteter Challenge. */
+  chCfg.CHALLENGE_STATUS.live = false;
+  assert.equal((await (await import("../netlify/functions/lib/challenge-enrol.ts")).enrolByContract({ name: "Paul Pause", email: "pause@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2026-12-28T10:00:00Z"))).status, "closed");
+  assert.match((await import("node:fs")).readFileSync(new URL("../netlify.toml", import.meta.url), "utf8"), /from = "\/challenge\/\*"\n  to = "\/mitgliedschaft"\n  status = 302\n  force = true/);
+  chCfg.CHALLENGE_STATUS.live = true;
   const en = await (await import("../netlify/functions/lib/challenge-enrol.ts")).enrolByContract({ name: "Stella Stopp", email: "stella@example.com", tariff: "SKILL 12 Monate", source: "online" }, Date.parse("2026-12-28T10:00:00Z"));
   assert.equal(en.status, "added"); assert.equal(en.wave, 2);
   await store.saveChallengeBuyer({ ...(await store.getChallengeBuyer("stella@example.com")), wave: undefined });

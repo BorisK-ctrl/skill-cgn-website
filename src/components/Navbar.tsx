@@ -1,4 +1,5 @@
 /* Athletic Brutalism – Global Navbar (manus-src/client/src/components/Navbar.tsx), Sprachwechsel entfernt, Routen dieses Projekts */
+import { CHALLENGE_STATUS } from "@/config/challenge";
 import { useState } from "react";
 import { ArrowRight, Menu, X, MessageCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -20,7 +21,7 @@ const baseLinks = [
 /* Six Week Challenge (src/config/challenge.ts): eigener Menüpunkt an erster Stelle. Am Rechner weicht dafür "Shop" (bleibt am Handy
    und im Footer), sonst passt die Leiste bei 1440 px nicht. */
 const tarifeLinks = [
-  { href: "/challenge", label: "Challenge" },
+  ...(CHALLENGE_STATUS.live ? [{ href: "/challenge", label: "Challenge" }] : []),
   { href: "/classes", label: "Classes" },
   { href: "/mitgliedschaft", label: "Mitgliedschaft" },
   { href: "/probetraining", label: "Probetraining" },
@@ -44,7 +45,7 @@ export default function Navbar() {
      der Startseite und auf /mitgliedschaft, und kommt in die Leiste zurück, sobald START 39 endet.
      Desktop: kein Menüpunkt, der zum selben Ziel führt wie der gelbe Knopf. Ab 1.12.2026 stünde sonst das Probetraining doppelt in der Leiste
      und "Probetraining buchen" passte bei 1440 px nicht mehr hinein (Prüfung 28.11.2026). Während der Black Week ändert das nichts. */
-  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && l.href === "/shop"));
+  const desktopLinks = navLinks.filter(l => l.href !== promo.path && !(tarife && start39 && l.href === "/probetraining") && !(tarife && CHALLENGE_STATUS.live && l.href === "/shop"));
   const go = (href: string) => { setMobileMenuOpen(false); navigate(href); };
   /* Leiste am Rechner erst ab 1280 px (xl), darunter das Menü wie am Handy. Fünf Menüpunkte, WhatsApp und der gelbe Knopf passen erst ab
      rund 1360 px nebeneinander (Container höchstens 1400 px). Live gemessen am 20.12.2026: bei 768 px lagen Probetraining, Personal Training,

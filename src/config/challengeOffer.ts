@@ -5,9 +5,9 @@
    (TermSwitch), als Band auf Startseite und /mitgliedschaft (ChallengeTeaser) und auf der Dankeseite. Nach der Frist verschwinden alle
    Hinweise von selbst. Die Texte nennen immer die Welle, in der der Platz heute läge. */
 import { useEffect, useState } from "react";
-import { WAVES, currentWave } from "./challenge";
+import { WAVES, CHALLENGE_STATUS, currentWave } from "./challenge";
 export const CHALLENGE_OFFER_END = WAVES[WAVES.length - 1].signupEnd;
-export const challengeOfferOpen = (now = Date.now()) => now <= CHALLENGE_OFFER_END;
+export const challengeOfferOpen = (now = Date.now()) => CHALLENGE_STATUS.live && now <= CHALLENGE_OFFER_END;
 export function challengeOfferTexts(now = Date.now()) {
   const w = currentWave(now), until = w.signupUntil.replace(/^\S+ /, "").replace(/\d{4}$/, "");
   return {

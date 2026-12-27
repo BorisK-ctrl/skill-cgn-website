@@ -8,7 +8,7 @@ import { listChallengeBuyers, saveChallengeBuyer } from "./lib/store";
 import { currentBooking } from "./lib/booking";
 import { gcalConfigured } from "./lib/gcal";
 import { STAFF, STARTSCAN_WINDOWS } from "./lib/onboarding";
-import { wave as waveOf } from "../../src/config/challenge";
+import { wave as waveOf, CHALLENGE_STATUS } from "../../src/config/challenge";
 import { challengeAccess } from "./lib/challenge";
 import { dueReminder, sendingHours } from "./lib/challenge-erinnerung";
 import { sendFrom, wrap, mailConfigured, CHECKOUT_FROM } from "./lib/notify";
@@ -44,6 +44,7 @@ export function dayBeforeMail(first: string, start: string, coach: string, hub: 
 }
 
 export default async () => {
+  if (!CHALLENGE_STATUS.live) return new Response("paused"); // Challenge pausiert (src/config/challenge.ts)
   const now = new Date();
   /* Zwei Tage nach dem Fenster ist Schluss, davor außerhalb der Sendezeit nichts tun */
   if (berlinDate(now) > addDays(STARTSCAN_WINDOWS[2].to, 1) || !sendingHours(now)) return new Response("ruht");

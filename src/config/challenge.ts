@@ -5,6 +5,12 @@
    Preise und einen eigenen Zahlungslink. Die Welle eines Käufers ergibt sich aus dem Zahlungslink (netlify/functions/lib/challenge.ts).
    Der Halbzeit-Scan von Welle 2 liegt vor Weiberfastnacht (04.02.2027), der Schlussscan nach Karneval. Website und Server lesen dieselbe Liste.
    signupEnd und die Tage als ISO für Rechnungen, die Texte daneben für die Anzeige. */
+/* Hauptschalter (Boris 27.12.2026: keine Teilnehmer, alles rausnehmen, nichts löschen, für ein späteres Mal behalten).
+   live false: kein Menüpunkt, kein Hinweis bei den Tarifen, keine Challenge-Seiten (Weiterleitung auf /mitgliedschaft), kein Platz über einen
+   Vertrag mit 12 Monaten, keine Erinnerungsmails. Wieder einschalten: 1. live auf true. 2. In WAVES neue Termine, Zahlungslinks und PDFs,
+   stopped weg. 3. In netlify.toml den Block "Six Week Challenge pausiert" löschen. 4. Zahlungslinks in Stripe aktivieren oder neu anlegen.
+   5. npm run test:startscan (prüft auch, dass Schalter und netlify.toml zusammenpassen). */
+export const CHALLENGE_STATUS = { live: false };
 export type WaveId = 1 | 2;
 export interface Wave { id: WaveId; label: string; short: string; start: string; end: string; range: string; startIso: string; endIso: string;
   signupUntil: string; signupEnd: number; scan1: string; scan1From: string; scan1To: string; scan1Closed: string[]; scanMid: string; scan2: string;
@@ -28,7 +34,7 @@ export const WAVES: Wave[] = [
 ];
 export const wave = (id: unknown): Wave => WAVES.find(w => w.id === Number(id)) || WAVES[0];
 /** Wellen, für die man sich noch anmelden kann. */
-export const openWaves = (now = Date.now()) => WAVES.filter(w => !w.stopped && now <= w.signupEnd);
+export const openWaves = (now = Date.now()) => CHALLENGE_STATUS.live ? WAVES.filter(w => !w.stopped && now <= w.signupEnd) : [];
 /** Die nächste offene Welle, nach dem letzten Anmeldeschluss die letzte. */
 export const currentWave = (now = Date.now()) => openWaves(now)[0] || WAVES[WAVES.length - 1];
 export const CHALLENGE = {

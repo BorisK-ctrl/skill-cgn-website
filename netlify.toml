@@ -194,6 +194,44 @@
   to = "/mitgliedschaft/skill"
   status = 301
   force = true
+# Six Week Challenge pausiert (Boris 27.12.2026). Beim Einschalten (src/config/challenge.ts CHALLENGE_STATUS) diesen Block löschen.
+[[redirects]]
+  from = "/challenge"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/challenge.html"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/challenge/*"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/docs/six-week-challenge-ablauf-a4.pdf"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/docs/six-week-challenge-ablauf-start-1601-a4.pdf"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/docs/six-week-challenge-ablauf-start-1601.pdf"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+[[redirects]]
+  from = "/docs/six-week-challenge-ablauf.pdf"
+  to = "/mitgliedschaft"
+  status = 302
+  force = true
+# Ende Six Week Challenge pausiert
+
 # PERFORMANCE wird seit 15.12.2026 nicht mehr verkauft (Entscheidung Boris 14. und 15.12.2026), ein Formular dafür gibt es nicht mehr.
 # Die Edge Function leitet /mitgliedschaft/performance (auch mit Schrägstrich und .html) auf /mitgliedschaft (GONE in src/lib/redirects.ts).
 # Fällt sie aus (onError bypass), greifen diese Regeln, im Browser zusätzlich DateRedirect. Die Query geht mit, /mitgliedschaft/danke bleibt.
