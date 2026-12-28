@@ -19,6 +19,7 @@ import { priceText, type ResolvedTariff, type ResolvedTerm } from "@/lib/tariffs
 import { termName, feeLine } from "@/lib/tariffText";
 import type { TariffsState } from "@/lib/useTariffs";
 import { trackCta } from "@/lib/events";
+import { GYM_DEAL_NOTE, useGymDeal } from "@/lib/gymDeal";
 
 const ICONS: Record<TariffKey, typeof Dumbbell> = { gym: Dumbbell, skill: ScanLine };
 /* Handy in MOBILE_ORDER (so steht es auch im Code), am Rechner per order GYM links, SKILL rechts */
@@ -62,6 +63,8 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
   const hi = t.highlight;
   const Icon = ICONS[t.key];
   const both = !!(t.m1 && t.m12);
+  /* Neujahrsangebot GYM 29 mit Streichpreis, bis 29.01.2027 (src/lib/gymDeal.ts) */
+  const deal = useGymDeal(t.key === "gym" ? rt?.price : null);
   return (
     <article aria-labelledby={`tarif-${place}-${t.key}`} className={`relative flex h-full flex-col border-2 bg-card p-6 ${hi ? "border-primary md:px-10 md:py-12" : "border-foreground/15 md:p-8"}`}>
       {hi && <div className="absolute -top-px left-0 right-0 h-1 bg-primary" aria-hidden="true" />}
@@ -73,7 +76,16 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
       </div>
 
       <div className="mb-6 border-b border-foreground/10 pb-6">
-        {rt ? (
+        {rt && deal ? (
+          <>
+            <p className="mb-3 inline-block bg-primary px-3 py-1.5 font-sans text-[11px] font-black uppercase tracking-wider text-primary-foreground">{GYM_DEAL_NOTE}</p>
+            <p className="font-mono text-base font-bold text-foreground/60"><span className="sr-only">Regulär </span><s className="decoration-primary decoration-2">{priceText(rt.price)} € {TARIFF_TEXT.perMonth}</s></p>
+            <p className="mt-2 flex flex-wrap items-end gap-x-2 gap-y-1">
+              <span className="sr-only">Jetzt </span><span className="font-mono text-6xl font-black leading-none tracking-tight text-primary">{priceText(deal.price)}</span>
+              <span className="mb-1 font-mono text-sm font-bold uppercase text-foreground/60">€ {deal.every}</span>
+            </p>
+          </>
+        ) : rt ? (
           <p className="flex items-end gap-2">
             <span className={`font-mono font-black leading-none tracking-tight ${hi ? "text-6xl text-primary" : "text-5xl text-foreground"}`}>{priceText(rt.price)}</span>
             <span className="mb-1 font-mono text-sm font-bold uppercase text-foreground/60">€ {TARIFF_TEXT.perMonth}</span>
@@ -95,7 +107,7 @@ function TariffCard({ t, place, promoCta }: { t: ResolvedTariff; place: "mitglie
         {t.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80">{i}</span></li>)}
       </ul>
 
-      <Link to={tariffPath(t.key, rt?.slot)} data-promo-cta={promoCta && hi ? true : undefined} onClick={() => trackCta(`cta_${t.key}_${place === "home" ? "startseite" : "karte"}`)}
+      <Link to={deal ? deal.path : tariffPath(t.key, rt?.slot)} data-promo-cta={promoCta && hi ? true : undefined} onClick={() => trackCta(`cta_${t.key}_${place === "home" ? "startseite" : "karte"}`)}
         className={`campaign-button mt-8 inline-flex w-full items-center justify-center gap-2 font-sans font-black uppercase tracking-widest ${hi ? "bg-primary py-5 text-sm text-primary-foreground hover:bg-white" : "border-2 border-primary py-4 text-xs text-primary hover:bg-primary hover:text-primary-foreground"}`}>
         {TARIFF_TEXT.cta} <ArrowRight className="h-4 w-4" />
       </Link>
@@ -136,6 +148,7 @@ export default function TariffCards({ state, place, promoCta = false }: { state:
  *  er für alle gezeigten Tarife stimmt, der zweite nur, wenn keine gezeigte Laufzeit eine Aufnahmegebühr hat (flatFees 0). Der geschenkte
  *  Monat steht nur am Schalter von SKILL, nicht in dieser Zeile. */
 export function TariffNotes({ state }: { state: TariffsState }) {
+  const deal = useGymDeal(state.get("gym")?.m1?.price);
   if (!showCards(state)) return null;
   const list = state.tariffs;
   const terms = list.flatMap(t => [t.m1, t.m12]).filter((x): x is ResolvedTerm => !!x);
@@ -146,7 +159,7 @@ export function TariffNotes({ state }: { state: TariffsState }) {
   return (
     <div className="mt-12 text-center">
       <p className="min-h-[1.75rem] font-sans text-base font-bold text-foreground/85 md:text-lg">{parts.join(" ")}</p>
-      <p className="mt-2 font-sans text-xs text-foreground/45">Alle Preise inklusive Mehrwertsteuer. Abrechnung jeden Monat. 14 Tage Widerruf beim Onlineabschluss.</p>
+      <p className="mt-2 font-sans text-xs text-foreground/45">Alle Preise inklusive Mehrwertsteuer. {deal ? `Abrechnung jeden Monat, beim Neujahrsangebot GYM ${deal.every}.` : "Abrechnung jeden Monat."} 14 Tage Widerruf beim Onlineabschluss.</p>
     </div>
   );
 }

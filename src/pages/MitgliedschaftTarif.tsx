@@ -27,6 +27,7 @@ import StartCheckout from "@/components/StartCheckout";
 import { useResume } from "@/lib/useResume";
 import { testModeActive } from "@/lib/testmode";
 import { afterConsent, track } from "@/lib/pixel";
+import { useGymDeal } from "@/lib/gymDeal";
 
 const badge = "mb-4 block font-mono text-[10px] uppercase tracking-[0.22em] text-primary";
 
@@ -48,6 +49,8 @@ function TarifForm({ tkey, laufzeit }: { tkey: TariffKey; laufzeit: string | nul
   const wanted: TermSlot = laufzeit ? (laufzeit === "12" ? "m12" : "m1") : resume?.months === 12 ? "m12" : "m1";
   const rt = termFor(tariff, wanted);
   const both = !!(tariff?.m1 && tariff?.m12);
+  /* Neujahrsangebot GYM 29 bis 29.01.2027: wer direkt hier landet, sieht den günstigeren Weg (src/lib/gymDeal.ts) */
+  const deal = useGymDeal(tkey === "gym" ? rt?.price : null);
   const choose = (s: TermSlot) => setParams(p => { const n = new URLSearchParams(p); n.set("laufzeit", s === "m12" ? "12" : "1"); return n; }, { replace: true });
 
   /* ViewContent mit dem Tarifnamen, einmal beim Öffnen der Seite, sobald der Tarif buchbar ist. Nur nach Zustimmung, nie im Testmodus. */
@@ -91,6 +94,7 @@ function TarifForm({ tkey, laufzeit }: { tkey: TariffKey; laufzeit: string | nul
             <p className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.14em] text-foreground/50">{rt ? feeLine(rt) : ""}</p>
           </div>
 
+          {deal && <Link to={deal.path} className="mt-6 block max-w-md bg-primary px-4 py-3 font-sans text-sm font-black leading-snug text-primary-foreground hover:bg-white">Neukunde? GYM gibt es bis 29.01. für {priceText(deal.price)} € {deal.every}. Zum Neujahrsangebot</Link>}
           <ul className="mt-6 space-y-3">
             {base.items.map(i => <li key={i} className="flex items-start gap-3"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-primary/20" aria-hidden="true"><Check className="h-3 w-3 text-primary" /></span><span className="font-sans text-sm text-foreground/80 md:text-base">{i}</span></li>)}
           </ul>
