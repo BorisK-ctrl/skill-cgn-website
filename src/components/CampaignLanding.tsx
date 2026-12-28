@@ -8,7 +8,7 @@ import { Link } from "react-router-dom";
 import { ArrowDown, Check, MapPin, ScanLine, ClipboardList, Users } from "lucide-react";
 import { openCookieSettings } from "@/lib/pixel";
 import GymGallery from "@/components/GymGallery";
-import PromoVideo from "@/components/PromoVideo";
+import PromoVideo, { type PromoVideoProps } from "@/components/PromoVideo";
 
 const LOGO_WHITE = "/img/manus/skill-cgn-original-white_18b77f12.svg";
 const V1_VIDEO = "/img/manus/v1-layered-offer-stack-9x16_v2.mp4";   // v2: Zeile "12 weeks, then 49 €" durch "Monatlich kündbar" ersetzt (2026-10-22)
@@ -71,7 +71,9 @@ export interface LandingProps {
   afterAccent?: ReactNode;     // z. B. Aktionsstempel direkt hinter dem gelben Preis
   timer?: ReactNode;           // großer Countdown unter der Preiszeile (statt der Textzeile countdown)
   image?: { src: string; alt: string };
-  video?: { src: string; poster: string; label: string };
+  /** Eigenes Hochkant-Video. kicker und title: Überschrift darüber auf dem Handy, Standard ist das Video mit Boris. sound false = ohne Tonspur, dann
+   *  führt ein Tipp auf das Video zum Formular. pending = Angebot lädt noch, nur der leere Rahmen (src/components/PromoVideo.tsx). */
+  video?: Omit<PromoVideoProps, "className" | "onCta" | "ctaLabel"> & { kicker?: string; title?: readonly [string, string] };
   compactIncluded?: boolean;  // Handy: Leistungen als kurze Häkchen-Liste, Preisbalken nur am Rechner
   topBar?: ReactNode;          // Balken ganz oben über dem Logo, z. B. "START 39 endet am …" mit Countdown (src/components/Start39Notice.tsx)
   ctaEarly?: boolean;          // Knopf schon direkt unter Preis/Timer (Handy: im ersten Bildschirm)   // eigenes Hochkant-Video statt Bild/Kampagnenvideo, auch mobil   // Bild statt Kampagnenvideo (das Video zeigt "START FOR 39€", passt nicht zu anderen Angeboten)
@@ -115,6 +117,8 @@ export default function CampaignLanding(p: LandingProps) {
     { icon: Users, n: "02", t: "PLAN DAZWISCHEN.", c: "Vier gecoachte Classes im Monat, Gym, ein Plan mit deinem Namen drauf." },
     { icon: ClipboardList, n: "03", t: "SCAN ZUR KONTROLLE.", c: "Zweiter Scan nach ein paar Wochen, Vergleich mit dem Start, neuer Plan. Du bleibst, solange es dir etwas bringt. Monatlich kündbar." },
   ].map((f, i) => (p.frame?.[i] ? { ...f, ...p.frame[i] } : f));
+  /* Video ohne Ton: das im Bild gezeichnete "START NOW" führt zum Formular wie die anderen Knöpfe */
+  const videoCta = p.video?.sound === false ? { onCta: () => toForm(), ctaLabel: `${p.cta}, zum Formular` } : {};
   const accent = p.accent ?? "39€.";
   const hasAccent = p.headline.endsWith(accent);
 
@@ -184,12 +188,12 @@ export default function CampaignLanding(p: LandingProps) {
         </div>
 
         {/* Desktop: Video rechts */}
-        <aside className="hidden lg:block"><div className="sticky top-8">{p.video ? <PromoVideo {...p.video} className="mx-auto w-full max-w-[380px]" /> : p.image ? <div className="mx-auto w-full max-w-[420px] bg-[#2A3133] p-3"><img src={p.image.src} alt={p.image.alt} className="aspect-[3/4] w-full object-cover" width={1080} height={1440} loading="eager" /></div> : <LazyVideo label={`${p.campaign} Kampagnenvideo mit echten SKILL Models`} />}<p className="campaign-display mt-5 text-5xl uppercase leading-none text-white/85">Show up.<br /><span className="text-[#FBFF00]">Earn it.</span></p></div></aside>
+        <aside className="hidden lg:block"><div className="sticky top-8">{p.video ? <PromoVideo {...p.video} {...videoCta} className="mx-auto w-full max-w-[380px]" /> : p.image ? <div className="mx-auto w-full max-w-[420px] bg-[#2A3133] p-3"><img src={p.image.src} alt={p.image.alt} className="aspect-[3/4] w-full object-cover" width={1080} height={1440} loading="eager" /></div> : <LazyVideo label={`${p.campaign} Kampagnenvideo mit echten SKILL Models`} />}<p className="campaign-display mt-5 text-5xl uppercase leading-none text-white/85">Show up.<br /><span className="text-[#FBFF00]">Earn it.</span></p></div></aside>
       </div>
 
       {/* 5. Danach: Video (mobil), Für dich wenn, Ablauf, Coach, Urban Sports, FAQ, Knopf */}
       {p.video && <section className="border-t border-white/10 bg-[#2A3133] py-14 lg:hidden">
-        <div className="mx-auto max-w-[1480px] px-5"><p className={kicker}>20 Sekunden mit Boris</p><h2 className={h2}>DER DEAL<br /><span className="text-[#FBFF00]">IN KURZ.</span></h2><div className="mt-8"><PromoVideo {...p.video} className="mx-auto w-full max-w-[340px]" /></div></div>
+        <div className="mx-auto max-w-[1480px] px-5"><p className={kicker}>{p.video.kicker ?? "20 Sekunden mit Boris"}</p><h2 className={h2}>{p.video.title?.[0] ?? "DER DEAL"}<br /><span className="text-[#FBFF00]">{p.video.title?.[1] ?? "IN KURZ."}</span></h2><div className="mt-8"><PromoVideo {...p.video} {...videoCta} className="mx-auto w-full max-w-[340px]" /></div></div>
       </section>}
       {!p.image && !p.video &&       <section className="border-t border-white/10 bg-[#2A3133] py-14 lg:hidden">
         <div className="mx-auto max-w-[1480px] px-5"><p className={kicker}>Real people. Real coaching.</p><h2 className={h2}>SHOW UP.<br /><span className="text-[#FBFF00]">EARN IT.</span></h2><div className="mt-8"><LazyVideo label={`${p.campaign} Kampagnenvideo mit echten SKILL Models`} /></div></div>
