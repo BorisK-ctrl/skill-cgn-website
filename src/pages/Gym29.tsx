@@ -16,10 +16,15 @@ import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
 import { GYM29, GYM29_DEFAULT_REF, GYM29_VIDEO, gym29Configured, gym29VideoFits, resolveGym29 } from "@/lib/gym29";
+import { GYM_DEAL_END } from "@/lib/gymDeal";
+import { campaignToday } from "@/lib/datum";
 import { WHATSAPP } from "@/lib/magicline";
 import { useResume } from "@/lib/useResume";
 
 const ENV_ID = ((import.meta.env.VITE_BUNDLE_GYM29_1M as string | undefined) || "").trim() || GYM29_DEFAULT_REF;
+
+/** Frist wie in den Anzeigen und am Streichpreis (gymDeal.ts), danach von selbst weg. */
+const UNTIL = `${GYM_DEAL_END.slice(8)}.${GYM_DEAL_END.slice(5, 7)}.`;
 
 const forYou = [
   "Du trainierst lieber allein und brauchst keine Kurse.",
@@ -46,6 +51,7 @@ export default function Gym29() {
   const priceText = offer ? `${p}\u00a0€ ${every}` : "";
   const noFee = offer?.fee === 0;
   const per4 = every === "alle 4 Wochen";
+  const running = campaignToday() <= GYM_DEAL_END;
   const photo = error || (!!offer && !gym29VideoFits(offer));
 
   const faqs = offer ? [
@@ -53,7 +59,7 @@ export default function Gym29() {
     ["Wie lange läuft der Vertrag?", "Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat. Monatlich kündbar."],
     ["Was ist drin?", "Gym, Dusche, Getränke, Handtuch. Zum Start ein Termin mit Körperscan, Trainingseinweisung und deinem Trainingsplan."],
     ["Kann ich Kurse dazu buchen?", "Ja. Ein Kurs kostet einzeln 15 €. Wer regelmäßig Kurse will, nimmt SKILL mit 4 Kursen im Monat."],
-    ["Wer kann buchen?", `Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${p} € gelten für die ersten ${GYM29.seats} Mitglieder, solange der Vertrag läuft.`],
+    ["Wer kann buchen?", `${running ? `Das Neujahrsangebot gilt bis ${UNTIL} ` : ""}Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${p} € gelten für die ersten ${GYM29.seats} Mitglieder, solange der Vertrag läuft.`],
     ["Widerruf?", "14 Tage ab Abschluss, Details in den AGB."],
   ] as const : [] as const;
 
@@ -71,7 +77,7 @@ export default function Gym29() {
       ctaEarly
       compactIncluded
       subline={offer ? `${every[0].toUpperCase()}${every.slice(1)}. Monatlich kündbar.${noFee ? "\nKeine Aufnahmegebühr." : ""}` : "Monatlich kündbar."}
-      priceLine={`Nur online · Neukunden ab 18 · für die ersten ${GYM29.seats} Mitglieder`}
+      priceLine={`${running ? `Neujahrsangebot bis ${UNTIL} · ` : ""}Nur online · Neukunden ab 18 · für die ersten ${GYM29.seats} Mitglieder`}
       priceNote={offer ? <><span className="block font-bold text-white">{priceText} · dauerhaft</span><span className="block">Monatlich kündbar{noFee ? " · keine Aufnahmegebühr" : ""}</span><span className="mt-2 block">Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. {p}&nbsp;€ gelten für die ersten {GYM29.seats} Mitglieder, solange der Vertrag läuft.</span></> : undefined}
       bullets={[]}
       included={[
@@ -84,7 +90,7 @@ export default function Gym29() {
       ]}
       notIncluded={<><span className="font-bold text-white">Kurse buchst du einzeln dazu.</span> Ein Kurs kostet 15&nbsp;€.</>}
       cta="Jetzt starten"
-      ctaNote={`Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Preis inklusive Mehrwertsteuer.`}
+      ctaNote={`${running ? `Neujahrsangebot bis ${UNTIL} ` : ""}Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. Preis inklusive Mehrwertsteuer.`}
       stickyLabel={offer ? `${p} € ${every}` : "GYM"}
       forYou={forYou}
       frame={[
