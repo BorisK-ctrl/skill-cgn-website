@@ -1,5 +1,5 @@
 /* E-Mail über Resend, falls RESEND_API_KEY gesetzt. Sonst still überspringen (Buchung gilt trotzdem). */
-import { STAFF_EMAIL, SITE, fmtDate, berlinTime } from "./util";
+import { STAFF_EMAIL, SITE, fmtDate, berlinTime, strictEmail } from "./util";
 import type { Booking } from "./types";
 
 const FROM = process.env.BOOKING_FROM_EMAIL || "SKILL CGN <buchung@skill-studios.com>";
@@ -11,24 +11,24 @@ export const mailConfigured = () => !!process.env.RESEND_API_KEY;
 /* MAIL_DRY_RUN=1 (nur lokal): nichts senden, Mail ins Protokoll schreiben. */
 const DRY = process.env.MAIL_DRY_RUN === "1";
 export interface MailAttachment { filename: string; content: string } // content Base64
-async function post(from: string, to: string | string[], subject: string, html: string, replyTo?: string, text?: string, attachments?: MailAttachment[]) {
+async function post(from: string, to: string | string[], subject: string, html: string, replyTo?: string, text?: string, attachments?: MailAttachment[], timeoutMs?: number) {
   if (DRY) { console.log(`[mail dry-run] von ${from} an ${Array.isArray(to) ? to.join(", ") : to}: "${subject}"${attachments?.length ? ` [Anhänge: ${attachments.map(a => a.filename).join(", ")}]` : ""}\n${text || html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400)}`); return { ok: true, status: 200, body: "" }; }
-  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ from, to, subject, html, text, reply_to: replyTo, ...(attachments?.length ? { attachments } : {}) }) });
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ from, to, subject, html, text, reply_to: replyTo, ...(attachments?.length ? { attachments } : {}) }), ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}) });
   const body = r.ok ? "" : (await r.text().catch(() => "")).slice(0, 200);
   return { ok: r.ok, status: r.status, body };
 }
 /** Mail mit wählbarem Absender, optional Textfassung. Team-Mails fallen bei abgelehntem Absender auf den Testabsender (nur an info@) zurück. */
 /** E-Mail fürs Protokoll kürzen: m***@example.com */
 const maskMail = (e: string) => e.replace(/^(.)[^@]*@/, "$1***@");
-export async function sendFrom(from: string, to: string | string[], subject: string, htmlBody: string, opts: { replyTo?: string; text?: string; attachments?: MailAttachment[]; logLabel?: string } = {}) {
+export async function sendFrom(from: string, to: string | string[], subject: string, htmlBody: string, opts: { replyTo?: string; text?: string; attachments?: MailAttachment[]; logLabel?: string; timeoutMs?: number } = {}) {
   /* logLabel: im Protokoll statt Betreff und Empfänger nur eine neutrale Bezeichnung und gekürzte Adressen (keine Kundendaten im Log) */
   const logSubject = opts.logLabel || subject;
   if (!mailConfigured()) { console.log(`mail übersprungen (RESEND_API_KEY fehlt): ${logSubject}`); return false; }
   const list = Array.isArray(to) ? to : [to];
-  let r = await post(from, list, subject, htmlBody, opts.replyTo, opts.text, opts.attachments);
+  let r = await post(from, list, subject, htmlBody, opts.replyTo, opts.text, opts.attachments, opts.timeoutMs);
   if (!r.ok && (r.status === 403 || r.status === 422) && list.some(t => t.toLowerCase() === STAFF_EMAIL.toLowerCase())) {
     console.log(`mail: Absender ${from} abgelehnt (${r.status} ${r.body}), Team-Mail über Testabsender`);
-    r = await post(TEST_FROM, STAFF_EMAIL, subject, htmlBody, opts.replyTo, opts.text);
+    r = await post(TEST_FROM, STAFF_EMAIL, subject, htmlBody, opts.replyTo, opts.text, undefined, opts.timeoutMs);
   }
   console.log(`mail ${r.ok ? "gesendet" : "FEHLER " + r.status + (opts.logLabel ? "" : " " + r.body)}: "${logSubject}" an ${opts.logLabel ? list.map(maskMail).join(", ") : list.join(", ")}`);
   return r.ok;
@@ -246,6 +246,37 @@ export async function sendContractFailedMails(c: Omit<ContractMail, "contractId"
 <p style="font-size:18px;margin:0 0 16px">Danke, deine Zahlung für <strong>${c.offerName}</strong> ist bei uns angekommen. Dein Vertrag wird gerade von uns persönlich angelegt, du bekommst die Unterlagen in Kürze per E-Mail.</p>
 <p>Wenn du Fragen hast oder direkt loslegen willst: <a href="https://wa.me/4917610877603" style="color:#FBFF00">WhatsApp +49 176 10877603</a>.</p>`), STAFF_EMAIL) : false;
   return { staff, customer };
+}
+
+/* ---------- Onlineabschluss gescheitert, Magicline hat keinen Vertrag bestätigt: Hinweis ans Team (lib/vertragsfehler.ts) ---------- */
+/* Antwortet Resend nicht, bricht der Versand ab, sonst beendet Netlify die Function mitten darin und die Sperre in lib/vertragsfehler.ts bliebe stehen */
+const ALERT_TIMEOUT = 4000;
+/** refused: Magicline hat klar abgelehnt (4xx). Sonst ist offen, ob der Vertrag angelegt wurde. Alle Texte kommen aus dem Browser, darum esc. */
+export interface ContractErrorMail { at: string; offer: string; name: string; email: string; phone: string; price?: unknown; startDate?: string; status: number; message: string; customerNumber?: string; refused: boolean }
+export async function sendContractErrorMail(m: ContractErrorMail) {
+  const row = (k: string, v: string) => (v ? `<tr><td style="padding:4px 12px 4px 0;color:#888;vertical-align:top">${k}</td><td>${esc(v)}</td></tr>` : "");
+  const price = cleanPrice(m.price), at = new Date(m.at), offer = m.offer || "Onlineabschluss";
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(m.startDate || "") ? new Date(m.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
+  const what = m.refused
+    ? "Online wollte gerade jemand abschließen, Magicline hat abgelehnt. Bei diesem Versuch ist kein Vertrag entstanden. Schau zuerst in Magicline nach, ob die Person schon einen hat, und melde dich heute noch."
+    : "Online wollte gerade jemand abschließen, von Magicline kam keine klare Antwort. <strong>Der Vertrag kann trotzdem angelegt sein.</strong> Schau zuerst in Magicline nach, bevor du einen zweiten anlegst.";
+  /* Eine ungültige Antwortadresse ließe die ganze Mail scheitern (Resend lehnt sie ab), dann lieber ohne: nur ASCII, nur mit richtiger Endung */
+  const replyTo = strictEmail(m.email) && /^[\x21-\x7e]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i.test(m.email) ? m.email : undefined;
+  const next = `${replyTo ? "Mit Antworten schreibst du direkt an die Person. " : ""}Im Formular steht ein Hinweis mit WhatsApp Knopf, ein neuer Versuch ist möglich. ${m.refused
+    ? "Kommt gleich danach die Mail Neuer Vertrag, hat es geklappt."
+    : "Kommt auch die Mail Neuer Vertrag, hat ein weiterer Versuch geklappt. Prüf dann in Magicline, ob es zwei Verträge gibt."}`;
+  const html = wrap(`<h1 style="font-size:24px;margin:0 0 12px">${m.refused ? "Vertrag nicht angelegt" : "Vertrag unklar"}</h1>
+<p>${what}</p>
+<table style="border-collapse:collapse;color:#fff;font-size:14px">
+${row("Angebot", offer)}${row("Preis", price ? euro(price) : "")}${row("Start", start)}${row("Name", m.name)}${row("E-Mail", m.email)}${row("Telefon", m.phone)}${row("Magicline", m.customerNumber ? `Kunde ${m.customerNumber}` : "")}${row("Meldung", `${m.message || "keine"}${m.status ? ` (${m.status})` : ""}`)}${row("Zeitpunkt", `${fmtDate(at)}, ${berlinTime(at)} Uhr`)}
+</table>
+<p style="margin-top:16px">${next}</p>`);
+  return sendFrom(FROM, STAFF_EMAIL, `${m.refused ? "Vertrag nicht angelegt" : "Vertrag unklar"}, ${offer}${m.name ? `, ${m.name}` : ""}`, html, { replyTo, logLabel: "vertragsfehler", timeoutMs: ALERT_TIMEOUT });
+}
+/** Einmal am Tag, wenn die Grenze erreicht ist (lib/vertragsfehler.ts) */
+export async function sendContractErrorFlood(limit: number) {
+  return sendFrom(FROM, STAFF_EMAIL, "Viele gescheiterte Abschlüsse", wrap(`<h1 style="font-size:24px;margin:0 0 12px">Viele gescheiterte Abschlüsse</h1>
+<p>In den letzten 24 Stunden sind mehr als ${limit} Onlineabschlüsse gescheitert. Bis zu 24 Stunden lang kommen dazu keine einzelnen Mails mehr. Bitte prüfe Magicline und mach einen Testlauf im Formular. Alle Fälle stehen im Protokoll bei Netlify unter checkout-log.</p>`), { logLabel: "vertragsfehler-viele", timeoutMs: ALERT_TIMEOUT });
 }
 
 /* ---------- Black Month (Aktion 2. bis 30.11.2026): drei Kundenmails von info@, Info je Kauf an Boris ---------- */

@@ -4,6 +4,8 @@
  * nie aus dem Code. Ohne ID (VITE_BUNDLE_GYM29_1M) oder ohne gültiges Angebot leitet die Seite auf /mitgliedschaft.
  * Der Zähler "Noch X von 500 Plätzen" fehlt bewusst, bis eine echte Zahl dahinter steht (Auftrag B2: ohne Wert kein Zähler).
  * Pflicht: immer "29 € alle 4 Wochen", nie "im Monat". Das Wort kommt aus dem Bundle (everyText).
+ * Kündigungsfrist (gym29Cancel): Wortlaut nach der Regel in Magicline, vor der Unterschrift in der Zusammenfassung. Ohne Angabe keine Zeile.
+ * Testmodus in Netlify-Vorschauen (src/lib/testmode.ts): Das Formular läuft bis zur Dankeseite, gesendet und gemessen wird nichts.
  * Kampagnenvideo (GYM29_VIDEO): Der Preis steht fest im Bild. Es läuft nur, solange Magicline genau diesen Preis und Rhythmus liefert, sonst
  * steht am Rechner ein Foto da. Bis das rate-bundle geladen ist, bleibt der Rahmen leer.
  */
@@ -15,10 +17,11 @@ import StartCheckout from "@/components/StartCheckout";
 import { usePageMeta } from "@/lib/meta";
 import { afterConsent, track } from "@/lib/pixel";
 import { useRateBundles, fmtPrice } from "@/lib/useRateBundles";
-import { GYM29, GYM29_DEFAULT_REF, GYM29_VIDEO, gym29Configured, gym29VideoFits, resolveGym29 } from "@/lib/gym29";
+import { GYM29, GYM29_DEFAULT_REF, GYM29_VIDEO, gym29Cancel, gym29Configured, gym29VideoFits, resolveGym29 } from "@/lib/gym29";
 import { GYM_DEAL_END } from "@/lib/gymDeal";
 import { campaignToday } from "@/lib/datum";
 import { WHATSAPP } from "@/lib/magicline";
+import { testModeActive } from "@/lib/testmode";
 import { useResume } from "@/lib/useResume";
 
 const ENV_ID = ((import.meta.env.VITE_BUNDLE_GYM29_1M as string | undefined) || "").trim() || GYM29_DEFAULT_REF;
@@ -36,10 +39,10 @@ export default function Gym29() {
   usePageMeta("GYM bei SKILL CGN in Köln, monatlich kündbar", "GYM bei SKILL CGN in der Kölner Innenstadt. Monatlich kündbar, keine Aufnahmegebühr, Körperscan, Trainingseinweisung und Trainingsplan zum Start.", "noindex,nofollow");
   const { bundles, error } = useRateBundles();
   const offer = resolveGym29(bundles, ENV_ID);
-  const resume = useResume();
+  const resume = useResume(testModeActive);
   const value = offer?.price;
   useEffect(() => {
-    if (!value) return;
+    if (!value || testModeActive()) return;
     return afterConsent(() => track("ViewContent", { content_name: GYM29.offer, content_category: "Membership", value, currency: "EUR" }));
   }, [value]);
 
@@ -51,12 +54,13 @@ export default function Gym29() {
   const priceText = offer ? `${p}\u00a0€ ${every}` : "";
   const noFee = offer?.fee === 0;
   const per4 = every === "alle 4 Wochen";
+  const cancel = offer ? gym29Cancel(offer.term) : "";
   const running = campaignToday() <= GYM_DEAL_END;
   const photo = error || (!!offer && !gym29VideoFits(offer));
 
   const faqs = offer ? [
     ["Was kostet es?", `${p} € ${every}, dauerhaft. Kein Preissprung.${per4 ? " Abgebucht wird alle 4 Wochen, das sind 13 Abbuchungen im Jahr." : ""}`],
-    ["Wie lange läuft der Vertrag?", "Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat. Monatlich kündbar."],
+    ["Wie lange läuft der Vertrag?", `Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat. Monatlich kündbar.${cancel ? ` Die Kündigungsfrist ist ${cancel}.` : ""}`],
     ["Was ist drin?", "Gym, Dusche, Getränke, Handtuch. Zum Start ein Termin mit Körperscan, Trainingseinweisung und deinem Trainingsplan."],
     ["Kann ich Kurse dazu buchen?", "Ja. Ein Kurs kostet einzeln 15 €. Wer regelmäßig Kurse will, nimmt SKILL mit 4 Kursen im Monat."],
     ["Wer kann buchen?", `${running ? `Das Neujahrsangebot gilt bis ${UNTIL} ` : ""}Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. ${p} € gelten für die ersten ${GYM29.seats} Mitglieder, solange der Vertrag läuft.`],
@@ -78,7 +82,7 @@ export default function Gym29() {
       compactIncluded
       subline={offer ? `${every[0].toUpperCase()}${every.slice(1)}. Monatlich kündbar.${noFee ? "\nKeine Aufnahmegebühr." : ""}` : "Monatlich kündbar."}
       priceLine={`${running ? `Neujahrsangebot bis ${UNTIL} · ` : ""}Nur online · Neukunden ab 18 · für die ersten ${GYM29.seats} Mitglieder`}
-      priceNote={offer ? <><span className="block font-bold text-white">{priceText} · dauerhaft</span><span className="block">Monatlich kündbar{noFee ? " · keine Aufnahmegebühr" : ""}</span><span className="mt-2 block">Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. {p}&nbsp;€ gelten für die ersten {GYM29.seats} Mitglieder, solange der Vertrag läuft.</span></> : undefined}
+      priceNote={offer ? <><span className="block font-bold text-white">{priceText} · dauerhaft</span><span className="block">Monatlich kündbar{noFee ? " · keine Aufnahmegebühr" : ""}</span>{cancel && <span className="block">Kündigungsfrist {cancel}</span>}<span className="mt-2 block">Preis inklusive Mehrwertsteuer. Für Neukunden ab 18. Kein Wechsel aus laufenden Verträgen. {p}&nbsp;€ gelten für die ersten {GYM29.seats} Mitglieder, solange der Vertrag läuft.</span></> : undefined}
       bullets={[]}
       included={[
         { label: "Gym komplett", short: "Gym komplett", sub: "Alle Geräte, Freihantelbereich, Kunstrasenbahn" },
@@ -86,7 +90,7 @@ export default function Gym29() {
         { label: "Getränke", short: "Getränke", sub: "Wasser und Mineraldrinks" },
         { label: "Handtuch", short: "Handtuch", sub: "Bei jedem Training" },
         { label: "Körperscan und Trainingsplan", short: "Körperscan und Plan zum Start", sub: "Zum Start", wide: true },
-        { label: "Monatlich kündbar", short: "Monatlich kündbar", sub: "Laufzeit 1 Monat", wide: true },
+        { label: "Monatlich kündbar", short: "Monatlich kündbar", sub: cancel ? `Laufzeit 1 Monat, Frist ${cancel}` : "Laufzeit 1 Monat", wide: true },
       ]}
       notIncluded={<><span className="font-bold text-white">Kurse buchst du einzeln dazu.</span> Ein Kurs kostet 15&nbsp;€.</>}
       cta="Jetzt starten"
@@ -108,10 +112,10 @@ export default function Gym29() {
         : (
           <>
             <StartCheckout term={offer.term} offerName={GYM29.offer} path={GYM29.path} priceLine={`${p} € ${every}, monatlich kündbar${noFee ? ", keine Aufnahmegebühr" : ""}`} resume={resume}
-              successPath={GYM29.successPath} utmContent billing={per4 ? "alle vier Wochen" : "jeden Monat"} trustNote={noFee ? "Sicher bezahlen per SEPA-Lastschrift, keine Aufnahmegebühr" : "Sicher bezahlen per SEPA-Lastschrift"}
+              successPath={GYM29.successPath} testMode utmContent billing={per4 ? "alle vier Wochen" : "jeden Monat"} trustNote={noFee ? "Sicher bezahlen per SEPA-Lastschrift, keine Aufnahmegebühr" : "Sicher bezahlen per SEPA-Lastschrift"}
               notes={{ lead: "GYM 29 Website, Schritt 1 abgeschickt", contract: "GYM 29 Website, Vertrag abgeschlossen" }}
-              summary={[{ label: "Tarif", value: "GYM" }, { label: "Laufzeit", value: "1 Monat, verlängert sich um je 1 Monat" }, { label: "Preis", value: `${p} € ${every}, dauerhaft` }, { label: "Aufnahmegebühr", value: noFee ? "Keine" : `${fmtPrice(offer.fee)} €` }, { label: "Kurse", value: "Nicht enthalten" }]}
-              cancelNote={`Nur für Neukunden ohne laufenden SKILL Vertrag. Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat zu ${p} € ${every}, monatlich kündbar. Erste Abbuchung zum Vertragsstart.`} />
+              summary={[{ label: "Tarif", value: "GYM" }, { label: "Laufzeit", value: "1 Monat, verlängert sich um je 1 Monat" }, ...(cancel ? [{ label: "Kündigungsfrist", value: cancel }] : []), { label: "Preis", value: `${p} € ${every}, dauerhaft` }, { label: "Aufnahmegebühr", value: noFee ? "Keine" : `${fmtPrice(offer.fee)} €` }, { label: "Kurse", value: "Nicht enthalten" }]}
+              cancelNote={`Nur für Neukunden ohne laufenden SKILL Vertrag. Laufzeit 1 Monat, verlängert sich automatisch um jeweils 1 Monat zu ${p} € ${every}, monatlich kündbar${cancel ? `, Kündigungsfrist ${cancel}` : ""}. Erste Abbuchung zum Vertragsstart.`} />
             <p className="campaign-mono mt-3 text-center text-[10px] uppercase tracking-[0.16em] text-white/45">Fragen? <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline hover:text-[#FBFF00]">WhatsApp</a></p>
           </>
         )}

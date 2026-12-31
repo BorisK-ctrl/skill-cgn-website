@@ -181,6 +181,19 @@ export async function allowHit(key: string, limit: number, windowMs: number): Pr
   return false;
 }
 
+/** Einen mit allowHit gezählten Aufruf zurückgeben, wenn die Aktion danach nicht zustande kam (Mail nicht verschickt). Im Zweifel bleibt er gezählt. */
+export async function giveBackHit(key: string): Promise<void> {
+  safeKey(key);
+  const s = store("ratelimit");
+  if (!s) { (mem["ratelimit"]?.get(key) as number[] | undefined)?.pop(); return; }
+  for (let i = 0; i < 6; i++) {
+    const got = await s.getWithMetadata(key, { type: "json" }) as { data: unknown; etag?: string } | null;
+    const cur = Array.isArray(got?.data) ? (got!.data as number[]) : [];
+    if (!cur.length || !got?.etag) return;
+    if ((await s.setJSON(key, cur.slice(0, -1), { onlyIfMatch: got.etag })).modified) return;
+  }
+}
+
 /* ---------- Kurze Sperren (Netlify Blobs, starke Konsistenz): immer nur eine Buchung je Kunde und je Rasterzelle gleichzeitig ----------
    Erwerb mit onlyIfNew; eine Sperre älter als ttlMs gilt als verwaist (Funktion abgebrochen) und wird per onlyIfMatch übernommen. */
 const lockMem = new Map<string, number>();

@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { getRateBundles, type RateBundle, type RateBundleTerm } from "./magicline";
 
 /* Preise kommen ausschließlich aus dem Magicline rate-bundle. Einmal laden, seitenübergreifend cachen. Jeder Tarif (term) bekommt den
-   Vertragsbeginn seines Angebots mit (contractStartType), damit der Abschluss ihn ohne Nachschlagen kennt (Boris 27.11.2026). */
+   Vertragsbeginn seines Angebots mit (contractStartType), damit der Abschluss ihn ohne Nachschlagen kennt (Boris 27.11.2026), und die Nummer
+   des Angebots (rateBundleId) für den SEPA-Mandatstext. */
 let cache: Promise<RateBundle[]> | null = null;
-const withStartType = (bundles: RateBundle[]) => bundles.map(b => ({ ...b, terms: (b.terms || []).map(t => ({ ...t, contractStartType: b.contractStartType })) }));
-export function loadRateBundles() { if (!cache) cache = getRateBundles().then(withStartType).catch(e => { cache = null; throw e; }); return cache; }
+const withOffer = (bundles: RateBundle[]) => bundles.map(b => ({ ...b, terms: (b.terms || []).map(t => ({ ...t, contractStartType: b.contractStartType, rateBundleId: b.id })) }));
+export function loadRateBundles() { if (!cache) cache = getRateBundles().then(withOffer).catch(e => { cache = null; throw e; }); return cache; }
 
 export function useRateBundles() {
   const [bundles, setBundles] = useState<RateBundle[] | null>(null);

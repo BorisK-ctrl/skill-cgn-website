@@ -9,13 +9,15 @@
  * Tracking-Sperren je Tarif, InitiateCheckout schon beim Absenden von Schritt 1 (alle anderen Seiten wie bisher in Schritt 2), Abrechnung
  * jeden Monat im SEPA-Satz (billing). Testmodus (testMode, src/lib/testmode.ts): in Netlify-Vorschauen wird nichts gesendet, weder
  * Interessent noch Vertrag, /api/checkout-lead, /api/checkout-log, Pixel oder Google Ads. Nach Schritt 3 geht es mit Vertragsnummer TEST weiter.
+ * SEPA-Mandat: Über der Unterschrift steht der Text, den Magicline für das Angebot hinterlegt hat (getSepaAgreement in src/lib/magicline.ts). Er
+ * nennt das Unternehmen, das wirklich abbucht. Lädt er nicht, nennt das Formular keinen Gläubiger, statt einen falschen zu nennen.
  * Preis nur aus dem Term (rate-bundle). Ohne Preis steht kein Betrag im Knopf und die Ereignisse gehen ohne value und currency raus, nie mit
  * einem festen Ersatzbetrag (Entscheidung 15.12.2026).
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Check, Loader2, Eraser, Pencil } from "lucide-react";
-import { createContract, createLead, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
+import { createContract, createLead, getSepaAgreement, ibanValid, WHATSAPP, START39_TERM_ID, type RateBundleTerm, type ContractResult } from "@/lib/magicline";
 import { BLACK_WEEK, blackWeekActive } from "@/lib/blackweek";
 import { START39, BACK39, start39Active, back39Active, isStart39Offer, isBack39Offer, endedTitle, endedSince, endedText } from "@/lib/campaigns";
 import { trackOnce, trackCustom, trackCustomOnce } from "@/lib/pixel";
@@ -171,8 +173,15 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const [errors, setErrors] = useState<Errors>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiErrorCustomer, setApiErrorCustomer] = useState("");
-  /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. Im Testmodus nichts. */
-  const log = (stage: string, data: Record<string, unknown>) => { if (dry()) return; fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, campaign: offerName, stage, ...data }), keepalive: true }).catch(() => {}); };
+  /* Request und Antwort jeder Vertragsanlage ins Protokoll (Netlify Function), ohne IBAN. Scheitert still. Im Testmodus nichts.
+     "contract-error" löst eine Warnmail ans Team aus (netlify/functions/lib/vertragsfehler.ts), mit pos (iPad) nicht. Ist gerade das Netz des
+     Geräts weg, versucht es die offene Seite dafür noch viermal, nur aus dem Arbeitsspeicher. */
+  const log = (stage: string, data: Record<string, unknown>) => {
+    if (dry()) return;
+    const body = JSON.stringify({ token, campaign: offerName, stage, ...data });
+    const send = (waits: number[]) => { fetch("/api/checkout-log", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => { if (waits.length) setTimeout(() => send(waits.slice(1)), waits[0]); }); };
+    send(stage === "contract-error" ? [15000, 30000, 60000, 120000] : []);
+  };
   const [pending, setPending] = useState(false);
   const [sigError, setSigError] = useState("");
   const [submitHint, setSubmitHint] = useState("");
@@ -182,6 +191,17 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   const cardAvailable = false as boolean;
   const [payMethod, setPayMethod] = useState<"sepa" | "card">("sepa");
   const [restored, setRestored] = useState(false);
+  /* Mandatstext aus Magicline, schon ab Schritt 2 geladen, damit er in Schritt 3 steht. for = Angebot, zu dem er gehört (Wechsel am iPad).
+     Kommt er erst, wenn jemand schon unterschreibt, bleibt er weg: Der Kasten schöbe das Feld unter dem Finger nach unten. */
+  const bundleId = term?.rateBundleId;
+  const [sepa, setSepa] = useState<{ for: number; text: string } | null>(null);
+  useEffect(() => {
+    if (step < 2 || payMethod !== "sepa" || !bundleId) return;
+    let on = true;
+    getSepaAgreement(bundleId).then(text => { if (on && text && !drawing.current && !strokes.current.length) setSepa({ for: bundleId, text }); });
+    return () => { on = false; };
+  }, [step, payMethod, bundleId]);
+  const sepaText = sepa && sepa.for === bundleId ? sepa.text : "";
   const userNav = useRef(false);
   const stepRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -281,11 +301,15 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
   /* Abbruch in Schritt 2 oder 3 merken (Seite verlassen, Tab zu). Der Interessent aus Schritt 1 bleibt bestehen. */
   const stepRef2 = useRef(step); stepRef2.current = step;
   const tokenRef = useRef(token); tokenRef.current = token;
+  /* Gesetzt, solange Magicline den Vertrag anlegt (submit). Verlässt jemand dann die Seite, weiß niemand, ob es ihn gibt: Das geht als Abschluss
+     ohne Antwort ans Protokoll und damit als "Vertrag unklar" ans Team. Nicht beim Wechsel in eine andere App, da läuft die Anlage weiter. */
+  const unanswered = useRef<(() => void) | null>(null);
   useEffect(() => {
     const mark = () => { if (!isPos && !dry() && stepRef2.current >= 2 && tokenRef.current) fetch("/api/checkout-lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tokenRef.current, abandonedStep: stepRef2.current }), keepalive: true }).catch(() => {}); };
     const onHide = () => { if (document.visibilityState === "hidden") mark(); };
-    window.addEventListener("pagehide", mark); document.addEventListener("visibilitychange", onHide);
-    return () => { window.removeEventListener("pagehide", mark); document.removeEventListener("visibilitychange", onHide); };
+    const onLeave = () => { mark(); unanswered.current?.(); };
+    window.addEventListener("pagehide", onLeave); document.addEventListener("visibilitychange", onHide);
+    return () => { window.removeEventListener("pagehide", onLeave); document.removeEventListener("visibilitychange", onHide); };
   }, []);
   useEffect(() => { onStepChange?.(step); }, [step, onStepChange]);
   useEffect(() => { if (pos?.startDate) { setForm(f => ({ ...f, startDate: pos.startDate })); setStartLater(pos.startDate > today()); if (pos.startDate > today()) lastLater.current = pos.startDate; } }, [pos?.startDate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -468,7 +492,8 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       } catch (ex: any) { setApiError(String(ex?.message || ex)); setPending(false); }
       return;
     }
-    const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban) };
+    const request = { rateBundleTermId: term.id, startDate, price: term.price, identityToken: lead.uuid || null, leadCustomerNumber: lead.customerNumber || null, signatureChars: sig.length, strokes: strokes.current.length, firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate, zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), ibanValid: ibanValid(form.iban), sepaText: !!sepaText, ...(isPos ? { pos: true } : {}) };
+    unanswered.current = () => log("contract-error", { request, response: null, error: "Seite verlassen, bevor Magicline geantwortet hat" });
     try {
       const r: ContractResult = await createContract({
         rateBundleTermId: term.id, startDate, signatureSvgBase64: sig,
@@ -478,6 +503,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
         firstname: form.firstName.trim(), lastname: form.lastName.trim(), email: form.email.trim(), phone: form.phone.trim(), dob: form.birthDate,
         street: form.street.trim(), houseNumber: form.streetNumber.trim(), zip: form.zipCode.trim(), city: form.city.trim(), accountHolder: form.accountHolder.trim(), iban: form.iban,
       });
+      unanswered.current = null;
       /* Nur mit Vertrags-ID von Magicline geht es weiter. createContract wirft sonst. */
       log("contract-ok", { request: { ...request, prospect: prospectMatch(r), consent: consentForServer(), fbp: !!metaIds().fbp, fbc: !!metaIds().fbc }, response: { status: r.status, contractId: r.contractId, customerId: r.customerId, customerNumber: r.customerNumber, paymentUrl: r.paymentUrl, followUpActionToken: r.followUpActionToken, raw: r.raw } });
       if (isPos) { const info = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), email: form.email.trim() }; try { sessionStorage.removeItem(KEY); } catch {} setForm(emptyForm()); setStepRaw(1); setToken(""); clearSig(); onSuccess?.(r, info); return; }
@@ -493,6 +519,7 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
       handOver(successPath, { vertrag: String(r.contractId) });
       navigate(`${successPath}?offer=${encodeURIComponent(offerName)}`);
     } catch (ex: any) {
+      unanswered.current = null;
       const res: ContractResult | undefined = ex?.result;
       const msg = String(ex?.message || ex);
       log("contract-error", { request, response: res ? { status: res.status, contractId: res.contractId, customerId: res.customerId, customerNumber: res.customerNumber, raw: res.raw } : null, error: msg });
@@ -598,7 +625,14 @@ export default function StartCheckout({ term, offerName, path, priceLine, months
               </div>
             )}
             {payMethod === "card" && <p className="border-l-4 border-[#FBFF00] bg-[#2A3133] p-4 text-xs leading-relaxed text-white/70">Nach der Unterschrift geht es zu Stripe. Dort zahlst du das Abo per Karte, Apple Pay oder Google Pay, {priceLine}. Danach kommst du automatisch zurück.</p>}
-            <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? `erteilst du SKILL CGN das SEPA-Lastschriftmandat für den Beitrag ${billing} von diesem Konto, akzeptierst` : `schließt du den Vertrag ab, zahlst den Beitrag ${billing} per Karte über Stripe, akzeptierst`} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
+            {payMethod === "sepa" && sepaText && (
+              <div className="border border-white/15 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">SEPA-Lastschriftmandat</p>
+                <p className="mt-2 text-xs leading-relaxed text-white/80">{sepaText}</p>
+                <p className="mt-2 text-xs leading-relaxed text-white/55">Das hier genannte Unternehmen bucht deinen Beitrag ab.</p>
+              </div>
+            )}
+            <p className="border-t border-white/10 pt-4 text-xs leading-relaxed text-white/70">Mit deiner Unterschrift {payMethod === "sepa" ? `erteilst du das SEPA-Lastschriftmandat für den Beitrag ${billing} von diesem Konto, akzeptierst` : `schließt du den Vertrag ab, zahlst den Beitrag ${billing} per Karte über Stripe, akzeptierst`} die <Link to="/agb" target="_blank" className="underline text-white hover:text-[#FBFF00]">AGB</Link> und die <Link to="/datenschutz" target="_blank" className="underline text-white hover:text-[#FBFF00]">Datenschutzerklärung</Link> und verlangst ausdrücklich, dass SKILL CGN vor Ablauf der 14-tägigen Widerrufsfrist mit der Leistung beginnt. Bei voller Erfüllung erlischt dein Widerrufsrecht, für erbrachte Leistungen kann anteiliger Wertersatz anfallen.</p>
             <div>
               <div className="mb-1.5 flex items-center justify-between"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/55">Unterschrift</p><button type="button" onClick={clearSig} className="flex items-center gap-1 text-[11px] text-white/45 hover:text-white"><Eraser className="h-3 w-3" /> Löschen</button></div>
               <div className={`relative border bg-black ${sigError ? "border-[#FBFF00]" : "border-white/45"}`}>

@@ -3,12 +3,13 @@
  * Eigenes Magicline-Angebot auf dem Tarif ONLY GYM, Laufzeit 1 Monat, Abrechnung alle 4 Wochen (Entscheidung Boris 17.12.2026).
  * Die ID kommt nur über die Netlify-Variable VITE_BUNDLE_GYM29_1M ("Angebot" oder "Angebot:Term", wie die anderen VITE_BUNDLE_*).
  * Ohne ID oder ohne gültigen Preis im rate-bundle gibt es die Seite nicht: /gym29 leitet auf /mitgliedschaft. Nie ein Platzhalterpreis.
- * Preis und Rhythmus ("alle 4 Wochen" oder "im Monat") kommen aus dem rate-bundle, nicht aus dem Code.
+ * Preis, Rhythmus ("alle 4 Wochen" oder "im Monat") und Kündigungsfrist kommen aus dem rate-bundle, nicht aus dem Code.
  * Rein: ohne React, ohne import.meta.env. Test: npm run test:tarife.
  */
 import type { RateBundle, RateBundleTerm } from "./magicline.ts";
 import { parseMagiclineRef } from "../config/offers.ts";
 import { hasMonths, termFee } from "./tariffs.ts";
+import { periodText } from "./tariffText.ts";
 
 /** Angebot GYM 29 in Magicline (angelegt 17.12.2026, geprüft im rate-bundle am 20.12.2026): Angebot 1216224920, Laufzeit 1216224930,
  *  1 Monat, 29 € alle 4 Wochen, keine Aufnahmegebühr. Die Nummern sind öffentlich (rate-bundle ohne Schlüssel). Gilt, solange die
@@ -29,6 +30,16 @@ export const gym29VideoFits = (o: Pick<Gym29Offer, "price" | "every"> | null | u
 export function everyText(t: Pick<RateBundleTerm, "paymentFrequencyValue" | "paymentFrequencyUnit">): string {
   const v = Number(t.paymentFrequencyValue), u = String(t.paymentFrequencyUnit ?? "").trim().toUpperCase();
   return v === 4 && u === "WEEK" ? "alle 4 Wochen" : v === 1 && u === "MONTH" ? "im Monat" : "";
+}
+
+/** Kündigungsfrist in Worten, nur aus Magicline: "1 Monat zum Ende der Laufzeit" (TERM) oder "1 Monat ab Eingang der Kündigung" (RECEIPT_DATE).
+ *  Unbekannte Regel: nur die Frist. Keine Frist: leer, dann steht auf der Seite nichts dazu. Stellt Boris die Regel in Magicline um, ändert sich
+ *  der Text auf /gym29 von selbst. */
+export function gym29Cancel(t: Pick<RateBundleTerm, "cancellationPeriod" | "cancellationPeriodUnit" | "cancelationStrategy"> | null | undefined): string {
+  const period = t ? periodText(t.cancellationPeriod, t.cancellationPeriodUnit) : "";
+  if (!period) return "";
+  const rule = String(t?.cancelationStrategy ?? "").trim().toUpperCase();
+  return rule === "TERM" ? `${period} zum Ende der Laufzeit` : rule === "RECEIPT_DATE" ? `${period} ab Eingang der Kündigung` : period;
 }
 
 /** Angebot GYM 29 im rate-bundle. null ohne ID, ohne Angebot, ohne Laufzeit 1 Monat, ohne Preis über 0 oder mit unbekanntem Rhythmus. */
