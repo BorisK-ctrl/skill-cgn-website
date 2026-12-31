@@ -55,8 +55,9 @@ test("Klare Absage von Magicline: eine Mail ans Team mit Kontakt, Angebot und Me
   assert.deepEqual(m.to, ["info@skill-studios.com"]);
   assert.equal(m.reply_to, person.email, "Antworten geht direkt an die Person");
   assert.equal(m.subject, "Vertrag nicht angelegt, GYM 29, Mara Beispiel");
-  for (const w of ["GYM 29", "29 €", "5.1.2027", "Mara Beispiel", person.email, person.phone, "Ungültige Angabe (400)", "Es gibt keinen Vertrag"]) assert.ok(t.includes(w), w);
+  for (const w of ["GYM 29", "29 €", "5.1.2027", "Mara Beispiel", person.email, person.phone, "Ungültige Angabe (400)", "Bei diesem Versuch ist kein Vertrag entstanden", "ob die Person schon einen hat"]) assert.ok(t.includes(w), w);
   assert.ok(!/trotzdem angelegt/.test(t));
+  assert.ok(!/Es gibt keinen Vertrag/.test(t), "gilt nur für diesen Versuch: Magicline lehnt auch ab, wenn die Person schon einen Vertrag hat");
   assert.ok(!/[\u2013\u2014]/.test(t.split("HYROX Official Gym")[0]), "keine Gedankenstriche im Text");
 });
 
@@ -66,7 +67,7 @@ test("Ohne klare Antwort (Netz weg, 5xx, keine Vertragsnummer): erst in Magiclin
     await post({ response, error: "Failed to fetch" });
     assert.equal(mails.length, 1); const t = text(mails[0].html);
     assert.match(mails[0].subject, /^Vertrag unklar, GYM 29/);
-    assert.match(t, /Der Vertrag kann trotzdem angelegt sein/); assert.ok(!/Es gibt keinen Vertrag/.test(t));
+    assert.match(t, /Der Vertrag kann trotzdem angelegt sein/); assert.ok(!/kein(en)? Vertrag/.test(t));
   }
 });
 
@@ -74,7 +75,7 @@ test("409 und 408 sind keine klare Absage: Der Vertrag kann schon da sein", asyn
   for (const status of [409, 408]) {
     mails = []; later(DAY + 1);
     await post({ response: { ...refused, status } });
-    assert.equal(mails.length, 1); assert.match(mails[0].subject, /^Vertrag unklar/); assert.ok(!/Es gibt keinen Vertrag/.test(text(mails[0].html)), String(status));
+    assert.equal(mails.length, 1); assert.match(mails[0].subject, /^Vertrag unklar/); assert.ok(!/kein(en)? Vertrag/.test(text(mails[0].html)), String(status));
   }
 });
 
@@ -86,7 +87,7 @@ test("Erst abgelehnt, dann unklar: zweite Mail, die auf einen möglichen zweiten
   assert.match(text(mails[1].html), /Prüf dann in Magicline, ob es zwei Verträge gibt\./); assert.ok(!/, hat es geklappt/.test(text(mails[1].html)));
   mails = []; later(DAY + 1); const other = tok();
   await post({ ...unclear, token: other }); await post({ token: other });
-  assert.deepEqual(mails.map(m => m.subject.split(",")[0]), ["Vertrag unklar"], "danach nie Es gibt keinen Vertrag");
+  assert.deepEqual(mails.map(m => m.subject.split(",")[0]), ["Vertrag unklar"], "danach nie Vertrag nicht angelegt");
   /* Neuladen während der Anlage schickt zwei Einträge zugleich (pagehide und die abgebrochene Anfrage) */
   mails = []; later(DAY + 1); const both = tok(); await Promise.all([post({ ...unclear, token: both }), post({ ...unclear, token: both })]); assert.equal(mails.length, 1);
 });
@@ -101,6 +102,33 @@ test("IBAN in der Fehlermeldung: weder in der Mail noch im Protokoll, der Eintra
   assert.match(text(mails[0].html), /IBAN \[IBAN entfernt\] abgelehnt/);
   assert.ok(logs.some(l => l.startsWith("checkout-log contract-error")), "Eintrag steht im Protokoll");
   assert.ok(logs.some(l => l.includes(person.phone)), "nur die IBAN fehlt, nicht der Rest");
+});
+
+test("IBAN nach Großbuchstaben mit Ziffern, klein geschrieben oder zwei hintereinander: kein Rest bleibt stehen", async () => {
+  const spaced = "DE12 3456 7890 1234 5678 90";
+  for (const error of [`HTTP 400 BAD REQUEST IBAN ${IBAN} INVALID`, `ERROR 400 VALIDATION FAILED FOR THIS IBAN ${spaced}`, `${IBAN} ${spaced}`, `iban ${IBAN.toLowerCase()} abgelehnt`, `KONTO ${IBAN}${IBAN}`]) {
+    mails = []; logs = []; later(DAY + 1);
+    assert.equal((await post({ error, response: { ...refused, raw: JSON.stringify({ message: error }) } })).status, 200, error);
+    assert.equal(mails.length, 1, error);
+    /* Startdatum, Telefon und Zeitpunkt bleiben, darum nur nach Teilen der IBAN suchen */
+    for (const v of ["567890", "5678 90", "123456789", "1234 5678"]) assert.ok(!(text(mails[0].html).split("Meldung")[1] || "").includes(v) && !logs.join("\n").replaceAll(person.phone, "").includes(v), `${v} in ${error}`);
+  }
+});
+
+test("Verspätete Absage nach dem Kauf: keine Mail, der Eintrag steht im Protokoll. Ein unklarer Versuch meldet sich trotzdem", async () => {
+  const token = tok(), done = { token, campaign: "GYM 29", path: "/gym29", firstName: "Mara", lastName: "Beispiel", email: person.email, phone: person.phone, createdAt: new Date().toISOString(), done: true, contractId: "4711" };
+  await saveCheckoutLead(done);
+  assert.equal((await send({ token })).status, 200);
+  assert.equal(mails.length, 0); assert.equal(logs.filter(l => l.startsWith("checkout-log contract-error")).length, 1);
+  await send({ token, response: null, error: "Failed to fetch" });
+  assert.equal(mails.length, 1); assert.match(mails[0].subject, /^Vertrag unklar/); assert.match(text(mails[0].html), /ob es zwei Verträge gibt/);
+});
+
+test("Unklarer Versuch ohne Mail (Mailserver aus), danach eine Absage: Die Mail behauptet nicht, dass es keinen Vertrag gibt", async () => {
+  const token = tok();
+  resendStatus = 500; await post({ token, response: null, error: "Failed to fetch" }); assert.equal(mails.length, 0);
+  resendStatus = 200; await post({ token }); assert.equal(mails.length, 1);
+  assert.match(text(mails[0].html), /Schau zuerst in Magicline nach, ob die Person schon einen hat/); assert.ok(!/Es gibt keinen Vertrag/.test(text(mails[0].html)));
 });
 
 test("Protokoll der Function nennt bei der Mail weder Betreff noch volle Adresse", async () => {

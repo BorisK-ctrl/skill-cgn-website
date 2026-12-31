@@ -6,7 +6,7 @@
    3 in 24 Stunden und nehmen echten Abschlüssen keine Mail weg. Scheitert der Versand, zählt er nicht für den Tag. Vom iPad keine Mail, dort
    steht das Team daneben.
    Die IBAN steht nie in der Meldung, checkout-log.mts nimmt sie vorher heraus. */
-import { acquireLock, releaseLock, allowHit, giveBackHit, getCheckoutLead, hashKey } from "./store";
+import { acquireLock, releaseLock, allowHit, giveBackHit, getCheckoutLead, hashKey, type CheckoutLead } from "./store";
 import { sendContractErrorMail, sendContractErrorFlood } from "./notify";
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -17,8 +17,8 @@ const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v ===
 /** Eine Zeile Text aus fremder Eingabe: ohne Steuerzeichen und Umbrüche, gekürzt */
 const line = (v: unknown, max: number) => (typeof v === "string" || typeof v === "number" ? String(v) : "").replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim().slice(0, max);
 
-/** Kennt der Server den Checkout? Das Formular speichert ihn nach Schritt 1 (checkout-lead.mts). */
-async function knownCheckout(token: string): Promise<boolean> { try { return !!token && !!(await getCheckoutLead(token)); } catch { return false; } }
+/** Der gespeicherte Checkout, das Formular legt ihn nach Schritt 1 an (checkout-lead.mts). null, wenn der Server ihn nicht kennt. */
+async function checkoutOf(token: string): Promise<CheckoutLead | null> { try { return token ? await getCheckoutLead(token) : null; } catch { return null; } }
 
 /** true, wenn für diesen Eintrag eine Mail rausging. client = clientKey(req), gehashter Anschluss. */
 export async function alertContractError(e: LogEntry, client: string): Promise<boolean> {
@@ -27,14 +27,18 @@ export async function alertContractError(e: LogEntry, client: string): Promise<b
   const status = typeof a.status === "number" ? a.status : 0;
   /* Nur eine Antwort 4xx ist eine klare Absage. Ohne Antwort, bei 408, 409 und 5xx oder ohne Vertragsnummer kann der Vertrag trotzdem angelegt sein. */
   const refused = status >= 400 && status < 500 && status !== 408 && status !== 409;
-  /* Eigene Sperre für unklare Versuche: Nach "Es gibt keinen Vertrag" muss das Team erfahren, dass ein weiterer Versuch vielleicht doch geklappt hat */
+  const checkout = await checkoutOf(e.token);
+  /* Der Kauf ist schon abgeschlossen: Die Absage gehört zu einem früheren Versuch und kommt nur verspätet an (das Formular sendet sie nach einem
+     Funkloch nach). Ein unklarer Versuch meldet sich weiter, dann kann es zwei Verträge geben. */
+  if (refused && checkout?.done) return false;
+  /* Eigene Sperre für unklare Versuche: Nach einer klaren Absage muss das Team erfahren, dass ein weiterer Versuch vielleicht doch geklappt hat */
   const key = "vertragsfehler/" + hashKey(e.token || line(r.email, 120).toLowerCase() || client), lock = refused ? key : key + "/unklar";
   const owner = await acquireLock(lock, 6 * HOUR);
   if (!owner) return false;
   let sent = false, counted = "";
   try {
     if (!(await allowHit("vertragsfehler/" + client, MAILS_PER_CLIENT, HOUR))) return false;
-    const known = await knownCheckout(e.token), day = known ? "vertragsfehler/alle" : "vertragsfehler/unbekannt";
+    const known = !!checkout, day = known ? "vertragsfehler/alle" : "vertragsfehler/unbekannt";
     if (!(await allowHit(day, known ? MAILS_PER_DAY : MAILS_UNKNOWN_PER_DAY, DAY))) {
       const flood = known ? await acquireLock("vertragsfehler/viele", DAY) : null;
       if (flood && !(await sendContractErrorFlood(MAILS_PER_DAY).catch(() => false))) await releaseLock("vertragsfehler/viele", flood);
@@ -45,7 +49,7 @@ export async function alertContractError(e: LogEntry, client: string): Promise<b
       at: e.at, offer: line(e.campaign, 40), name: line(`${line(r.firstname, 60)} ${line(r.lastname, 60)}`, 121), email: line(r.email, 120), phone: line(r.phone, 40),
       price: r.price, startDate: line(r.startDate, 10), status, customerNumber: line(a.customerNumber, 30), message: line(e.error, 400), refused,
     });
-    /* Nach "Vertrag unklar" keine Mail "Es gibt keinen Vertrag" für denselben Abschluss */
+    /* Nach "Vertrag unklar" keine Mail "Vertrag nicht angelegt" für denselben Abschluss */
     if (sent && !refused) await acquireLock(key, 6 * HOUR);
     return sent;
   } finally { if (!sent) { await releaseLock(lock, owner); if (counted) await giveBackHit(counted); } }

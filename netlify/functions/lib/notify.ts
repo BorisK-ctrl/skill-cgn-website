@@ -258,7 +258,7 @@ export async function sendContractErrorMail(m: ContractErrorMail) {
   const price = cleanPrice(m.price), at = new Date(m.at), offer = m.offer || "Onlineabschluss";
   const start = /^\d{4}-\d{2}-\d{2}$/.test(m.startDate || "") ? new Date(m.startDate + "T12:00:00").toLocaleDateString("de-DE") : "";
   const what = m.refused
-    ? "Online wollte gerade jemand abschließen, Magicline hat den Vertrag abgelehnt. Es gibt keinen Vertrag und es wird nichts abgebucht. Bitte melde dich heute noch."
+    ? "Online wollte gerade jemand abschließen, Magicline hat abgelehnt. Bei diesem Versuch ist kein Vertrag entstanden. Schau zuerst in Magicline nach, ob die Person schon einen hat, und melde dich heute noch."
     : "Online wollte gerade jemand abschließen, von Magicline kam keine klare Antwort. <strong>Der Vertrag kann trotzdem angelegt sein.</strong> Schau zuerst in Magicline nach, bevor du einen zweiten anlegst.";
   /* Eine ungültige Antwortadresse ließe die ganze Mail scheitern (Resend lehnt sie ab), dann lieber ohne: nur ASCII, nur mit richtiger Endung */
   const replyTo = strictEmail(m.email) && /^[\x21-\x7e]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i.test(m.email) ? m.email : undefined;
