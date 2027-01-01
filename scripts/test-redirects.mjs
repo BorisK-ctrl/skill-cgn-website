@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { redirectTarget, normPath, withSearch, REDIRECT_PATHS, REDIRECT_DATES } from "../src/lib/redirects.ts";
-import { START39, BACK39 } from "../src/lib/campaigns.ts";
+import { START39, BACK39, GYM_DEAL_END } from "../src/lib/campaigns.ts";
 import { TARIFE_START } from "../src/config/offers.ts";
 import handler, { config, edgeToday, locationFor } from "../netlify/edge-functions/datum-weiterleitungen.ts";
 import { SWITCH_DAYS, nextDay, rebuildDue, buildHookUrl } from "../src/lib/umschalttage.ts";
@@ -121,11 +121,12 @@ test("Edge Function wirft nie", async () => {
   assert.equal(await r.text(), "weiter");
 });
 
-test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 und BACK 39", () => {
+test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39, BACK 39 und des Neujahrsangebots GYM 29", () => {
   assert.equal(nextDay("2026-11-30"), "2026-12-01");
   assert.equal(nextDay("2026-12-31"), "2027-01-01");
   assert.ok(SWITCH_DAYS.includes(TARIFE_START));
   assert.ok(SWITCH_DAYS.includes(nextDay(START39.end)) && SWITCH_DAYS.includes(nextDay(BACK39.end)));
+  assert.ok(SWITCH_DAYS.includes(nextDay(GYM_DEAL_END)) && rebuildDue("2027-01-30"), "/gym29 nennt das Neujahrsangebot im fertigen HTML");
   assert.deepEqual([...SWITCH_DAYS], [...new Set(SWITCH_DAYS)].sort(), "sortiert, ohne Doppelte");
   assert.equal(rebuildDue("2026-12-01"), true);
   assert.equal(rebuildDue("2026-11-30"), false);
@@ -133,4 +134,11 @@ test("Neubau an Umschalttagen: 1.12.2026 und der Tag nach dem Ende von START 39 
   assert.equal(rebuildDue("2027-01-01", ["2026-12-01", "2027-01-01"]), true, "START 39 bis 31.12. verlängert");
   assert.equal(buildHookUrl(" https://api.netlify.com/build_hooks/abc123DEF "), "https://api.netlify.com/build_hooks/abc123DEF");
   for (const v of ["", undefined, null, 42, "http://api.netlify.com/build_hooks/abc", "https://example.com/build_hooks/abc", "https://api.netlify.com/build_hooks/abc?x=1", "https://api.netlify.com/build_hooks/"]) assert.equal(buildHookUrl(v), "", String(v));
+});
+
+/* Das Jahr kommt im Browser von der Uhr, im fertigen HTML vom Build. Am 1.1.2027 wichen beide ab und React baute jede Seite mit Fußbereich neu auf. */
+test("Jahreszahl im Fußbereich: anderes Jahr als beim Build stört den Seitenaufbau nicht", () => {
+  const footer = readFileSync(new URL("../src/components/Footer.tsx", import.meta.url), "utf8");
+  assert.match(footer, /<p suppressHydrationWarning [^>]*>© \{currentYear\} /);
+  assert.equal(footer.split("{currentYear}").length, 2, "Jahreszahl nur an dieser Stelle");
 });

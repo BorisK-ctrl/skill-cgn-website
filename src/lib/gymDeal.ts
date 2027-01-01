@@ -9,8 +9,9 @@ import { useMemo } from "react";
 import { useRateBundles } from "./useRateBundles";
 import { GYM29, GYM29_DEFAULT_REF, resolveGym29 } from "./gym29";
 import { campaignToday } from "./datum";
+import { GYM_DEAL_END } from "./campaigns";
 
-export const GYM_DEAL_END = "2027-01-29";
+export { GYM_DEAL_END };
 export const GYM_DEAL_NOTE = "Neujahrsangebot bis 29.01. Für Neukunden.";
 export interface GymDeal { price: number; every: string; path: string }
 

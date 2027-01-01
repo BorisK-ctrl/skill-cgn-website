@@ -12,6 +12,9 @@ import { campaignToday, fmtDatum } from "./datum.ts"; // mit Endung: die Edge Fu
 /** Magicline: START 39 = Vertragsangebot 1214568070 (Laufzeit-Term START39_TERM_ID in src/lib/magicline.ts), BACK 39 = 1214725300. */
 export const START39 = { name: "START 39", rateBundleId: 1214568070, end: "2026-11-30" } as const;
 export const BACK39 = { name: "BACK 39", rateBundleId: 1214725300, end: "2026-11-30" } as const;
+/** Letzter Tag des Neujahrsangebots GYM 29, einschließlich (Boris 27.12.2026, Streichpreis in src/lib/gymDeal.ts). Steht hier und nicht dort,
+ *  weil der Neubau am Tag danach (src/lib/umschalttage.ts) das Datum ohne React braucht. */
+export const GYM_DEAL_END = "2027-01-29";
 
 /** true bis einschließlich 30.11.2026. Ohne Datum: heute in Berlin, in Vorschauen auch ?datum= (src/lib/datum.ts). */
 export const start39Active = (today: string = campaignToday()) => today <= START39.end;

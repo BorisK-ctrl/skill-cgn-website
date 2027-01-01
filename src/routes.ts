@@ -6,8 +6,8 @@ import { CHALLENGE_STATUS } from "./config/challenge";
 
 /* START 39 und BACK 39 enden am 30.11.2026 (src/lib/campaigns.ts). Ein Build danach schreibt in den Kopf von /start39 und /back39 den
    beendeten Stand (noindex) und nennt START 39 nicht mehr bei /memberships. Ein Build bis 30.11. bleibt wie bisher. Stand ist der Tag des Builds.
-   Deshalb baut netlify/functions/datum-neubau.mts an jedem Umschalttag (src/lib/umschalttage.ts: 1.12.2026 und der Tag nach dem Ende von
-   START 39 bzw. BACK 39) kurz nach Mitternacht neu, über den Build Hook in BUILD_HOOK_URL. Fehlt die Variable, von Hand neu bauen (Push auf
+   Deshalb baut netlify/functions/datum-neubau.mts an jedem Umschalttag (SWITCH_DAYS in src/lib/umschalttage.ts, der Tag nach dem Ende einer
+   Aktion) kurz nach Mitternacht neu, über den Build Hook in BUILD_HOOK_URL. Fehlt die Variable, von Hand neu bauen (Push auf
    main oder npm run deploy). Bis dahin räumt der Browser veraltetes JSON-LD weg (useStaleJsonLd in src/lib/jsonld.tsx), Titel und
    Description setzt usePageMeta. */
 const BUILD_DAY = berlinToday();

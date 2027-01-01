@@ -80,7 +80,8 @@ export default function Footer() {
       <div className="border-t border-foreground/10">
         <div className="container pt-6"><p className="text-xs leading-relaxed text-foreground/50">SKILL CGN ist ein Fitnessstudio und HYROX Official Gym in der Kölner Innenstadt: Herzogstraße 16-20, 50667 Köln, zwei Minuten vom Neumarkt, Parkhaus Brückenstraße (Ludwigstraße 1). Geöffnet Montag bis Donnerstag 07:00 bis 22:00 Uhr, Freitag 07:00 bis 20:00 Uhr, Samstag und Sonntag 09:00 bis 20:00 Uhr. Telefon +49 221 70093636, WhatsApp +49 176 10877603, info@skill-studios.com. Betreiber: Impetus Kraftkonzept UG (haftungsbeschränkt).</p></div>
         <div className="container py-5 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-          <p className="text-xs text-foreground/40 font-medium text-center sm:text-left">© {currentYear} Impetus Kraftkonzept UG (haftungsbeschränkt) · Skill Cologne</p>
+          {/* Im fertigen HTML steht das Jahr des Builds. Ohne suppressHydrationWarning verwirft React nach dem Jahreswechsel das HTML der ganzen Seite. */}
+          <p suppressHydrationWarning className="text-xs text-foreground/40 font-medium text-center sm:text-left">© {currentYear} Impetus Kraftkonzept UG (haftungsbeschränkt) · Skill Cologne</p>
           <div className="flex flex-wrap items-baseline justify-center gap-x-6 gap-y-2 sm:justify-end">
             {[["Impressum", "/impressum"], ["Datenschutz", "/datenschutz"], ["AGB", "/agb"]].map(([label, href]) => (
               <Link key={href} to={href} className="text-xs font-bold text-foreground/50 hover:text-primary transition-colors duration-200 uppercase tracking-widest whitespace-nowrap">{label}</Link>
