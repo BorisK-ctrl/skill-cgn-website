@@ -7,12 +7,13 @@
  *
  * Ein Coach aus STAFF ist für einen Termin frei, wenn
  * - im Kalender SERVICE eine Schicht von ihm den ganzen Termin abdeckt (Titel nur sein Name, ggf. mit "Service"/"Schicht"),
- * - er in der Zeit keinen eigenen Kurs gibt (Kalender "SKILL Classes" und "Classes "),
+ * - er in der Zeit keinen eigenen Kurs gibt (Kalender "Classes"),
  * - er nicht abwesend ist (ganztägige SERVICE-Einträge, SERVICE-Einträge mit seinem Namen, die keine reine Schicht sind, Urlaub, Urlaub Coaches),
- * - er keinen anderen Termin hat (Onboarding, Probetraining, Personal Training, Erstgespräch, Six Week onboarding, Kalender info@,
+ * - er keinen anderen Termin hat (Onboarding, Probetraining, Personal Training, Erstgespräch, Kalender info@,
  *   sein eigener Kalender über Frei/Gebucht).
  * Grundsatz: lieber eine freie Zeit zu wenig anbieten als eine belegte. Was nicht eindeutig zuzuordnen ist, blockiert:
- * - Termin ohne sicheren Coach (kein Gast, keine Markierung, keine Zeile "Coach:") belegt zusätzlich einen der freien Coaches.
+ * - Termin ohne sicheren Coach (kein Gast, keine Markierung, keine Zeile "Coach:" oder "Trainer:", oder dort steht "noch offen") belegt zusätzlich
+ *   einen der freien Coaches.
  *   Angeboten wird nur, wenn danach noch ein Coach frei ist; die Teammail markiert solche Buchungen (uncertain).
  * - Abwesenheit oder ganztägiger SERVICE-Eintrag ohne erkennbaren Namen: alle Coaches belegt.
  * - Eigener Kalender eines Coaches nicht lesbar: dieser Coach ist nicht buchbar.
@@ -39,17 +40,24 @@ export const OTHERS = ["Antonia", "Toni", "Mario", "Saidu", "Fabian", "Catharina
 const PT_CAL = "c_f9556f6198dac5de06bc51d128a672ee696e468524829e67f2838f4f0b3bcb4a@group.calendar.google.com";
 export const CALENDARS = {
   service: "c_03da334cdae727c1bbc66f80fdf15ba4b89ff4373699a4a49604d654a7fb5b53@group.calendar.google.com",
-  /* "SKILL Classes" (aus Magicline, Zeile "Coach:") und "Classes " (Kursplan von Hand, Titel "HYROX Noah"). Beide, weil sie voneinander abweichen. */
-  classes: ["c_7cc0ae41a2adbe7729eb7e814141aa9506940dea0351dae300a6caa33cb1a916@group.calendar.google.com", "c_a1bb5580b8a05bf5ce6c96d5177ff0ab586604d45063e344a96a731c500a44e7@group.calendar.google.com"],
+  /* "Classes": Kursplan aus Magicline seit Ende Dezember 2026, Titel "HYROX Peter (1/24)", Zeile "Trainer: Peter Schaale". Ersetzt "SKILL Classes" und
+     "Classes " (beide gelöscht). Ein gelöschter Kalender darf in dieser Liste nicht stehen bleiben: loadCalData wirft dann, Probetraining und
+     Onboarding zeigen nur noch Wunschtermine und Personal Training ist zu, so geschehen zum Jahreswechsel. Seitdem prüft kalender-wache.mts die Liste jeden Morgen. */
+  classes: ["c_b7e699418fc80a0c58e5f90a8fd8dc71799ab447397084690b27ea9213aab5b2@group.calendar.google.com"],
   onboarding: "c_9251c5d9f2fdb7bf2dd82c0e8614a83f5271de3f3df7ce73417c8c572892e9bd@group.calendar.google.com",
   probetraining: "c_e279c7fea8188faef6b25641272f630312cde07f505ffcabfb4f1bc3117a4d15@group.calendar.google.com",
   personaltraining: PT_CAL,
   /* Urlaub, Urlaub Coaches */
   absences: ["c_5ebef3d12c85fb6383f61f5b1da9f4ff17ced0381db9a6884aca28d8aa237329@group.calendar.google.com", "c_7f486f3269c0fafd67cb6ba6f016b105dbbefbf914005dcc33db5f3820c83540@group.calendar.google.com"],
-  /* Onboarding, Probetraining, Personal Training, Erstgespräch, Six Week onboarding, info@ (dort landen die Buchungen der Google-Terminseite) */
+  /* Onboarding, Probetraining, Personal Training, Erstgespräch, info@ (dort landen die Buchungen der Google-Terminseite) */
   appointments: ["c_9251c5d9f2fdb7bf2dd82c0e8614a83f5271de3f3df7ce73417c8c572892e9bd@group.calendar.google.com", "c_e279c7fea8188faef6b25641272f630312cde07f505ffcabfb4f1bc3117a4d15@group.calendar.google.com",
-    PT_CAL, "c_a9779d468a029e3f51ee3f46f4d199b4540f92eb4056cdd8cbca56747ae6cb89@group.calendar.google.com",
-    "c_fdeef1e9e7a842a331724120ca2c94b407e98294f721e42ca127ea6c3be7a152@group.calendar.google.com", "info@skill-studios.com"],
+    PT_CAL, "c_a9779d468a029e3f51ee3f46f4d199b4540f92eb4056cdd8cbca56747ae6cb89@group.calendar.google.com", "info@skill-studios.com"],
+};
+/** Namen der Kalender, wie sie in Google Kalender stehen (Warnmail in kalender-wache.mts). */
+export const CALENDAR_NAMES: Record<string, string> = {
+  [CALENDARS.service]: "SERVICE", [CALENDARS.classes[0]]: "Classes", [CALENDARS.absences[0]]: "Urlaub", [CALENDARS.absences[1]]: "Urlaub Coaches",
+  [CALENDARS.onboarding]: "Onboarding", [CALENDARS.probetraining]: "Probetraining", [PT_CAL]: "Personal Training", [CALENDARS.appointments[3]]: "Erstgespräch",
+  "info@skill-studios.com": "info@skill-studios.com",
 };
 /** Eigene Kalender der Coaches, nur Frei/Gebucht (Google freeBusy): was dort beschäftigt ist, blockt den Coach. */
 export const PERSONAL: Record<string, string[]> = { boris: ["boris.k@skill-studios.com"] };
@@ -102,23 +110,29 @@ const STAFF_RX = STAFF.map(s => ({ key: s.key, rx: rx(s.name) }));
 const OTHER_RX = OTHERS.map(rx);
 export const namesIn = (t: string) => STAFF_RX.filter(x => x.rx.test(t)).map(x => x.key);
 const otherIn = (t: string) => OTHER_RX.some(r => r.test(t));
-/** Zeile "Coach: Vorname Nachname" (Kurse aus Magicline). Nur bis zum Zeilenende. */
-const coachLine = (ev: GEvent) => (ev.description || "").match(/^[ \t]*Coach:[ \t]*(\S[^\n]*)$/im)?.[1].trim() || "";
+/** Inhalt der Zeilen "Coach: Vorname Nachname" und "Trainer: Vorname Nachname" (Kurse aus Magicline, Termine vom Team), je bis zum Zeilenende.
+ *  Von Hand bearbeitete Termine liefert Google als HTML, dort trennen <br>, <p>, <div> und Listen die Zeilen. */
+const coachLines = (ev: GEvent) => [...(ev.description || "").replace(/<\/?(br|p|div|li|ul|ol)\b[^>]*>/gi, "\n").replace(/<[^>]*>|&nbsp;|\u00a0/gi, " ").matchAll(/^[ \t]*(?:Coach|Trainer):[ \t]*(\S[^\n]*)$/gim)].map(m => m[1].trim());
+/** "noch offen (laut SERVICE ist Noah im Dienst)", "Vertretung gesucht": Der Coach steht noch nicht fest, ein Name ist hier nur ein Hinweis. */
+const openIn = (lines: string[]) => lines.some(l => /(^|[^\p{L}])(offen|unklar|gesucht)([^\p{L}]|$)/iu.test(l));
+/** Fest steht ein Coach nur, wenn die Zeile mit seinem Namen beginnt, nicht bei "Vertretung für Noah". */
+const firstWord = (line: string) => line.split(/\s/)[0];
+/** Coach aus der unsichtbaren Markierung der Website */
+const marked = (ev: GEvent) => STAFF.filter(s => s.key === ev.extendedProperties?.private?.staff).map(s => s.key);
 const declined = (a: GAttendee) => a.responseStatus === "declined";
 /** Der Kalender selbst hat abgesagt (z. B. info@ bei einem Jour Fix anderer): kein Termin dieses Kalenders. */
 const selfDeclined = (ev: GEvent) => (ev.attendees || []).some(a => (a.self || (!!ev.calendarId && (a.email || "").toLowerCase() === ev.calendarId.toLowerCase())) && declined(a));
 export const emailHash = (email: string) => createHash("sha256").update((email || "").trim().toLowerCase()).digest("hex").slice(0, 16);
-/** Sichere Zuordnung: Website-Markierung, eingeladene Coaches (nicht abgesagt), Zeile "Coach:". */
+/** Sichere Zuordnung: Website-Markierung, eingeladene Coaches (nicht abgesagt), Zeile "Coach:" oder "Trainer:", wenn der Coach dort feststeht. */
 function strongStaff(ev: GEvent): string[] {
-  const out = new Set<string>();
-  const own = ev.extendedProperties?.private?.staff; if (own && STAFF.some(s => s.key === own)) out.add(own);
+  const lines = coachLines(ev), open = openIn(lines), out = new Set<string>(open ? [] : marked(ev));
   const guests = (ev.attendees || []).filter(a => !declined(a) && a.email).map(a => emailHash(a.email!));
   for (const s of STAFF) if (s.emailHashes.some(h => guests.includes(h))) out.add(s.key);
-  for (const k of namesIn(coachLine(ev))) out.add(k);
+  if (!open) for (const l of lines) if (namesIn(firstWord(l)).length) for (const k of namesIn(l)) out.add(k);
   return [...out];
 }
-/** Mitarbeiter eines Termins: Vereinigung aller Hinweise (Markierung, Gäste, Zeile "Coach:", Titel). Lieber einer zu viel belegt als einer zu wenig. */
-export function staffOf(ev: GEvent): string[] { return [...new Set([...strongStaff(ev), ...namesIn(ev.summary || "")])]; }
+/** Mitarbeiter eines Termins: Vereinigung aller Hinweise (Markierung, Gäste, Zeile "Coach:" oder "Trainer:", Titel). Lieber einer zu viel belegt als einer zu wenig. */
+export function staffOf(ev: GEvent): string[] { return [...new Set([...strongStaff(ev), ...marked(ev), ...namesIn(ev.summary || ""), ...coachLines(ev).flatMap(namesIn)])]; }
 
 /* SERVICE: reine Schicht = Titel nur Name, optional "Service"/"Schicht" ("Peter", "Noah", "Nic Service"), höchstens 14 Stunden */
 const SHIFT_RX = new RegExp(`^(${STAFF.map(s => s.name).join("|")})(\\s+(service|schicht|dienst|frühschicht|spätschicht|früh|spät))?[.!]?$`, "iu");
@@ -158,18 +172,18 @@ export function buildModel(d: CalData): Model {
   }
   for (const ev of d.classes) {
     const sp = span(ev); if (!sp || !usable(ev)) continue;
-    const ks = staffOf(ev);
-    if (ks.length) { for (const k of ks) busy[k].push(sp); continue; }
-    const title = ev.summary || "";
-    if (!APPOINTMENT_WORD.test(title) && (otherIn(title) || otherIn(coachLine(ev)))) continue; // Kurs eines anderen Coaches
+    const title = ev.summary || "", lines = coachLines(ev), open = openIn(lines);
+    for (const k of staffOf(ev)) busy[k].push(sp);
+    if (strongStaff(ev).length || (!open && namesIn(title).length)) continue;
+    if (!open && !APPOINTMENT_WORD.test(title) && (otherIn(title) || lines.some(l => otherIn(firstWord(l))))) continue; // Kurs eines anderen Coaches
     unclear(ev, sp, "Kurs ohne erkennbaren Coach");
   }
   for (const ev of d.appointments) {
     const sp = span(ev); if (!sp || !usable(ev)) continue;
     const strong = strongStaff(ev), ks = staffOf(ev);
     for (const k of ks) { busy[k].push(sp); const day = berlinDate(new Date(sp.s)); load[k][day] = (load[k][day] || 0) + 1; }
-    /* Nur der Titel nennt einen Coach (z. B. Kundenname "Peter" in der Google-Terminseite): zusätzlich als unklar zählen */
-    if (!strong.length) unclear(ev, sp, ks.length ? "Coach nur im Titel" : "Termin ohne erkennbaren Coach");
+    /* Nur der Titel nennt einen Coach (z. B. Kundenname "Peter" in der Google-Terminseite) oder der Coach ist noch offen: zusätzlich als unklar zählen */
+    if (!strong.length) unclear(ev, sp, ks.length ? "Coach nur im Titel oder noch offen" : "Termin ohne erkennbaren Coach");
   }
   for (const s of STAFF) {
     const p = d.personal?.[s.key]; if (!p) continue;
@@ -181,6 +195,20 @@ export function buildModel(d: CalData): Model {
   for (const k in busy) busy[k].push(...all);
   for (const k in shifts) shifts[k] = merge(shifts[k]);
   return { shifts, busy, blocked, generic, load, notes };
+}
+
+/** Berliner Tage mit Kursen ab heute, aufsteigend. Abgesagte Kurse und ganztägige Einträge zählen nicht. */
+export function courseDays(classes: GEvent[], now: Date): string[] {
+  const days = classes.filter(ev => ev.status !== "cancelled" && !allDay(ev)).map(ev => span(ev)?.s).filter((s): s is number => !!s).map(s => berlinDate(new Date(s)));
+  return [...new Set(days)].filter(d => d >= berlinDate(now)).sort();
+}
+/** Ende des letzten Berliner Tages mit Kursen, 0 ohne Kurse. Weiter reicht der Kursplan im Kalender nicht: Danach weiß die Website nicht, wann die
+ *  Coaches Kurse geben, und bietet deshalb keine Termine an (freeByDay in ./booking.ts). Liegen mehr als fünf Tage bis zum nächsten Kurstag, ist der
+ *  Plan davor zu Ende: Ein einzelnes Event im Februar heißt nicht, dass der Februar schon eingetragen ist. */
+export function planEnd(classes: GEvent[], now: Date): number {
+  let last = berlinDate(now), end = 0;
+  for (const d of courseDays(classes, now)) { if (d > addDays(last, 5)) break; last = d; end = berlinToDate(addDays(d, 1), "00:00").getTime(); }
+  return end;
 }
 
 /** Buchbare Starts im Zeitraum. Je Start die freien Coaches, sortiert nach Vorrang (wenigste Termine am Tag, dann Reihenfolge in STAFF). */

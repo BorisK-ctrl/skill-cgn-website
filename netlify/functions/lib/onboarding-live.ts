@@ -12,7 +12,10 @@ export async function loadCalData(from: Date, to: Date): Promise<CalData> {
     listEvents(CALENDARS.service, from, to), all(CALENDARS.classes), all(CALENDARS.absences), all(CALENDARS.appointments),
     freeBusy(personalIds, from, to).catch(e => { console.log("freeBusy", String(e)); return {} as Record<string, PersonalBusy>; }),
   ]);
-  /* Eigene Kalender je Coach zusammenführen; nicht lesbar = error (der Coach ist dann nicht buchbar) */
+  return { service, classes, absences, appointments, personal: personalBusy(fb) };
+}
+/** Eigene Kalender je Coach zusammenführen; nicht lesbar = error (der Coach ist dann nicht buchbar) */
+export function personalBusy(fb: Record<string, PersonalBusy>): Record<string, PersonalBusy> {
   const personal: Record<string, PersonalBusy> = {};
   for (const [staff, ids] of Object.entries(PERSONAL)) {
     const parts = ids.map(id => fb[id] || { busy: [], error: "nicht geladen" });
@@ -20,7 +23,7 @@ export async function loadCalData(from: Date, to: Date): Promise<CalData> {
     personal[staff] = err ? { busy: [], error: err } : { busy: parts.flatMap(p => p.busy) };
     if (err) console.log(`freeBusy ${staff}: ${err} (Coach gilt als belegt)`);
   }
-  return { service, classes, absences, appointments, personal };
+  return personal;
 }
 
 /** Persönlicher Link zur Terminwahl. Leer, solange Google-Zugang oder ONBOARDING_SECRET fehlen; die Mails fallen dann auf WhatsApp zurück. */

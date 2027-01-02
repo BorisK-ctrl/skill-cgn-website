@@ -73,6 +73,11 @@ export async function listEvents(calendarId: string, from: Date, to: Date, extra
   } while (page);
   return out;
 }
+/** Darf die Website in diesen Kalender eintragen? Nur lesbar heißt: Die Seite zeigt freie Zeiten, aber jede Buchung bricht ab. */
+export async function canWrite(calendarId: string): Promise<boolean> {
+  const j = await call("GET", `/calendars/${encodeURIComponent(calendarId)}/events?maxResults=1&fields=accessRole`);
+  return !["none", "freeBusyReader", "reader"].includes(j.accessRole);
+}
 /** Ein Termin oder null, wenn er gelöscht oder abgesagt ist. */
 export async function getEvent(calendarId: string, eventId: string): Promise<any | null> {
   try { const e = await call("GET", `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`); return e?.status === "cancelled" ? null : e; }

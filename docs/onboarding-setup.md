@@ -33,15 +33,17 @@ Sobald Google eingerichtet ist, zeigt derselbe Kalender automatisch echte freie 
 Onboardings machen Peter, Nic, Noah und Boris (`STAFF` in `netlify/functions/lib/onboarding.ts`). Ein Start ist buchbar, wenn mindestens einer von ihnen
 
 1. im Kalender **SERVICE** eine Schicht hat, die den ganzen Termin abdeckt. Als Schicht zählt nur ein Eintrag mit Uhrzeit, dessen Titel nur der Name ist, optional mit "Service" oder "Schicht" ("Peter", "Noah", "Nic Service"),
-2. in der Zeit keinen eigenen Kurs gibt (Kalender **SKILL Classes** und **Classes**, beide, weil sie voneinander abweichen),
+2. in der Zeit keinen eigenen Kurs gibt (Kalender **Classes**, der Kursplan aus Magicline),
 3. nicht abwesend ist: ganztägiger SERVICE-Eintrag ("Nic Uni"), jeder SERVICE-Eintrag mit seinem Namen, der keine reine Schicht ist ("Nic Uni 8-13", "Peter Arzt"), Kalender Urlaub und Urlaub Coaches,
-4. keinen anderen Termin hat: Onboarding, Probetraining, Personal Training, Erstgespräch, Six Week onboarding, **info@** (dort landen die Buchungen der Google-Terminseite) und sein eigener Kalender (Boris: boris.k@, nur frei/belegt).
+4. keinen anderen Termin hat: Onboarding, Probetraining, Personal Training, Erstgespräch, **info@** (dort landen die Buchungen der Google-Terminseite) und sein eigener Kalender (Boris: boris.k@, nur frei/belegt).
 
 Grundsatz: lieber eine freie Zeit zu wenig anbieten als eine belegte.
 
-- Ein Termin ohne sicheren Coach (kein Gast, keine Zeile "Coach:") belegt zusätzlich einen der freien Coaches. Angeboten wird dann nur, wenn danach noch ein Coach frei ist, und die Teammail sagt "Bitte prüfen". **Tipp: Coach als Gast in den Termin eintragen, dann ist es eindeutig.**
+- Ein Termin ohne sicheren Coach (kein Gast, keine Zeile "Coach:" oder "Trainer:", oder dort steht "noch offen") belegt zusätzlich einen der freien Coaches. Angeboten wird dann nur, wenn danach noch ein Coach frei ist, und die Teammail sagt "Bitte prüfen". **Tipp: Coach als Gast in den Termin eintragen, dann ist es eindeutig.**
 - Eine Abwesenheit oder ein ganztägiger SERVICE-Eintrag ohne erkennbaren Namen ("Studio geschlossen") blockt alle.
 - Kurse anderer Coaches (Antonia/Toni, Mario, Saidu, Fabian …) blocken niemanden. Kommt ein neuer Coach dazu, seinen Vornamen in `OTHERS` ergänzen, sonst blockt sein Kurs vorsichtshalber einen unserer Coaches.
+- Termine gibt es nur so weit, wie der Kursplan im Kalender Classes reicht, auch beim Personal Training. Steht für Februar noch kein Kurs drin, bietet die Website im Februar nichts an, auch wenn dort schon Schichten stehen. Ein einzelnes Event später im Monat ändert daran nichts: Nach mehr als fünf Tagen ohne Kurs gilt der Plan als zu Ende. Ist bis dahin nichts mehr frei, gibt es Wunschtermine.
+- **Keinen dieser Kalender löschen oder ersetzen, ohne die Kennung in `CALENDARS` (`netlify/functions/lib/onboarding.ts`) mitzuändern.** Fehlt ein einziger, kennt die Website nicht mehr alle Termine und fragt nur noch Wunschtermine ab, die das Team von Hand bestätigen muss, Personal Training ist dann online gar nicht buchbar (so geschehen Ende Dezember 2026). Seitdem prüft `kalender-wache` jeden Morgen, ob Kunden direkt buchen können, und schickt sonst eine Mail an info@: Zugang oder Kalender fehlt, Kalender nur lesbar, kein Zugriff auf den Kalender von Boris, keine Schichten in SERVICE, Kursplan endet bald (14 und 7 Tage vorher, zuletzt täglich).
 - Raster 30 Minuten, Onboarding frühestens 12 Stunden, Probetraining frühestens 3 Stunden im Voraus, drei Wochen sichtbar. Wer keine Schicht in SERVICE hat, ist nicht buchbar.
 - Je E-Mail ein Onboarding und ein Probetraining. Ist der Termin vorbei, bucht der Link keinen neuen (dann WhatsApp). /api/probetraining/start nimmt höchstens 6 Anfragen je IP und Stunde an.
 
@@ -93,6 +95,6 @@ Personal Training (festes Fenster, nur Boris, ohne Schichtzwang): `npm run test:
 
 ## Personal Training buchen (`/personal-training-buchen`)
 
-Ungelistete Seite, nicht in Navigation, Footer oder Sitemap, `noindex`. Die Verkaufsseite `/personal-training` bleibt unverändert. Buchbar ist nur Boris, täglich 12:00–20:00 (Europe/Berlin), 45 Minuten Training plus 15 Minuten Pause im Kalender, letzter Start 19:00, frühestens 24 Stunden vorher, drei Wochen sichtbar. Der Termin landet im bestehenden Kalender **Personal Training**. Mehrere künftige Termine je Person sind erlaubt.
+Ungelistete Seite, nicht in Navigation, Footer oder Sitemap, `noindex`. Die Verkaufsseite `/personal-training` bleibt unverändert. Buchbar ist nur Boris, täglich 12:00–20:00 (Europe/Berlin), 45 Minuten Training plus 15 Minuten Pause im Kalender, letzter Start 19:00, frühestens 24 Stunden vorher, drei Wochen sichtbar, höchstens bis zum Ende des Kursplans im Kalender Classes. Der Termin landet im bestehenden Kalender **Personal Training**. Mehrere künftige Termine je Person sind erlaubt.
 
 Bevor die Seite live Zeiten zeigt, muss Boris seinen Kalender `boris.k@skill-studios.com` für `info@skill-studios.com` mindestens auf "Nur Verfügbarkeit (frei/belegt)" freigeben. Solange Google diesen Kalender nicht lesen kann, gilt Boris als belegt und die Seite zeigt WhatsApp und Kontakt statt freier Zeiten. Dieselbe Freigabe steht schon bei der Onboarding-Einrichtung (Schritt 4). Mit domainweiter Delegation schreibt die Website in den Kalender Personal Training, ohne ihn einzeln zu teilen. Ohne Delegation braucht dieser Kalender für das Dienstkonto das Recht "Änderungen an Terminen vornehmen".

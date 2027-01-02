@@ -5,7 +5,7 @@
  *
  *   node scripts/test-onboarding-slots.mjs <export.json> [--kind onboarding|probetraining|beide] [--now 2026-11-18T23:00:00+01:00]
  *
- * Ausgabe: buchbare Starts je Tag (Coach in Klammern, ? = Termin ohne sicheren Coach gleichzeitig), danach eine unabhängige Prüfung mit
+ * Ausgabe: buchbare Starts je Tag bis zum Ende des Kursplans, wie auf der Website (Coach in Klammern, ? = Termin ohne sicheren Coach gleichzeitig), danach eine unabhängige Prüfung mit
  * eigener, einfacher Logik (nicht computeSlots): Schicht deckt den Termin ab, keine Überschneidung mit einem Termin, Kurs oder einer
  * Abwesenheit, die den Coach nennt (Titel, Beschreibung, Gäste), keine Überschneidung mit seinem eigenen Kalender, Raster, Vorlauf, Horizont.
  * Exit-Code 1 bei einer Kollision.
@@ -36,7 +36,8 @@ let failed = 0;
 for (const kind of kinds) {
   if (kind === "personaltraining") { console.log("Personal Training prüft npm run test:pt (festes Fenster, kein Schichtzwang)."); continue; }
   const K = lib.KINDS[kind];
-  const to = new Date(now.getTime() + lib.HORIZON_DAYS * 86400000);
+  const plan = lib.planEnd(data.classes, now), to = new Date(Math.min(now.getTime() + lib.HORIZON_DAYS * 86400000, plan));
+  if (!plan) { console.log(`\n${K.label}: Kursplan fehlt im Export (classes), die Website zeigt Wunschtermine.`); continue; }
   const slots = lib.computeSlots(data, { from: now, to, now, durationMin: K.durationMin, leadHours: K.leadHours });
   const byDay = {};
   for (const s of slots) (byDay[day(s.start)] ||= []).push(`${time(s.start)}${s.uncertain ? "?" : ""}(${s.staff[0]})`);

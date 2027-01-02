@@ -40,10 +40,7 @@ test("Kalender Personal Training ist Konfliktquelle und Zielkalender", () => {
   assert.equal(lib.KINDS.personaltraining.calendar, lib.CALENDARS.personaltraining);
   assert.ok(lib.CALENDARS.appointments.includes(lib.CALENDARS.personaltraining));
   assert.equal(lib.CALENDARS.appointments.filter(id => id === lib.CALENDARS.personaltraining).length, 1);
-  assert.deepEqual(lib.CALENDARS.classes, [
-    "c_7cc0ae41a2adbe7729eb7e814141aa9506940dea0351dae300a6caa33cb1a916@group.calendar.google.com",
-    "c_a1bb5580b8a05bf5ce6c96d5177ff0ab586604d45063e344a96a731c500a44e7@group.calendar.google.com",
-  ]);
+  assert.deepEqual(lib.CALENDARS.classes, ["c_b7e699418fc80a0c58e5f90a8fd8dc71799ab447397084690b27ea9213aab5b2@group.calendar.google.com"]);
   assert.equal(lib.KINDS.personaltraining.durationMin, 60);
   assert.equal(lib.KINDS.personaltraining.sessionMin, 45);
   assert.equal(lib.KINDS.personaltraining.leadHours, 24);

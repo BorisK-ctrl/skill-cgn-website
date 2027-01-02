@@ -6,7 +6,7 @@
    wenn die erste eingetragen ist, und sieht deren Termin. Überschneidungen über Onboarding und Probetraining hinweg sind damit auch abgedeckt. */
 import { berlinDate, berlinToDate, addDays, SITE } from "./util";
 import { insertEvent, listEvents, getEvent } from "./gcal";
-import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, tokenKind, inStartscanWindow, KINDS, HORIZON_DAYS, horizonDays, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
+import { pickStaff, signData, unclearAt, slotsFor, borisCalendarBlocked, sessionEnd, tokenKind, inStartscanWindow, planEnd, CALENDARS, KINDS, HORIZON_DAYS, horizonDays, STEP_MIN, PT_WINDOW, STAFF, namesIn, type Kind, type Staff } from "./onboarding";
 import { loadCalData } from "./onboarding-live";
 import { acquireLock, releaseLock, getOnboarding, saveOnboarding, type OnboardingRecord } from "./store";
 
@@ -24,17 +24,27 @@ export function lockCells(kind: Kind, startMs: number): string[] {
   return cells;
 }
 
-/** Freie Starts der nächsten drei Wochen, je Berliner Tag. Mitarbeiter werden nicht herausgegeben.
+/** Freie Starts der nächsten drei Wochen, je Berliner Tag, aber nur so weit, wie der Kursplan im Kalender steht. Mitarbeiter werden nicht herausgegeben.
+ *  Wirft ohne Kursplan und, wenn bis zu seinem Ende keine Zeit mehr frei ist. Die Seiten zeigen dann Wunschtermine wie bei einem fehlenden Kalender.
+ *  Der Startscan hat ein eigenes Zeitfenster und keine Wunschtermine, dort bleibt die Liste leer.
  *  Personal Training: wirft, wenn der Kalender von Boris nicht lesbar ist (dann lieber keine Zeiten als Zeiten an seinen privaten Terminen vorbei). */
 export async function freeByDay(kind: Kind, now = new Date()) {
-  const to = new Date(now.getTime() + horizonDays(kind) * 86400000);
-  const data = await loadCalData(now, to);
+  const horizon = now.getTime() + horizonDays(kind) * 86400000;
+  const data = await loadCalData(now, new Date(horizon));
+  const plan = planEnd(data.classes, now);
+  if (!plan) throw new Error(`${kind}: keine Kurse im Kalender Classes, Kursplan fehlt`);
+  const to = new Date(Math.min(horizon, plan));
   if (kind === "personaltraining" && borisCalendarBlocked(data)) throw new Error("personaltraining: Kalender von Boris nicht lesbar");
   const slots = slotsFor(data, kind, { from: now, to, now });
+  if (!slots.length && plan < horizon && kind !== "startscan") throw new Error(`${kind}: nichts frei bis zum Ende des Kursplans am ${berlinDate(new Date(plan - 1))}`);
   const byDay: Record<string, { start: string; end: string }[]> = {};
   for (const s of slots) (byDay[berlinDate(new Date(s.start))] ||= []).push({ start: s.start, end: s.end });
   return byDay;
 }
+
+/** Ende des Kursplans, gerechnet wie in freeByDay: Was die Seite nicht zeigt, lässt sich auch nicht buchen. */
+const currentPlan = async (kind: Kind, now = new Date()) =>
+  planEnd((await Promise.all(CALENDARS.classes.map(id => listEvents(id, now, new Date(now.getTime() + horizonDays(kind) * 86400000))))).flat(), now);
 
 /** Freie Zeiten für offene Seiten: höchstens 15 s alt (je Instanz), damit Dauerabfragen Google nicht belasten. Buchung rechnet immer frisch. */
 const pubCache = new Map<Kind, { at: number; byDay: Record<string, { start: string; end: string }[]> }>();
@@ -82,9 +92,9 @@ export async function bookAppointment(kind: Kind, p: Person, startIso: string): 
       held.push([cell, owner]);
     }
     const day = berlinDate(new Date(startMs)); const from = berlinToDate(day, "00:00"), to = berlinToDate(addDays(day, 1), "00:00");
-    let data;
-    try { data = await loadCalData(from, to); } catch (e) { console.log(`${kind}-book load`, String(e)); return { ok: false, status: 502, error: "Kalender gerade nicht erreichbar. Bitte gleich noch einmal versuchen." }; }
-    const slot = slotsFor(data, kind, { from, to }).find(s => s.start === start);
+    let data, plan;
+    try { [data, plan] = await Promise.all([loadCalData(from, to), currentPlan(kind)]); } catch (e) { console.log(`${kind}-book load`, String(e)); return { ok: false, status: 502, error: "Kalender gerade nicht erreichbar. Bitte gleich noch einmal versuchen." }; }
+    const slot = Date.parse(end) <= plan ? slotsFor(data, kind, { from, to }).find(s => s.start === start) : undefined;
     const staff = slot && pickStaff(slot);
     if (!slot || !staff) return { ok: false, status: 409, error: GONE };
     const uncertain = slot.uncertain ? unclearAt(data, start, end) : [];
